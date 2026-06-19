@@ -179,7 +179,7 @@ func (s *Store) SaveOTT(ctx context.Context, t auth.OneTimeToken) error {
 	if err := s.q.SaveOTT(ctx, adb.SaveOTTParams{
 		ID:        t.ID,
 		UserID:    t.UserID,
-		Kind:      string(t.Kind),
+		Kind:      t.Kind,
 		Hash:      t.Hash,
 		ExpiresAt: pgtype.Timestamptz{Time: t.ExpiresAt, Valid: true},
 	}); err != nil {
@@ -190,7 +190,7 @@ func (s *Store) SaveOTT(ctx context.Context, t auth.OneTimeToken) error {
 
 // FindOTTByHash implements auth.OTTStore.
 func (s *Store) FindOTTByHash(ctx context.Context, hash string, kind auth.OTTKind) (auth.OneTimeToken, error) {
-	row, err := s.q.FindOTTByHash(ctx, adb.FindOTTByHashParams{Hash: hash, Kind: string(kind)})
+	row, err := s.q.FindOTTByHash(ctx, adb.FindOTTByHashParams{Hash: hash, Kind: kind})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return auth.OneTimeToken{}, auth.ErrNotFound
@@ -200,7 +200,7 @@ func (s *Store) FindOTTByHash(ctx context.Context, hash string, kind auth.OTTKin
 	return auth.OneTimeToken{
 		ID:        row.ID,
 		UserID:    row.UserID,
-		Kind:      auth.OTTKind(row.Kind),
+		Kind:      row.Kind,
 		Hash:      row.Hash,
 		ExpiresAt: row.ExpiresAt.Time,
 		UsedAt:    tsToPtr(row.UsedAt),

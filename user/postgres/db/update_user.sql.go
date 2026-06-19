@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/ralvarezdev/identity/user"
 )
 
 const updateUser = `-- name: UpdateUser :exec
@@ -31,7 +32,7 @@ type UpdateUserParams struct {
 	PasswordHash string
 	TotpSecret   string
 	TotpEnabled  bool
-	Status       string
+	Status       user.UserStatus
 	PendingEmail pgtype.Text
 	UpdatedAt    pgtype.Timestamptz
 	DeletedAt    pgtype.Timestamptz

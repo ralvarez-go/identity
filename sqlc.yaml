@@ -11,6 +11,10 @@ sql:
         overrides:
           - db_type: "uuid"
             go_type: "string"
+          - db_type: "user_status"
+            go_type:
+              import: "github.com/ralvarezdev/identity/user"
+              type: "UserStatus"
 
   - engine: "postgresql"
     schema: "schema.sql"
@@ -23,3 +27,7 @@ sql:
         overrides:
           - db_type: "uuid"
             go_type: "string"
+          - db_type: "ott_kind"
+            go_type:
+              import: "github.com/ralvarezdev/identity/auth"
+              type: "OTTKind"

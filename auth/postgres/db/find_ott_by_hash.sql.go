@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/ralvarezdev/identity/auth"
 )
 
 const findOTTByHash = `-- name: FindOTTByHash :one
@@ -20,13 +21,13 @@ SELECT id, user_id, kind, hash, expires_at, used_at
 
 type FindOTTByHashParams struct {
 	Hash string
-	Kind string
+	Kind auth.OTTKind
 }
 
 type FindOTTByHashRow struct {
 	ID        string
 	UserID    string
-	Kind      string
+	Kind      auth.OTTKind
 	Hash      string
 	ExpiresAt pgtype.Timestamptz
 	UsedAt    pgtype.Timestamptz

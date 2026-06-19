@@ -5,8 +5,99 @@
 package db
 
 import (
+	"database/sql/driver"
+	"fmt"
+
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/ralvarezdev/identity/user"
 )
+
+type OttKind string
+
+const (
+	OttKindEmailVerification OttKind = "email_verification"
+	OttKindPasswordReset     OttKind = "password_reset"
+	OttKindEmailChange       OttKind = "email_change"
+)
+
+func (e *OttKind) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = OttKind(s)
+	case string:
+		*e = OttKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for OttKind: %T", src)
+	}
+	return nil
+}
+
+type NullOttKind struct {
+	OttKind OttKind
+	Valid   bool // Valid is true if OttKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullOttKind) Scan(value interface{}) error {
+	if value == nil {
+		ns.OttKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.OttKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullOttKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.OttKind), nil
+}
+
+type UserStatus string
+
+const (
+	UserStatusPending   UserStatus = "pending"
+	UserStatusActive    UserStatus = "active"
+	UserStatusSuspended UserStatus = "suspended"
+	UserStatusDeleted   UserStatus = "deleted"
+)
+
+func (e *UserStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = UserStatus(s)
+	case string:
+		*e = UserStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for UserStatus: %T", src)
+	}
+	return nil
+}
+
+type NullUserStatus struct {
+	UserStatus UserStatus
+	Valid      bool // Valid is true if UserStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullUserStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.UserStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.UserStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullUserStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.UserStatus), nil
+}
 
 type AccessToken struct {
 	ID        string
@@ -28,7 +119,7 @@ type BackupCode struct {
 type OneTimeToken struct {
 	ID        string
 	UserID    string
-	Kind      string
+	Kind      OttKind
 	Hash      string
 	ExpiresAt pgtype.Timestamptz
 	UsedAt    pgtype.Timestamptz
@@ -76,7 +167,7 @@ type User struct {
 	PasswordHash string
 	TotpSecret   string
 	TotpEnabled  bool
-	Status       string
+	Status       user.UserStatus
 	PendingEmail pgtype.Text
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz

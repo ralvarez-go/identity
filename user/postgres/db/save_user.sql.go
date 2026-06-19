@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/ralvarezdev/identity/user"
 )
 
 const saveUser = `-- name: SaveUser :exec
@@ -21,7 +22,7 @@ type SaveUserParams struct {
 	Email        string
 	Name         string
 	PasswordHash string
-	Status       string
+	Status       user.UserStatus
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
 }

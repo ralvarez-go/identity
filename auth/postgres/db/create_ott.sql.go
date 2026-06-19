@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/ralvarezdev/identity/auth"
 )
 
 const saveOTT = `-- name: SaveOTT :exec
@@ -19,7 +20,7 @@ VALUES ($1, $2, $3, $4, $5)
 type SaveOTTParams struct {
 	ID        string
 	UserID    string
-	Kind      string
+	Kind      auth.OTTKind
 	Hash      string
 	ExpiresAt pgtype.Timestamptz
 }
