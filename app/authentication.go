@@ -14,7 +14,11 @@ func (a *App) Login(ctx context.Context, emailAddr, password string, device auth
 
 // CompleteTwoFA exchanges a PreAuthToken and TOTP code (or backup code) for a
 // real TokenPair, consuming the pre-auth token.
-func (a *App) CompleteTwoFA(ctx context.Context, preAuthToken, code string, device auth.DeviceInfo) (auth.TokenPair, error) {
+func (a *App) CompleteTwoFA(
+	ctx context.Context,
+	preAuthToken, code string,
+	device auth.DeviceInfo,
+) (auth.TokenPair, error) {
 	return a.authn.CompleteTwoFA(ctx, preAuthToken, code, device)
 }
 

@@ -2,6 +2,7 @@ package cache
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -21,17 +22,17 @@ type Throttle struct {
 	window time.Duration
 }
 
-// NewThrottle constructs a Throttle. max is the number of failures allowed
+// NewThrottle constructs a Throttle. maxAttempts is the number of failures allowed
 // within window before ErrLockedOut is returned by Check.
-func NewThrottle(client *redis.Client, max int, window time.Duration) *Throttle {
-	return &Throttle{client: client, max: max, window: window}
+func NewThrottle(client *redis.Client, maxAttempts int, window time.Duration) *Throttle {
+	return &Throttle{client: client, max: maxAttempts, window: window}
 }
 
 // Check returns auth.ErrLockedOut when the failure count for key has reached
 // the configured threshold.
 func (t *Throttle) Check(ctx context.Context, key string) error {
 	count, err := t.client.Get(ctx, throttleKeyPrefix+key).Int()
-	if err != nil && err != redis.Nil {
+	if err != nil && !errors.Is(err, redis.Nil) {
 		return fmt.Errorf("cache: check throttle: %w", err)
 	}
 	if count >= t.max {

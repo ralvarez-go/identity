@@ -95,17 +95,17 @@ func (e Email) IsZero() bool { return e.value == "" }
 // User is the user account entity. It owns its state transitions and never
 // calls a crypto library — password hashing is delegated to auth.PasswordHasher.
 type User struct {
-	ID           string
+	UpdatedAt    time.Time
+	CreatedAt    time.Time
+	DeletedAt    *time.Time
+	PendingEmail *string // non-nil while an email-change flow is in progress
 	Email        Email
+	ID           string
 	Name         string
 	PasswordHash string
 	TOTPSecret   string
-	TOTPEnabled  bool
 	Status       UserStatus
-	PendingEmail *string // non-nil while an email-change flow is in progress
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-	DeletedAt    *time.Time
+	TOTPEnabled  bool
 }
 
 // Activate transitions the user from pending → active (email verified).

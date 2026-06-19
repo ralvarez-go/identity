@@ -2,6 +2,7 @@ package cache
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -27,15 +28,15 @@ func (c *PreAuth) Set(ctx context.Context, token, userID string, ttl time.Durati
 }
 
 // Get retrieves the userID mapped to token. Returns ok=false on miss.
-func (c *PreAuth) Get(ctx context.Context, token string) (string, bool, error) {
-	userID, err := c.client.Get(ctx, preAuthKeyPrefix+token).Result()
+func (c *PreAuth) Get(ctx context.Context, token string) (userID string, ok bool, _ error) {
+	id, err := c.client.Get(ctx, preAuthKeyPrefix+token).Result()
 	if err != nil {
-		if err == redis.Nil {
+		if errors.Is(err, redis.Nil) {
 			return "", false, nil
 		}
 		return "", false, fmt.Errorf("cache: get pre-auth: %w", err)
 	}
-	return userID, true, nil
+	return id, true, nil
 }
 
 // Delete removes token from the store, consuming it.

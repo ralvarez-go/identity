@@ -14,8 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	udb "github.com/ralvarezdev/identity/user/postgres/db"
 	"github.com/ralvarezdev/identity/user"
+	udb "github.com/ralvarezdev/identity/user/postgres/db"
 )
 
 // Store implements user.UserStore.

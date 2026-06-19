@@ -1,0 +1,193 @@
+version: '3'
+
+tasks:
+  default:
+    desc: Show available tasks
+    cmds:
+      - task --list
+
+  # Go Development Tasks
+  dev:
+    desc: Run the application in development mode
+    cmds:
+      - go run ./cmd/...
+    watch: true
+    sources:
+      - '**/*.go'
+    ignore:
+      - '*_test.go'
+
+  build:
+    desc: Build the application
+    cmds:
+      - go build -o identity ./cmd/...
+
+  run:
+    desc: Build and run the application
+    cmds:
+      - task: build
+      - ./identity
+
+  test:
+    desc: Run tests
+    cmds:
+      - go test -v -race -cover ./...
+
+  test:unit:
+    desc: Run unit tests only
+    cmds:
+      - go test -v -race -short ./...
+
+  test:integration:
+    desc: Run integration tests
+    cmds:
+      - go test -v -race -run Integration ./...
+
+  test:coverage:
+    desc: Generate test coverage report
+    cmds:
+      - go test -v -race -coverprofile=coverage.out ./...
+      - go tool cover -html=coverage.out -o coverage.html
+
+  # Linting Tasks
+  lint:
+    desc: Run all linters with golangci-lint
+    cmds:
+      - golangci-lint run ./...
+
+  lint:fix:
+    desc: Fix all linting issues automatically
+    cmds:
+      - golangci-lint run --fix ./...
+
+  lint:strict:
+    desc: Run linters with strict settings (no warnings)
+    cmds:
+      - golangci-lint run --deadline=5m ./...
+
+  fmt:
+    desc: Format Go code
+    cmds:
+      - goimports -w -local github.com/ralvarezdev/identity ./...
+      - go fmt ./...
+
+  vet:
+    desc: Run go vet
+    cmds:
+      - go vet ./...
+
+  # Code Quality Tasks
+  check:
+    desc: Run all checks (fmt, vet, lint)
+    cmds:
+      - task: fmt
+      - task: vet
+      - task: lint
+
+  staticcheck:
+    desc: Run staticcheck (Go static analysis tool)
+    cmds:
+      - staticcheck ./...
+
+  # Module Management
+  mod:tidy:
+    desc: Tidy Go dependencies
+    cmds:
+      - go mod tidy
+
+  mod:verify:
+    desc: Verify Go dependencies integrity
+    cmds:
+      - go mod verify
+
+  mod:download:
+    desc: Download dependencies
+    cmds:
+      - go mod download
+
+  # Database/Migration Tasks
+  migrate:up:
+    desc: Run database migrations up
+    cmds:
+      - goose -dir migrations postgres "{{.DB_URL}}" up
+
+  migrate:down:
+    desc: Roll back database migrations
+    cmds:
+      - goose -dir migrations postgres "{{.DB_URL}}" down
+
+  migrate:status:
+    desc: Show migration status
+    cmds:
+      - goose -dir migrations postgres "{{.DB_URL}}" status
+
+  # Code Generation
+  generate:
+    desc: Run go generate for all packages
+    cmds:
+      - go generate ./...
+
+  sqlc:generate:
+    desc: Generate SQL query code with sqlc
+    cmds:
+      - go run ./cmd/gen
+
+  # Development Utilities
+  clean:
+    desc: Clean build artifacts
+    cmds:
+      - go clean -cache
+      - go clean -testcache
+      - rm -f coverage.out coverage.html
+      - rm -f identity
+
+  deps:graph:
+    desc: Generate dependency graph
+    cmds:
+      - go mod graph | grep -v indirect
+
+  deps:unused:
+    desc: Check for unused dependencies
+    cmds:
+      - go list -u -m all
+
+  # Watch Mode
+  watch:dev:
+    desc: Watch and rebuild on file changes
+    cmds:
+      - task: dev
+
+  watch:test:
+    desc: Watch and run tests on file changes
+    cmds:
+      - task: test
+    watch: true
+    sources:
+      - '**/*.go'
+    ignore:
+      - '**/.*'
+
+  # All-in-one Workflows
+  ci:
+    desc: Run CI pipeline (check + test)
+    cmds:
+      - task: check
+      - task: test
+
+  prep:
+    desc: Prepare for commit (format, lint fix, test)
+    cmds:
+      - task: fmt
+      - task: lint:fix
+      - task: test
+      - task: vet
+
+  release:
+    desc: Prepare release build
+    cmds:
+      - task: check
+      - task: test:coverage
+      - task: build
+
+vars:
+  DB_URL: "postgres://user:password@localhost/identity"

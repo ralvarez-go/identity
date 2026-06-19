@@ -21,10 +21,10 @@ type Throttle struct {
 	window time.Duration
 }
 
-// NewThrottle constructs a Throttle. max is the number of failures allowed
+// NewThrottle constructs a Throttle. maxAttempts is the number of failures allowed
 // within window before auth.ErrLockedOut is returned by Check.
-func NewThrottle(client valkey.Client, max int, window time.Duration) *Throttle {
-	return &Throttle{client: client, max: max, window: window}
+func NewThrottle(client valkey.Client, maxAttempts int, window time.Duration) *Throttle {
+	return &Throttle{client: client, max: maxAttempts, window: window}
 }
 
 // Check returns auth.ErrLockedOut when the failure count for key has reached
@@ -45,7 +45,7 @@ func (t *Throttle) Check(ctx context.Context, key string) error {
 }
 
 // RecordFailure increments the failure counter for key and refreshes its TTL.
-// Both operations are sent in a single pipeline call to minimise round trips.
+// Both operations are sent in a single pipeline call to minimize round trips.
 func (t *Throttle) RecordFailure(ctx context.Context, key string) error {
 	k := throttleKeyPrefix + key
 	results := t.client.DoMulti(ctx,

@@ -10,7 +10,6 @@ import (
 	"github.com/pquerna/otp/totp"
 )
 
-
 // Adapter implements auth.TOTPPort.
 type Adapter struct{}
 

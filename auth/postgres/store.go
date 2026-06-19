@@ -19,8 +19,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	adb "github.com/ralvarezdev/identity/auth/postgres/db"
 	"github.com/ralvarezdev/identity/auth"
+	adb "github.com/ralvarezdev/identity/auth/postgres/db"
 )
 
 // Store implements AccessTokenStore, RefreshTokenStore, OTTStore,
@@ -351,7 +351,7 @@ func (s *Store) UpdateRole(ctx context.Context, r auth.Role) (auth.Role, error) 
 }
 
 // DeleteRole implements auth.RoleStore.
-func (s *Store) DeleteRole(ctx context.Context, id string, deletedBy string) error {
+func (s *Store) DeleteRole(ctx context.Context, id, deletedBy string) error {
 	parsed, err := uuid.Parse(deletedBy)
 	if err != nil {
 		return fmt.Errorf("postgres: invalid deletedBy uuid: %w", err)
@@ -366,7 +366,7 @@ func (s *Store) DeleteRole(ctx context.Context, id string, deletedBy string) err
 }
 
 // AssignRoleToUser implements auth.UserRoleStore.
-func (s *Store) AssignRoleToUser(ctx context.Context, userID, roleID string, grantedBy string) error {
+func (s *Store) AssignRoleToUser(ctx context.Context, userID, roleID, grantedBy string) error {
 	if err := s.q.AssignRoleToUser(ctx, adb.AssignRoleToUserParams{
 		UserID:    userID,
 		RoleID:    roleID,

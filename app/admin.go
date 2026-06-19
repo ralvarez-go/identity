@@ -24,28 +24,28 @@ func (a *App) EnsureAdmin(ctx context.Context, emailAddr, password string) error
 		return fmt.Errorf("app: ensure admin: look up user: %w", err)
 	}
 
-	if err := a.authn.ValidatePasswordPolicy(password); err != nil {
-		return fmt.Errorf("app: ensure admin: password policy: %w", err)
+	if policyErr := a.authn.ValidatePasswordPolicy(password); policyErr != nil {
+		return fmt.Errorf("app: ensure admin: password policy: %w", policyErr)
 	}
 
-	hash, err := a.authn.HashPassword(password)
-	if err != nil {
-		return fmt.Errorf("app: ensure admin: hash password: %w", err)
+	hash, hashErr := a.authn.HashPassword(password)
+	if hashErr != nil {
+		return fmt.Errorf("app: ensure admin: hash password: %w", hashErr)
 	}
 
-	em, err := user.NewEmail(emailAddr)
-	if err != nil {
-		return fmt.Errorf("app: ensure admin: invalid email: %w", err)
+	em, emailErr := user.NewEmail(emailAddr)
+	if emailErr != nil {
+		return fmt.Errorf("app: ensure admin: invalid email: %w", emailErr)
 	}
 
-	u, err := a.users.Create(ctx, em, hash, "Admin")
-	if err != nil {
-		return fmt.Errorf("app: ensure admin: create user: %w", err)
+	u, createErr := a.users.Create(ctx, em, hash, "Admin")
+	if createErr != nil {
+		return fmt.Errorf("app: ensure admin: create user: %w", createErr)
 	}
 
 	// Bypass email verification: directly mark the admin account as active.
-	if err := a.users.MarkVerified(ctx, u.ID); err != nil {
-		return fmt.Errorf("app: ensure admin: mark verified: %w", err)
+	if verifyErr := a.users.MarkVerified(ctx, u.ID); verifyErr != nil {
+		return fmt.Errorf("app: ensure admin: mark verified: %w", verifyErr)
 	}
 
 	role, err := a.roles.GetRoleByCode(ctx, a.cfg.AdminRole)

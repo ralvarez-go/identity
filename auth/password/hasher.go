@@ -2,6 +2,7 @@
 package password
 
 import (
+	"errors"
 	"fmt"
 
 	"golang.org/x/crypto/bcrypt"
@@ -36,7 +37,7 @@ func (h *Hasher) Hash(plain string) (string, error) {
 // when it does not. Other bcrypt errors (malformed hash) are wrapped.
 func (h *Hasher) Verify(plain, hash string) error {
 	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(plain)); err != nil {
-		if err == bcrypt.ErrMismatchedHashAndPassword {
+		if errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
 			return auth.ErrInvalidCredentials
 		}
 		return fmt.Errorf("password: verify: %w", err)

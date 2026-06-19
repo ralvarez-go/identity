@@ -35,11 +35,11 @@ var (
 	ErrBackupCodeInvalid  = errors.New("auth: backup code invalid or already used")
 )
 
-// PasswordPolicy is the domain rule for acceptable passwords.
+// ErrPasswordTooShort returns an error describing the minimum password length requirement.
 // minLen is checked by Service.ValidatePasswordPolicy; this error is returned
 // when the plain-text password is too short.
-func ErrPasswordTooShort(min int) error {
-	return fmt.Errorf("auth: password must be at least %d characters", min)
+func ErrPasswordTooShort(minLen int) error {
+	return fmt.Errorf("auth: password must be at least %d characters", minLen)
 }
 
 // UserIdentity is auth's narrow view of a user — NOT user.User.
@@ -65,12 +65,12 @@ type Claims struct {
 // Raw is the signed JWT returned to the client; it is transient and never
 // persisted. Hash is SHA-256(Raw) and is the only value stored in the DB.
 type AccessToken struct {
+	ExpiresAt time.Time
+	RevokedAt *time.Time
 	ID        string
 	UserID    string
 	Raw       string // transient — never persisted
 	Hash      string // SHA-256(Raw)
-	ExpiresAt time.Time
-	RevokedAt *time.Time
 }
 
 // DeviceInfo carries the caller's device context, stored with the refresh
@@ -84,26 +84,26 @@ type DeviceInfo struct {
 // lineage for token-reuse detection.
 // Raw is the opaque random value returned to the client; Hash is stored.
 type RefreshToken struct {
+	CreatedAt     time.Time
+	ExpiresAt     time.Time
+	RevokedAt     *time.Time
+	RotatedFromID *string
 	ID            string
 	UserID        string
-	RotatedFromID *string
 	Raw           string // transient — never persisted
 	Hash          string // SHA-256(Raw)
 	UserAgent     string
 	IP            string
-	CreatedAt     time.Time
-	ExpiresAt     time.Time
-	RevokedAt     *time.Time
 }
 
 // Session is the safe, user-facing projection of an active RefreshToken,
 // suitable for display in a "manage your devices" UI.
 type Session struct {
+	CreatedAt  time.Time
+	LastUsedAt time.Time
 	ID         string
 	UserAgent  string
 	IP         string
-	CreatedAt  time.Time
-	LastUsedAt time.Time
 	Current    bool
 }
 
@@ -118,22 +118,22 @@ type (
 	// OneTimeToken is a single-use credential for email verification or password reset.
 	// Raw is the plain-text token included in emails; Hash is the stored value.
 	OneTimeToken struct {
+		ExpiresAt time.Time
+		UsedAt    *time.Time
 		ID        string
 		UserID    string
 		Kind      OTTKind
 		Raw       string // transient — never persisted
 		Hash      string // SHA-256(Raw)
-		ExpiresAt time.Time
-		UsedAt    *time.Time
 	}
 
 	// BackupCode is a single-use TOTP recovery code.
 	// Raw codes are shown to the user exactly once at generation time.
 	BackupCode struct {
+		UsedAt *time.Time
 		ID     string
 		UserID string
 		Hash   string // SHA-256(raw code)
-		UsedAt *time.Time
 	}
 
 	// TOTPSetup is returned by GenerateTOTPSetup. The caller must store Secret
@@ -148,17 +148,17 @@ type (
 
 	// Role is an RBAC role entity identified by a human-readable code.
 	Role struct {
+		Description *string
 		ID          string
 		Code        string
 		Name        string
-		Description *string
 	}
 
 	// Permission is an RBAC permission entity identified by a code string
 	// (e.g. "orders:read", "products:write").
 	Permission struct {
+		Description *string
 		ID          string
 		Code        string
-		Description *string
 	}
 )

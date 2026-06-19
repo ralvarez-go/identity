@@ -5,6 +5,7 @@ package cache
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -34,10 +35,10 @@ func (c *PermCache) Set(ctx context.Context, userID string, perms []string, ttl 
 
 // Get retrieves the cached permission codes for userID.
 // Returns ok=false on a cache miss; never returns an error on miss.
-func (c *PermCache) Get(ctx context.Context, userID string) ([]string, bool, error) {
+func (c *PermCache) Get(ctx context.Context, userID string) (result []string, ok bool, _ error) {
 	data, err := c.client.Get(ctx, permKeyPrefix+userID).Bytes()
 	if err != nil {
-		if err == redis.Nil {
+		if errors.Is(err, redis.Nil) {
 			return nil, false, nil
 		}
 		return nil, false, fmt.Errorf("cache: get perms: %w", err)

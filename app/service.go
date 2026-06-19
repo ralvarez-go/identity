@@ -1,5 +1,5 @@
 // Package app is the application-service (use-case) layer for the identity
-// module. It sequences across user, auth, and email to fulfil complete
+// module. It sequences across user, auth, and email to fulfill complete
 // cross-domain flows without embedding any business rules — those live in
 // the domain packages.
 //
@@ -21,15 +21,11 @@ import (
 // Config holds all timing/policy parameters for the application layer and
 // embeds the auth-domain config so a single struct can be passed to New.
 type Config struct {
-	Auth auth.Config
-
-	// Token TTLs for emailed one-time tokens.
-	EmailVerifyTTL   time.Duration // default: 24h
-	PasswordResetTTL time.Duration // default: 1h
-	EmailChangeTTL   time.Duration // default: 24h
-
-	// AdminRole is the role code assigned to the seeded admin user.
-	AdminRole string // default: "admin"
+	AdminRole        string
+	Auth             auth.Config
+	EmailVerifyTTL   time.Duration
+	PasswordResetTTL time.Duration
+	EmailChangeTTL   time.Duration
 }
 
 func (c *Config) setDefaults() {
@@ -64,22 +60,22 @@ type App struct {
 // OTTStore, BackupCodeStore, RoleStore, UserRoleStore, and PermissionStore —
 // pass the same *auth/postgres.Store pointer for all seven.
 func New(
-	userSvc   user.UserService,
-	accessTS  auth.AccessTokenStore,
+	userSvc user.UserService,
+	accessTS auth.AccessTokenStore,
 	refreshTS auth.RefreshTokenStore,
-	ottStore  auth.OTTStore,
-	backupCS  auth.BackupCodeStore,
+	ottStore auth.OTTStore,
+	backupCS auth.BackupCodeStore,
 	roleStore auth.RoleStore,
 	userRoleS auth.UserRoleStore,
 	permStore auth.PermissionStore,
 	permCache auth.PermCachePort,
-	preAuth   auth.PreAuthStore,
-	issuer    auth.TokenIssuer,
-	hasher    auth.PasswordHasher,
-	limiter   auth.AttemptLimiter,
-	totpPort  auth.TOTPPort,
-	mailer    email.Mailer,
-	cfg       Config,
+	preAuth auth.PreAuthStore,
+	issuer auth.TokenIssuer,
+	hasher auth.PasswordHasher,
+	limiter auth.AttemptLimiter,
+	totpPort auth.TOTPPort,
+	mailer email.Mailer,
+	cfg Config,
 ) *App {
 	cfg.setDefaults()
 	lookup := acl.UserLookupFrom(userSvc)

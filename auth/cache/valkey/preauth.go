@@ -34,16 +34,16 @@ func (p *PreAuth) Set(ctx context.Context, token, userID string, ttl time.Durati
 
 // Get retrieves the userID mapped to token. Returns ok=false on a miss or
 // expiry; never returns an error for a missing key.
-func (p *PreAuth) Get(ctx context.Context, token string) (string, bool, error) {
+func (p *PreAuth) Get(ctx context.Context, token string) (userID string, ok bool, _ error) {
 	cmd := p.client.B().Get().Key(preAuthKeyPrefix + token).Build()
-	userID, err := p.client.Do(ctx, cmd).ToString()
+	id, err := p.client.Do(ctx, cmd).ToString()
 	if err != nil {
 		if valkey.IsValkeyNil(err) {
 			return "", false, nil
 		}
 		return "", false, fmt.Errorf("valkey: get pre-auth: %w", err)
 	}
-	return userID, true, nil
+	return id, true, nil
 }
 
 // Delete removes token from the store, consuming it. Must be called after a

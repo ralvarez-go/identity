@@ -9,17 +9,20 @@ import (
 
 // ChangePassword verifies currentPassword, sets newPassword, and revokes all
 // sessions except the caller's current one (identified by currentRefreshHash).
-func (a *App) ChangePassword(ctx context.Context, userID, currentPassword, newPassword, currentRefreshHash string) error {
+func (a *App) ChangePassword(
+	ctx context.Context,
+	userID, currentPassword, newPassword, currentRefreshHash string,
+) error {
 	u, err := a.users.GetByID(ctx, userID)
 	if err != nil {
 		return err
 	}
 
-	if err := a.authn.VerifyPassword(currentPassword, u.PasswordHash); err != nil {
-		return err
+	if verifyErr := a.authn.VerifyPassword(currentPassword, u.PasswordHash); verifyErr != nil {
+		return verifyErr
 	}
-	if err := a.authn.ValidatePasswordPolicy(newPassword); err != nil {
-		return err
+	if policyErr := a.authn.ValidatePasswordPolicy(newPassword); policyErr != nil {
+		return policyErr
 	}
 
 	hash, err := a.authn.HashPassword(newPassword)

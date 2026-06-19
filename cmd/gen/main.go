@@ -11,6 +11,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -75,7 +76,8 @@ func run() error {
 	}
 	defer os.Remove(schemaFile)
 
-	cmd := exec.Command(sqlcCommand, generateArg)
+	ctx := context.Background()
+	cmd := exec.CommandContext(ctx, sqlcCommand, generateArg)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {

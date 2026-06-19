@@ -150,21 +150,21 @@ type Service struct {
 
 // NewService constructs a Service with all required ports injected.
 func NewService(
-	access    AccessTokenStore,
-	refresh   RefreshTokenStore,
-	otts      OTTStore,
-	backup    BackupCodeStore,
-	roles     RoleStore,
+	access AccessTokenStore,
+	refresh RefreshTokenStore,
+	otts OTTStore,
+	backup BackupCodeStore,
+	roles RoleStore,
 	userRoles UserRoleStore,
-	perms     PermissionStore,
+	perms PermissionStore,
 	permCache PermCachePort,
-	preAuth   PreAuthStore,
-	issuer    TokenIssuer,
-	hasher    PasswordHasher,
-	lookup    UserLookup,
-	limiter   AttemptLimiter,
-	totp      TOTPPort,
-	cfg       Config,
+	preAuth PreAuthStore,
+	issuer TokenIssuer,
+	hasher PasswordHasher,
+	lookup UserLookup,
+	limiter AttemptLimiter,
+	totp TOTPPort,
+	cfg Config,
 ) *Service {
 	return &Service{
 		access:    access,
@@ -207,7 +207,7 @@ func (s *Service) Authenticate(ctx context.Context, email, password string, devi
 		return AuthResult{}, ErrUserInactive
 	}
 
-	if err := s.hasher.Verify(password, identity.PasswordHash); err != nil {
+	if verifyErr := s.hasher.Verify(password, identity.PasswordHash); verifyErr != nil {
 		_ = s.limiter.RecordFailure(ctx, email)
 		return AuthResult{}, ErrInvalidCredentials
 	}
@@ -215,9 +215,9 @@ func (s *Service) Authenticate(ctx context.Context, email, password string, devi
 	_ = s.limiter.Reset(ctx, email)
 
 	if identity.TOTPEnabled {
-		preAuthToken, err := s.issuePreAuth(ctx, identity.ID)
-		if err != nil {
-			return AuthResult{}, err
+		preAuthToken, issueErr := s.issuePreAuth(ctx, identity.ID)
+		if issueErr != nil {
+			return AuthResult{}, issueErr
 		}
 		return AuthResult{PreAuthToken: preAuthToken, NeedsTwoFA: true}, nil
 	}
@@ -320,16 +320,16 @@ func (s *Service) IssueTokenPair(ctx context.Context, userID string, device Devi
 	if err != nil {
 		return TokenPair{}, fmt.Errorf("auth: issue access: %w", err)
 	}
-	if err := s.access.SaveAccessToken(ctx, access); err != nil {
-		return TokenPair{}, fmt.Errorf("auth: save access token: %w", err)
+	if saveAccessErr := s.access.SaveAccessToken(ctx, access); saveAccessErr != nil {
+		return TokenPair{}, fmt.Errorf("auth: save access token: %w", saveAccessErr)
 	}
 
-	rt, err := s.issuer.IssueRefresh(ctx, userID, device)
-	if err != nil {
-		return TokenPair{}, fmt.Errorf("auth: issue refresh: %w", err)
+	rt, refreshErr := s.issuer.IssueRefresh(ctx, userID, device)
+	if refreshErr != nil {
+		return TokenPair{}, fmt.Errorf("auth: issue refresh: %w", refreshErr)
 	}
-	if err := s.refresh.SaveRefreshToken(ctx, rt); err != nil {
-		return TokenPair{}, fmt.Errorf("auth: save refresh token: %w", err)
+	if saveRefreshErr := s.refresh.SaveRefreshToken(ctx, rt); saveRefreshErr != nil {
+		return TokenPair{}, fmt.Errorf("auth: save refresh token: %w", saveRefreshErr)
 	}
 
 	return TokenPair{Access: access.Raw, Refresh: rt.Raw}, nil
@@ -337,24 +337,27 @@ func (s *Service) IssueTokenPair(ctx context.Context, userID string, device Devi
 
 // Logout implements Authenticator.
 func (s *Service) Logout(ctx context.Context, accessTokenID, rawRefreshToken string) error {
-	if err := s.access.RevokeAccessToken(ctx, accessTokenID); err != nil {
-		return fmt.Errorf("auth: revoke access token: %w", err)
+	if revokeErr := s.access.RevokeAccessToken(ctx, accessTokenID); revokeErr != nil {
+		return fmt.Errorf("auth: revoke access token: %w", revokeErr)
 	}
 	refreshHash := hashToken(rawRefreshToken)
-	rt, err := s.refresh.FindRefreshTokenByHash(ctx, refreshHash)
-	if err != nil {
-		return nil // already gone — that's fine
+	rt, findErr := s.refresh.FindRefreshTokenByHash(ctx, refreshHash)
+	if findErr != nil {
+		if errors.Is(findErr, ErrNotFound) {
+			return nil // already gone — that's fine
+		}
+		return findErr
 	}
 	return s.refresh.RevokeRefreshToken(ctx, rt.ID)
 }
 
 // LogoutAll implements Authenticator.
 func (s *Service) LogoutAll(ctx context.Context, userID string) error {
-	if err := s.access.RevokeAllAccessTokens(ctx, userID); err != nil {
-		return fmt.Errorf("auth: revoke all access tokens: %w", err)
+	if revokeAccessErr := s.access.RevokeAllAccessTokens(ctx, userID); revokeAccessErr != nil {
+		return fmt.Errorf("auth: revoke all access tokens: %w", revokeAccessErr)
 	}
-	if err := s.refresh.RevokeAllRefreshTokens(ctx, userID); err != nil {
-		return fmt.Errorf("auth: revoke all refresh tokens: %w", err)
+	if revokeRefreshErr := s.refresh.RevokeAllRefreshTokens(ctx, userID); revokeRefreshErr != nil {
+		return fmt.Errorf("auth: revoke all refresh tokens: %w", revokeRefreshErr)
 	}
 	return nil
 }

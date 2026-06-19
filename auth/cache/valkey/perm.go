@@ -21,11 +21,9 @@ const permKeyPrefix = "perm:"
 // Resolved permission sets are stored as JSON with a configurable TTL.
 type PermCache struct {
 	client valkey.Client
-	ttl    time.Duration
 }
 
-// NewPermCache constructs a PermCache. ttl is the default expiry for cached
-// permission sets; it is overridden per-call by the TTL passed to Set.
+// NewPermCache constructs a PermCache.
 func NewPermCache(client valkey.Client) *PermCache {
 	return &PermCache{client: client}
 }
@@ -46,7 +44,7 @@ func (c *PermCache) Set(ctx context.Context, userID string, perms []string, ttl 
 
 // Get retrieves the cached permission codes for userID.
 // Returns ok=false on a cache miss; never returns an error on miss.
-func (c *PermCache) Get(ctx context.Context, userID string) ([]string, bool, error) {
+func (c *PermCache) Get(ctx context.Context, userID string) (result []string, ok bool, _ error) {
 	cmd := c.client.B().Get().Key(permKeyPrefix + userID).Build()
 	data, err := c.client.Do(ctx, cmd).AsBytes()
 	if err != nil {
