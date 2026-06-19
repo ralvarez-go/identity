@@ -1,3 +1,5 @@
+-- +goose Up
+
 -- Roles and permissions (RBAC)
 
 CREATE TABLE roles (
@@ -60,8 +62,8 @@ CREATE TABLE refresh_tokens (
     revoked_at      timestamptz
 );
 
-CREATE INDEX refresh_tokens_user_idx  ON refresh_tokens (user_id);
-CREATE INDEX refresh_tokens_hash_idx  ON refresh_tokens (hash);
+CREATE INDEX refresh_tokens_user_idx ON refresh_tokens (user_id);
+CREATE INDEX refresh_tokens_hash_idx ON refresh_tokens (hash);
 
 CREATE TABLE one_time_tokens (
     id         uuid        PRIMARY KEY,
@@ -85,3 +87,13 @@ CREATE TABLE backup_codes (
 );
 
 CREATE INDEX backup_codes_user_idx ON backup_codes (user_id);
+
+-- +goose Down
+DROP TABLE IF EXISTS backup_codes;
+DROP TABLE IF EXISTS one_time_tokens;
+DROP TABLE IF EXISTS refresh_tokens;
+DROP TABLE IF EXISTS access_tokens;
+DROP TABLE IF EXISTS role_permissions;
+DROP TABLE IF EXISTS user_roles;
+DROP TABLE IF EXISTS permissions;
+DROP TABLE IF EXISTS roles;

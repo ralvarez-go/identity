@@ -1,3 +1,4 @@
+-- name: UpdateUser :exec
 UPDATE users
    SET email         = $2,
        name          = $3,
@@ -8,4 +9,4 @@ UPDATE users
        pending_email = $8,
        updated_at    = $9,
        deleted_at    = $10
- WHERE id = $1
+ WHERE id = $1;

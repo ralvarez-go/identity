@@ -1,3 +1,4 @@
+-- name: UpdateRole :one
 UPDATE roles
    SET code        = $2,
        name        = $3,
@@ -5,4 +6,4 @@ UPDATE roles
        updated_at  = now()
  WHERE id         = $1
    AND deleted_at IS NULL
-RETURNING id, code, name, description
+RETURNING id, code, name, description;

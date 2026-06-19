@@ -1,3 +1,4 @@
+-- name: ListPermissions :many
 SELECT id, code, description
   FROM permissions
- ORDER BY code
+ ORDER BY code;

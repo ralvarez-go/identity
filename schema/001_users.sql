@@ -12,5 +12,5 @@ CREATE TABLE users (
     deleted_at    timestamptz
 );
 
-CREATE INDEX users_email_idx ON users (email) WHERE deleted_at IS NULL;
+CREATE INDEX users_email_idx  ON users (email)  WHERE deleted_at IS NULL;
 CREATE INDEX users_status_idx ON users (status) WHERE deleted_at IS NULL;

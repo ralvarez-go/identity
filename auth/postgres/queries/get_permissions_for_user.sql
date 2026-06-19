@@ -1,3 +1,4 @@
+-- name: GetPermissionsForUser :many
 SELECT DISTINCT p.code
   FROM permissions p
   JOIN role_permissions rp ON rp.permission_id = p.id
@@ -5,4 +6,4 @@ SELECT DISTINCT p.code
   JOIN roles r              ON r.id = ur.role_id
  WHERE ur.user_id   = $1
    AND r.deleted_at IS NULL
- ORDER BY p.code
+ ORDER BY p.code;
