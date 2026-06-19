@@ -1,4 +1,4 @@
 -- name: CreateRole :one
 INSERT INTO roles (id, code, name, description, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+VALUES (sqlc.arg(id), sqlc.arg(code), sqlc.arg(name), sqlc.arg(description), sqlc.arg(created_at), sqlc.arg(updated_at))
 RETURNING id, code, name, description;

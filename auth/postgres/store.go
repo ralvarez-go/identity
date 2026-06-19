@@ -155,11 +155,11 @@ func (s *Store) ListSessionsByUser(ctx context.Context, userID string) ([]auth.S
 // affected means the old token was already revoked, indicating token reuse.
 func (s *Store) RotateRefreshToken(ctx context.Context, oldHash string, newToken auth.RefreshToken) error {
 	tag, err := s.q.RotateRefreshToken(ctx, adb.RotateRefreshTokenParams{
-		Hash:          oldHash,
+		OldHash:       oldHash,
 		ID:            newToken.ID,
 		UserID:        newToken.UserID,
 		RotatedFromID: uuidOrNull(newToken.RotatedFromID),
-		Hash_2:        newToken.Hash,
+		Hash:          newToken.Hash,
 		UserAgent:     newToken.UserAgent,
 		Ip:            newToken.IP,
 		CreatedAt:     pgtype.Timestamptz{Time: newToken.CreatedAt, Valid: true},

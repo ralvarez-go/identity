@@ -13,20 +13,20 @@ import (
 
 const updateRole = `-- name: UpdateRole :one
 UPDATE roles
-   SET code        = $2,
-       name        = $3,
-       description = $4,
+   SET code        = $1,
+       name        = $2,
+       description = $3,
        updated_at  = now()
- WHERE id         = $1
+ WHERE id         = $4
    AND deleted_at IS NULL
 RETURNING id, code, name, description
 `
 
 type UpdateRoleParams struct {
-	ID          string
 	Code        string
 	Name        string
 	Description pgtype.Text
+	ID          string
 }
 
 type UpdateRoleRow struct {
@@ -38,10 +38,10 @@ type UpdateRoleRow struct {
 
 func (q *Queries) UpdateRole(ctx context.Context, arg UpdateRoleParams) (UpdateRoleRow, error) {
 	row := q.db.QueryRow(ctx, updateRole,
-		arg.ID,
 		arg.Code,
 		arg.Name,
 		arg.Description,
+		arg.ID,
 	)
 	var i UpdateRoleRow
 	err := row.Scan(

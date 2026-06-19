@@ -1,5 +1,5 @@
 -- name: MarkOTTUsed :exec
 UPDATE one_time_tokens
    SET used_at = now()
- WHERE id      = $1
+ WHERE id      = sqlc.arg(id)
    AND used_at IS NULL;

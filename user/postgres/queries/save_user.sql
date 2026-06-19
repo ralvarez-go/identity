@@ -1,3 +1,3 @@
 -- name: SaveUser :exec
 INSERT INTO users (id, email, name, password_hash, status, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7);
+VALUES (sqlc.arg(id), sqlc.arg(email), sqlc.arg(name), sqlc.arg(password_hash), sqlc.arg(status), sqlc.arg(created_at), sqlc.arg(updated_at));

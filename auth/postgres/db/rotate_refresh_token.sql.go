@@ -16,25 +16,26 @@ const rotateRefreshToken = `-- name: RotateRefreshToken :execresult
 WITH revoked AS (
     UPDATE refresh_tokens AS rt
        SET revoked_at = now()
-     WHERE rt.hash        = $1
+     WHERE rt.hash        = $9
        AND rt.revoked_at IS NULL
      RETURNING rt.id
 )
 INSERT INTO refresh_tokens (id, user_id, rotated_from_id, hash, user_agent, ip, created_at, expires_at)
-SELECT $2, $3, $4, $5, $6, $7, $8, $9
+SELECT $1, $2, $3, $4,
+       $5, $6, $7, $8
  WHERE EXISTS (SELECT 1 FROM revoked)
 `
 
 type RotateRefreshTokenParams struct {
-	Hash          string
 	ID            string
 	UserID        string
 	RotatedFromID pgtype.UUID
-	Hash_2        string
+	Hash          string
 	UserAgent     string
 	Ip            string
 	CreatedAt     pgtype.Timestamptz
 	ExpiresAt     pgtype.Timestamptz
+	OldHash       string
 }
 
 // Atomically revoke the old refresh token and insert the new one.
@@ -42,14 +43,14 @@ type RotateRefreshTokenParams struct {
 // no INSERT occurs and RowsAffected() returns 0 → ErrTokenReuse.
 func (q *Queries) RotateRefreshToken(ctx context.Context, arg RotateRefreshTokenParams) (pgconn.CommandTag, error) {
 	return q.db.Exec(ctx, rotateRefreshToken,
-		arg.Hash,
 		arg.ID,
 		arg.UserID,
 		arg.RotatedFromID,
-		arg.Hash_2,
+		arg.Hash,
 		arg.UserAgent,
 		arg.Ip,
 		arg.CreatedAt,
 		arg.ExpiresAt,
+		arg.OldHash,
 	)
 }

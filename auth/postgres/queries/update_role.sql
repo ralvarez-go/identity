@@ -1,9 +1,9 @@
 -- name: UpdateRole :one
 UPDATE roles
-   SET code        = $2,
-       name        = $3,
-       description = $4,
+   SET code        = sqlc.arg(code),
+       name        = sqlc.arg(name),
+       description = sqlc.arg(description),
        updated_at  = now()
- WHERE id         = $1
+ WHERE id         = sqlc.arg(id)
    AND deleted_at IS NULL
 RETURNING id, code, name, description;

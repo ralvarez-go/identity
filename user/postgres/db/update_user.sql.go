@@ -13,20 +13,19 @@ import (
 
 const updateUser = `-- name: UpdateUser :exec
 UPDATE users
-   SET email         = $2,
-       name          = $3,
-       password_hash = $4,
-       totp_secret   = $5,
-       totp_enabled  = $6,
-       status        = $7,
-       pending_email = $8,
-       updated_at    = $9,
-       deleted_at    = $10
- WHERE id = $1
+   SET email         = $1,
+       name          = $2,
+       password_hash = $3,
+       totp_secret   = $4,
+       totp_enabled  = $5,
+       status        = $6,
+       pending_email = $7,
+       updated_at    = $8,
+       deleted_at    = $9
+ WHERE id = $10
 `
 
 type UpdateUserParams struct {
-	ID           string
 	Email        string
 	Name         string
 	PasswordHash string
@@ -36,11 +35,11 @@ type UpdateUserParams struct {
 	PendingEmail pgtype.Text
 	UpdatedAt    pgtype.Timestamptz
 	DeletedAt    pgtype.Timestamptz
+	ID           string
 }
 
 func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) error {
 	_, err := q.db.Exec(ctx, updateUser,
-		arg.ID,
 		arg.Email,
 		arg.Name,
 		arg.PasswordHash,
@@ -50,6 +49,7 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) error {
 		arg.PendingEmail,
 		arg.UpdatedAt,
 		arg.DeletedAt,
+		arg.ID,
 	)
 	return err
 }

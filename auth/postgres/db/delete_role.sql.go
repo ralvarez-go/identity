@@ -14,18 +14,18 @@ import (
 const deleteRole = `-- name: DeleteRole :exec
 UPDATE roles
    SET deleted_at = now(),
-       deleted_by = $2,
+       deleted_by = $1,
        updated_at = now()
- WHERE id         = $1
+ WHERE id         = $2
    AND deleted_at IS NULL
 `
 
 type DeleteRoleParams struct {
-	ID        string
 	DeletedBy pgtype.UUID
+	ID        string
 }
 
 func (q *Queries) DeleteRole(ctx context.Context, arg DeleteRoleParams) error {
-	_, err := q.db.Exec(ctx, deleteRole, arg.ID, arg.DeletedBy)
+	_, err := q.db.Exec(ctx, deleteRole, arg.DeletedBy, arg.ID)
 	return err
 }

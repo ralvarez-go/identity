@@ -1,12 +1,12 @@
 -- name: UpdateUser :exec
 UPDATE users
-   SET email         = $2,
-       name          = $3,
-       password_hash = $4,
-       totp_secret   = $5,
-       totp_enabled  = $6,
-       status        = $7,
-       pending_email = $8,
-       updated_at    = $9,
-       deleted_at    = $10
- WHERE id = $1;
+   SET email         = sqlc.arg(email),
+       name          = sqlc.arg(name),
+       password_hash = sqlc.arg(password_hash),
+       totp_secret   = sqlc.arg(totp_secret),
+       totp_enabled  = sqlc.arg(totp_enabled),
+       status        = sqlc.arg(status),
+       pending_email = sqlc.arg(pending_email),
+       updated_at    = sqlc.arg(updated_at),
+       deleted_at    = sqlc.arg(deleted_at)
+ WHERE id = sqlc.arg(id);
