@@ -103,7 +103,7 @@ func (i *Issuer) IssueRefresh(_ context.Context, userID string, device auth.Devi
 // ValidateAccess parses and verifies an HS256 JWT. Returns auth.ErrTokenExpired
 // or auth.ErrTokenInvalid; does NOT check revocation — that is the caller's job.
 func (i *Issuer) ValidateAccess(_ context.Context, raw string) (auth.Claims, error) {
-	token, err := gojwt.ParseWithClaims(raw, &jwtClaims{}, func(t *gojwt.Token) (interface{}, error) {
+	token, err := gojwt.ParseWithClaims(raw, &jwtClaims{}, func(t *gojwt.Token) (any, error) {
 		if _, ok := t.Method.(*gojwt.SigningMethodHMAC); !ok {
 			return nil, fmt.Errorf("jwt: unexpected signing method: %v", t.Header["alg"])
 		}

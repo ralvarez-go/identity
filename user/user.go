@@ -11,11 +11,20 @@ import (
 	"time"
 )
 
-// Sentinel errors.
 var (
-	ErrNotFound          = errors.New("user: not found")
-	ErrEmailTaken        = errors.New("user: email already taken")
-	ErrInvalidEmail      = errors.New("user: invalid email address")
+	// ErrNotFound is returned by UserStore when no user matches the query.
+	ErrNotFound = errors.New("user: not found")
+
+	// ErrEmailTaken is returned by UserStore.Save when the email address is
+	// already registered to another account.
+	ErrEmailTaken = errors.New("user: email already taken")
+
+	// ErrInvalidEmail is returned by NewEmail when the raw address fails the
+	// format validation regex.
+	ErrInvalidEmail = errors.New("user: invalid email address")
+
+	// ErrInvalidTransition is returned when a state mutation would violate the
+	// allowed lifecycle graph (e.g. pending → suspended is not permitted).
 	ErrInvalidTransition = errors.New("user: invalid status transition")
 )
 
@@ -27,12 +36,25 @@ var (
 type UserStatus string
 
 const (
-	StatusPending   UserStatus = "pending"
-	StatusActive    UserStatus = "active"
+	// StatusPending is the initial state after registration; the user has not
+	// yet confirmed their email address.
+	StatusPending UserStatus = "pending"
+
+	// StatusActive means the user's email is confirmed and the account is in
+	// good standing.
+	StatusActive UserStatus = "active"
+
+	// StatusSuspended means the account has been administratively disabled;
+	// authentication is rejected but the account is recoverable.
 	StatusSuspended UserStatus = "suspended"
-	StatusDeleted   UserStatus = "deleted"
+
+	// StatusDeleted means the account has been soft-deleted and PII has been
+	// scrubbed. The row is retained for referential integrity.
+	StatusDeleted UserStatus = "deleted"
 )
 
+// String returns the string representation of the status, matching the value
+// stored in the database.
 func (s UserStatus) String() string { return string(s) }
 
 // canTransitionTo reports whether the move from s to next is legal.

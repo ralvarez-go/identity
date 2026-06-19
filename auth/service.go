@@ -20,9 +20,15 @@ type AuthResult struct {
 
 // Config holds timing and policy parameters for the auth Service.
 type Config struct {
-	PreAuthTTL  time.Duration // how long a pre-auth (2FA pending) token lives
-	PermCacheTTL time.Duration // how long resolved permissions are cached
-	PasswordMinLen int         // minimum acceptable password length
+	// PreAuthTTL is how long a pre-auth (2FA pending) token lives before it expires.
+	PreAuthTTL time.Duration
+
+	// PermCacheTTL is how long resolved permission sets are cached in the fast store.
+	PermCacheTTL time.Duration
+
+	// PasswordMinLen is the minimum acceptable password length enforced by
+	// ValidatePasswordPolicy. Zero disables the check.
+	PasswordMinLen int
 }
 
 // Authenticator is the authentication domain service. It owns token lifecycle,
@@ -66,11 +72,14 @@ type Authenticator interface {
 
 	// HashPassword derives a hash from the plain-text password.
 	HashPassword(plain string) (string, error)
+
 	// VerifyPassword checks plain against a stored hash.
 	// Returns ErrInvalidCredentials on mismatch.
 	VerifyPassword(plain, hash string) error
+
 	// NeedsRehash reports whether the hash should be upgraded on next login.
 	NeedsRehash(hash string) bool
+
 	// ValidatePasswordPolicy returns a descriptive error when plain violates
 	// the domain password rules (minimum length, etc.).
 	ValidatePasswordPolicy(plain string) error
@@ -78,28 +87,34 @@ type Authenticator interface {
 	// IssueOTT generates and persists a one-time token of the given kind and
 	// TTL, returning the raw token value for inclusion in an email link.
 	IssueOTT(ctx context.Context, userID string, kind OTTKind, ttl time.Duration) (string, error)
+
 	// ConsumeOTT validates a raw OTT, marks it used, and returns the owning
 	// userID. Returns ErrTokenInvalid, ErrTokenUsed, or ErrTokenExpired.
 	ConsumeOTT(ctx context.Context, raw string, kind OTTKind) (userID string, err error)
 
 	// StoreBackupCodes hashes rawCodes and persists them under userID.
 	StoreBackupCodes(ctx context.Context, userID string, rawCodes []string) error
+
 	// DeleteBackupCodes removes all backup codes for userID.
 	DeleteBackupCodes(ctx context.Context, userID string) error
+
 	// ValidateBackupCode checks and atomically consumes a backup code.
 	// Returns ErrBackupCodeInvalid when absent or already used.
 	ValidateBackupCode(ctx context.Context, userID, code string) error
 
 	// CheckAttempts returns ErrLockedOut when the key has exceeded its limit.
 	CheckAttempts(ctx context.Context, key string) error
+
 	// RecordFailure increments the failure counter for key.
 	RecordFailure(ctx context.Context, key string) error
+
 	// ResetAttempts clears the counter for key on successful authentication.
 	ResetAttempts(ctx context.Context, key string) error
 
 	// GetPermissionsForUser resolves the full permission-code set for a user,
-	// checking PermCachePort first.
+	// checking PermCachePort first and falling through to the database on miss.
 	GetPermissionsForUser(ctx context.Context, userID string) ([]string, error)
+
 	// InvalidatePermCache removes the cached permissions for userID, forcing
 	// the next call to GetPermissionsForUser to hit the database.
 	InvalidatePermCache(ctx context.Context, userID string) error
@@ -109,6 +124,7 @@ type Authenticator interface {
 	// user.UserService.SetTOTPSecret) and the hashed codes (via
 	// StoreBackupCodes) before the setup can be activated.
 	GenerateTOTPSetup(ctx context.Context, accountName string) (TOTPSetup, error)
+
 	// ValidateTOTPCode checks a TOTP code against the given base32 secret.
 	ValidateTOTPCode(secret, code string) bool
 }
@@ -169,8 +185,7 @@ func NewService(
 	}
 }
 
-// — Authentication ————————————————————————————————————————————————————————————
-
+// Authenticate implements Authenticator.
 func (s *Service) Authenticate(ctx context.Context, email, password string, device DeviceInfo) (AuthResult, error) {
 	if err := s.limiter.Check(ctx, email); err != nil {
 		return AuthResult{}, err
@@ -214,6 +229,7 @@ func (s *Service) Authenticate(ctx context.Context, email, password string, devi
 	return AuthResult{Pair: &pair}, nil
 }
 
+// CompleteTwoFA implements Authenticator.
 func (s *Service) CompleteTwoFA(ctx context.Context, preAuthToken, code string, device DeviceInfo) (TokenPair, error) {
 	userID, ok, err := s.preAuth.Get(ctx, preAuthToken)
 	if err != nil {
@@ -242,13 +258,14 @@ func (s *Service) CompleteTwoFA(ctx context.Context, preAuthToken, code string, 
 	return s.IssueTokenPair(ctx, userID, device)
 }
 
+// ValidateAccess implements Authenticator.
 func (s *Service) ValidateAccess(ctx context.Context, raw string) (Claims, error) {
 	claims, err := s.issuer.ValidateAccess(ctx, raw)
 	if err != nil {
 		return Claims{}, err
 	}
 
-	active, err := s.access.IsActive(ctx, claims.TokenID)
+	active, err := s.access.IsAccessTokenActive(ctx, claims.TokenID)
 	if err != nil {
 		return Claims{}, fmt.Errorf("auth: check revocation: %w", err)
 	}
@@ -259,10 +276,11 @@ func (s *Service) ValidateAccess(ctx context.Context, raw string) (Claims, error
 	return claims, nil
 }
 
+// Refresh implements Authenticator.
 func (s *Service) Refresh(ctx context.Context, rawRefresh string, device DeviceInfo) (TokenPair, error) {
 	oldHash := hashToken(rawRefresh)
 
-	old, err := s.refresh.FindByHash(ctx, oldHash)
+	old, err := s.refresh.FindRefreshTokenByHash(ctx, oldHash)
 	if err != nil {
 		return TokenPair{}, ErrTokenInvalid
 	}
@@ -281,27 +299,28 @@ func (s *Service) Refresh(ctx context.Context, rawRefresh string, device DeviceI
 	}
 	newRT.RotatedFromID = &old.ID
 
-	if err := s.refresh.Rotate(ctx, oldHash, newRT); err != nil {
+	if err := s.refresh.RotateRefreshToken(ctx, oldHash, newRT); err != nil {
 		if errors.Is(err, ErrTokenReuse) {
-			_ = s.refresh.RevokeAllForUser(ctx, old.UserID)
-			_ = s.access.RevokeAllForUser(ctx, old.UserID)
+			_ = s.refresh.RevokeAllRefreshTokens(ctx, old.UserID)
+			_ = s.access.RevokeAllAccessTokens(ctx, old.UserID)
 		}
 		return TokenPair{}, err
 	}
 
-	if err := s.access.Save(ctx, newAccess); err != nil {
+	if err := s.access.SaveAccessToken(ctx, newAccess); err != nil {
 		return TokenPair{}, fmt.Errorf("auth: save access token: %w", err)
 	}
 
 	return TokenPair{Access: newAccess.Raw, Refresh: newRT.Raw}, nil
 }
 
+// IssueTokenPair implements Authenticator.
 func (s *Service) IssueTokenPair(ctx context.Context, userID string, device DeviceInfo) (TokenPair, error) {
 	access, err := s.issuer.IssueAccess(ctx, userID, Claims{Subject: userID, UserID: userID})
 	if err != nil {
 		return TokenPair{}, fmt.Errorf("auth: issue access: %w", err)
 	}
-	if err := s.access.Save(ctx, access); err != nil {
+	if err := s.access.SaveAccessToken(ctx, access); err != nil {
 		return TokenPair{}, fmt.Errorf("auth: save access token: %w", err)
 	}
 
@@ -309,44 +328,43 @@ func (s *Service) IssueTokenPair(ctx context.Context, userID string, device Devi
 	if err != nil {
 		return TokenPair{}, fmt.Errorf("auth: issue refresh: %w", err)
 	}
-	if err := s.refresh.Save(ctx, rt); err != nil {
+	if err := s.refresh.SaveRefreshToken(ctx, rt); err != nil {
 		return TokenPair{}, fmt.Errorf("auth: save refresh token: %w", err)
 	}
 
 	return TokenPair{Access: access.Raw, Refresh: rt.Raw}, nil
 }
 
-// — Session management ————————————————————————————————————————————————————————
-
+// Logout implements Authenticator.
 func (s *Service) Logout(ctx context.Context, accessTokenID, rawRefreshToken string) error {
-	if err := s.access.Revoke(ctx, accessTokenID); err != nil {
+	if err := s.access.RevokeAccessToken(ctx, accessTokenID); err != nil {
 		return fmt.Errorf("auth: revoke access token: %w", err)
 	}
 	refreshHash := hashToken(rawRefreshToken)
-	rt, err := s.refresh.FindByHash(ctx, refreshHash)
+	rt, err := s.refresh.FindRefreshTokenByHash(ctx, refreshHash)
 	if err != nil {
-		return nil // refresh token not found — already gone, that's fine
+		return nil // already gone — that's fine
 	}
-	return s.refresh.Revoke(ctx, rt.ID)
+	return s.refresh.RevokeRefreshToken(ctx, rt.ID)
 }
 
+// LogoutAll implements Authenticator.
 func (s *Service) LogoutAll(ctx context.Context, userID string) error {
-	if err := s.access.RevokeAllForUser(ctx, userID); err != nil {
+	if err := s.access.RevokeAllAccessTokens(ctx, userID); err != nil {
 		return fmt.Errorf("auth: revoke all access tokens: %w", err)
 	}
-	if err := s.refresh.RevokeAllForUser(ctx, userID); err != nil {
+	if err := s.refresh.RevokeAllRefreshTokens(ctx, userID); err != nil {
 		return fmt.Errorf("auth: revoke all refresh tokens: %w", err)
 	}
 	return nil
 }
 
+// ListSessions implements Authenticator.
 func (s *Service) ListSessions(ctx context.Context, userID, currentRefreshHash string) ([]Session, error) {
 	sessions, err := s.refresh.ListSessionsByUser(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("auth: list sessions: %w", err)
 	}
-	// ListSessionsByUser returns sessions without knowledge of the caller's
-	// current token; mark the matching one as Current here.
 	for i, sess := range sessions {
 		if sess.ID == currentRefreshHash {
 			sessions[i].Current = true
@@ -355,6 +373,7 @@ func (s *Service) ListSessions(ctx context.Context, userID, currentRefreshHash s
 	return sessions, nil
 }
 
+// RevokeSession implements Authenticator.
 func (s *Service) RevokeSession(ctx context.Context, userID, sessionID string) error {
 	sessions, err := s.refresh.ListSessionsByUser(ctx, userID)
 	if err != nil {
@@ -362,26 +381,28 @@ func (s *Service) RevokeSession(ctx context.Context, userID, sessionID string) e
 	}
 	for _, sess := range sessions {
 		if sess.ID == sessionID {
-			return s.refresh.Revoke(ctx, sessionID)
+			return s.refresh.RevokeRefreshToken(ctx, sessionID)
 		}
 	}
 	return ErrNotFound
 }
 
-// — Credentials ———————————————————————————————————————————————————————————————
-
+// HashPassword implements Authenticator.
 func (s *Service) HashPassword(plain string) (string, error) {
 	return s.hasher.Hash(plain)
 }
 
+// VerifyPassword implements Authenticator.
 func (s *Service) VerifyPassword(plain, hash string) error {
 	return s.hasher.Verify(plain, hash)
 }
 
+// NeedsRehash implements Authenticator.
 func (s *Service) NeedsRehash(hash string) bool {
 	return s.hasher.NeedsRehash(hash)
 }
 
+// ValidatePasswordPolicy implements Authenticator.
 func (s *Service) ValidatePasswordPolicy(plain string) error {
 	if len(plain) < s.cfg.PasswordMinLen {
 		return ErrPasswordTooShort(s.cfg.PasswordMinLen)
@@ -389,8 +410,7 @@ func (s *Service) ValidatePasswordPolicy(plain string) error {
 	return nil
 }
 
-// — One-time tokens ———————————————————————————————————————————————————————————
-
+// IssueOTT implements Authenticator.
 func (s *Service) IssueOTT(ctx context.Context, userID string, kind OTTKind, ttl time.Duration) (string, error) {
 	raw := generateToken(32)
 	id, err := uuid.NewV7()
@@ -405,14 +425,15 @@ func (s *Service) IssueOTT(ctx context.Context, userID string, kind OTTKind, ttl
 		Hash:      hashToken(raw),
 		ExpiresAt: time.Now().Add(ttl),
 	}
-	if err := s.otts.Create(ctx, t); err != nil {
-		return "", fmt.Errorf("auth: create OTT: %w", err)
+	if err := s.otts.SaveOTT(ctx, t); err != nil {
+		return "", fmt.Errorf("auth: save OTT: %w", err)
 	}
 	return raw, nil
 }
 
+// ConsumeOTT implements Authenticator.
 func (s *Service) ConsumeOTT(ctx context.Context, raw string, kind OTTKind) (string, error) {
-	t, err := s.otts.FindByHash(ctx, hashToken(raw), kind)
+	t, err := s.otts.FindOTTByHash(ctx, hashToken(raw), kind)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			return "", ErrTokenInvalid
@@ -425,28 +446,29 @@ func (s *Service) ConsumeOTT(ctx context.Context, raw string, kind OTTKind) (str
 	if time.Now().After(t.ExpiresAt) {
 		return "", ErrTokenExpired
 	}
-	if err := s.otts.MarkUsed(ctx, t.ID); err != nil {
+	if err := s.otts.MarkOTTUsed(ctx, t.ID); err != nil {
 		return "", fmt.Errorf("auth: mark OTT used: %w", err)
 	}
 	return t.UserID, nil
 }
 
-// — Backup codes ——————————————————————————————————————————————————————————————
-
+// StoreBackupCodes implements Authenticator.
 func (s *Service) StoreBackupCodes(ctx context.Context, userID string, rawCodes []string) error {
 	hashes := make([]string, len(rawCodes))
 	for i, code := range rawCodes {
 		hashes[i] = hashToken(code)
 	}
-	return s.backup.Create(ctx, userID, hashes)
+	return s.backup.SaveBackupCodes(ctx, userID, hashes)
 }
 
+// DeleteBackupCodes implements Authenticator.
 func (s *Service) DeleteBackupCodes(ctx context.Context, userID string) error {
-	return s.backup.DeleteAllForUser(ctx, userID)
+	return s.backup.DeleteAllBackupCodes(ctx, userID)
 }
 
+// ValidateBackupCode implements Authenticator.
 func (s *Service) ValidateBackupCode(ctx context.Context, userID, code string) error {
-	bc, err := s.backup.FindByHash(ctx, userID, hashToken(code))
+	bc, err := s.backup.FindBackupCodeByHash(ctx, userID, hashToken(code))
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			return ErrBackupCodeInvalid
@@ -456,25 +478,25 @@ func (s *Service) ValidateBackupCode(ctx context.Context, userID, code string) e
 	if bc.UsedAt != nil {
 		return ErrBackupCodeInvalid
 	}
-	return s.backup.MarkUsed(ctx, bc.ID)
+	return s.backup.MarkBackupCodeUsed(ctx, bc.ID)
 }
 
-// — Rate limiting —————————————————————————————————————————————————————————————
-
+// CheckAttempts implements Authenticator.
 func (s *Service) CheckAttempts(ctx context.Context, key string) error {
 	return s.limiter.Check(ctx, key)
 }
 
+// RecordFailure implements Authenticator.
 func (s *Service) RecordFailure(ctx context.Context, key string) error {
 	return s.limiter.RecordFailure(ctx, key)
 }
 
+// ResetAttempts implements Authenticator.
 func (s *Service) ResetAttempts(ctx context.Context, key string) error {
 	return s.limiter.Reset(ctx, key)
 }
 
-// — Permissions ———————————————————————————————————————————————————————————————
-
+// GetPermissionsForUser implements Authenticator.
 func (s *Service) GetPermissionsForUser(ctx context.Context, userID string) ([]string, error) {
 	cached, ok, err := s.permCache.Get(ctx, userID)
 	if err != nil {
@@ -493,12 +515,12 @@ func (s *Service) GetPermissionsForUser(ctx context.Context, userID string) ([]s
 	return perms, nil
 }
 
+// InvalidatePermCache implements Authenticator.
 func (s *Service) InvalidatePermCache(ctx context.Context, userID string) error {
 	return s.permCache.Invalidate(ctx, userID)
 }
 
-// — TOTP ——————————————————————————————————————————————————————————————————————
-
+// GenerateTOTPSetup implements Authenticator.
 func (s *Service) GenerateTOTPSetup(_ context.Context, accountName string) (TOTPSetup, error) {
 	secret, qrURL, err := s.totp.GenerateKey("identity", accountName)
 	if err != nil {
@@ -511,11 +533,10 @@ func (s *Service) GenerateTOTPSetup(_ context.Context, accountName string) (TOTP
 	return TOTPSetup{Secret: secret, QRURL: qrURL, BackupCodes: codes}, nil
 }
 
+// ValidateTOTPCode implements Authenticator.
 func (s *Service) ValidateTOTPCode(secret, code string) bool {
 	return s.totp.ValidateCode(secret, code)
 }
-
-// — Internal helpers ——————————————————————————————————————————————————————————
 
 func (s *Service) issuePreAuth(ctx context.Context, userID string) (string, error) {
 	token := generateToken(32)

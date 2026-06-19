@@ -7,22 +7,29 @@ import "context"
 type OTTKind string
 
 const (
+	// OTTEmailVerification is issued when a new user registers and must confirm their email.
 	OTTEmailVerification OTTKind = "email_verification"
-	OTTPasswordReset     OTTKind = "password_reset"
-	OTTEmailChange       OTTKind = "email_change"
+
+	// OTTPasswordReset is issued when a user requests a forgotten-password flow.
+	OTTPasswordReset OTTKind = "password_reset"
+
+	// OTTEmailChange is issued when a user requests an email address change and
+	// must verify ownership of the new address.
+	OTTEmailChange OTTKind = "email_change"
 )
 
 // OTTStore persists single-use tokens for email verification and password reset.
-// Only hashes are stored; raw token values travel via email and are never persisted.
+// Only SHA-256 hashes are stored; raw token values travel via email and are
+// never persisted to the database.
 type OTTStore interface {
-	// Create persists a new one-time token. t.Hash must be set; t.Raw is ignored.
-	Create(ctx context.Context, t OneTimeToken) error
+	// SaveOTT persists a new one-time token. t.Hash must be set; t.Raw is ignored.
+	SaveOTT(ctx context.Context, t OneTimeToken) error
 
-	// FindByHash retrieves the token whose hash matches the given kind.
-	// Returns ErrNotFound when the hash is unknown.
-	FindByHash(ctx context.Context, hash string, kind OTTKind) (OneTimeToken, error)
+	// FindOTTByHash retrieves the token whose hash and kind both match.
+	// Returns ErrNotFound when the hash is unknown or the kind does not match.
+	FindOTTByHash(ctx context.Context, hash string, kind OTTKind) (OneTimeToken, error)
 
-	// MarkUsed stamps the token identified by id with the current time,
+	// MarkOTTUsed stamps the token identified by id with the current time,
 	// preventing replay. Returns ErrNotFound when the id is unknown.
-	MarkUsed(ctx context.Context, id string) error
+	MarkOTTUsed(ctx context.Context, id string) error
 }

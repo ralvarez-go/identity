@@ -1,7 +1,10 @@
-// Package postgres implements all Postgres-backed auth store ports in a
-// single Store type: AccessTokenStore, RefreshTokenStore, OTTStore,
-// BackupCodeStore, RoleStore, UserRoleStore, and PermissionStore.
-// SQL queries are embedded from the queries/ subdirectory via embed.FS.
+// Package postgres implements all Postgres-backed auth store ports in a single
+// Store type: AccessTokenStore, RefreshTokenStore, OTTStore, BackupCodeStore,
+// RoleStore, UserRoleStore, and PermissionStore.
+//
+// A single *Store value satisfies all seven interfaces; wire it once in main
+// and pass the same pointer wherever each interface is required (spec §7).
+// SQL queries are embedded at compile time from the queries/ subdirectory.
 package postgres
 
 import (
@@ -30,42 +33,45 @@ func mustQuery(name string) string {
 	return string(b)
 }
 
-// SQL strings loaded once at package init via mustQuery.
 var (
-	saveAccessTokenSQL        = mustQuery("save_access_token.sql")
-	isActiveAccessTokenSQL    = mustQuery("is_active_access_token.sql")
-	revokeAccessTokenSQL      = mustQuery("revoke_access_token.sql")
-	revokeAllAccessTokensSQL  = mustQuery("revoke_all_access_tokens.sql")
+	saveAccessTokenSQL       = mustQuery("save_access_token.sql")
+	isActiveAccessTokenSQL   = mustQuery("is_active_access_token.sql")
+	revokeAccessTokenSQL     = mustQuery("revoke_access_token.sql")
+	revokeAllAccessTokensSQL = mustQuery("revoke_all_access_tokens.sql")
+
 	saveRefreshTokenSQL       = mustQuery("save_refresh_token.sql")
 	findRefreshTokenByHashSQL = mustQuery("find_refresh_token_by_hash.sql")
 	revokeRefreshTokenSQL     = mustQuery("revoke_refresh_token.sql")
 	revokeAllRefreshTokensSQL = mustQuery("revoke_all_refresh_tokens.sql")
 	listSessionsByUserSQL     = mustQuery("list_sessions_by_user.sql")
 	rotateRefreshTokenSQL     = mustQuery("rotate_refresh_token.sql")
-	createOTTSQL              = mustQuery("create_ott.sql")
-	findOTTByHashSQL          = mustQuery("find_ott_by_hash.sql")
-	markOTTUsedSQL            = mustQuery("mark_ott_used.sql")
-	insertBackupCodeSQL       = mustQuery("insert_backup_code.sql")
-	findBackupCodeByHashSQL   = mustQuery("find_backup_code_by_hash.sql")
-	markBackupCodeUsedSQL     = mustQuery("mark_backup_code_used.sql")
-	deleteBackupCodesSQL      = mustQuery("delete_backup_codes_for_user.sql")
-	createRoleSQL             = mustQuery("create_role.sql")
-	getRoleByIDSQL            = mustQuery("get_role_by_id.sql")
-	getRoleByCodeSQL          = mustQuery("get_role_by_code.sql")
-	listRolesSQL              = mustQuery("list_roles.sql")
-	updateRoleSQL             = mustQuery("update_role.sql")
-	deleteRoleSQL             = mustQuery("delete_role.sql")
-	assignRoleToUserSQL       = mustQuery("assign_role_to_user.sql")
-	removeRoleFromUserSQL     = mustQuery("remove_role_from_user.sql")
-	listRolesForUserSQL       = mustQuery("list_roles_for_user.sql")
-	listPermissionsSQL        = mustQuery("list_permissions.sql")
-	listPermForRoleSQL        = mustQuery("list_permissions_for_role.sql")
-	getPermsForUserSQL        = mustQuery("get_permissions_for_user.sql")
-	setRolePermissionSQL      = mustQuery("set_role_permission.sql")
-	removeRolePermissionSQL   = mustQuery("remove_role_permission.sql")
-)
 
-// — Row types ----------------------------------------------------------------
+	createOTTSQL     = mustQuery("create_ott.sql")
+	findOTTByHashSQL = mustQuery("find_ott_by_hash.sql")
+	markOTTUsedSQL   = mustQuery("mark_ott_used.sql")
+
+	insertBackupCodeSQL     = mustQuery("insert_backup_code.sql")
+	findBackupCodeByHashSQL = mustQuery("find_backup_code_by_hash.sql")
+	markBackupCodeUsedSQL   = mustQuery("mark_backup_code_used.sql")
+	deleteBackupCodesSQL    = mustQuery("delete_backup_codes_for_user.sql")
+
+	createRoleSQL = mustQuery("create_role.sql")
+	getRoleByIDSQL   = mustQuery("get_role_by_id.sql")
+	getRoleByCodeSQL = mustQuery("get_role_by_code.sql")
+	listRolesSQL     = mustQuery("list_roles.sql")
+	updateRoleSQL    = mustQuery("update_role.sql")
+	deleteRoleSQL    = mustQuery("delete_role.sql")
+
+	assignRoleToUserSQL   = mustQuery("assign_role_to_user.sql")
+	removeRoleFromUserSQL = mustQuery("remove_role_from_user.sql")
+	listRolesForUserSQL   = mustQuery("list_roles_for_user.sql")
+
+	listPermissionsSQL      = mustQuery("list_permissions.sql")
+	listPermForRoleSQL      = mustQuery("list_permissions_for_role.sql")
+	getPermsForUserSQL      = mustQuery("get_permissions_for_user.sql")
+	setRolePermissionSQL    = mustQuery("set_role_permission.sql")
+	removeRolePermissionSQL = mustQuery("remove_role_permission.sql")
+)
 
 type refreshTokenRow struct {
 	ID            string     `db:"id"`
@@ -116,12 +122,9 @@ type sessionRow struct {
 	LastUsedAt time.Time `db:"last_used_at"`
 }
 
-// — Store --------------------------------------------------------------------
-
 // Store implements AccessTokenStore, RefreshTokenStore, OTTStore,
-// BackupCodeStore, RoleStore, UserRoleStore, and PermissionStore.
-// A single *Store value satisfies all seven interfaces; wire it once and
-// pass the same pointer wherever each interface is required.
+// BackupCodeStore, RoleStore, UserRoleStore, and PermissionStore backed by
+// PostgreSQL. A single *Store pointer satisfies all seven interfaces.
 type Store struct {
 	db *sqlx.DB
 }
@@ -132,9 +135,8 @@ func NewStore(db *sqlx.DB) *Store {
 	return &Store{db: db}
 }
 
-// — AccessTokenStore ---------------------------------------------------------
-
-func (s *Store) Save(ctx context.Context, t auth.AccessToken) error {
+// SaveAccessToken implements auth.AccessTokenStore.
+func (s *Store) SaveAccessToken(ctx context.Context, t auth.AccessToken) error {
 	_, err := s.db.ExecContext(ctx, saveAccessTokenSQL,
 		t.ID, t.UserID, t.Hash, t.ExpiresAt,
 	)
@@ -144,7 +146,8 @@ func (s *Store) Save(ctx context.Context, t auth.AccessToken) error {
 	return nil
 }
 
-func (s *Store) IsActive(ctx context.Context, id string) (bool, error) {
+// IsAccessTokenActive implements auth.AccessTokenStore.
+func (s *Store) IsAccessTokenActive(ctx context.Context, id string) (bool, error) {
 	var active bool
 	if err := s.db.GetContext(ctx, &active, isActiveAccessTokenSQL, id); err != nil {
 		return false, fmt.Errorf("postgres: is active access token: %w", err)
@@ -152,7 +155,8 @@ func (s *Store) IsActive(ctx context.Context, id string) (bool, error) {
 	return active, nil
 }
 
-func (s *Store) Revoke(ctx context.Context, id string) error {
+// RevokeAccessToken implements auth.AccessTokenStore.
+func (s *Store) RevokeAccessToken(ctx context.Context, id string) error {
 	_, err := s.db.ExecContext(ctx, revokeAccessTokenSQL, id)
 	if err != nil {
 		return fmt.Errorf("postgres: revoke access token: %w", err)
@@ -160,7 +164,8 @@ func (s *Store) Revoke(ctx context.Context, id string) error {
 	return nil
 }
 
-func (s *Store) RevokeAllForUser(ctx context.Context, userID string) error {
+// RevokeAllAccessTokens implements auth.AccessTokenStore.
+func (s *Store) RevokeAllAccessTokens(ctx context.Context, userID string) error {
 	_, err := s.db.ExecContext(ctx, revokeAllAccessTokensSQL, userID)
 	if err != nil {
 		return fmt.Errorf("postgres: revoke all access tokens: %w", err)
@@ -168,9 +173,8 @@ func (s *Store) RevokeAllForUser(ctx context.Context, userID string) error {
 	return nil
 }
 
-// — RefreshTokenStore --------------------------------------------------------
-
-func (s *Store) SaveRefresh(ctx context.Context, t auth.RefreshToken) error {
+// SaveRefreshToken implements auth.RefreshTokenStore.
+func (s *Store) SaveRefreshToken(ctx context.Context, t auth.RefreshToken) error {
 	_, err := s.db.ExecContext(ctx, saveRefreshTokenSQL,
 		t.ID, t.UserID, t.RotatedFromID, t.Hash,
 		t.UserAgent, t.IP, t.CreatedAt, t.ExpiresAt,
@@ -181,7 +185,8 @@ func (s *Store) SaveRefresh(ctx context.Context, t auth.RefreshToken) error {
 	return nil
 }
 
-func (s *Store) FindByHash(ctx context.Context, hash string) (auth.RefreshToken, error) {
+// FindRefreshTokenByHash implements auth.RefreshTokenStore.
+func (s *Store) FindRefreshTokenByHash(ctx context.Context, hash string) (auth.RefreshToken, error) {
 	var row refreshTokenRow
 	if err := s.db.GetContext(ctx, &row, findRefreshTokenByHashSQL, hash); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -202,7 +207,8 @@ func (s *Store) FindByHash(ctx context.Context, hash string) (auth.RefreshToken,
 	}, nil
 }
 
-func (s *Store) RevokeRefresh(ctx context.Context, id string) error {
+// RevokeRefreshToken implements auth.RefreshTokenStore.
+func (s *Store) RevokeRefreshToken(ctx context.Context, id string) error {
 	_, err := s.db.ExecContext(ctx, revokeRefreshTokenSQL, id)
 	if err != nil {
 		return fmt.Errorf("postgres: revoke refresh token: %w", err)
@@ -210,7 +216,8 @@ func (s *Store) RevokeRefresh(ctx context.Context, id string) error {
 	return nil
 }
 
-func (s *Store) RevokeAllRefreshForUser(ctx context.Context, userID string) error {
+// RevokeAllRefreshTokens implements auth.RefreshTokenStore.
+func (s *Store) RevokeAllRefreshTokens(ctx context.Context, userID string) error {
 	_, err := s.db.ExecContext(ctx, revokeAllRefreshTokensSQL, userID)
 	if err != nil {
 		return fmt.Errorf("postgres: revoke all refresh tokens: %w", err)
@@ -218,6 +225,7 @@ func (s *Store) RevokeAllRefreshForUser(ctx context.Context, userID string) erro
 	return nil
 }
 
+// ListSessionsByUser implements auth.RefreshTokenStore.
 func (s *Store) ListSessionsByUser(ctx context.Context, userID string) ([]auth.Session, error) {
 	var rows []sessionRow
 	if err := s.db.SelectContext(ctx, &rows, listSessionsByUserSQL, userID); err != nil {
@@ -236,7 +244,11 @@ func (s *Store) ListSessionsByUser(ctx context.Context, userID string) ([]auth.S
 	return sessions, nil
 }
 
-func (s *Store) Rotate(ctx context.Context, oldHash string, newToken auth.RefreshToken) error {
+// RotateRefreshToken implements auth.RefreshTokenStore.
+// The rotation is performed atomically by a CTE that UPDATE-revokes the old
+// token and INSERT-inserts the new one WHERE the old token exists. Zero rows
+// affected means the old token was already revoked, indicating token reuse.
+func (s *Store) RotateRefreshToken(ctx context.Context, oldHash string, newToken auth.RefreshToken) error {
 	result, err := s.db.ExecContext(ctx, rotateRefreshTokenSQL,
 		oldHash,
 		newToken.ID,
@@ -261,18 +273,18 @@ func (s *Store) Rotate(ctx context.Context, oldHash string, newToken auth.Refres
 	return nil
 }
 
-// — OTTStore -----------------------------------------------------------------
-
-func (s *Store) Create(ctx context.Context, t auth.OneTimeToken) error {
+// SaveOTT implements auth.OTTStore.
+func (s *Store) SaveOTT(ctx context.Context, t auth.OneTimeToken) error {
 	_, err := s.db.ExecContext(ctx, createOTTSQL,
 		t.ID, t.UserID, string(t.Kind), t.Hash, t.ExpiresAt,
 	)
 	if err != nil {
-		return fmt.Errorf("postgres: create OTT: %w", err)
+		return fmt.Errorf("postgres: save OTT: %w", err)
 	}
 	return nil
 }
 
+// FindOTTByHash implements auth.OTTStore.
 func (s *Store) FindOTTByHash(ctx context.Context, hash string, kind auth.OTTKind) (auth.OneTimeToken, error) {
 	var row ottRow
 	if err := s.db.GetContext(ctx, &row, findOTTByHashSQL, hash, string(kind)); err != nil {
@@ -291,6 +303,7 @@ func (s *Store) FindOTTByHash(ctx context.Context, hash string, kind auth.OTTKin
 	}, nil
 }
 
+// MarkOTTUsed implements auth.OTTStore.
 func (s *Store) MarkOTTUsed(ctx context.Context, id string) error {
 	_, err := s.db.ExecContext(ctx, markOTTUsedSQL, id)
 	if err != nil {
@@ -299,9 +312,10 @@ func (s *Store) MarkOTTUsed(ctx context.Context, id string) error {
 	return nil
 }
 
-// — BackupCodeStore ----------------------------------------------------------
-
-func (s *Store) CreateBackupCodes(ctx context.Context, userID string, hashes []string) error {
+// SaveBackupCodes implements auth.BackupCodeStore. Each hash is inserted as a
+// separate row within a single transaction; a UUID v7 primary key is generated
+// per row in Go.
+func (s *Store) SaveBackupCodes(ctx context.Context, userID string, hashes []string) error {
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("postgres: begin tx for backup codes: %w", err)
@@ -320,6 +334,7 @@ func (s *Store) CreateBackupCodes(ctx context.Context, userID string, hashes []s
 	return tx.Commit()
 }
 
+// FindBackupCodeByHash implements auth.BackupCodeStore.
 func (s *Store) FindBackupCodeByHash(ctx context.Context, userID, hash string) (auth.BackupCode, error) {
 	var row backupCodeRow
 	if err := s.db.GetContext(ctx, &row, findBackupCodeByHashSQL, userID, hash); err != nil {
@@ -336,6 +351,7 @@ func (s *Store) FindBackupCodeByHash(ctx context.Context, userID, hash string) (
 	}, nil
 }
 
+// MarkBackupCodeUsed implements auth.BackupCodeStore.
 func (s *Store) MarkBackupCodeUsed(ctx context.Context, id string) error {
 	_, err := s.db.ExecContext(ctx, markBackupCodeUsedSQL, id)
 	if err != nil {
@@ -344,6 +360,7 @@ func (s *Store) MarkBackupCodeUsed(ctx context.Context, id string) error {
 	return nil
 }
 
+// DeleteAllBackupCodes implements auth.BackupCodeStore.
 func (s *Store) DeleteAllBackupCodes(ctx context.Context, userID string) error {
 	_, err := s.db.ExecContext(ctx, deleteBackupCodesSQL, userID)
 	if err != nil {
@@ -352,8 +369,7 @@ func (s *Store) DeleteAllBackupCodes(ctx context.Context, userID string) error {
 	return nil
 }
 
-// — RoleStore ----------------------------------------------------------------
-
+// CreateRole implements auth.RoleStore.
 func (s *Store) CreateRole(ctx context.Context, r auth.Role) (auth.Role, error) {
 	now := time.Now()
 	var row roleRow
@@ -368,6 +384,7 @@ func (s *Store) CreateRole(ctx context.Context, r auth.Role) (auth.Role, error) 
 	return rowToRole(row), nil
 }
 
+// GetRoleByID implements auth.RoleStore.
 func (s *Store) GetRoleByID(ctx context.Context, id string) (auth.Role, error) {
 	var row roleRow
 	if err := s.db.GetContext(ctx, &row, getRoleByIDSQL, id); err != nil {
@@ -379,6 +396,7 @@ func (s *Store) GetRoleByID(ctx context.Context, id string) (auth.Role, error) {
 	return rowToRole(row), nil
 }
 
+// GetRoleByCode implements auth.RoleStore.
 func (s *Store) GetRoleByCode(ctx context.Context, code string) (auth.Role, error) {
 	var row roleRow
 	if err := s.db.GetContext(ctx, &row, getRoleByCodeSQL, code); err != nil {
@@ -390,6 +408,7 @@ func (s *Store) GetRoleByCode(ctx context.Context, code string) (auth.Role, erro
 	return rowToRole(row), nil
 }
 
+// ListRoles implements auth.RoleStore.
 func (s *Store) ListRoles(ctx context.Context) ([]auth.Role, error) {
 	var rows []roleRow
 	if err := s.db.SelectContext(ctx, &rows, listRolesSQL); err != nil {
@@ -402,6 +421,7 @@ func (s *Store) ListRoles(ctx context.Context) ([]auth.Role, error) {
 	return roles, nil
 }
 
+// UpdateRole implements auth.RoleStore.
 func (s *Store) UpdateRole(ctx context.Context, r auth.Role) (auth.Role, error) {
 	var row roleRow
 	if err := s.db.GetContext(ctx, &row, updateRoleSQL,
@@ -418,6 +438,7 @@ func (s *Store) UpdateRole(ctx context.Context, r auth.Role) (auth.Role, error) 
 	return rowToRole(row), nil
 }
 
+// DeleteRole implements auth.RoleStore.
 func (s *Store) DeleteRole(ctx context.Context, id string, deletedBy string) error {
 	_, err := s.db.ExecContext(ctx, deleteRoleSQL, id, deletedBy)
 	if err != nil {
@@ -426,8 +447,7 @@ func (s *Store) DeleteRole(ctx context.Context, id string, deletedBy string) err
 	return nil
 }
 
-// — UserRoleStore ------------------------------------------------------------
-
+// AssignRoleToUser implements auth.UserRoleStore.
 func (s *Store) AssignRoleToUser(ctx context.Context, userID, roleID string, grantedBy string) error {
 	_, err := s.db.ExecContext(ctx, assignRoleToUserSQL, userID, roleID, grantedBy)
 	if err != nil {
@@ -436,6 +456,7 @@ func (s *Store) AssignRoleToUser(ctx context.Context, userID, roleID string, gra
 	return nil
 }
 
+// RemoveRoleFromUser implements auth.UserRoleStore.
 func (s *Store) RemoveRoleFromUser(ctx context.Context, userID, roleID string) error {
 	_, err := s.db.ExecContext(ctx, removeRoleFromUserSQL, userID, roleID)
 	if err != nil {
@@ -444,6 +465,7 @@ func (s *Store) RemoveRoleFromUser(ctx context.Context, userID, roleID string) e
 	return nil
 }
 
+// ListRolesForUser implements auth.UserRoleStore.
 func (s *Store) ListRolesForUser(ctx context.Context, userID string) ([]auth.Role, error) {
 	var rows []roleRow
 	if err := s.db.SelectContext(ctx, &rows, listRolesForUserSQL, userID); err != nil {
@@ -456,8 +478,7 @@ func (s *Store) ListRolesForUser(ctx context.Context, userID string) ([]auth.Rol
 	return roles, nil
 }
 
-// — PermissionStore ----------------------------------------------------------
-
+// ListPermissions implements auth.PermissionStore.
 func (s *Store) ListPermissions(ctx context.Context) ([]auth.Permission, error) {
 	var rows []permRow
 	if err := s.db.SelectContext(ctx, &rows, listPermissionsSQL); err != nil {
@@ -466,6 +487,7 @@ func (s *Store) ListPermissions(ctx context.Context) ([]auth.Permission, error) 
 	return rowsToPerms(rows), nil
 }
 
+// ListPermissionsForRole implements auth.PermissionStore.
 func (s *Store) ListPermissionsForRole(ctx context.Context, roleID string) ([]auth.Permission, error) {
 	var rows []permRow
 	if err := s.db.SelectContext(ctx, &rows, listPermForRoleSQL, roleID); err != nil {
@@ -474,6 +496,7 @@ func (s *Store) ListPermissionsForRole(ctx context.Context, roleID string) ([]au
 	return rowsToPerms(rows), nil
 }
 
+// GetPermissionsForUser implements auth.PermissionStore.
 func (s *Store) GetPermissionsForUser(ctx context.Context, userID string) ([]string, error) {
 	var codes []string
 	if err := s.db.SelectContext(ctx, &codes, getPermsForUserSQL, userID); err != nil {
@@ -482,6 +505,7 @@ func (s *Store) GetPermissionsForUser(ctx context.Context, userID string) ([]str
 	return codes, nil
 }
 
+// SetRolePermission implements auth.PermissionStore.
 func (s *Store) SetRolePermission(ctx context.Context, roleID, permID string) error {
 	_, err := s.db.ExecContext(ctx, setRolePermissionSQL, roleID, permID)
 	if err != nil {
@@ -490,6 +514,7 @@ func (s *Store) SetRolePermission(ctx context.Context, roleID, permID string) er
 	return nil
 }
 
+// RemoveRolePermission implements auth.PermissionStore.
 func (s *Store) RemoveRolePermission(ctx context.Context, roleID, permID string) error {
 	_, err := s.db.ExecContext(ctx, removeRolePermissionSQL, roleID, permID)
 	if err != nil {
@@ -497,8 +522,6 @@ func (s *Store) RemoveRolePermission(ctx context.Context, roleID, permID string)
 	}
 	return nil
 }
-
-// — Helpers ------------------------------------------------------------------
 
 func rowToRole(r roleRow) auth.Role {
 	return auth.Role{ID: r.ID, Code: r.Code, Name: r.Name, Description: r.Description}
