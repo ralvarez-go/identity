@@ -1,0 +1,59 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/ralvarezdev/identity/auth"
+	"github.com/ralvarezdev/identity/user"
+)
+
+// RequestPasswordReset issues a password-reset OTT for the account matching
+// emailAddr and sends it by email. Always returns success — even when no
+// account exists — to prevent email enumeration.
+func (a *App) RequestPasswordReset(ctx context.Context, emailAddr string) error {
+	u, err := a.users.GetByEmail(ctx, emailAddr)
+	if err != nil {
+		if errors.Is(err, user.ErrNotFound) {
+			return nil
+		}
+		return fmt.Errorf("app: request password reset: %w", err)
+	}
+
+	rawOTT, err := a.authn.IssueOTT(ctx, u.ID, auth.OTTPasswordReset, a.cfg.PasswordResetTTL)
+	if err != nil {
+		return fmt.Errorf("app: request password reset: issue OTT: %w", err)
+	}
+
+	return sendText(ctx, a.mailer, emailAddr, "Reset your password",
+		"Use this token to reset your password: "+rawOTT)
+}
+
+// ResetPassword validates rawToken, sets newPassword as the account's
+// credential, and revokes all existing sessions.
+func (a *App) ResetPassword(ctx context.Context, rawToken, newPassword string) error {
+	if err := a.authn.ValidatePasswordPolicy(newPassword); err != nil {
+		return err
+	}
+
+	userID, err := a.authn.ConsumeOTT(ctx, rawToken, auth.OTTPasswordReset)
+	if err != nil {
+		return err
+	}
+
+	hash, err := a.authn.HashPassword(newPassword)
+	if err != nil {
+		return fmt.Errorf("app: reset password: hash: %w", err)
+	}
+
+	if err := a.users.SetPasswordHash(ctx, userID, hash); err != nil {
+		return fmt.Errorf("app: reset password: set hash: %w", err)
+	}
+
+	if err := a.authn.LogoutAll(ctx, userID); err != nil {
+		return fmt.Errorf("app: reset password: logout all: %w", err)
+	}
+
+	return nil
+}

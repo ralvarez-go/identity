@@ -1,0 +1,44 @@
+package cache
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+)
+
+const preAuthKeyPrefix = "preauth:"
+
+// PreAuth implements auth.PreAuthStore backed by Valkey/Redis.
+// Tokens are raw (not hashed) because they are short-lived and consumed once.
+type PreAuth struct {
+	client *redis.Client
+}
+
+// NewPreAuth constructs a PreAuth store using the provided Redis client.
+func NewPreAuth(client *redis.Client) *PreAuth {
+	return &PreAuth{client: client}
+}
+
+// Set stores token → userID with the given TTL.
+func (c *PreAuth) Set(ctx context.Context, token, userID string, ttl time.Duration) error {
+	return c.client.Set(ctx, preAuthKeyPrefix+token, userID, ttl).Err()
+}
+
+// Get retrieves the userID mapped to token. Returns ok=false on miss.
+func (c *PreAuth) Get(ctx context.Context, token string) (string, bool, error) {
+	userID, err := c.client.Get(ctx, preAuthKeyPrefix+token).Result()
+	if err != nil {
+		if err == redis.Nil {
+			return "", false, nil
+		}
+		return "", false, fmt.Errorf("cache: get pre-auth: %w", err)
+	}
+	return userID, true, nil
+}
+
+// Delete removes token from the store, consuming it.
+func (c *PreAuth) Delete(ctx context.Context, token string) error {
+	return c.client.Del(ctx, preAuthKeyPrefix+token).Err()
+}

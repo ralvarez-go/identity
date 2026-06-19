@@ -1,0 +1,81 @@
+package auth
+
+import (
+	"context"
+	"time"
+)
+
+// RoleStore manages Role entities. Roles are soft-deleted so audit trails
+// and foreign key references remain intact.
+type RoleStore interface {
+	// CreateRole persists a new role. Returns ErrRoleCodeTaken when the code
+	// is already in use by a non-deleted role.
+	CreateRole(ctx context.Context, r Role) (Role, error)
+
+	// GetRoleByID retrieves a non-deleted role by primary key.
+	// Returns ErrRoleNotFound when absent.
+	GetRoleByID(ctx context.Context, id string) (Role, error)
+
+	// GetRoleByCode retrieves a non-deleted role by its unique code.
+	// Returns ErrRoleNotFound when absent.
+	GetRoleByCode(ctx context.Context, code string) (Role, error)
+
+	// ListRoles returns all non-deleted roles.
+	ListRoles(ctx context.Context) ([]Role, error)
+
+	// UpdateRole applies changes to an existing role's name, code, or description.
+	UpdateRole(ctx context.Context, r Role) (Role, error)
+
+	// DeleteRole soft-deletes the role. deletedBy records the actor for audit.
+	DeleteRole(ctx context.Context, id string, deletedBy string) error
+}
+
+// UserRoleStore manages role membership for users.
+type UserRoleStore interface {
+	// AssignRoleToUser grants roleID to userID. grantedBy records the actor.
+	// No-ops when the assignment already exists.
+	AssignRoleToUser(ctx context.Context, userID, roleID string, grantedBy string) error
+
+	// RemoveRoleFromUser revokes roleID from userID.
+	RemoveRoleFromUser(ctx context.Context, userID, roleID string) error
+
+	// ListRolesForUser returns all roles currently assigned to userID.
+	ListRolesForUser(ctx context.Context, userID string) ([]Role, error)
+}
+
+// PermissionStore manages Permission entities and their assignment to roles.
+// Permissions are seed data — they do not have a creation flow in the
+// management UI; they are defined at deploy time and granted to roles.
+type PermissionStore interface {
+	// ListPermissions returns all permissions defined in the system.
+	ListPermissions(ctx context.Context) ([]Permission, error)
+
+	// ListPermissionsForRole returns the permissions granted to roleID.
+	ListPermissionsForRole(ctx context.Context, roleID string) ([]Permission, error)
+
+	// GetPermissionsForUser resolves the full permission set for a user by
+	// joining role memberships → permissions. Returns codes (e.g. "orders:read").
+	GetPermissionsForUser(ctx context.Context, userID string) ([]string, error)
+
+	// SetRolePermission grants permID to roleID. No-ops if already granted.
+	SetRolePermission(ctx context.Context, roleID, permID string) error
+
+	// RemoveRolePermission revokes permID from roleID.
+	RemoveRolePermission(ctx context.Context, roleID, permID string) error
+}
+
+// PermCachePort caches a user's resolved permission set on the hot path.
+// The cache is invalidated whenever a role or permission assignment changes
+// for the affected user. Backed by Valkey/Redis.
+type PermCachePort interface {
+	// Set stores the permission set for userID with the given TTL.
+	Set(ctx context.Context, userID string, perms []string, ttl time.Duration) error
+
+	// Get retrieves the cached permission set for userID.
+	// Returns ok=false (and no error) on a cache miss.
+	Get(ctx context.Context, userID string) (perms []string, ok bool, err error)
+
+	// Invalidate removes the cached permission set for userID, forcing the
+	// next call to GetPermissionsForUser to hit the database.
+	Invalidate(ctx context.Context, userID string) error
+}

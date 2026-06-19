@@ -1,0 +1,228 @@
+package user
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// UserService is the user account management port. Single-domain operations
+// live here; cross-domain flows (register, reset password) live in app/.
+//
+// Password hashing belongs to auth.PasswordHasher — this service stores and
+// retrieves the already-computed hash and never calls a crypto library.
+type UserService interface {
+	// Create registers a new user in StatusPending.
+	// Returns ErrEmailTaken when the address is already registered.
+	Create(ctx context.Context, email Email, passwordHash, name string) (User, error)
+
+	// GetByID retrieves a non-deleted user.
+	// Returns ErrNotFound when absent.
+	GetByID(ctx context.Context, id string) (User, error)
+
+	// GetByEmail retrieves a non-deleted user by email.
+	// Returns ErrNotFound when absent.
+	GetByEmail(ctx context.Context, email string) (User, error)
+
+	// MarkVerified transitions the user from pending → active (email confirmed).
+	MarkVerified(ctx context.Context, id string) error
+
+	// SetPasswordHash replaces the stored password hash.
+	// Called by auth after a successful password change or reset.
+	SetPasswordHash(ctx context.Context, id, hash string) error
+
+	// RequestEmailChange records newEmail as a pending change.
+	// The caller must send a verification OTT before calling ConfirmEmailChange.
+	RequestEmailChange(ctx context.Context, id, newEmail string) error
+
+	// ConfirmEmailChange swaps the live email with the pending email and
+	// clears the pending field.
+	ConfirmEmailChange(ctx context.Context, id string) error
+
+	// UpdateProfile updates non-credential profile fields (name, etc.).
+	UpdateProfile(ctx context.Context, id, name string) error
+
+	// SetTOTPSecret stores the TOTP secret. The secret is stored but not
+	// activated until EnableTOTP is called with a valid first code.
+	SetTOTPSecret(ctx context.Context, id, secret string) error
+
+	// EnableTOTP activates TOTP for the user.
+	EnableTOTP(ctx context.Context, id string) error
+
+	// ClearTOTP removes the TOTP secret and disables 2FA.
+	// Called by app/totp.go after password confirmation.
+	ClearTOTP(ctx context.Context, id string) error
+
+	// Suspend transitions the user from active → suspended.
+	Suspend(ctx context.Context, id string) error
+
+	// Reactivate transitions the user from suspended → active.
+	Reactivate(ctx context.Context, id string) error
+
+	// Delete soft-deletes the user and scrubs PII.
+	Delete(ctx context.Context, id string) error
+}
+
+// Service is the concrete implementation of UserService.
+type Service struct {
+	store UserStore
+}
+
+// NewService constructs a Service backed by the given UserStore.
+func NewService(store UserStore) *Service {
+	return &Service{store: store}
+}
+
+func (s *Service) Create(ctx context.Context, em Email, passwordHash, name string) (User, error) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return User{}, fmt.Errorf("user: generate id: %w", err)
+	}
+	now := time.Now()
+	u := User{
+		ID:           id.String(),
+		Email:        em,
+		Name:         name,
+		PasswordHash: passwordHash,
+		Status:       StatusPending,
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	}
+	if err := s.store.Save(ctx, u); err != nil {
+		return User{}, err
+	}
+	return u, nil
+}
+
+func (s *Service) GetByID(ctx context.Context, id string) (User, error) {
+	return s.store.FindByID(ctx, id)
+}
+
+func (s *Service) GetByEmail(ctx context.Context, email string) (User, error) {
+	return s.store.FindByEmail(ctx, email)
+}
+
+func (s *Service) MarkVerified(ctx context.Context, id string) error {
+	u, err := s.store.FindByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := u.Activate(time.Now()); err != nil {
+		return err
+	}
+	return s.store.Update(ctx, u)
+}
+
+func (s *Service) SetPasswordHash(ctx context.Context, id, hash string) error {
+	u, err := s.store.FindByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	u.PasswordHash = hash
+	u.UpdatedAt = time.Now()
+	return s.store.Update(ctx, u)
+}
+
+func (s *Service) RequestEmailChange(ctx context.Context, id, newEmail string) error {
+	u, err := s.store.FindByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	u.PendingEmail = &newEmail
+	u.UpdatedAt = time.Now()
+	return s.store.Update(ctx, u)
+}
+
+func (s *Service) ConfirmEmailChange(ctx context.Context, id string) error {
+	u, err := s.store.FindByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if u.PendingEmail == nil {
+		return fmt.Errorf("user: no pending email change for %s", id)
+	}
+	em, err := NewEmail(*u.PendingEmail)
+	if err != nil {
+		return err
+	}
+	u.Email = em
+	u.PendingEmail = nil
+	u.UpdatedAt = time.Now()
+	return s.store.Update(ctx, u)
+}
+
+func (s *Service) UpdateProfile(ctx context.Context, id, name string) error {
+	u, err := s.store.FindByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	u.Name = name
+	u.UpdatedAt = time.Now()
+	return s.store.Update(ctx, u)
+}
+
+func (s *Service) SetTOTPSecret(ctx context.Context, id, secret string) error {
+	u, err := s.store.FindByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	u.TOTPSecret = secret
+	u.UpdatedAt = time.Now()
+	return s.store.Update(ctx, u)
+}
+
+func (s *Service) EnableTOTP(ctx context.Context, id string) error {
+	u, err := s.store.FindByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	u.TOTPEnabled = true
+	u.UpdatedAt = time.Now()
+	return s.store.Update(ctx, u)
+}
+
+func (s *Service) ClearTOTP(ctx context.Context, id string) error {
+	u, err := s.store.FindByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	u.TOTPSecret = ""
+	u.TOTPEnabled = false
+	u.UpdatedAt = time.Now()
+	return s.store.Update(ctx, u)
+}
+
+func (s *Service) Suspend(ctx context.Context, id string) error {
+	u, err := s.store.FindByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := u.Suspend(time.Now()); err != nil {
+		return err
+	}
+	return s.store.Update(ctx, u)
+}
+
+func (s *Service) Reactivate(ctx context.Context, id string) error {
+	u, err := s.store.FindByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := u.Reactivate(time.Now()); err != nil {
+		return err
+	}
+	return s.store.Update(ctx, u)
+}
+
+func (s *Service) Delete(ctx context.Context, id string) error {
+	u, err := s.store.FindByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := u.Delete(time.Now()); err != nil {
+		return err
+	}
+	return s.store.Update(ctx, u)
+}

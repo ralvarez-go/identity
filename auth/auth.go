@@ -1,0 +1,164 @@
+// Package auth owns authentication, session lifecycle, TOTP/2FA, and RBAC.
+// It declares all driven ports as Go interfaces; concrete implementations live
+// in adapter subpackages (jwt/, password/, totp/, postgres/, cache/).
+//
+// Dependency rule: auth never imports the user package. The seam is the
+// UserLookup port (lookup.go), satisfied by an ACL adapter in internal/acl/.
+package auth
+
+import (
+	"errors"
+	"fmt"
+	"time"
+)
+
+// Sentinel errors — wrap one of these in HTTP handlers to map to status codes.
+var (
+	ErrInvalidCredentials = errors.New("auth: invalid credentials")
+	ErrTokenExpired       = errors.New("auth: token expired")
+	ErrTokenRevoked       = errors.New("auth: token revoked")
+	ErrTokenInvalid       = errors.New("auth: token invalid")
+	ErrTokenUsed          = errors.New("auth: token already used")
+	// ErrTokenReuse signals that a refresh token was presented after already
+	// being rotated — a strong signal of token theft. On receipt, the caller
+	// must revoke every token in the user's rotation lineage.
+	ErrTokenReuse         = errors.New("auth: refresh token reuse detected")
+	ErrLockedOut          = errors.New("auth: too many failed attempts")
+	ErrUserInactive       = errors.New("auth: account inactive or unverified")
+	ErrNotFound           = errors.New("auth: not found")
+	ErrEmailTaken         = errors.New("auth: email already taken")
+	ErrRoleNotFound       = errors.New("auth: role not found")
+	ErrRoleCodeTaken      = errors.New("auth: role code already taken")
+	ErrTOTPInvalid        = errors.New("auth: invalid TOTP or backup code")
+	ErrTOTPAlreadyEnabled = errors.New("auth: TOTP already enabled")
+	ErrTOTPNotEnabled     = errors.New("auth: TOTP not enabled")
+	ErrBackupCodeInvalid  = errors.New("auth: backup code invalid or already used")
+)
+
+// PasswordPolicy is the domain rule for acceptable passwords.
+// minLen is checked by Service.ValidatePasswordPolicy; this error is returned
+// when the plain-text password is too short.
+func ErrPasswordTooShort(min int) error {
+	return fmt.Errorf("auth: password must be at least %d characters", min)
+}
+
+// UserIdentity is auth's narrow view of a user — NOT user.User.
+// It contains only the fields the auth domain needs to make decisions.
+type UserIdentity struct {
+	ID           string
+	PasswordHash string
+	TOTPSecret   string
+	TOTPEnabled  bool
+	Verified     bool
+	Disabled     bool
+}
+
+// Claims carries verified assertions extracted from a valid access token.
+// TokenID is the JWT jti claim used for per-token revocation lookups.
+type Claims struct {
+	Subject string
+	UserID  string
+	TokenID string // jti — passed to AccessTokenStore.IsActive
+}
+
+// AccessToken represents one issued access credential.
+// Raw is the signed JWT returned to the client; it is transient and never
+// persisted. Hash is SHA-256(Raw) and is the only value stored in the DB.
+type AccessToken struct {
+	ID        string
+	UserID    string
+	Raw       string // transient — never persisted
+	Hash      string // SHA-256(Raw)
+	ExpiresAt time.Time
+	RevokedAt *time.Time
+}
+
+// DeviceInfo carries the caller's device context, stored with the refresh
+// token so ListSessions can show a meaningful "manage your devices" view.
+type DeviceInfo struct {
+	UserAgent string
+	IP        string
+}
+
+// RefreshToken represents one session. RotatedFromID tracks the replacement
+// lineage for token-reuse detection.
+// Raw is the opaque random value returned to the client; Hash is stored.
+type RefreshToken struct {
+	ID            string
+	UserID        string
+	RotatedFromID *string
+	Raw           string // transient — never persisted
+	Hash          string // SHA-256(Raw)
+	UserAgent     string
+	IP            string
+	CreatedAt     time.Time
+	ExpiresAt     time.Time
+	RevokedAt     *time.Time
+}
+
+// Session is the safe, user-facing projection of an active RefreshToken,
+// suitable for display in a "manage your devices" UI.
+type Session struct {
+	ID         string
+	UserAgent  string
+	IP         string
+	CreatedAt  time.Time
+	LastUsedAt time.Time
+	Current    bool
+}
+
+// TokenPair holds the raw credentials returned to a client on successful auth.
+// Both values are never stored; only their hashes are persisted.
+type TokenPair struct {
+	Access  string // raw JWT
+	Refresh string // raw opaque token
+}
+
+type (
+	// OneTimeToken is a single-use credential for email verification or password reset.
+	// Raw is the plain-text token included in emails; Hash is the stored value.
+	OneTimeToken struct {
+		ID        string
+		UserID    string
+		Kind      OTTKind
+		Raw       string // transient — never persisted
+		Hash      string // SHA-256(Raw)
+		ExpiresAt time.Time
+		UsedAt    *time.Time
+	}
+
+	// BackupCode is a single-use TOTP recovery code.
+	// Raw codes are shown to the user exactly once at generation time.
+	BackupCode struct {
+		ID     string
+		UserID string
+		Hash   string // SHA-256(raw code)
+		UsedAt *time.Time
+	}
+
+	// TOTPSetup is returned by GenerateTOTPSetup. The caller must store Secret
+	// (via user.UserService.SetTOTPSecret) and persist BackupCodes hashes
+	// (via Authenticator.StoreBackupCodes) before the setup can be activated.
+	// BackupCodes contains the raw codes shown once to the user.
+	TOTPSetup struct {
+		Secret      string
+		QRURL       string
+		BackupCodes []string // raw codes — show once, never store raw
+	}
+
+	// Role is an RBAC role entity identified by a human-readable code.
+	Role struct {
+		ID          string
+		Code        string
+		Name        string
+		Description *string
+	}
+
+	// Permission is an RBAC permission entity identified by a code string
+	// (e.g. "orders:read", "products:write").
+	Permission struct {
+		ID          string
+		Code        string
+		Description *string
+	}
+)
