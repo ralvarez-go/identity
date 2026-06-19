@@ -10,7 +10,6 @@ import (
 	"github.com/pquerna/otp/totp"
 )
 
-const backupCodeAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
 // Adapter implements auth.TOTPPort.
 type Adapter struct{}
@@ -26,7 +25,7 @@ func (a *Adapter) GenerateKey(issuer, accountName string) (secret, qrURL string,
 		AccountName: accountName,
 		Algorithm:   otp.AlgorithmSHA1,
 		Digits:      otp.DigitsSix,
-		Period:      30,
+		Period:      TOTPPeriod,
 	})
 	if err != nil {
 		return "", "", fmt.Errorf("totp: generate key: %w", err)
@@ -40,12 +39,12 @@ func (a *Adapter) ValidateCode(secret, code string) bool {
 	return totp.Validate(code, secret)
 }
 
-// GenerateBackupCodes returns n cryptographically random 8-character
-// alphanumeric codes intended for single-use TOTP recovery.
+// GenerateBackupCodes returns n cryptographically random backup codes
+// intended for single-use TOTP recovery.
 func (a *Adapter) GenerateBackupCodes(n int) ([]string, error) {
 	codes := make([]string, n)
 	for i := range codes {
-		code, err := randomAlphanumeric(8)
+		code, err := randomAlphanumeric(BackupCodeLength)
 		if err != nil {
 			return nil, fmt.Errorf("totp: generate backup code: %w", err)
 		}
@@ -56,13 +55,13 @@ func (a *Adapter) GenerateBackupCodes(n int) ([]string, error) {
 
 func randomAlphanumeric(n int) (string, error) {
 	b := make([]byte, n)
-	limit := big.NewInt(int64(len(backupCodeAlphabet)))
+	limit := big.NewInt(int64(len(BackupCodeAlphabet)))
 	for i := range b {
 		idx, err := rand.Int(rand.Reader, limit)
 		if err != nil {
 			return "", err
 		}
-		b[i] = backupCodeAlphabet[idx.Int64()]
+		b[i] = BackupCodeAlphabet[idx.Int64()]
 	}
 	return string(b), nil
 }

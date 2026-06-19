@@ -83,7 +83,7 @@ func (i *Issuer) IssueRefresh(_ context.Context, userID string, device auth.Devi
 	if err != nil {
 		return auth.RefreshToken{}, fmt.Errorf("jwt: generate refresh token id: %w", err)
 	}
-	raw, err := randomToken(32)
+	raw, err := randomToken(auth.TokenLength)
 	if err != nil {
 		return auth.RefreshToken{}, fmt.Errorf("jwt: generate refresh token: %w", err)
 	}

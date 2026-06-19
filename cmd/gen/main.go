@@ -20,8 +20,22 @@ import (
 )
 
 const (
+	// Directory and file paths.
 	migrationsDir = "migrations"
 	schemaFile    = "schema.sql"
+	sqlExtension  = ".sql"
+	schemaComment = "-- "
+
+	// Goose migration markers.
+	gooseUpMarker   = "-- +goose Up"
+	gooseDownMarker = "-- +goose Down"
+
+	// sqlc command and arguments.
+	sqlcCommand = "sqlc"
+	generateArg = "generate"
+
+	// File permission for schema.sql.
+	schemaFilePermission = 0o644
 )
 
 func main() {
@@ -39,7 +53,7 @@ func run() error {
 
 	var paths []string
 	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), ".sql") {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), sqlExtension) {
 			paths = append(paths, filepath.Join(migrationsDir, e.Name()))
 		}
 	}
@@ -51,17 +65,17 @@ func run() error {
 		if err != nil {
 			return fmt.Errorf("parse %s: %w", p, err)
 		}
-		schema.WriteString("-- " + filepath.Base(p) + "\n")
+		schema.WriteString(schemaComment + filepath.Base(p) + "\n")
 		schema.WriteString(up)
 		schema.WriteByte('\n')
 	}
 
-	if err := os.WriteFile(schemaFile, schema.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile(schemaFile, schema.Bytes(), schemaFilePermission); err != nil {
 		return fmt.Errorf("write %s: %w", schemaFile, err)
 	}
 	defer os.Remove(schemaFile)
 
-	cmd := exec.Command("sqlc", "generate")
+	cmd := exec.Command(sqlcCommand, generateArg)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
@@ -71,8 +85,8 @@ func run() error {
 	return nil
 }
 
-// extractUp returns the SQL lines between "-- +goose Up" and "-- +goose Down"
-// (or EOF if there is no Down section).
+// extractUp returns the SQL lines between the goose Up and Down markers
+// (or EOF if there is no Down marker).
 func extractUp(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -85,9 +99,9 @@ func extractUp(path string) (string, error) {
 	for scanner.Scan() {
 		line := scanner.Text()
 		switch strings.TrimSpace(line) {
-		case "-- +goose Up":
+		case gooseUpMarker:
 			inUp = true
-		case "-- +goose Down":
+		case gooseDownMarker:
 			return buf.String(), nil
 		default:
 			if inUp {

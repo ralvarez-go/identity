@@ -7,7 +7,7 @@ import (
 	"github.com/ralvarezdev/identity/auth"
 )
 
-// GenerateTOTP generates a new TOTP key and 10 backup codes for userID.
+// GenerateTOTP generates a new TOTP key and backup codes for userID.
 // Returns the full TOTPSetup (secret + QR URL + raw backup codes).
 // The raw backup codes are shown to the user exactly once; after this call
 // the hashes are stored and the originals are gone.

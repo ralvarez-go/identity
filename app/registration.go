@@ -39,8 +39,8 @@ func (a *App) Register(ctx context.Context, emailAddr, password, name string) er
 		return fmt.Errorf("app: register: issue OTT: %w", err)
 	}
 
-	return sendText(ctx, a.mailer, emailAddr, "Verify your email address",
-		"Use this token to verify your email: "+rawOTT)
+	return sendText(ctx, a.mailer, emailAddr, EmailVerifySubject,
+		EmailVerifyBody+rawOTT)
 }
 
 // VerifyEmail validates a verification OTT and marks the account as verified.
@@ -74,8 +74,8 @@ func (a *App) ResendVerification(ctx context.Context, emailAddr string) error {
 		return fmt.Errorf("app: resend verification: issue OTT: %w", err)
 	}
 
-	return sendText(ctx, a.mailer, emailAddr, "Verify your email address",
-		"Use this token to verify your email: "+rawOTT)
+	return sendText(ctx, a.mailer, emailAddr, EmailVerifySubject,
+		EmailVerifyBody+rawOTT)
 }
 
 // sendText is a thin helper that constructs an email.Message from plain-text

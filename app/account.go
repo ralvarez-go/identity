@@ -49,8 +49,8 @@ func (a *App) RequestEmailChange(ctx context.Context, userID, newEmailAddr strin
 		return fmt.Errorf("app: request email change: issue OTT: %w", err)
 	}
 
-	return sendText(ctx, a.mailer, newEmailAddr, "Confirm your new email address",
-		"Use this token to confirm your new email: "+rawOTT)
+	return sendText(ctx, a.mailer, newEmailAddr, EmailChangeSubject,
+		EmailChangeBody+rawOTT)
 }
 
 // ConfirmEmailChange validates the OTT, swaps the pending email into the live

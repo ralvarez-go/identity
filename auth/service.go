@@ -412,7 +412,7 @@ func (s *Service) ValidatePasswordPolicy(plain string) error {
 
 // IssueOTT implements Authenticator.
 func (s *Service) IssueOTT(ctx context.Context, userID string, kind OTTKind, ttl time.Duration) (string, error) {
-	raw := generateToken(32)
+	raw := generateToken(TokenLength)
 	id, err := uuid.NewV7()
 	if err != nil {
 		return "", fmt.Errorf("auth: generate OTT id: %w", err)
@@ -522,11 +522,11 @@ func (s *Service) InvalidatePermCache(ctx context.Context, userID string) error 
 
 // GenerateTOTPSetup implements Authenticator.
 func (s *Service) GenerateTOTPSetup(_ context.Context, accountName string) (TOTPSetup, error) {
-	secret, qrURL, err := s.totp.GenerateKey("identity", accountName)
+	secret, qrURL, err := s.totp.GenerateKey(TOTPIssuer, accountName)
 	if err != nil {
 		return TOTPSetup{}, fmt.Errorf("auth: generate TOTP key: %w", err)
 	}
-	codes, err := s.totp.GenerateBackupCodes(10)
+	codes, err := s.totp.GenerateBackupCodes(DefaultBackupCodeCount)
 	if err != nil {
 		return TOTPSetup{}, fmt.Errorf("auth: generate backup codes: %w", err)
 	}
@@ -539,7 +539,7 @@ func (s *Service) ValidateTOTPCode(secret, code string) bool {
 }
 
 func (s *Service) issuePreAuth(ctx context.Context, userID string) (string, error) {
-	token := generateToken(32)
+	token := generateToken(TokenLength)
 	if err := s.preAuth.Set(ctx, token, userID, s.cfg.PreAuthTTL); err != nil {
 		return "", fmt.Errorf("auth: set pre-auth token: %w", err)
 	}

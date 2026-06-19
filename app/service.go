@@ -34,16 +34,16 @@ type Config struct {
 
 func (c *Config) setDefaults() {
 	if c.EmailVerifyTTL == 0 {
-		c.EmailVerifyTTL = 24 * time.Hour
+		c.EmailVerifyTTL = DefaultEmailVerifyTTL
 	}
 	if c.PasswordResetTTL == 0 {
-		c.PasswordResetTTL = time.Hour
+		c.PasswordResetTTL = DefaultPasswordResetTTL
 	}
 	if c.EmailChangeTTL == 0 {
-		c.EmailChangeTTL = 24 * time.Hour
+		c.EmailChangeTTL = DefaultEmailChangeTTL
 	}
 	if c.AdminRole == "" {
-		c.AdminRole = "admin"
+		c.AdminRole = DefaultAdminRole
 	}
 }
 

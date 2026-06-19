@@ -14,8 +14,7 @@ func hashToken(raw string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// generateToken generates a cryptographically random URL-safe token
-// from n random bytes (n=32 gives 256 bits of entropy).
+// generateToken generates a cryptographically random URL-safe token of fixed length.
 func generateToken(n int) string {
 	b := make([]byte, n)
 	if _, err := rand.Read(b); err != nil {
