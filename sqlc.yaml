@@ -1,7 +1,7 @@
 version: "2"
 sql:
   - engine: "postgresql"
-    schema: "schema/"
+    schema: "schema.sql"
     queries: "user/postgres/queries/"
     gen:
       go:
@@ -13,7 +13,7 @@ sql:
             go_type: "string"
 
   - engine: "postgresql"
-    schema: "schema/"
+    schema: "schema.sql"
     queries: "auth/postgres/queries/"
     gen:
       go:
