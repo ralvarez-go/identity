@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -91,6 +92,71 @@ func (s *Store) FindByEmail(ctx context.Context, email string) (user.User, error
 		return user.User{}, fmt.Errorf("postgres: find user by email: %w", err)
 	}
 	return rowToUser(row)
+}
+
+// FindByIDs implements user.UserStore.
+func (s *Store) FindByIDs(ctx context.Context, ids []string) ([]user.User, error) {
+	if len(ids) == 0 {
+		return []user.User{}, nil
+	}
+	rows, err := s.q.FindUsersByIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: find users by ids: %w", err)
+	}
+	return rowsToUsers(rows)
+}
+
+// ListUsers implements user.UserStore.
+func (s *Store) ListUsers(ctx context.Context, limit, offset int) ([]user.User, error) {
+	rows, err := s.q.ListUsers(ctx, udb.ListUsersParams{
+		PageLimit:  int32(limit),
+		PageOffset: int32(offset),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("postgres: list users: %w", err)
+	}
+	return rowsToUsers(rows)
+}
+
+// CountUsers implements user.UserStore.
+func (s *Store) CountUsers(ctx context.Context) (int, error) {
+	n, err := s.q.CountUsers(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("postgres: count users: %w", err)
+	}
+	return int(n), nil
+}
+
+// SearchByEmail implements user.UserStore.
+func (s *Store) SearchByEmail(ctx context.Context, prefix string, limit int) ([]user.User, error) {
+	rows, err := s.q.SearchUsersByEmail(ctx, udb.SearchUsersByEmailParams{
+		EmailPattern: likePrefix(prefix),
+		ResultLimit:  int32(limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("postgres: search users by email: %w", err)
+	}
+	return rowsToUsers(rows)
+}
+
+// likePrefix builds a case-insensitive LIKE pattern matching values that start
+// with raw, escaping the LIKE metacharacters so user input cannot inject
+// wildcards. The backslash is PostgreSQL's default ILIKE escape character.
+func likePrefix(raw string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(raw) + "%"
+}
+
+func rowsToUsers(rows []udb.User) ([]user.User, error) {
+	users := make([]user.User, 0, len(rows))
+	for _, r := range rows {
+		u, err := rowToUser(r)
+		if err != nil {
+			return nil, err
+		}
+		users = append(users, u)
+	}
+	return users, nil
 }
 
 func rowToUser(r udb.User) (user.User, error) {

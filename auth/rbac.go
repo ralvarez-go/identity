@@ -44,9 +44,18 @@ type UserRoleStore interface {
 }
 
 // PermissionStore manages Permission entities and their assignment to roles.
-// Permissions are seed data — they do not have a creation flow in the
-// management UI; they are defined at deploy time and granted to roles.
+// Permissions are seed data: defined at deploy time and granted to roles. They
+// are created idempotently through CreatePermission (e.g. from a consuming app's
+// EnsurePermissions bootstrap) rather than via an interactive management UI.
 type PermissionStore interface {
+	// CreatePermission persists a new permission. Returns ErrPermissionCodeTaken
+	// when the code is already in use.
+	CreatePermission(ctx context.Context, p Permission) (Permission, error)
+
+	// GetPermissionByCode retrieves a permission by its unique code.
+	// Returns ErrPermissionNotFound when absent.
+	GetPermissionByCode(ctx context.Context, code string) (Permission, error)
+
 	// ListPermissions returns all permissions defined in the system.
 	ListPermissions(ctx context.Context) ([]Permission, error)
 

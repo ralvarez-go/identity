@@ -5,9 +5,15 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/google/uuid"
+
 	"github.com/ralvarezdev/identity/auth"
 	"github.com/ralvarezdev/identity/user"
 )
+
+// defaultAdminRoleName is the human-readable name used when EnsureAdmin has to
+// create the admin role because it was not pre-seeded.
+const defaultAdminRoleName = "Administrator"
 
 // EnsureAdmin is an idempotent bootstrap operation: it creates an admin user
 // with emailAddr + password and assigns the admin role (cfg.AdminRole) on
@@ -48,12 +54,9 @@ func (a *App) EnsureAdmin(ctx context.Context, emailAddr, password string) error
 		return fmt.Errorf("app: ensure admin: mark verified: %w", verifyErr)
 	}
 
-	role, err := a.roles.GetRoleByCode(ctx, a.cfg.AdminRole)
+	role, err := a.ensureRole(ctx, a.cfg.AdminRole, defaultAdminRoleName, nil)
 	if err != nil {
-		if errors.Is(err, auth.ErrRoleNotFound) {
-			return fmt.Errorf("app: ensure admin: role %q not found — seed roles first", a.cfg.AdminRole)
-		}
-		return fmt.Errorf("app: ensure admin: get role: %w", err)
+		return fmt.Errorf("app: ensure admin: resolve role: %w", err)
 	}
 
 	if err := a.uroles.AssignRoleToUser(ctx, u.ID, role.ID, u.ID); err != nil {
@@ -61,4 +64,33 @@ func (a *App) EnsureAdmin(ctx context.Context, emailAddr, password string) error
 	}
 
 	return nil
+}
+
+// ensureRole returns the role identified by code, creating it on first use when
+// it does not yet exist. This makes EnsureAdmin and EnsureRole self-sufficient:
+// they no longer require the role to be pre-seeded, and work for custom codes.
+// A concurrent creation race resolves to the winning row via a re-fetch.
+func (a *App) ensureRole(ctx context.Context, code, name string, description *string) (auth.Role, error) {
+	role, err := a.roles.GetRoleByCode(ctx, code)
+	if err == nil {
+		return role, nil
+	}
+	if !errors.Is(err, auth.ErrRoleNotFound) {
+		return auth.Role{}, err
+	}
+
+	id, idErr := uuid.NewV7()
+	if idErr != nil {
+		return auth.Role{}, fmt.Errorf("generate role id: %w", idErr)
+	}
+
+	role, err = a.roles.CreateRole(ctx, auth.Role{ID: id.String(), Code: code, Name: name, Description: description})
+	if errors.Is(err, auth.ErrRoleCodeTaken) {
+		// Lost a creation race; the role now exists — fetch it.
+		return a.roles.GetRoleByCode(ctx, code)
+	}
+	if err != nil {
+		return auth.Role{}, err
+	}
+	return role, nil
 }

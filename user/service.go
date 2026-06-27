@@ -26,6 +26,21 @@ type UserService interface {
 	// Returns ErrNotFound when absent.
 	GetByEmail(ctx context.Context, email string) (User, error)
 
+	// GetByIDs retrieves the non-deleted users whose IDs are in ids. Missing IDs
+	// are absent from the result; order is unspecified.
+	GetByIDs(ctx context.Context, ids []string) ([]User, error)
+
+	// List returns non-deleted users ordered newest-first, paginated by limit
+	// and offset.
+	List(ctx context.Context, limit, offset int) ([]User, error)
+
+	// Count returns the total number of non-deleted users.
+	Count(ctx context.Context) (int, error)
+
+	// SearchByEmail returns non-deleted users whose email starts with the given
+	// case-insensitive prefix, capped at limit.
+	SearchByEmail(ctx context.Context, prefix string, limit int) ([]User, error)
+
 	// MarkVerified transitions the user from pending → active (email confirmed).
 	MarkVerified(ctx context.Context, id string) error
 
@@ -102,6 +117,22 @@ func (s *Service) GetByID(ctx context.Context, id string) (User, error) {
 
 func (s *Service) GetByEmail(ctx context.Context, email string) (User, error) {
 	return s.store.FindByEmail(ctx, email)
+}
+
+func (s *Service) GetByIDs(ctx context.Context, ids []string) ([]User, error) {
+	return s.store.FindByIDs(ctx, ids)
+}
+
+func (s *Service) List(ctx context.Context, limit, offset int) ([]User, error) {
+	return s.store.ListUsers(ctx, limit, offset)
+}
+
+func (s *Service) Count(ctx context.Context) (int, error) {
+	return s.store.CountUsers(ctx)
+}
+
+func (s *Service) SearchByEmail(ctx context.Context, prefix string, limit int) ([]User, error) {
+	return s.store.SearchByEmail(ctx, prefix, limit)
 }
 
 func (s *Service) MarkVerified(ctx context.Context, id string) error {

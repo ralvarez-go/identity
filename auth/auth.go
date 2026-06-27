@@ -22,17 +22,19 @@ var (
 	// ErrTokenReuse signals that a refresh token was presented after already
 	// being rotated — a strong signal of token theft. On receipt, the caller
 	// must revoke every token in the user's rotation lineage.
-	ErrTokenReuse         = errors.New("auth: refresh token reuse detected")
-	ErrLockedOut          = errors.New("auth: too many failed attempts")
-	ErrUserInactive       = errors.New("auth: account inactive or unverified")
-	ErrNotFound           = errors.New("auth: not found")
-	ErrEmailTaken         = errors.New("auth: email already taken")
-	ErrRoleNotFound       = errors.New("auth: role not found")
-	ErrRoleCodeTaken      = errors.New("auth: role code already taken")
-	ErrTOTPInvalid        = errors.New("auth: invalid TOTP or backup code")
-	ErrTOTPAlreadyEnabled = errors.New("auth: TOTP already enabled")
-	ErrTOTPNotEnabled     = errors.New("auth: TOTP not enabled")
-	ErrBackupCodeInvalid  = errors.New("auth: backup code invalid or already used")
+	ErrTokenReuse          = errors.New("auth: refresh token reuse detected")
+	ErrLockedOut           = errors.New("auth: too many failed attempts")
+	ErrUserInactive        = errors.New("auth: account inactive or unverified")
+	ErrNotFound            = errors.New("auth: not found")
+	ErrEmailTaken          = errors.New("auth: email already taken")
+	ErrRoleNotFound        = errors.New("auth: role not found")
+	ErrRoleCodeTaken       = errors.New("auth: role code already taken")
+	ErrPermissionNotFound  = errors.New("auth: permission not found")
+	ErrPermissionCodeTaken = errors.New("auth: permission code already taken")
+	ErrTOTPInvalid         = errors.New("auth: invalid TOTP or backup code")
+	ErrTOTPAlreadyEnabled  = errors.New("auth: TOTP already enabled")
+	ErrTOTPNotEnabled      = errors.New("auth: TOTP not enabled")
+	ErrBackupCodeInvalid   = errors.New("auth: backup code invalid or already used")
 )
 
 // ErrPasswordTooShort returns an error describing the minimum password length requirement.
@@ -43,14 +45,27 @@ func ErrPasswordTooShort(minLen int) error {
 }
 
 // UserIdentity is auth's narrow view of a user — NOT user.User.
-// It contains only the fields the auth domain needs to make decisions.
+// It contains only the fields the auth domain needs to make decisions, plus the
+// display attributes (Email, Name) used to build the UserInfo returned on a
+// successful authentication.
 type UserIdentity struct {
 	ID           string
+	Email        string
+	Name         string
 	PasswordHash string
 	TOTPSecret   string
 	TOTPEnabled  bool
 	Verified     bool
 	Disabled     bool
+}
+
+// UserInfo is the client-safe projection of a user returned alongside a
+// successful authentication, so callers can render the signed-in user without a
+// second lookup. It deliberately excludes all credential material.
+type UserInfo struct {
+	ID    string
+	Email string
+	Name  string
 }
 
 // Claims carries verified assertions extracted from a valid access token.

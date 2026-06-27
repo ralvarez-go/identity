@@ -401,6 +401,34 @@ func (s *Store) ListRolesForUser(ctx context.Context, userID string) ([]auth.Rol
 	return roles, nil
 }
 
+// CreatePermission implements auth.PermissionStore.
+func (s *Store) CreatePermission(ctx context.Context, p auth.Permission) (auth.Permission, error) {
+	row, err := s.q.CreatePermission(ctx, adb.CreatePermissionParams{
+		ID:          p.ID,
+		Code:        p.Code,
+		Description: textOrNull(p.Description),
+	})
+	if err != nil {
+		if isUniqueViolation(err) {
+			return auth.Permission{}, auth.ErrPermissionCodeTaken
+		}
+		return auth.Permission{}, fmt.Errorf("postgres: create permission: %w", err)
+	}
+	return auth.Permission{ID: row.ID, Code: row.Code, Description: textToPtr(row.Description)}, nil
+}
+
+// GetPermissionByCode implements auth.PermissionStore.
+func (s *Store) GetPermissionByCode(ctx context.Context, code string) (auth.Permission, error) {
+	row, err := s.q.GetPermissionByCode(ctx, code)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return auth.Permission{}, auth.ErrPermissionNotFound
+		}
+		return auth.Permission{}, fmt.Errorf("postgres: get permission by code: %w", err)
+	}
+	return auth.Permission{ID: row.ID, Code: row.Code, Description: textToPtr(row.Description)}, nil
+}
+
 // ListPermissions implements auth.PermissionStore.
 func (s *Store) ListPermissions(ctx context.Context) ([]auth.Permission, error) {
 	rows, err := s.q.ListPermissions(ctx)

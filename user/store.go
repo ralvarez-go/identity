@@ -19,4 +19,20 @@ type UserStore interface {
 	// FindByEmail retrieves a non-deleted user by email address.
 	// Returns ErrNotFound when no match is found.
 	FindByEmail(ctx context.Context, email string) (User, error)
+
+	// FindByIDs retrieves the non-deleted users whose IDs are in ids. Missing or
+	// deleted IDs are simply absent from the result; order is unspecified. An
+	// empty ids slice yields an empty result without querying.
+	FindByIDs(ctx context.Context, ids []string) ([]User, error)
+
+	// ListUsers returns non-deleted users ordered newest-first, paginated by
+	// limit and offset.
+	ListUsers(ctx context.Context, limit, offset int) ([]User, error)
+
+	// CountUsers returns the total number of non-deleted users.
+	CountUsers(ctx context.Context) (int, error)
+
+	// SearchByEmail returns non-deleted users whose email starts with the given
+	// case-insensitive prefix, capped at limit.
+	SearchByEmail(ctx context.Context, prefix string, limit int) ([]User, error)
 }

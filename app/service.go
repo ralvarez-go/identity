@@ -21,6 +21,11 @@ import (
 // Config holds all timing/policy parameters for the application layer and
 // embeds the auth-domain config so a single struct can be passed to New.
 type Config struct {
+	// EmailComposer builds the verification, password-reset, and email-change
+	// messages. Supply a LinkEmailComposer (or a custom one) to control the
+	// action link, subject, and body. Defaults to DefaultEmailComposer, which
+	// mails the raw token — fine for development, not for production UX.
+	EmailComposer    EmailComposer
 	AdminRole        string
 	Auth             auth.Config
 	EmailVerifyTTL   time.Duration
@@ -41,17 +46,21 @@ func (c *Config) setDefaults() {
 	if c.AdminRole == "" {
 		c.AdminRole = DefaultAdminRole
 	}
+	if c.EmailComposer == nil {
+		c.EmailComposer = DefaultEmailComposer{}
+	}
 }
 
 // App orchestrates identity use-cases. All methods are safe for concurrent use.
 type App struct {
-	users  user.UserService
-	authn  auth.Authenticator
-	roles  auth.RoleStore
-	uroles auth.UserRoleStore
-	perms  auth.PermissionStore
-	mailer email.Mailer
-	cfg    Config
+	users   user.UserService
+	authn   auth.Authenticator
+	roles   auth.RoleStore
+	uroles  auth.UserRoleStore
+	perms   auth.PermissionStore
+	mailer  email.Mailer
+	compose EmailComposer
+	cfg     Config
 }
 
 // New wires all identity ports into an App ready for use.
@@ -87,12 +96,13 @@ func New(
 		cfg.Auth,
 	)
 	return &App{
-		users:  userSvc,
-		authn:  authn,
-		roles:  roleStore,
-		uroles: userRoleS,
-		perms:  permStore,
-		mailer: mailer,
-		cfg:    cfg,
+		users:   userSvc,
+		authn:   authn,
+		roles:   roleStore,
+		uroles:  userRoleS,
+		perms:   permStore,
+		mailer:  mailer,
+		compose: cfg.EmailComposer,
+		cfg:     cfg,
 	}
 }

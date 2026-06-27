@@ -1,0 +1,119 @@
+package app
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/ralvarezdev/identity/user"
+)
+
+// FindUserByEmail returns the active account matching emailAddr. Returns
+// user.ErrNotFound when no account has that address. Intended for consumer
+// features that resolve a user from an email — e.g. sharing a resource with
+// another account — so callers need not depend on the user service directly.
+func (a *App) FindUserByEmail(ctx context.Context, emailAddr string) (user.User, error) {
+	return a.users.GetByEmail(ctx, emailAddr)
+}
+
+// GetUser returns the account with the given id. Returns user.ErrNotFound when
+// the account is absent or soft-deleted.
+func (a *App) GetUser(ctx context.Context, id string) (user.User, error) {
+	return a.users.GetByID(ctx, id)
+}
+
+// GetUsersByIDs resolves a set of user IDs to their accounts in one round trip.
+// Missing or deleted IDs are simply absent from the result. Useful for
+// rendering lists that reference users by ID (e.g. who a resource is shared
+// with) without an N+1 lookup.
+func (a *App) GetUsersByIDs(ctx context.Context, ids []string) ([]user.User, error) {
+	return a.users.GetByIDs(ctx, ids)
+}
+
+// ListUsers returns a page of accounts, newest first. limit is clamped to
+// [1, MaxUserPageSize] and offset is floored at 0. Pair with CountUsers for
+// pagination metadata. Intended for admin user-management screens.
+func (a *App) ListUsers(ctx context.Context, limit, offset int) ([]user.User, error) {
+	return a.users.List(ctx, clampLimit(limit, DefaultUserPageSize), maxInt(offset, 0))
+}
+
+// CountUsers returns the total number of non-deleted accounts.
+func (a *App) CountUsers(ctx context.Context) (int, error) {
+	return a.users.Count(ctx)
+}
+
+// SearchUsersByEmail returns accounts whose email starts with prefix
+// (case-insensitive), capped at MaxUserSearchResults. Intended for "share with"
+// autocompletes. An empty prefix returns the first page of users by email.
+func (a *App) SearchUsersByEmail(ctx context.Context, prefix string) ([]user.User, error) {
+	return a.users.SearchByEmail(ctx, prefix, MaxUserSearchResults)
+}
+
+// CreateUser provisions a new account on behalf of an administrator. Unlike
+// Register, the account is created already verified (active) and no confirmation
+// email is sent, because an admin is asserting the address on the user's behalf.
+// Returns user.ErrEmailTaken when the address is already in use, or a password
+// policy error when the password is too weak. Assign roles afterward with
+// AssignRoleToUser.
+func (a *App) CreateUser(ctx context.Context, emailAddr, password, name string) (user.User, error) {
+	if err := a.authn.ValidatePasswordPolicy(password); err != nil {
+		return user.User{}, err
+	}
+	hash, err := a.authn.HashPassword(password)
+	if err != nil {
+		return user.User{}, fmt.Errorf("app: create user: hash password: %w", err)
+	}
+
+	em, err := user.NewEmail(emailAddr)
+	if err != nil {
+		return user.User{}, err
+	}
+
+	u, err := a.users.Create(ctx, em, hash, name)
+	if err != nil {
+		return user.User{}, err
+	}
+	if err := a.users.MarkVerified(ctx, u.ID); err != nil {
+		return user.User{}, fmt.Errorf("app: create user: mark verified: %w", err)
+	}
+	u.Status = user.StatusActive
+	return u, nil
+}
+
+// UpdateUserName changes a user's display name. Administrative counterpart to a
+// user's own profile update.
+func (a *App) UpdateUserName(ctx context.Context, userID, name string) error {
+	return a.users.UpdateProfile(ctx, userID, name)
+}
+
+// AdminDeleteUser soft-deletes an account without requiring the user's password,
+// scrubbing PII and revoking all sessions. This is the administrative
+// counterpart to DeleteAccount (which a user calls on themselves with their
+// password).
+func (a *App) AdminDeleteUser(ctx context.Context, userID string) error {
+	if err := a.users.Delete(ctx, userID); err != nil {
+		return fmt.Errorf("app: admin delete user: %w", err)
+	}
+	if err := a.authn.LogoutAll(ctx, userID); err != nil {
+		return fmt.Errorf("app: admin delete user: logout all: %w", err)
+	}
+	return nil
+}
+
+// clampLimit returns n bounded to [1, MaxUserPageSize], defaulting to fallback
+// when n is non-positive.
+func clampLimit(n, fallback int) int {
+	if n <= 0 {
+		n = fallback
+	}
+	if n > MaxUserPageSize {
+		return MaxUserPageSize
+	}
+	return n
+}
+
+func maxInt(a, b int) int {
+	if a < b {
+		return b
+	}
+	return a
+}

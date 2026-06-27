@@ -14,6 +14,7 @@ import (
 // or backup code. When NeedsTwoFA is false, Pair holds the issued credentials.
 type AuthResult struct {
 	Pair         *TokenPair
+	User         *UserInfo
 	PreAuthToken string
 	NeedsTwoFA   bool
 }
@@ -39,8 +40,9 @@ type Authenticator interface {
 	Authenticate(ctx context.Context, email, password string, device DeviceInfo) (AuthResult, error)
 
 	// CompleteTwoFA exchanges a PreAuthToken and a TOTP code (or backup code)
-	// for a real TokenPair, consuming the pre-auth token.
-	CompleteTwoFA(ctx context.Context, preAuthToken, code string, device DeviceInfo) (TokenPair, error)
+	// for a real TokenPair, consuming the pre-auth token. The returned
+	// AuthResult carries the issued Pair and the authenticated User.
+	CompleteTwoFA(ctx context.Context, preAuthToken, code string, device DeviceInfo) (AuthResult, error)
 
 	// ValidateAccess verifies the JWT signature and checks revocation.
 	// Returns Claims on success; ErrTokenExpired or ErrTokenRevoked on failure.
@@ -226,36 +228,46 @@ func (s *Service) Authenticate(ctx context.Context, email, password string, devi
 	if err != nil {
 		return AuthResult{}, err
 	}
-	return AuthResult{Pair: &pair}, nil
+	return AuthResult{Pair: &pair, User: userInfoFrom(identity)}, nil
 }
 
 // CompleteTwoFA implements Authenticator.
-func (s *Service) CompleteTwoFA(ctx context.Context, preAuthToken, code string, device DeviceInfo) (TokenPair, error) {
+func (s *Service) CompleteTwoFA(ctx context.Context, preAuthToken, code string, device DeviceInfo) (AuthResult, error) {
 	userID, ok, err := s.preAuth.Get(ctx, preAuthToken)
 	if err != nil {
-		return TokenPair{}, fmt.Errorf("auth: get pre-auth: %w", err)
+		return AuthResult{}, fmt.Errorf("auth: get pre-auth: %w", err)
 	}
 	if !ok {
-		return TokenPair{}, ErrTokenInvalid
+		return AuthResult{}, ErrTokenInvalid
 	}
 
 	identity, err := s.lookup.FindByID(ctx, userID)
 	if err != nil {
-		return TokenPair{}, err
+		return AuthResult{}, err
 	}
 
 	validTOTP := identity.TOTPEnabled && s.totp.ValidateCode(identity.TOTPSecret, code)
 	if !validTOTP {
-		if err := s.ValidateBackupCode(ctx, userID, code); err != nil {
-			return TokenPair{}, ErrTOTPInvalid
+		if err = s.ValidateBackupCode(ctx, userID, code); err != nil {
+			return AuthResult{}, ErrTOTPInvalid
 		}
 	}
 
-	if err := s.preAuth.Delete(ctx, preAuthToken); err != nil {
-		return TokenPair{}, fmt.Errorf("auth: consume pre-auth: %w", err)
+	if err = s.preAuth.Delete(ctx, preAuthToken); err != nil {
+		return AuthResult{}, fmt.Errorf("auth: consume pre-auth: %w", err)
 	}
 
-	return s.IssueTokenPair(ctx, userID, device)
+	pair, err := s.IssueTokenPair(ctx, userID, device)
+	if err != nil {
+		return AuthResult{}, err
+	}
+	return AuthResult{Pair: &pair, User: userInfoFrom(identity)}, nil
+}
+
+// userInfoFrom projects auth's internal UserIdentity to the client-safe
+// UserInfo returned in an AuthResult.
+func userInfoFrom(u UserIdentity) *UserInfo {
+	return &UserInfo{ID: u.ID, Email: u.Email, Name: u.Name}
 }
 
 // ValidateAccess implements Authenticator.

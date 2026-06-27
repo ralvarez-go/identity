@@ -26,8 +26,7 @@ func (a *App) RequestPasswordReset(ctx context.Context, emailAddr string) error 
 		return fmt.Errorf("app: request password reset: issue OTT: %w", err)
 	}
 
-	return sendText(ctx, a.mailer, emailAddr, PasswordResetSubject,
-		PasswordResetBody+rawOTT)
+	return a.sendComposed(ctx, emailAddr, rawOTT, a.compose.PasswordReset)
 }
 
 // ResetPassword validates rawToken, sets newPassword as the account's

@@ -47,6 +47,8 @@ func (a *userLookupAdapter) FindByID(ctx context.Context, id string) (auth.UserI
 func toIdentity(u user.User) auth.UserIdentity {
 	return auth.UserIdentity{
 		ID:           u.ID,
+		Email:        u.Email.String(),
+		Name:         u.Name,
 		PasswordHash: u.PasswordHash,
 		TOTPSecret:   u.TOTPSecret,
 		TOTPEnabled:  u.TOTPEnabled,

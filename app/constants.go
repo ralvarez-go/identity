@@ -13,6 +13,18 @@ const (
 	// DefaultAdminRole is the default admin role code.
 	DefaultAdminRole = "admin"
 
+	// defaultTokenParam is the query-parameter name LinkEmailComposer uses to
+	// carry a one-time token when none is configured.
+	defaultTokenParam = "token"
+
+	// DefaultUserPageSize is the page size ListUsers applies when the caller
+	// passes a non-positive limit.
+	DefaultUserPageSize = 50
+	// MaxUserPageSize caps the number of users ListUsers will return in one page.
+	MaxUserPageSize = 200
+	// MaxUserSearchResults caps the number of matches SearchUsersByEmail returns.
+	MaxUserSearchResults = 20
+
 	// EmailVerifySubject is the email subject for verification messages.
 	EmailVerifySubject   = "Verify your email address"
 	EmailVerifyBody      = "Use this token to verify your email: "

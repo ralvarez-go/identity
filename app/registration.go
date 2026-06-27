@@ -39,8 +39,7 @@ func (a *App) Register(ctx context.Context, emailAddr, password, name string) er
 		return fmt.Errorf("app: register: issue OTT: %w", err)
 	}
 
-	return sendText(ctx, a.mailer, emailAddr, EmailVerifySubject,
-		EmailVerifyBody+rawOTT)
+	return a.sendComposed(ctx, emailAddr, rawOTT, a.compose.VerifyEmail)
 }
 
 // VerifyEmail validates a verification OTT and marks the account as verified.
@@ -74,21 +73,20 @@ func (a *App) ResendVerification(ctx context.Context, emailAddr string) error {
 		return fmt.Errorf("app: resend verification: issue OTT: %w", err)
 	}
 
-	return sendText(ctx, a.mailer, emailAddr, EmailVerifySubject,
-		EmailVerifyBody+rawOTT)
+	return a.sendComposed(ctx, emailAddr, rawOTT, a.compose.VerifyEmail)
 }
 
-// sendText is a thin helper that constructs an email.Message from plain-text
-// parameters and calls mailer.Send. Email addresses coming from the DB have
-// already been validated by user.NewEmail, so NewAddress errors are internal.
-func sendText(ctx context.Context, mailer email.Mailer, toAddr, subject, body string) error {
+// sendComposed builds a message via the configured EmailComposer and sends it.
+// Email addresses coming from the DB have already been validated by
+// user.NewEmail, so NewAddress errors here are internal.
+func (a *App) sendComposed(
+	ctx context.Context,
+	toAddr, token string,
+	build func(email.Address, string) email.Message,
+) error {
 	to, err := email.NewAddress(toAddr, "")
 	if err != nil {
 		return fmt.Errorf("app: send email: bad address %q: %w", toAddr, err)
 	}
-	return mailer.Send(ctx, email.Message{
-		To:      []email.Address{to},
-		Subject: subject,
-		Text:    body,
-	})
+	return a.mailer.Send(ctx, build(to, token))
 }
