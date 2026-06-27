@@ -5,6 +5,16 @@ import (
 	"time"
 )
 
+// RoleCode identifies a role by its unique code. The two built-in codes are
+// seeded by migration 004; custom codes may be added via EnsureRole at
+// application startup.
+type RoleCode string
+
+const (
+	RoleCodeAdmin  RoleCode = "admin"
+	RoleCodeMember RoleCode = "member"
+)
+
 // RoleStore manages Role entities. Roles are soft-deleted so audit trails
 // and foreign key references remain intact.
 type RoleStore interface {

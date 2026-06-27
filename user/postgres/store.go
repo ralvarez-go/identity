@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	ipg "github.com/ralvarezdev/identity/internal/pg"
 	"github.com/ralvarezdev/identity/user"
 	udb "github.com/ralvarezdev/identity/user/postgres/db"
 )
@@ -43,7 +43,7 @@ func (s *Store) Save(ctx context.Context, u user.User) error {
 		UpdatedAt:    pgtype.Timestamptz{Time: u.UpdatedAt, Valid: true},
 	})
 	if err != nil {
-		if isUniqueViolation(err) {
+		if ipg.IsUniqueViolation(err) {
 			return user.ErrEmailTaken
 		}
 		return fmt.Errorf("postgres: save user: %w", err)
@@ -211,9 +211,4 @@ func tsToPtr(t pgtype.Timestamptz) *time.Time {
 		return nil
 	}
 	return &t.Time
-}
-
-func isUniqueViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }

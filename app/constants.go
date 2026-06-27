@@ -1,6 +1,10 @@
 package app
 
-import "time"
+import (
+	"time"
+
+	"github.com/ralvarezdev/identity/auth"
+)
 
 const (
 	// DefaultEmailVerifyTTL is the default TTL for email verification tokens.
@@ -10,8 +14,10 @@ const (
 	// DefaultEmailChangeTTL is the default TTL for email change tokens.
 	DefaultEmailChangeTTL = 24 * time.Hour
 
-	// DefaultAdminRole is the default admin role code.
-	DefaultAdminRole = "admin"
+	// DefaultAdminRole is the default admin role code used by EnsureAdmin and Config.
+	DefaultAdminRole auth.RoleCode = auth.RoleCodeAdmin
+	// DefaultMemberRole is the default member role code seeded on first boot.
+	DefaultMemberRole auth.RoleCode = auth.RoleCodeMember
 
 	// defaultTokenParam is the query-parameter name LinkEmailComposer uses to
 	// carry a one-time token when none is configured.

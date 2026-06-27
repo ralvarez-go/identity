@@ -54,7 +54,7 @@ func (a *App) EnsureAdmin(ctx context.Context, emailAddr, password string) error
 		return fmt.Errorf("app: ensure admin: mark verified: %w", verifyErr)
 	}
 
-	role, err := a.ensureRole(ctx, a.cfg.AdminRole, defaultAdminRoleName, nil)
+	role, err := a.ensureRole(ctx, string(a.cfg.AdminRole), defaultAdminRoleName, nil)
 	if err != nil {
 		return fmt.Errorf("app: ensure admin: resolve role: %w", err)
 	}

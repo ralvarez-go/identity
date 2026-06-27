@@ -15,12 +15,12 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ralvarezdev/identity/auth"
 	adb "github.com/ralvarezdev/identity/auth/postgres/db"
+	ipg "github.com/ralvarezdev/identity/internal/pg"
 )
 
 // Store implements AccessTokenStore, RefreshTokenStore, OTTStore,
@@ -285,7 +285,7 @@ func (s *Store) CreateRole(ctx context.Context, r auth.Role) (auth.Role, error) 
 		UpdatedAt:   pgtype.Timestamptz{Time: now, Valid: true},
 	})
 	if err != nil {
-		if isUniqueViolation(err) {
+		if ipg.IsUniqueViolation(err) {
 			return auth.Role{}, auth.ErrRoleCodeTaken
 		}
 		return auth.Role{}, fmt.Errorf("postgres: create role: %w", err)
@@ -342,7 +342,7 @@ func (s *Store) UpdateRole(ctx context.Context, r auth.Role) (auth.Role, error) 
 		if errors.Is(err, pgx.ErrNoRows) {
 			return auth.Role{}, auth.ErrRoleNotFound
 		}
-		if isUniqueViolation(err) {
+		if ipg.IsUniqueViolation(err) {
 			return auth.Role{}, auth.ErrRoleCodeTaken
 		}
 		return auth.Role{}, fmt.Errorf("postgres: update role: %w", err)
@@ -409,7 +409,7 @@ func (s *Store) CreatePermission(ctx context.Context, p auth.Permission) (auth.P
 		Description: textOrNull(p.Description),
 	})
 	if err != nil {
-		if isUniqueViolation(err) {
+		if ipg.IsUniqueViolation(err) {
 			return auth.Permission{}, auth.ErrPermissionCodeTaken
 		}
 		return auth.Permission{}, fmt.Errorf("postgres: create permission: %w", err)
@@ -529,9 +529,4 @@ func nullUUIDToStr(u pgtype.UUID) *string {
 	}
 	s := uuid.UUID(u.Bytes).String()
 	return &s
-}
-
-func isUniqueViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }

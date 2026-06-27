@@ -26,7 +26,7 @@ type Config struct {
 	// action link, subject, and body. Defaults to DefaultEmailComposer, which
 	// mails the raw token — fine for development, not for production UX.
 	EmailComposer    EmailComposer
-	AdminRole        string
+	AdminRole        auth.RoleCode
 	Auth             auth.Config
 	EmailVerifyTTL   time.Duration
 	PasswordResetTTL time.Duration
