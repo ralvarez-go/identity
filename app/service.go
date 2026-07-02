@@ -33,6 +33,18 @@ type Config struct {
 	EmailChangeTTL   time.Duration
 }
 
+// App orchestrates identity use-cases. All methods are safe for concurrent use.
+type App struct {
+	users   user.UserService
+	authn   auth.Authenticator
+	roles   auth.RoleStore
+	uroles  auth.UserRoleStore
+	perms   auth.PermissionStore
+	mailer  email.Mailer
+	compose EmailComposer
+	cfg     Config
+}
+
 func (c *Config) setDefaults() {
 	if c.EmailVerifyTTL == 0 {
 		c.EmailVerifyTTL = DefaultEmailVerifyTTL
@@ -49,18 +61,6 @@ func (c *Config) setDefaults() {
 	if c.EmailComposer == nil {
 		c.EmailComposer = DefaultEmailComposer{}
 	}
-}
-
-// App orchestrates identity use-cases. All methods are safe for concurrent use.
-type App struct {
-	users   user.UserService
-	authn   auth.Authenticator
-	roles   auth.RoleStore
-	uroles  auth.UserRoleStore
-	perms   auth.PermissionStore
-	mailer  email.Mailer
-	compose EmailComposer
-	cfg     Config
 }
 
 // New wires all identity ports into an App ready for use.

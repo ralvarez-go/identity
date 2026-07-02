@@ -32,10 +32,15 @@ const (
 	MaxUserSearchResults = 20
 
 	// EmailVerifySubject is the email subject for verification messages.
-	EmailVerifySubject   = "Verify your email address"
-	EmailVerifyBody      = "Use this token to verify your email: "
-	EmailChangeSubject   = "Confirm your new email address"
-	EmailChangeBody      = "Use this token to confirm your new email: "
+	EmailVerifySubject = "Verify your email address"
+	// EmailVerifyBody is the body prefix for verification messages.
+	EmailVerifyBody = "Use this token to verify your email: "
+	// EmailChangeSubject is the email subject for email-change messages.
+	EmailChangeSubject = "Confirm your new email address"
+	// EmailChangeBody is the body prefix for email-change messages.
+	EmailChangeBody = "Use this token to confirm your new email: "
+	// PasswordResetSubject is the email subject for password-reset messages.
 	PasswordResetSubject = "Reset your password"
-	PasswordResetBody    = "Use this token to reset your password: "
+	// PasswordResetBody is the body prefix for password-reset messages.
+	PasswordResetBody = "Use this token to reset your password: "
 )
