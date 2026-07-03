@@ -65,6 +65,24 @@ tasks:
     cmds:
       - golangci-lint run --deadline=5m ./...
 
+  # Struct Alignment Tasks
+  align:install:
+    desc: Install the betteralign struct-field-alignment tool.
+    cmds:
+      - go install github.com/dkorunic/betteralign/cmd/betteralign@latest
+
+  align:check:
+    desc: Report struct field alignment issues without modifying files.
+    deps: [align:install]
+    cmds:
+      - betteralign ./...
+
+  align:fix:
+    desc: Reorder struct fields for optimal memory alignment.
+    deps: [align:install]
+    cmds:
+      - betteralign -apply ./...
+
   fmt:
     desc: Format Go code
     cmds:
