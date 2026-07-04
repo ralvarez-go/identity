@@ -207,5 +207,19 @@ tasks:
       - task: test:coverage
       - task: build
 
+  tag:
+    desc: "Tag and push a release (e.g. task tag VERSION=0.1.0)"
+    requires:
+      vars: [VERSION]
+    vars:
+      TAG: v{{.VERSION}}
+    cmds:
+      - platforms: [windows]
+        cmd: pwsh -NoProfile -Command "if ('{{.VERSION}}' -notmatch '^\d+\.\d+\.\d+$') { Write-Error 'Invalid version {{.VERSION}} — expected X.Y.Z'; exit 1 }"
+      - platforms: [linux, darwin]
+        cmd: echo '{{.VERSION}}' | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Invalid version {{.VERSION}} — expected X.Y.Z"; exit 1; }
+      - git tag {{.TAG}}
+      - git push origin {{.TAG}}
+
 vars:
   DB_URL: "postgres://user:password@localhost/identity"
