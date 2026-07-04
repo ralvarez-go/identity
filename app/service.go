@@ -66,8 +66,8 @@ func (c *Config) setDefaults() {
 // New wires all identity ports into an App ready for use.
 //
 // pgStore (from auth/postgres) satisfies AccessTokenStore, RefreshTokenStore,
-// OTTStore, BackupCodeStore, RoleStore, UserRoleStore, and PermissionStore —
-// pass the same *auth/postgres.Store pointer for all seven.
+// OTTStore, BackupCodeStore, RoleStore, UserRoleStore, PermissionStore, and
+// CredentialStore — pass the same *auth/postgres.Store pointer for all eight.
 func New(
 	userSvc user.UserService,
 	accessTS auth.AccessTokenStore,
@@ -83,6 +83,8 @@ func New(
 	hasher auth.PasswordHasher,
 	limiter auth.AttemptLimiter,
 	totpPort auth.TOTPPort,
+	credStore auth.CredentialStore,
+	webauthnPort auth.WebAuthnPort,
 	mailer email.Mailer,
 	cfg Config,
 ) *App {
@@ -93,6 +95,7 @@ func New(
 		roleStore, userRoleS, permStore,
 		permCache, preAuth,
 		issuer, hasher, lookup, limiter, totpPort,
+		credStore, webauthnPort,
 		cfg.Auth,
 	)
 	return &App{

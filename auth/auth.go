@@ -35,6 +35,12 @@ var (
 	ErrTOTPAlreadyEnabled  = errors.New("auth: TOTP already enabled")
 	ErrTOTPNotEnabled      = errors.New("auth: TOTP not enabled")
 	ErrBackupCodeInvalid   = errors.New("auth: backup code invalid or already used")
+	ErrCredentialNotFound  = errors.New("auth: webauthn credential not found")
+	// ErrWebAuthnVerificationFailed covers every way a WebAuthn ceremony can
+	// fail to verify: expired or mismatched ceremony state, and invalid
+	// attestation/assertion signatures. Callers map it to a single 400/401 —
+	// the FIDO2-level distinction is not actionable for the end user.
+	ErrWebAuthnVerificationFailed = errors.New("auth: webauthn ceremony verification failed")
 )
 
 // ErrPasswordTooShort returns an error describing the minimum password length requirement.

@@ -1,0 +1,215 @@
+// Package webauthn implements auth.WebAuthnPort using
+// github.com/go-webauthn/webauthn.
+package webauthn
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+
+	"github.com/go-webauthn/webauthn/protocol"
+	"github.com/go-webauthn/webauthn/webauthn"
+
+	"github.com/ralvarezdev/identity/auth"
+)
+
+// Config is the relying-party configuration, supplied by the consuming app
+// (it owns Viper/env config; identity only accepts plain values — same
+// pattern as auth/jwt.NewIssuer taking a secret string, not a config file).
+//
+// Local dev note: localhost is treated as a secure context by browsers, so
+// RPID: "localhost" works without TLS.
+type Config struct {
+	RPID          string
+	RPDisplayName string
+	RPOrigins     []string
+}
+
+// Adapter implements auth.WebAuthnPort.
+type Adapter struct {
+	wan *webauthn.WebAuthn
+}
+
+// ceremonyUser adapts a plain userID/credential set to webauthn.User for the
+// duration of a single ceremony. It is never persisted.
+type ceremonyUser struct {
+	id          string
+	name        string
+	displayName string
+	credentials []webauthn.Credential
+}
+
+// New constructs an Adapter from cfg.
+func New(cfg Config) (*Adapter, error) {
+	wan, err := webauthn.New(&webauthn.Config{
+		RPID:          cfg.RPID,
+		RPDisplayName: cfg.RPDisplayName,
+		RPOrigins:     cfg.RPOrigins,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("webauthn: configure relying party: %w", err)
+	}
+	return &Adapter{wan: wan}, nil
+}
+
+// BeginRegistration implements auth.WebAuthnPort.
+func (a *Adapter) BeginRegistration(userID, userName, userDisplayName string, existing []auth.Credential) ([]byte, auth.RegistrationCeremony, error) {
+	u := ceremonyUser{id: userID, name: userName, displayName: userDisplayName, credentials: toLibraryCredentials(existing)}
+
+	exclusions := make([]protocol.CredentialDescriptor, len(u.credentials))
+	for i, c := range u.credentials {
+		exclusions[i] = c.Descriptor()
+	}
+
+	creation, session, err := a.wan.BeginRegistration(u, webauthn.WithExclusions(exclusions))
+	if err != nil {
+		return nil, auth.RegistrationCeremony{}, fmt.Errorf("webauthn: begin registration: %w", err)
+	}
+
+	options, ceremony, err := marshalCeremony(userID, creation, session)
+	if err != nil {
+		return nil, auth.RegistrationCeremony{}, err
+	}
+	return options, auth.RegistrationCeremony{UserID: userID, State: ceremony}, nil
+}
+
+// FinishRegistration implements auth.WebAuthnPort.
+func (a *Adapter) FinishRegistration(ceremony auth.RegistrationCeremony, attestationResponse []byte) (auth.Credential, error) {
+	var session webauthn.SessionData
+	if err := json.Unmarshal(ceremony.State, &session); err != nil {
+		return auth.Credential{}, fmt.Errorf("%w: decode ceremony state: %v", auth.ErrWebAuthnVerificationFailed, err)
+	}
+
+	parsed, err := protocol.ParseCredentialCreationResponseBytes(attestationResponse)
+	if err != nil {
+		return auth.Credential{}, fmt.Errorf("%w: parse attestation: %v", auth.ErrWebAuthnVerificationFailed, err)
+	}
+
+	cred, err := a.wan.CreateCredential(ceremonyUser{id: ceremony.UserID}, session, parsed)
+	if err != nil {
+		return auth.Credential{}, fmt.Errorf("%w: %v", auth.ErrWebAuthnVerificationFailed, err)
+	}
+
+	return fromLibraryCredential(ceremony.UserID, cred), nil
+}
+
+// BeginLogin implements auth.WebAuthnPort.
+func (a *Adapter) BeginLogin(userID string, credentials []auth.Credential) ([]byte, auth.LoginCeremony, error) {
+	u := ceremonyUser{id: userID, credentials: toLibraryCredentials(credentials)}
+
+	assertion, session, err := a.wan.BeginLogin(u)
+	if err != nil {
+		return nil, auth.LoginCeremony{}, fmt.Errorf("webauthn: begin login: %w", err)
+	}
+
+	options, ceremony, err := marshalCeremony(userID, assertion, session)
+	if err != nil {
+		return nil, auth.LoginCeremony{}, err
+	}
+	return options, auth.LoginCeremony{UserID: userID, State: ceremony}, nil
+}
+
+// FinishLogin implements auth.WebAuthnPort.
+func (a *Adapter) FinishLogin(ceremony auth.LoginCeremony, credentials []auth.Credential, assertionResponse []byte) (string, uint32, error) {
+	var session webauthn.SessionData
+	if err := json.Unmarshal(ceremony.State, &session); err != nil {
+		return "", 0, fmt.Errorf("%w: decode ceremony state: %v", auth.ErrWebAuthnVerificationFailed, err)
+	}
+
+	parsed, err := protocol.ParseCredentialRequestResponseBytes(assertionResponse)
+	if err != nil {
+		return "", 0, fmt.Errorf("%w: parse assertion: %v", auth.ErrWebAuthnVerificationFailed, err)
+	}
+
+	u := ceremonyUser{id: ceremony.UserID, credentials: toLibraryCredentials(credentials)}
+	cred, err := a.wan.ValidateLogin(u, session, parsed)
+	if err != nil {
+		return "", 0, fmt.Errorf("%w: %v", auth.ErrWebAuthnVerificationFailed, err)
+	}
+
+	return encodeCredentialID(cred.ID), cred.Authenticator.SignCount, nil
+}
+
+// WebAuthnID implements webauthn.User.
+func (u ceremonyUser) WebAuthnID() []byte {
+	return []byte(u.id)
+}
+
+// WebAuthnName implements webauthn.User.
+func (u ceremonyUser) WebAuthnName() string {
+	return u.name
+}
+
+// WebAuthnDisplayName implements webauthn.User.
+func (u ceremonyUser) WebAuthnDisplayName() string {
+	return u.displayName
+}
+
+// WebAuthnCredentials implements webauthn.User.
+func (u ceremonyUser) WebAuthnCredentials() []webauthn.Credential {
+	return u.credentials
+}
+
+// marshalCeremony JSON-encodes the client-facing options and the
+// library's SessionData (the opaque ceremony state).
+func marshalCeremony(userID string, options any, session *webauthn.SessionData) (optionsJSON, stateJSON []byte, err error) {
+	optionsJSON, err = json.Marshal(options)
+	if err != nil {
+		return nil, nil, fmt.Errorf("webauthn: marshal options for user %s: %w", userID, err)
+	}
+	stateJSON, err = json.Marshal(session)
+	if err != nil {
+		return nil, nil, fmt.Errorf("webauthn: marshal ceremony state for user %s: %w", userID, err)
+	}
+	return optionsJSON, stateJSON, nil
+}
+
+// toLibraryCredentials reconstructs the library's Credential type from
+// stored domain credentials, including the current SignCount, so
+// ValidateLogin can verify the signature and detect a cloned authenticator.
+func toLibraryCredentials(creds []auth.Credential) []webauthn.Credential {
+	out := make([]webauthn.Credential, len(creds))
+	for i, c := range creds {
+		transports := make([]protocol.AuthenticatorTransport, len(c.Transports))
+		for j, t := range c.Transports {
+			transports[j] = protocol.AuthenticatorTransport(t)
+		}
+		out[i] = webauthn.Credential{
+			ID:              decodeCredentialID(c.ID),
+			PublicKey:       c.PublicKey,
+			AttestationType: c.AttestationType,
+			Transport:       transports,
+			Authenticator:   webauthn.Authenticator{SignCount: c.SignCount},
+		}
+	}
+	return out
+}
+
+// fromLibraryCredential projects a freshly created library Credential to the
+// domain type for persistence via auth.CredentialStore.
+func fromLibraryCredential(userID string, cred *webauthn.Credential) auth.Credential {
+	transports := make([]string, len(cred.Transport))
+	for i, t := range cred.Transport {
+		transports[i] = string(t)
+	}
+	return auth.Credential{
+		ID:              encodeCredentialID(cred.ID),
+		UserID:          userID,
+		AttestationType: cred.AttestationType,
+		PublicKey:       cred.PublicKey,
+		Transports:      transports,
+		SignCount:       cred.Authenticator.SignCount,
+	}
+}
+
+func encodeCredentialID(id []byte) string {
+	return base64.RawURLEncoding.EncodeToString(id)
+}
+
+func decodeCredentialID(id string) []byte {
+	decoded, err := base64.RawURLEncoding.DecodeString(id)
+	if err != nil {
+		return nil
+	}
+	return decoded
+}

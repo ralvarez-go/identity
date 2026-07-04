@@ -1,8 +1,8 @@
 // Package postgres implements all Postgres-backed auth store ports in a single
 // Store type: AccessTokenStore, RefreshTokenStore, OTTStore, BackupCodeStore,
-// RoleStore, UserRoleStore, and PermissionStore.
+// RoleStore, UserRoleStore, PermissionStore, and CredentialStore.
 //
-// A single *Store value satisfies all seven interfaces; wire it once in main
+// A single *Store value satisfies all eight interfaces; wire it once in main
 // and pass the same pointer wherever each interface is required (spec §7).
 // SQL is executed via sqlc-generated code in the db/ subdirectory.
 package postgres
@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -24,8 +25,9 @@ import (
 )
 
 // Store implements AccessTokenStore, RefreshTokenStore, OTTStore,
-// BackupCodeStore, RoleStore, UserRoleStore, and PermissionStore backed by
-// PostgreSQL. A single *Store pointer satisfies all seven interfaces.
+// BackupCodeStore, RoleStore, UserRoleStore, PermissionStore, and
+// CredentialStore backed by PostgreSQL. A single *Store pointer satisfies all
+// eight interfaces.
 type Store struct {
 	q    *adb.Queries
 	pool *pgxpool.Pool
@@ -476,6 +478,78 @@ func (s *Store) RemoveRolePermission(ctx context.Context, roleID, permID string)
 		return fmt.Errorf("postgres: remove role permission: %w", err)
 	}
 	return nil
+}
+
+// SaveCredential implements auth.CredentialStore.
+func (s *Store) SaveCredential(ctx context.Context, c auth.Credential) error {
+	if err := s.q.SaveCredential(ctx, adb.SaveCredentialParams{
+		ID:              c.ID,
+		UserID:          c.UserID,
+		PublicKey:       c.PublicKey,
+		AttestationType: c.AttestationType,
+		Transports:      joinTransports(c.Transports),
+		SignCount:       int64(c.SignCount),
+	}); err != nil {
+		return fmt.Errorf("postgres: save credential: %w", err)
+	}
+	return nil
+}
+
+// FindCredentialsByUserID implements auth.CredentialStore.
+func (s *Store) FindCredentialsByUserID(ctx context.Context, userID string) ([]auth.Credential, error) {
+	rows, err := s.q.FindCredentialsByUserID(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: find credentials: %w", err)
+	}
+	credentials := make([]auth.Credential, len(rows))
+	for i, r := range rows {
+		credentials[i] = auth.Credential{
+			ID:              r.ID,
+			UserID:          r.UserID,
+			PublicKey:       r.PublicKey,
+			AttestationType: r.AttestationType,
+			Transports:      splitTransports(r.Transports),
+			SignCount:       uint32(r.SignCount),
+			CreatedAt:       r.CreatedAt.Time,
+		}
+	}
+	return credentials, nil
+}
+
+// UpdateCredentialSignCount implements auth.CredentialStore.
+func (s *Store) UpdateCredentialSignCount(ctx context.Context, credentialID string, count uint32) error {
+	if err := s.q.UpdateCredentialSignCount(ctx, adb.UpdateCredentialSignCountParams{
+		ID:        credentialID,
+		SignCount: int64(count),
+	}); err != nil {
+		return fmt.Errorf("postgres: update credential sign count: %w", err)
+	}
+	return nil
+}
+
+// DeleteCredential implements auth.CredentialStore.
+func (s *Store) DeleteCredential(ctx context.Context, userID, credentialID string) error {
+	if err := s.q.DeleteCredential(ctx, adb.DeleteCredentialParams{
+		ID:     credentialID,
+		UserID: userID,
+	}); err != nil {
+		return fmt.Errorf("postgres: delete credential: %w", err)
+	}
+	return nil
+}
+
+// joinTransports and splitTransports store []string as a comma-separated
+// column, sidestepping sqlc/pgx array-type overrides for a single small,
+// order-insensitive field.
+func joinTransports(t []string) string {
+	return strings.Join(t, ",")
+}
+
+func splitTransports(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, ",")
 }
 
 func rowToRole(id, code, name string, description pgtype.Text) auth.Role {

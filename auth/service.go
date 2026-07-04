@@ -129,25 +129,52 @@ type Authenticator interface {
 
 	// ValidateTOTPCode checks a TOTP code against the given base32 secret.
 	ValidateTOTPCode(secret, code string) bool
+
+	// BeginWebAuthnRegistration starts an enrollment ceremony for an
+	// already-authenticated userID. userName/userDisplayName are shown to the
+	// user by the platform authenticator UI (e.g. the account's email).
+	BeginWebAuthnRegistration(ctx context.Context, userID, userName, userDisplayName string) (options []byte, ceremony RegistrationCeremony, err error)
+
+	// FinishWebAuthnRegistration verifies attestationResponse against
+	// ceremony and, on success, persists the new credential.
+	FinishWebAuthnRegistration(ctx context.Context, ceremony RegistrationCeremony, attestationResponse []byte) error
+
+	// ListWebAuthnCredentials returns every credential registered for userID.
+	ListWebAuthnCredentials(ctx context.Context, userID string) ([]Credential, error)
+
+	// DeleteWebAuthnCredential removes one of userID's registered credentials.
+	DeleteWebAuthnCredential(ctx context.Context, userID, credentialID string) error
+
+	// BeginWebAuthnLogin starts a login ceremony for the account identified by
+	// email. Returns ErrInvalidCredentials when no account matches, and
+	// ErrCredentialNotFound when the account has no registered credentials.
+	BeginWebAuthnLogin(ctx context.Context, email string) (options []byte, ceremony LoginCeremony, err error)
+
+	// FinishWebAuthnLogin verifies assertionResponse against ceremony and, on
+	// success, issues a TokenPair the same way password login does —
+	// WebAuthn only replaces how the user proves identity.
+	FinishWebAuthnLogin(ctx context.Context, ceremony LoginCeremony, assertionResponse []byte, device DeviceInfo) (AuthResult, error)
 }
 
 // Service is the concrete implementation of Authenticator.
 type Service struct {
-	access    AccessTokenStore
-	refresh   RefreshTokenStore
-	otts      OTTStore
-	backup    BackupCodeStore
-	roles     RoleStore
-	userRoles UserRoleStore
-	perms     PermissionStore
-	permCache PermCachePort
-	preAuth   PreAuthStore
-	issuer    TokenIssuer
-	hasher    PasswordHasher
-	lookup    UserLookup
-	limiter   AttemptLimiter
-	totp      TOTPPort
-	cfg       Config
+	access      AccessTokenStore
+	refresh     RefreshTokenStore
+	otts        OTTStore
+	backup      BackupCodeStore
+	roles       RoleStore
+	userRoles   UserRoleStore
+	perms       PermissionStore
+	permCache   PermCachePort
+	preAuth     PreAuthStore
+	issuer      TokenIssuer
+	hasher      PasswordHasher
+	lookup      UserLookup
+	limiter     AttemptLimiter
+	totp        TOTPPort
+	credentials CredentialStore
+	webauthn    WebAuthnPort
+	cfg         Config
 }
 
 // NewService constructs a Service with all required ports injected.
@@ -166,24 +193,28 @@ func NewService(
 	lookup UserLookup,
 	limiter AttemptLimiter,
 	totp TOTPPort,
+	credentials CredentialStore,
+	webauthn WebAuthnPort,
 	cfg Config,
 ) *Service {
 	return &Service{
-		access:    access,
-		refresh:   refresh,
-		otts:      otts,
-		backup:    backup,
-		roles:     roles,
-		userRoles: userRoles,
-		perms:     perms,
-		permCache: permCache,
-		preAuth:   preAuth,
-		issuer:    issuer,
-		hasher:    hasher,
-		lookup:    lookup,
-		limiter:   limiter,
-		totp:      totp,
-		cfg:       cfg,
+		access:      access,
+		refresh:     refresh,
+		otts:        otts,
+		backup:      backup,
+		roles:       roles,
+		userRoles:   userRoles,
+		perms:       perms,
+		permCache:   permCache,
+		preAuth:     preAuth,
+		issuer:      issuer,
+		hasher:      hasher,
+		lookup:      lookup,
+		limiter:     limiter,
+		totp:        totp,
+		credentials: credentials,
+		webauthn:    webauthn,
+		cfg:         cfg,
 	}
 }
 
@@ -551,6 +582,97 @@ func (s *Service) GenerateTOTPSetup(_ context.Context, accountName string) (TOTP
 // ValidateTOTPCode implements Authenticator.
 func (s *Service) ValidateTOTPCode(secret, code string) bool {
 	return s.totp.ValidateCode(secret, code)
+}
+
+// BeginWebAuthnRegistration implements Authenticator.
+func (s *Service) BeginWebAuthnRegistration(ctx context.Context, userID, userName, userDisplayName string) ([]byte, RegistrationCeremony, error) {
+	existing, err := s.credentials.FindCredentialsByUserID(ctx, userID)
+	if err != nil {
+		return nil, RegistrationCeremony{}, fmt.Errorf("auth: list credentials for registration: %w", err)
+	}
+	options, ceremony, err := s.webauthn.BeginRegistration(userID, userName, userDisplayName, existing)
+	if err != nil {
+		return nil, RegistrationCeremony{}, fmt.Errorf("auth: begin webauthn registration: %w", err)
+	}
+	return options, ceremony, nil
+}
+
+// FinishWebAuthnRegistration implements Authenticator.
+func (s *Service) FinishWebAuthnRegistration(ctx context.Context, ceremony RegistrationCeremony, attestationResponse []byte) error {
+	cred, err := s.webauthn.FinishRegistration(ceremony, attestationResponse)
+	if err != nil {
+		return err
+	}
+	cred.UserID = ceremony.UserID
+	if err := s.credentials.SaveCredential(ctx, cred); err != nil {
+		return fmt.Errorf("auth: save webauthn credential: %w", err)
+	}
+	return nil
+}
+
+// ListWebAuthnCredentials implements Authenticator.
+func (s *Service) ListWebAuthnCredentials(ctx context.Context, userID string) ([]Credential, error) {
+	return s.credentials.FindCredentialsByUserID(ctx, userID)
+}
+
+// DeleteWebAuthnCredential implements Authenticator.
+func (s *Service) DeleteWebAuthnCredential(ctx context.Context, userID, credentialID string) error {
+	return s.credentials.DeleteCredential(ctx, userID, credentialID)
+}
+
+// BeginWebAuthnLogin implements Authenticator.
+func (s *Service) BeginWebAuthnLogin(ctx context.Context, email string) ([]byte, LoginCeremony, error) {
+	identity, err := s.lookup.FindByEmail(ctx, email)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil, LoginCeremony{}, ErrInvalidCredentials
+		}
+		return nil, LoginCeremony{}, err
+	}
+	if identity.Disabled || !identity.Verified {
+		return nil, LoginCeremony{}, ErrUserInactive
+	}
+
+	credentials, err := s.credentials.FindCredentialsByUserID(ctx, identity.ID)
+	if err != nil {
+		return nil, LoginCeremony{}, fmt.Errorf("auth: list credentials for login: %w", err)
+	}
+	if len(credentials) == 0 {
+		return nil, LoginCeremony{}, ErrCredentialNotFound
+	}
+
+	options, ceremony, err := s.webauthn.BeginLogin(identity.ID, credentials)
+	if err != nil {
+		return nil, LoginCeremony{}, fmt.Errorf("auth: begin webauthn login: %w", err)
+	}
+	return options, ceremony, nil
+}
+
+// FinishWebAuthnLogin implements Authenticator.
+func (s *Service) FinishWebAuthnLogin(ctx context.Context, ceremony LoginCeremony, assertionResponse []byte, device DeviceInfo) (AuthResult, error) {
+	credentials, err := s.credentials.FindCredentialsByUserID(ctx, ceremony.UserID)
+	if err != nil {
+		return AuthResult{}, fmt.Errorf("auth: list credentials for login: %w", err)
+	}
+
+	credentialID, newSignCount, err := s.webauthn.FinishLogin(ceremony, credentials, assertionResponse)
+	if err != nil {
+		return AuthResult{}, err
+	}
+	if err := s.credentials.UpdateCredentialSignCount(ctx, credentialID, newSignCount); err != nil {
+		return AuthResult{}, fmt.Errorf("auth: update credential sign count: %w", err)
+	}
+
+	identity, err := s.lookup.FindByID(ctx, ceremony.UserID)
+	if err != nil {
+		return AuthResult{}, err
+	}
+
+	pair, err := s.IssueTokenPair(ctx, ceremony.UserID, device)
+	if err != nil {
+		return AuthResult{}, err
+	}
+	return AuthResult{Pair: &pair, User: userInfoFrom(identity)}, nil
 }
 
 func (s *Service) issuePreAuth(ctx context.Context, userID string) (string, error) {

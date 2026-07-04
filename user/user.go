@@ -55,7 +55,9 @@ const (
 
 // String returns the string representation of the status, matching the value
 // stored in the database.
-func (s UserStatus) String() string { return string(s) }
+func (s UserStatus) String() string {
+	return string(s)
+}
 
 // canTransitionTo reports whether the move from s to next is legal.
 func (s UserStatus) canTransitionTo(next UserStatus) bool {
@@ -87,10 +89,14 @@ func NewEmail(raw string) (Email, error) {
 	return Email{value: raw}, nil
 }
 
-func (e Email) String() string { return e.value }
+func (e Email) String() string {
+	return e.value
+}
 
 // IsZero reports whether the Email is the zero value (unset / scrubbed).
-func (e Email) IsZero() bool { return e.value == "" }
+func (e Email) IsZero() bool {
+	return e.value == ""
+}
 
 // User is the user account entity. It owns its state transitions and never
 // calls a crypto library — password hashing is delegated to auth.PasswordHasher.

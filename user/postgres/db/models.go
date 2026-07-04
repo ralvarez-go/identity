@@ -181,3 +181,13 @@ type UserRole struct {
 	GrantedBy string
 	GrantedAt pgtype.Timestamptz
 }
+
+type WebauthnCredential struct {
+	ID              string
+	UserID          string
+	PublicKey       []byte
+	AttestationType string
+	Transports      string
+	SignCount       int64
+	CreatedAt       pgtype.Timestamptz
+}
