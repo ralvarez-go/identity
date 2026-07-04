@@ -27,10 +27,18 @@ What does **not** live here:
   reason: routing and JSON marshaling are the consuming app's job, same as
   every other `identity` capability today.
 - **General WebAuthn/FIDO2 protocol explanation** (why browsers can't touch
-  raw biometric data, ceremony diagrams, browser/OS support matrix). That's
-  reusable across any project, not specific to this domain model — it belongs
-  in the portable guide in the sibling `webplatform` repo (see
-  [2026-07-04-webplatform-repo-spec.md](2026-07-04-webplatform-repo-spec.md)).
+  raw biometric data, ceremony diagrams, browser/OS support matrix). It's
+  reusable across any project, not specific to this domain model, so it's
+  kept as its own file rather than folded into this spec — see
+  [2026-07-04-webauthn-passkeys.md](2026-07-04-webauthn-passkeys.md). (It
+  briefly lived in a sibling `webplatform` repo alongside a PWA push-
+  notification guide; that repo was refocused into
+  [`webpush`](../../webpush) — a real Go module, not a docs repo — once it
+  became clear push notifications, not a generic guides collection, was the
+  actual goal. The WebAuthn guide moved back here since it has nowhere else
+  to live now. See
+  [2026-07-04-webplatform-repo-spec.md](2026-07-04-webplatform-repo-spec.md)
+  for that superseded plan.)
 
 So the split is: **identity owns ceremony verification and credential
 storage as Go ports/adapters; the app wires HTTP + frontend on top.**
@@ -240,9 +248,9 @@ None of this is `identity`'s job, and none of it belongs in this repo:
   option) — a product decision, not a library concern.
 
 For the protocol background (why WebAuthn is the only path to biometrics on
-the web, ceremony diagrams, browser/OS support matrix) see the generic guide
-in the `webplatform` repo — this spec deliberately does not repeat that
-material.
+the web, ceremony diagrams, browser/OS support matrix) see
+[2026-07-04-webauthn-passkeys.md](2026-07-04-webauthn-passkeys.md) — this
+spec deliberately does not repeat that material.
 
 ## 9. Dependency footprint
 

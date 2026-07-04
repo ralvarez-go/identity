@@ -1,10 +1,17 @@
 # `webplatform` — Requirements for the New Sibling Repo
 
-> Status: **proposal**. This document specifies what the new repo at `../webplatform`
-> (sibling to `identity` and `email`) needs to contain and how it should be
-> structured, so it can be scaffolded independently of this repo. `identity`
-> only links to it (see [2026-07-04-webauthn-extension.md](2026-07-04-webauthn-extension.md)
-> §1, §7) — no code or generated docs from `identity` need to move for this to work.
+> Status: **superseded**. This plan was built as specified (§3, §4) and
+> `../webplatform` briefly existed exactly as described below. It was then
+> repurposed into [`webpush`](../../webpush) — a real Go module (`Sender`/
+> `SubscriptionStore` ports + VAPID/Postgres adapters), not a docs-only
+> knowledge base — once it became clear a reusable *push notification*
+> module, by the same "mechanism apps need independently of identity"
+> reasoning as `email`, was the actual goal, not a generic multi-topic guides
+> collection. The WebAuthn/passkeys guide (§4.1) moved back to
+> [2026-07-04-webauthn-passkeys.md](2026-07-04-webauthn-passkeys.md) in this
+> repo, since it no longer has a home elsewhere. Kept below as the historical
+> record of the original reasoning — the "guides repo" concept itself may be
+> worth reviving later if more portable, non-code knowledge accumulates.
 
 ---
 
