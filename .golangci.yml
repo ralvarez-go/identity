@@ -81,6 +81,9 @@ linters:
     - wastedassign
     - usestdlibvars
 
+    # Modernization — flags for i := 0; i < n; i++ → for i := range n, etc.
+    - modernize
+
     # Context & Concurrency
     - contextcheck
     - noctx
@@ -220,6 +223,8 @@ linters:
         - diagnostic
         - style
         - performance
+      enabled-checks:
+        - rangeOverInt
       disabled-checks:
         - commentFormatting
         - whyNoLint
