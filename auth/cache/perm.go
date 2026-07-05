@@ -12,12 +12,12 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-const permKeyPrefix = "perm:"
-
 // PermCache implements auth.PermCachePort backed by Valkey/Redis.
 type PermCache struct {
 	client *redis.Client
 }
+
+const permKeyPrefix = "perm:"
 
 // NewPermCache constructs a PermCache using the provided Redis client.
 func NewPermCache(client *redis.Client) *PermCache {

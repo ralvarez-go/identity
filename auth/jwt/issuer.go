@@ -44,27 +44,16 @@ func New(secret []byte, accessTTL, refreshTTL time.Duration) *Issuer {
 // IssueAccess signs a new HS256 JWT. The returned AccessToken.Raw is the
 // signed string; AccessToken.Hash is its SHA-256 hex digest for storage.
 func (i *Issuer) IssueAccess(_ context.Context, subject string, claims auth.Claims) (auth.AccessToken, error) {
-	id, err := uuid.NewV7()
+	id, now, exp, err := i.generateTokenMetadata()
 	if err != nil {
-		return auth.AccessToken{}, fmt.Errorf("jwt: generate access token id: %w", err)
-	}
-	now := time.Now()
-	exp := now.Add(i.accessTTL)
-
-	jc := jwtClaims{
-		RegisteredClaims: gojwt.RegisteredClaims{
-			ID:        id.String(),
-			Subject:   subject,
-			IssuedAt:  gojwt.NewNumericDate(now),
-			ExpiresAt: gojwt.NewNumericDate(exp),
-		},
-		UserID: claims.UserID,
+		return auth.AccessToken{}, err
 	}
 
-	token := gojwt.NewWithClaims(gojwt.SigningMethodHS256, jc)
-	raw, err := token.SignedString(i.secret)
+	// Build and sign JWT claims.
+	jc := i.buildAccessClaims(id.String(), subject, claims.UserID, now, exp)
+	raw, err := i.signAccessClaims(jc)
 	if err != nil {
-		return auth.AccessToken{}, fmt.Errorf("jwt: sign access token: %w", err)
+		return auth.AccessToken{}, err
 	}
 
 	return auth.AccessToken{
@@ -74,6 +63,40 @@ func (i *Issuer) IssueAccess(_ context.Context, subject string, claims auth.Clai
 		Hash:      sha256Hex(raw),
 		ExpiresAt: exp,
 	}, nil
+}
+
+// generateTokenMetadata creates the UUID and expiration time for a new token.
+func (i *Issuer) generateTokenMetadata() (uuid.UUID, time.Time, time.Time, error) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return uuid.UUID{}, time.Time{}, time.Time{}, fmt.Errorf("jwt: generate access token id: %w", err)
+	}
+	now := time.Now()
+	exp := now.Add(i.accessTTL)
+	return id, now, exp, nil
+}
+
+// buildAccessClaims constructs JWT claims with registered and custom fields.
+func (i *Issuer) buildAccessClaims(id, subject, userID string, now, exp time.Time) jwtClaims {
+	return jwtClaims{
+		RegisteredClaims: gojwt.RegisteredClaims{
+			ID:        id,
+			Subject:   subject,
+			IssuedAt:  gojwt.NewNumericDate(now),
+			ExpiresAt: gojwt.NewNumericDate(exp),
+		},
+		UserID: userID,
+	}
+}
+
+// signAccessClaims signs the JWT claims with the configured secret.
+func (i *Issuer) signAccessClaims(jc jwtClaims) (string, error) {
+	token := gojwt.NewWithClaims(gojwt.SigningMethodHS256, jc)
+	raw, err := token.SignedString(i.secret)
+	if err != nil {
+		return "", fmt.Errorf("jwt: sign access token: %w", err)
+	}
+	return raw, nil
 }
 
 // IssueRefresh generates a cryptographically random opaque token. The Raw
@@ -103,6 +126,28 @@ func (i *Issuer) IssueRefresh(_ context.Context, userID string, device auth.Devi
 // ValidateAccess parses and verifies an HS256 JWT. Returns auth.ErrTokenExpired
 // or auth.ErrTokenInvalid; does NOT check revocation — that is the caller's job.
 func (i *Issuer) ValidateAccess(_ context.Context, raw string) (auth.Claims, error) {
+	// Parse and validate JWT signature.
+	token, err := i.parseAccessToken(raw)
+	if err != nil {
+		return auth.Claims{}, err
+	}
+
+	// Extract and validate claims.
+	jc, err := i.extractAccessClaims(token)
+	if err != nil {
+		return auth.Claims{}, err
+	}
+
+	return auth.Claims{
+		Subject: jc.Subject,
+		UserID:  jc.UserID,
+		TokenID: jc.ID,
+	}, nil
+}
+
+// parseAccessToken parses a JWT with signature verification.
+// Returns auth.ErrTokenExpired if the token has expired, or auth.ErrTokenInvalid otherwise.
+func (i *Issuer) parseAccessToken(raw string) (*gojwt.Token, error) {
 	token, err := gojwt.ParseWithClaims(raw, &jwtClaims{}, func(t *gojwt.Token) (any, error) {
 		if _, ok := t.Method.(*gojwt.SigningMethodHMAC); !ok {
 			return nil, fmt.Errorf("jwt: unexpected signing method: %v", t.Header["alg"])
@@ -111,21 +156,21 @@ func (i *Issuer) ValidateAccess(_ context.Context, raw string) (auth.Claims, err
 	})
 	if err != nil {
 		if errors.Is(err, gojwt.ErrTokenExpired) {
-			return auth.Claims{}, auth.ErrTokenExpired
+			return nil, auth.ErrTokenExpired
 		}
-		return auth.Claims{}, auth.ErrTokenInvalid
+		return nil, auth.ErrTokenInvalid
 	}
+	return token, nil
+}
 
+// extractAccessClaims validates the parsed token and returns the claims.
+// Returns auth.ErrTokenInvalid if claims are malformed or token is invalid.
+func (i *Issuer) extractAccessClaims(token *gojwt.Token) (*jwtClaims, error) {
 	jc, ok := token.Claims.(*jwtClaims)
 	if !ok || !token.Valid {
-		return auth.Claims{}, auth.ErrTokenInvalid
+		return nil, auth.ErrTokenInvalid
 	}
-
-	return auth.Claims{
-		Subject: jc.Subject,
-		UserID:  jc.UserID,
-		TokenID: jc.ID,
-	}, nil
+	return jc, nil
 }
 
 func sha256Hex(s string) string {

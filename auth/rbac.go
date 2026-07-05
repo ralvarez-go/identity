@@ -10,13 +10,6 @@ import (
 // application startup.
 type RoleCode string
 
-const (
-	// RoleCodeAdmin is the built-in administrator role.
-	RoleCodeAdmin RoleCode = "admin"
-	// RoleCodeMember is the built-in member role.
-	RoleCodeMember RoleCode = "member"
-)
-
 // RoleStore manages Role entities. Roles are soft-deleted so audit trails
 // and foreign key references remain intact.
 type RoleStore interface {
@@ -100,3 +93,10 @@ type PermCachePort interface {
 	// next call to GetPermissionsForUser to hit the database.
 	Invalidate(ctx context.Context, userID string) error
 }
+
+const (
+	// RoleCodeAdmin is the built-in administrator role.
+	RoleCodeAdmin RoleCode = "admin"
+	// RoleCodeMember is the built-in member role.
+	RoleCodeMember RoleCode = "member"
+)

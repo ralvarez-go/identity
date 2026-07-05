@@ -11,8 +11,6 @@ import (
 	"github.com/ralvarezdev/identity/auth"
 )
 
-const throttleKeyPrefix = "throttle:"
-
 // Throttle implements auth.AttemptLimiter using a Redis counter with a
 // sliding expiry window. Each failure increments the counter; on success
 // the key is deleted. A lockout is enforced when the count reaches max.
@@ -21,6 +19,8 @@ type Throttle struct {
 	max    int
 	window time.Duration
 }
+
+const throttleKeyPrefix = "throttle:"
 
 // NewThrottle constructs a Throttle. maxAttempts is the number of failures allowed
 // within window before ErrLockedOut is returned by Check.

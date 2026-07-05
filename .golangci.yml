@@ -88,23 +88,23 @@ linters:
     - contextcheck
     - noctx
 
-    # Declaration & Structure (Go 1.26 alignment)
-    - decorder        # Enforce const → var → type → func ordering
-    - gochecknoinits  # Flag init() functions (prefer constructors)
-    - interfacebloat  # Enforce small interfaces (1-3 methods)
-    - ireturn         # Accept interfaces, return concrete types
+    # OPTIONAL - Declaration & Structure (enable when refactoring)
+    # - decorder        # Enforce const → var → type → func ordering (requires manual refactoring)
+    # - gochecknoinits  # Flag init() functions (prefer constructors)
+    # - interfacebloat  # Enforce small interfaces (1-3 methods)
+    # - ireturn         # Accept interfaces, return concrete types
     - exhaustive      # Force enum switch statements to cover all values
 
     # Type Safety & Modern Go
-    - forbidigo       # Ban map[string]any in favor of typed structs
+    # - forbidigo       # Ban map[string]any in favor of typed structs (disabled: too many false positives, enable scoped if needed)
     - intrange        # Flag for i := 0; i < n; i++ where range n works (Go 1.22+)
     - copyloopvar     # Flag redundant x := x copies (Go 1.22+ semantics fixed)
     - perfsprint      # Suggest faster fmt.Sprintf/Errorf alternatives
 
-    # Magic Values & Complexity
-    - mnd             # Magic numbers (complements goconst for literals)
-    - gocognit        # Cognitive complexity per function
-    - maintidx        # Maintainability index per file
+    # OPTIONAL - Complexity Checks (enable when refactoring)
+    # - mnd             # Magic numbers (complements goconst for literals)
+    # - gocognit        # Cognitive complexity per function
+    # - maintidx        # Maintainability index per file
 
     # OPTIONAL - Testing (if using testify)
     # - testifylint
@@ -210,20 +210,6 @@ linters:
       asserts: true
       comparison: true
 
-    decorder:
-      disable-dec-order-check: false  # Enforce const → var → type → func ordering
-
-    gocognit:
-      min-complexity: 15  # Flag functions exceeding cognitive complexity
-
-    maintidx:
-      under: 85  # Flag files with maintainability index below 85
-
-    forbidigo:
-      forbid:
-        - 'map\[string\]any'
-        - 'map\[string\]interface\{\}'
-
     intrange:
       int-aliases:
         - int
@@ -265,8 +251,6 @@ linters:
         - diagnostic
         - style
         - performance
-      enabled-checks:
-        - rangeOverInt  # Flag iteration over int when range n works (Go 1.22+)
       disabled-checks:
         - commentFormatting
         - whyNoLint

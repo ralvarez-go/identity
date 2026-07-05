@@ -8,14 +8,14 @@ import (
 	"github.com/valkey-io/valkey-go"
 )
 
-const preAuthKeyPrefix = "preauth:"
-
 // PreAuth implements auth.PreAuthStore backed by Valkey.
 // Tokens are stored raw (not hashed) because they are short-lived and
 // consumed exactly once via Delete after a successful CompleteTwoFA.
 type PreAuth struct {
 	client valkey.Client
 }
+
+const preAuthKeyPrefix = "preauth:"
 
 // NewPreAuth constructs a PreAuth store using the provided Valkey client.
 func NewPreAuth(client valkey.Client) *PreAuth {

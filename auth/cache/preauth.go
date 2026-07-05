@@ -9,13 +9,13 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-const preAuthKeyPrefix = "preauth:"
-
 // PreAuth implements auth.PreAuthStore backed by Valkey/Redis.
 // Tokens are raw (not hashed) because they are short-lived and consumed once.
 type PreAuth struct {
 	client *redis.Client
 }
+
+const preAuthKeyPrefix = "preauth:"
 
 // NewPreAuth constructs a PreAuth store using the provided Redis client.
 func NewPreAuth(client *redis.Client) *PreAuth {

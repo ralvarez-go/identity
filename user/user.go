@@ -11,23 +11,6 @@ import (
 	"time"
 )
 
-var (
-	// ErrNotFound is returned by UserStore when no user matches the query.
-	ErrNotFound = errors.New("user: not found")
-
-	// ErrEmailTaken is returned by UserStore.Save when the email address is
-	// already registered to another account.
-	ErrEmailTaken = errors.New("user: email already taken")
-
-	// ErrInvalidEmail is returned by NewEmail when the raw address fails the
-	// format validation regex.
-	ErrInvalidEmail = errors.New("user: invalid email address")
-
-	// ErrInvalidTransition is returned when a state mutation would violate the
-	// allowed lifecycle graph (e.g. pending → suspended is not permitted).
-	ErrInvalidTransition = errors.New("user: invalid status transition")
-)
-
 // UserStatus is the account lifecycle state. Legal transitions are:
 //
 //	pending  → active
@@ -36,6 +19,28 @@ var (
 //
 // Possible values are StatusPending, StatusActive, StatusSuspended, and StatusDeleted.
 type UserStatus string
+
+// Email is a validated email address value object. The zero value is invalid;
+// always construct with NewEmail.
+type Email struct {
+	value string
+}
+
+// User is the user account entity. It owns its state transitions and never
+// calls a crypto library — password hashing is delegated to auth.PasswordHasher.
+type User struct {
+	UpdatedAt    time.Time
+	CreatedAt    time.Time
+	DeletedAt    *time.Time
+	PendingEmail *string // non-nil while an email-change flow is in progress
+	Email        Email
+	ID           string
+	Name         string
+	PasswordHash string
+	TOTPSecret   string
+	Status       UserStatus
+	TOTPEnabled  bool
+}
 
 const (
 	// StatusPending is the initial state after registration; the user has not
@@ -55,6 +60,25 @@ const (
 	StatusDeleted UserStatus = "deleted"
 )
 
+var (
+	// ErrNotFound is returned by UserStore when no user matches the query.
+	ErrNotFound = errors.New("user: not found")
+
+	// ErrEmailTaken is returned by UserStore.Save when the email address is
+	// already registered to another account.
+	ErrEmailTaken = errors.New("user: email already taken")
+
+	// ErrInvalidEmail is returned by NewEmail when the raw address fails the
+	// format validation regex.
+	ErrInvalidEmail = errors.New("user: invalid email address")
+
+	// ErrInvalidTransition is returned when a state mutation would violate the
+	// allowed lifecycle graph (e.g. pending → suspended is not permitted).
+	ErrInvalidTransition = errors.New("user: invalid status transition")
+
+	emailRE = regexp.MustCompile(`(?i)^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$`)
+)
+
 // String returns the string representation of the status, matching the value
 // stored in the database.
 func (s UserStatus) String() string {
@@ -63,25 +87,24 @@ func (s UserStatus) String() string {
 
 // canTransitionTo reports whether the move from s to next is legal.
 func (s UserStatus) canTransitionTo(next UserStatus) bool {
-	switch s {
-	case StatusPending:
-		return next == StatusActive
-	case StatusActive:
-		return next == StatusSuspended || next == StatusDeleted
-	case StatusSuspended:
-		return next == StatusActive || next == StatusDeleted
-	default:
-		return false
+	// Map defines legal transitions: current status → set of allowed next statuses.
+	legalTransitions := map[UserStatus]map[UserStatus]bool{
+		StatusPending: {
+			StatusActive: true,
+		},
+		StatusActive: {
+			StatusSuspended: true,
+			StatusDeleted:   true,
+		},
+		StatusSuspended: {
+			StatusActive:  true,
+			StatusDeleted: true,
+		},
 	}
-}
 
-// Email is a validated email address value object. The zero value is invalid;
-// always construct with NewEmail.
-type Email struct {
-	value string
+	allowedNextStatuses, exists := legalTransitions[s]
+	return exists && allowedNextStatuses[next]
 }
-
-var emailRE = regexp.MustCompile(`(?i)^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$`)
 
 // NewEmail returns an Email, or ErrInvalidEmail if raw fails format validation.
 func NewEmail(raw string) (Email, error) {
@@ -98,22 +121,6 @@ func (e Email) String() string {
 // IsZero reports whether the Email is the zero value (unset / scrubbed).
 func (e Email) IsZero() bool {
 	return e.value == ""
-}
-
-// User is the user account entity. It owns its state transitions and never
-// calls a crypto library — password hashing is delegated to auth.PasswordHasher.
-type User struct {
-	UpdatedAt    time.Time
-	CreatedAt    time.Time
-	DeletedAt    *time.Time
-	PendingEmail *string // non-nil while an email-change flow is in progress
-	Email        Email
-	ID           string
-	Name         string
-	PasswordHash string
-	TOTPSecret   string
-	Status       UserStatus
-	TOTPEnabled  bool
 }
 
 // Activate transitions the user from pending → active (email verified).
@@ -149,15 +156,21 @@ func (u *User) Delete(now time.Time) error {
 	if err := u.transition(StatusDeleted); err != nil {
 		return err
 	}
+	u.scrapePII()
+	u.DeletedAt = &now
+	u.UpdatedAt = now
+	return nil
+}
+
+// scrapePII removes personally identifiable information from the user record.
+// Called during account deletion to satisfy GDPR erasure requirements.
+func (u *User) scrapePII() {
 	u.Email = Email{}
 	u.Name = ""
 	u.PasswordHash = ""
 	u.TOTPSecret = ""
 	u.TOTPEnabled = false
 	u.PendingEmail = nil
-	u.DeletedAt = &now
-	u.UpdatedAt = now
-	return nil
 }
 
 func (u *User) transition(next UserStatus) error {

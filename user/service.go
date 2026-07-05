@@ -191,8 +191,20 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+
+	// Validate pending email exists and convert to Email value object.
+	if err := s.applyPendingEmailChange(&u); err != nil {
+		return err
+	}
+
+	u.UpdatedAt = time.Now()
+	return s.store.Update(ctx, u)
+}
+
+// applyPendingEmailChange validates the pending email exists and swaps it into the live field.
+func (s *Service) applyPendingEmailChange(u *User) error {
 	if u.PendingEmail == nil {
-		return fmt.Errorf("user: no pending email change for %s", id)
+		return fmt.Errorf("user: no pending email change for %s", u.ID)
 	}
 	em, err := NewEmail(*u.PendingEmail)
 	if err != nil {
@@ -200,8 +212,7 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, id string) error {
 	}
 	u.Email = em
 	u.PendingEmail = nil
-	u.UpdatedAt = time.Now()
-	return s.store.Update(ctx, u)
+	return nil
 }
 
 // UpdateProfile updates non-credential profile fields (name, etc.).

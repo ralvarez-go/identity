@@ -15,13 +15,13 @@ import (
 	"github.com/valkey-io/valkey-go"
 )
 
-const permKeyPrefix = "perm:"
-
 // PermCache implements auth.PermCachePort backed by Valkey.
 // Resolved permission sets are stored as JSON with a configurable TTL.
 type PermCache struct {
 	client valkey.Client
 }
+
+const permKeyPrefix = "perm:"
 
 // NewPermCache constructs a PermCache.
 func NewPermCache(client valkey.Client) *PermCache {

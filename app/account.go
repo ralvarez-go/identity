@@ -18,19 +18,14 @@ func (a *App) ChangePassword(
 		return err
 	}
 
-	if verifyErr := a.authn.VerifyPassword(currentPassword, u.PasswordHash); verifyErr != nil {
-		return verifyErr
-	}
-	if policyErr := a.authn.ValidatePasswordPolicy(newPassword); policyErr != nil {
-		return policyErr
+	// Verify current password and validate new password policy.
+	if err := a.verifyAndValidatePassword(currentPassword, newPassword, u.PasswordHash); err != nil {
+		return err
 	}
 
-	hash, err := a.authn.HashPassword(newPassword)
-	if err != nil {
-		return fmt.Errorf("app: change password: hash: %w", err)
-	}
-	if err := a.users.SetPasswordHash(ctx, userID, hash); err != nil {
-		return fmt.Errorf("app: change password: set hash: %w", err)
+	// Hash and persist the new password.
+	if err := a.updatePasswordHash(ctx, userID, newPassword); err != nil {
+		return err
 	}
 
 	// Revoke all sessions; the caller must re-authenticate to get a new pair.
@@ -40,28 +35,71 @@ func (a *App) ChangePassword(
 	return a.authn.LogoutAll(ctx, userID)
 }
 
+// verifyAndValidatePassword checks the current password and validates the new one.
+func (a *App) verifyAndValidatePassword(currentPassword, newPassword, storedHash string) error {
+	if verifyErr := a.authn.VerifyPassword(currentPassword, storedHash); verifyErr != nil {
+		return verifyErr
+	}
+	if policyErr := a.authn.ValidatePasswordPolicy(newPassword); policyErr != nil {
+		return policyErr
+	}
+	return nil
+}
+
+// updatePasswordHash hashes the new password and stores it.
+func (a *App) updatePasswordHash(ctx context.Context, userID, newPassword string) error {
+	hash, err := a.authn.HashPassword(newPassword)
+	if err != nil {
+		return fmt.Errorf("app: change password: hash: %w", err)
+	}
+	if err := a.users.SetPasswordHash(ctx, userID, hash); err != nil {
+		return fmt.Errorf("app: change password: set hash: %w", err)
+	}
+	return nil
+}
+
 // RequestEmailChange records newEmailAddr as a pending change and sends a
 // verification link to the new address.
 func (a *App) RequestEmailChange(ctx context.Context, userID, newEmailAddr string) error {
+	// Record the pending email change in the user account.
 	if err := a.users.RequestEmailChange(ctx, userID, newEmailAddr); err != nil {
 		return err
 	}
 
-	rawOTT, err := a.authn.IssueOTT(ctx, userID, auth.OTTEmailChange, a.cfg.EmailChangeTTL)
+	// Issue a one-time token for email verification.
+	rawOTT, err := a.issueEmailChangeToken(ctx, userID)
 	if err != nil {
-		return fmt.Errorf("app: request email change: issue OTT: %w", err)
+		return err
 	}
 
+	// Send verification email to the new address.
 	return a.sendComposed(ctx, newEmailAddr, rawOTT, a.compose.EmailChange)
+}
+
+// issueEmailChangeToken generates a one-time token for email verification.
+func (a *App) issueEmailChangeToken(ctx context.Context, userID string) (string, error) {
+	rawOTT, err := a.authn.IssueOTT(ctx, userID, auth.OTTEmailChange, a.cfg.EmailChangeTTL)
+	if err != nil {
+		return "", fmt.Errorf("app: request email change: issue OTT: %w", err)
+	}
+	return rawOTT, nil
 }
 
 // ConfirmEmailChange validates the OTT, swaps the pending email into the live
 // email field, and revokes all sessions (new email = new identity assertion).
 func (a *App) ConfirmEmailChange(ctx context.Context, rawToken string) error {
+	// Validate token and extract the user ID.
 	userID, err := a.authn.ConsumeOTT(ctx, rawToken, auth.OTTEmailChange)
 	if err != nil {
 		return err
 	}
+
+	// Apply the pending email change and revoke all sessions.
+	return a.completeEmailChange(ctx, userID)
+}
+
+// completeEmailChange updates the user's email and revokes all sessions.
+func (a *App) completeEmailChange(ctx context.Context, userID string) error {
 	if err := a.users.ConfirmEmailChange(ctx, userID); err != nil {
 		return fmt.Errorf("app: confirm email change: %w", err)
 	}
