@@ -133,7 +133,10 @@ type Authenticator interface {
 	// BeginWebAuthnRegistration starts an enrollment ceremony for an
 	// already-authenticated userID. userName/userDisplayName are shown to the
 	// user by the platform authenticator UI (e.g. the account's email).
-	BeginWebAuthnRegistration(ctx context.Context, userID, userName, userDisplayName string) (options []byte, ceremony RegistrationCeremony, err error)
+	BeginWebAuthnRegistration(
+		ctx context.Context,
+		userID, userName, userDisplayName string,
+	) (options []byte, ceremony RegistrationCeremony, err error)
 
 	// FinishWebAuthnRegistration verifies attestationResponse against
 	// ceremony and, on success, persists the new credential.
@@ -153,7 +156,12 @@ type Authenticator interface {
 	// FinishWebAuthnLogin verifies assertionResponse against ceremony and, on
 	// success, issues a TokenPair the same way password login does —
 	// WebAuthn only replaces how the user proves identity.
-	FinishWebAuthnLogin(ctx context.Context, ceremony LoginCeremony, assertionResponse []byte, device DeviceInfo) (AuthResult, error)
+	FinishWebAuthnLogin(
+		ctx context.Context,
+		ceremony LoginCeremony,
+		assertionResponse []byte,
+		device DeviceInfo,
+	) (AuthResult, error)
 }
 
 // Service is the concrete implementation of Authenticator.
@@ -585,7 +593,10 @@ func (s *Service) ValidateTOTPCode(secret, code string) bool {
 }
 
 // BeginWebAuthnRegistration implements Authenticator.
-func (s *Service) BeginWebAuthnRegistration(ctx context.Context, userID, userName, userDisplayName string) ([]byte, RegistrationCeremony, error) {
+func (s *Service) BeginWebAuthnRegistration(
+	ctx context.Context,
+	userID, userName, userDisplayName string,
+) ([]byte, RegistrationCeremony, error) {
 	existing, err := s.credentials.FindCredentialsByUserID(ctx, userID)
 	if err != nil {
 		return nil, RegistrationCeremony{}, fmt.Errorf("auth: list credentials for registration: %w", err)
@@ -598,7 +609,11 @@ func (s *Service) BeginWebAuthnRegistration(ctx context.Context, userID, userNam
 }
 
 // FinishWebAuthnRegistration implements Authenticator.
-func (s *Service) FinishWebAuthnRegistration(ctx context.Context, ceremony RegistrationCeremony, attestationResponse []byte) error {
+func (s *Service) FinishWebAuthnRegistration(
+	ctx context.Context,
+	ceremony RegistrationCeremony,
+	attestationResponse []byte,
+) error {
 	cred, err := s.webauthn.FinishRegistration(ceremony, attestationResponse)
 	if err != nil {
 		return err
@@ -649,7 +664,12 @@ func (s *Service) BeginWebAuthnLogin(ctx context.Context, email string) ([]byte,
 }
 
 // FinishWebAuthnLogin implements Authenticator.
-func (s *Service) FinishWebAuthnLogin(ctx context.Context, ceremony LoginCeremony, assertionResponse []byte, device DeviceInfo) (AuthResult, error) {
+func (s *Service) FinishWebAuthnLogin(
+	ctx context.Context,
+	ceremony LoginCeremony,
+	assertionResponse []byte,
+	device DeviceInfo,
+) (AuthResult, error) {
 	credentials, err := s.credentials.FindCredentialsByUserID(ctx, ceremony.UserID)
 	if err != nil {
 		return AuthResult{}, fmt.Errorf("auth: list credentials for login: %w", err)
@@ -659,7 +679,7 @@ func (s *Service) FinishWebAuthnLogin(ctx context.Context, ceremony LoginCeremon
 	if err != nil {
 		return AuthResult{}, err
 	}
-	if err := s.credentials.UpdateCredentialSignCount(ctx, credentialID, newSignCount); err != nil {
+	if err = s.credentials.UpdateCredentialSignCount(ctx, credentialID, newSignCount); err != nil {
 		return AuthResult{}, fmt.Errorf("auth: update credential sign count: %w", err)
 	}
 

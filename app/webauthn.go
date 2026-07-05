@@ -20,7 +20,11 @@ func (a *App) BeginWebAuthnRegistration(ctx context.Context, userID string) ([]b
 
 // FinishWebAuthnRegistration verifies attestationResponse against ceremony
 // and, on success, persists the new credential.
-func (a *App) FinishWebAuthnRegistration(ctx context.Context, ceremony auth.RegistrationCeremony, attestationResponse []byte) error {
+func (a *App) FinishWebAuthnRegistration(
+	ctx context.Context,
+	ceremony auth.RegistrationCeremony,
+	attestationResponse []byte,
+) error {
 	return a.authn.FinishWebAuthnRegistration(ctx, ceremony, attestationResponse)
 }
 

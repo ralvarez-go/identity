@@ -223,8 +223,6 @@ linters:
         - diagnostic
         - style
         - performance
-      enabled-checks:
-        - rangeOverInt
       disabled-checks:
         - commentFormatting
         - whyNoLint

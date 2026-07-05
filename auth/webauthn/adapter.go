@@ -53,8 +53,16 @@ func New(cfg Config) (*Adapter, error) {
 }
 
 // BeginRegistration implements auth.WebAuthnPort.
-func (a *Adapter) BeginRegistration(userID, userName, userDisplayName string, existing []auth.Credential) ([]byte, auth.RegistrationCeremony, error) {
-	u := ceremonyUser{id: userID, name: userName, displayName: userDisplayName, credentials: toLibraryCredentials(existing)}
+func (a *Adapter) BeginRegistration(
+	userID, userName, userDisplayName string,
+	existing []auth.Credential,
+) ([]byte, auth.RegistrationCeremony, error) {
+	u := ceremonyUser{
+		id:          userID,
+		name:        userName,
+		displayName: userDisplayName,
+		credentials: toLibraryCredentials(existing),
+	}
 
 	exclusions := make([]protocol.CredentialDescriptor, len(u.credentials))
 	for i, c := range u.credentials {
@@ -74,20 +82,23 @@ func (a *Adapter) BeginRegistration(userID, userName, userDisplayName string, ex
 }
 
 // FinishRegistration implements auth.WebAuthnPort.
-func (a *Adapter) FinishRegistration(ceremony auth.RegistrationCeremony, attestationResponse []byte) (auth.Credential, error) {
+func (a *Adapter) FinishRegistration(
+	ceremony auth.RegistrationCeremony,
+	attestationResponse []byte,
+) (auth.Credential, error) {
 	var session webauthn.SessionData
 	if err := json.Unmarshal(ceremony.State, &session); err != nil {
-		return auth.Credential{}, fmt.Errorf("%w: decode ceremony state: %v", auth.ErrWebAuthnVerificationFailed, err)
+		return auth.Credential{}, fmt.Errorf("%w: decode ceremony state: %w", auth.ErrWebAuthnVerificationFailed, err)
 	}
 
 	parsed, err := protocol.ParseCredentialCreationResponseBytes(attestationResponse)
 	if err != nil {
-		return auth.Credential{}, fmt.Errorf("%w: parse attestation: %v", auth.ErrWebAuthnVerificationFailed, err)
+		return auth.Credential{}, fmt.Errorf("%w: parse attestation: %w", auth.ErrWebAuthnVerificationFailed, err)
 	}
 
 	cred, err := a.wan.CreateCredential(ceremonyUser{id: ceremony.UserID}, session, parsed)
 	if err != nil {
-		return auth.Credential{}, fmt.Errorf("%w: %v", auth.ErrWebAuthnVerificationFailed, err)
+		return auth.Credential{}, fmt.Errorf("%w: %w", auth.ErrWebAuthnVerificationFailed, err)
 	}
 
 	return fromLibraryCredential(ceremony.UserID, cred), nil
@@ -110,21 +121,25 @@ func (a *Adapter) BeginLogin(userID string, credentials []auth.Credential) ([]by
 }
 
 // FinishLogin implements auth.WebAuthnPort.
-func (a *Adapter) FinishLogin(ceremony auth.LoginCeremony, credentials []auth.Credential, assertionResponse []byte) (string, uint32, error) {
+func (a *Adapter) FinishLogin(
+	ceremony auth.LoginCeremony,
+	credentials []auth.Credential,
+	assertionResponse []byte,
+) (credentialID string, newSignCount uint32, err error) {
 	var session webauthn.SessionData
-	if err := json.Unmarshal(ceremony.State, &session); err != nil {
-		return "", 0, fmt.Errorf("%w: decode ceremony state: %v", auth.ErrWebAuthnVerificationFailed, err)
+	if err = json.Unmarshal(ceremony.State, &session); err != nil {
+		return "", 0, fmt.Errorf("%w: decode ceremony state: %w", auth.ErrWebAuthnVerificationFailed, err)
 	}
 
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(assertionResponse)
 	if err != nil {
-		return "", 0, fmt.Errorf("%w: parse assertion: %v", auth.ErrWebAuthnVerificationFailed, err)
+		return "", 0, fmt.Errorf("%w: parse assertion: %w", auth.ErrWebAuthnVerificationFailed, err)
 	}
 
 	u := ceremonyUser{id: ceremony.UserID, credentials: toLibraryCredentials(credentials)}
 	cred, err := a.wan.ValidateLogin(u, session, parsed)
 	if err != nil {
-		return "", 0, fmt.Errorf("%w: %v", auth.ErrWebAuthnVerificationFailed, err)
+		return "", 0, fmt.Errorf("%w: %w", auth.ErrWebAuthnVerificationFailed, err)
 	}
 
 	return encodeCredentialID(cred.ID), cred.Authenticator.SignCount, nil
@@ -152,7 +167,11 @@ func (u ceremonyUser) WebAuthnCredentials() []webauthn.Credential {
 
 // marshalCeremony JSON-encodes the client-facing options and the
 // library's SessionData (the opaque ceremony state).
-func marshalCeremony(userID string, options any, session *webauthn.SessionData) (optionsJSON, stateJSON []byte, err error) {
+func marshalCeremony(
+	userID string,
+	options any,
+	session *webauthn.SessionData,
+) (optionsJSON, stateJSON []byte, err error) {
 	optionsJSON, err = json.Marshal(options)
 	if err != nil {
 		return nil, nil, fmt.Errorf("webauthn: marshal options for user %s: %w", userID, err)

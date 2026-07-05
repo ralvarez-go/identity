@@ -66,7 +66,10 @@ type WebAuthnPort interface {
 	// passed so the adapter can exclude already-registered authenticators.
 	// options is the opaque JSON payload the caller returns verbatim to the
 	// frontend for navigator.credentials.create().
-	BeginRegistration(userID, userName, userDisplayName string, existing []Credential) (options []byte, ceremony RegistrationCeremony, err error)
+	BeginRegistration(
+		userID, userName, userDisplayName string,
+		existing []Credential,
+	) (options []byte, ceremony RegistrationCeremony, err error)
 
 	// FinishRegistration verifies attestationResponse (the raw JSON body from
 	// navigator.credentials.create()) against ceremony. Returns
@@ -83,5 +86,9 @@ type WebAuthnPort interface {
 	// navigator.credentials.get()) against ceremony and credentials. Returns
 	// the matched credential's ID and its new signature counter on success,
 	// or ErrWebAuthnVerificationFailed on any verification failure.
-	FinishLogin(ceremony LoginCeremony, credentials []Credential, assertionResponse []byte) (credentialID string, newSignCount uint32, err error)
+	FinishLogin(
+		ceremony LoginCeremony,
+		credentials []Credential,
+		assertionResponse []byte,
+	) (credentialID string, newSignCount uint32, err error)
 }

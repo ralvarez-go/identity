@@ -7,9 +7,9 @@ import (
 )
 
 const (
-	emailVerifyAction       = "Confirm your email address"
+	emailVerifyAction        = "Confirm your email address"
 	emailPasswordResetAction = "Reset your password"
-	emailChangeAction       = "Confirm your new email address"
+	emailChangeAction        = "Confirm your new email address"
 )
 
 // EmailComposer builds the outbound messages for the token-bearing identity
