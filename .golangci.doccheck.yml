@@ -1,0 +1,21 @@
+# Secondary golangci-lint config for measuring exported doc-comment coverage.
+#
+# The main .golangci.yml deliberately disables revive's `exported` and
+# `package-comments` rules (doc-comment coverage isn't part of the standard
+# quality gate), so this file exists to run that check on demand without
+# touching the shared config every other module's clean state depends on.
+#
+# Usage: golangci-lint run -c .golangci.doccheck.yml ./...
+
+version: "2"
+
+linters:
+  disable-all: true
+  enable:
+    - revive
+
+  settings:
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments

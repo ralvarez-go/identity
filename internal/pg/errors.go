@@ -1,3 +1,4 @@
+// Package pg provides PostgreSQL adapter utilities.
 package pg
 
 import (

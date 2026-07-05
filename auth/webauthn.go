@@ -30,6 +30,8 @@ type RegistrationCeremony struct {
 	State  []byte
 }
 
+// LoginCeremony holds the state for a WebAuthn login ceremony, persisted
+// between BeginWebAuthnLogin and FinishWebAuthnLogin.
 type LoginCeremony struct {
 	UserID string
 	State  []byte

@@ -33,6 +33,8 @@ var (
 //	pending  → active
 //	active   → suspended | deleted
 //	suspended → active   | deleted
+//
+// Possible values are StatusPending, StatusActive, StatusSuspended, and StatusDeleted.
 type UserStatus string
 
 const (

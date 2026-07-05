@@ -90,6 +90,8 @@ func NewService(store UserStore) *Service {
 	return &Service{store: store}
 }
 
+// Create registers a new user in StatusPending.
+// Returns ErrEmailTaken when the address is already registered.
 func (s *Service) Create(ctx context.Context, em Email, passwordHash, name string) (User, error) {
 	id, err := uuid.NewV7()
 	if err != nil {
@@ -111,30 +113,42 @@ func (s *Service) Create(ctx context.Context, em Email, passwordHash, name strin
 	return u, nil
 }
 
+// GetByID retrieves a non-deleted user.
+// Returns ErrNotFound when absent.
 func (s *Service) GetByID(ctx context.Context, id string) (User, error) {
 	return s.store.FindByID(ctx, id)
 }
 
+// GetByEmail retrieves a non-deleted user by email.
+// Returns ErrNotFound when absent.
 func (s *Service) GetByEmail(ctx context.Context, email string) (User, error) {
 	return s.store.FindByEmail(ctx, email)
 }
 
+// GetByIDs retrieves the non-deleted users whose IDs are in ids. Missing IDs
+// are absent from the result; order is unspecified.
 func (s *Service) GetByIDs(ctx context.Context, ids []string) ([]User, error) {
 	return s.store.FindByIDs(ctx, ids)
 }
 
+// List returns non-deleted users ordered newest-first, paginated by limit
+// and offset.
 func (s *Service) List(ctx context.Context, limit, offset int) ([]User, error) {
 	return s.store.ListUsers(ctx, limit, offset)
 }
 
+// Count returns the total number of non-deleted users.
 func (s *Service) Count(ctx context.Context) (int, error) {
 	return s.store.CountUsers(ctx)
 }
 
+// SearchByEmail returns non-deleted users whose email starts with the given
+// case-insensitive prefix, capped at limit.
 func (s *Service) SearchByEmail(ctx context.Context, prefix string, limit int) ([]User, error) {
 	return s.store.SearchByEmail(ctx, prefix, limit)
 }
 
+// MarkVerified transitions the user from pending → active (email confirmed).
 func (s *Service) MarkVerified(ctx context.Context, id string) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
@@ -146,6 +160,8 @@ func (s *Service) MarkVerified(ctx context.Context, id string) error {
 	return s.store.Update(ctx, u)
 }
 
+// SetPasswordHash replaces the stored password hash.
+// Called by auth after a successful password change or reset.
 func (s *Service) SetPasswordHash(ctx context.Context, id, hash string) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
@@ -156,6 +172,8 @@ func (s *Service) SetPasswordHash(ctx context.Context, id, hash string) error {
 	return s.store.Update(ctx, u)
 }
 
+// RequestEmailChange records newEmail as a pending change.
+// The caller must send a verification OTT before calling ConfirmEmailChange.
 func (s *Service) RequestEmailChange(ctx context.Context, id, newEmail string) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
@@ -166,6 +184,8 @@ func (s *Service) RequestEmailChange(ctx context.Context, id, newEmail string) e
 	return s.store.Update(ctx, u)
 }
 
+// ConfirmEmailChange swaps the live email with the pending email and
+// clears the pending field.
 func (s *Service) ConfirmEmailChange(ctx context.Context, id string) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
@@ -184,6 +204,7 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, id string) error {
 	return s.store.Update(ctx, u)
 }
 
+// UpdateProfile updates non-credential profile fields (name, etc.).
 func (s *Service) UpdateProfile(ctx context.Context, id, name string) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
@@ -194,6 +215,8 @@ func (s *Service) UpdateProfile(ctx context.Context, id, name string) error {
 	return s.store.Update(ctx, u)
 }
 
+// SetTOTPSecret stores the TOTP secret. The secret is stored but not
+// activated until EnableTOTP is called with a valid first code.
 func (s *Service) SetTOTPSecret(ctx context.Context, id, secret string) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
@@ -204,6 +227,7 @@ func (s *Service) SetTOTPSecret(ctx context.Context, id, secret string) error {
 	return s.store.Update(ctx, u)
 }
 
+// EnableTOTP activates TOTP for the user.
 func (s *Service) EnableTOTP(ctx context.Context, id string) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
@@ -214,6 +238,8 @@ func (s *Service) EnableTOTP(ctx context.Context, id string) error {
 	return s.store.Update(ctx, u)
 }
 
+// ClearTOTP removes the TOTP secret and disables 2FA.
+// Called by app/totp.go after password confirmation.
 func (s *Service) ClearTOTP(ctx context.Context, id string) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
@@ -225,6 +251,7 @@ func (s *Service) ClearTOTP(ctx context.Context, id string) error {
 	return s.store.Update(ctx, u)
 }
 
+// Suspend transitions the user from active → suspended.
 func (s *Service) Suspend(ctx context.Context, id string) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
@@ -236,6 +263,7 @@ func (s *Service) Suspend(ctx context.Context, id string) error {
 	return s.store.Update(ctx, u)
 }
 
+// Reactivate transitions the user from suspended → active.
 func (s *Service) Reactivate(ctx context.Context, id string) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
@@ -247,6 +275,7 @@ func (s *Service) Reactivate(ctx context.Context, id string) error {
 	return s.store.Update(ctx, u)
 }
 
+// Delete soft-deletes the user and scrubs PII.
 func (s *Service) Delete(ctx context.Context, id string) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {

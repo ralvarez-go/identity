@@ -11,7 +11,9 @@ import (
 type RoleCode string
 
 const (
+	// RoleCodeAdmin is the built-in administrator role.
 	RoleCodeAdmin  RoleCode = "admin"
+	// RoleCodeMember is the built-in member role.
 	RoleCodeMember RoleCode = "member"
 )
 

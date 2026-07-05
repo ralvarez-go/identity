@@ -74,7 +74,7 @@ func run() error {
 	if err := os.WriteFile(schemaFile, schema.Bytes(), schemaFilePermission); err != nil {
 		return fmt.Errorf("write %s: %w", schemaFile, err)
 	}
-	defer os.Remove(schemaFile)
+	defer func() { _ = os.Remove(schemaFile) }()
 
 	ctx := context.Background()
 	cmd := exec.CommandContext(ctx, sqlcCommand, generateArg)
