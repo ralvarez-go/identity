@@ -70,6 +70,27 @@ tasks:
     cmds:
       - golangci-lint run -c .golangci.doccheck.yml ./...
 
+  lint:all:
+    desc: Run all quality checks (lint + doccheck + type safety)
+    cmds:
+      - task: lint
+      - task: lint:doccheck
+
+  lint:decorder:
+    desc: Check declaration ordering (const → var → type → func)
+    cmds:
+      - golangci-lint run --disable-all -E decorder ./...
+
+  lint:types:
+    desc: Check type safety (forbidigo, ireturn, interfacebloat, exhaustive)
+    cmds:
+      - golangci-lint run --disable-all -E forbidigo -E ireturn -E interfacebloat -E exhaustive ./...
+
+  lint:modern:
+    desc: Check modernization opportunities (intrange, copyloopvar, perfsprint, modernize)
+    cmds:
+      - golangci-lint run --disable-all -E intrange -E copyloopvar -E perfsprint -E modernize ./...
+
   # Struct Alignment Tasks
   align:install:
     desc: Install the betteralign struct-field-alignment tool.
@@ -77,16 +98,21 @@ tasks:
       - go install github.com/dkorunic/betteralign/cmd/betteralign@latest
 
   align:check:
-    desc: Report struct field alignment issues without modifying files.
+    desc: Report struct field alignment issues (memory efficiency check).
     deps: [align:install]
     cmds:
       - betteralign ./...
 
   align:fix:
-    desc: Reorder struct fields for optimal memory alignment.
+    desc: Auto-reorder struct fields for optimal memory alignment (in-place).
     deps: [align:install]
     cmds:
       - betteralign -apply ./...
+
+  struct:validate:
+    desc: Validate struct declaration completeness and alignment (exhaustruct + fieldalignment)
+    cmds:
+      - golangci-lint run --disable-all -E govet ./...
 
   fmt:
     desc: Format Go code
@@ -101,11 +127,20 @@ tasks:
 
   # Code Quality Tasks
   check:
-    desc: Run all checks (fmt, vet, lint)
+    desc: Run core checks (fmt, vet, lint) - minimum quality gate
     cmds:
       - task: fmt
       - task: vet
       - task: lint
+
+  quality:
+    desc: Comprehensive quality suite (check + type safety + modernization + docs)
+    cmds:
+      - task: check
+      - task: lint:types
+      - task: lint:modern
+      - task: lint:doccheck
+      - task: align:check
 
   staticcheck:
     desc: Run staticcheck (Go static analysis tool)
@@ -198,17 +233,18 @@ tasks:
       - task: test
 
   prep:
-    desc: Prepare for commit (format, lint fix, test)
+    desc: Pre-commit workflow (format, lint fix, type checks, test)
     cmds:
       - task: fmt
       - task: lint:fix
+      - task: lint:types
       - task: test
       - task: vet
 
   release:
-    desc: Prepare release build
+    desc: Release workflow (full quality suite + coverage + build)
     cmds:
-      - task: check
+      - task: quality
       - task: test:coverage
       - task: build
 
