@@ -1,5 +1,7 @@
 version: '3'
 
+dotenv: ['.env.test']
+
 tasks:
   default:
     desc: Show available tasks
@@ -328,8 +330,4 @@ tasks:
       - goose postgres "user={{.DB_USER}} password={{.DB_PASSWORD}} host=localhost port={{.DB_PORT}} dbname={{.DB_NAME}} sslmode=disable" -dir ./migrations status
 
 vars:
-  DB_USER: testuser
-  DB_PASSWORD: testpass
-  DB_NAME: identity_test
-  DB_PORT: '5433'
   DB_URL: "postgres://user:password@localhost/identity"
