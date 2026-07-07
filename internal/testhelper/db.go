@@ -11,6 +11,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+const (
+	// DBConnectTimeout is the maximum time to wait for database connection.
+	DBConnectTimeout = 10 * time.Second
+	// DBOperationTimeout is the maximum time to wait for database operations (truncate, acquire).
+	DBOperationTimeout = 5 * time.Second
+)
+
 // DBConfig holds test database configuration
 type DBConfig struct {
 	Host     string
@@ -44,7 +51,7 @@ func ConnectDB(t *testing.T, cfg DBConfig) *pgxpool.Pool {
 		cfg.Database,
 	)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), DBConnectTimeout)
 	defer cancel()
 
 	pool, err := pgxpool.New(ctx, dsn)
@@ -67,7 +74,7 @@ func ConnectDB(t *testing.T, cfg DBConfig) *pgxpool.Pool {
 func TruncateTables(t *testing.T, pool *pgxpool.Pool, tables []string) {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), DBOperationTimeout)
 	defer cancel()
 
 	for _, table := range tables {
@@ -81,7 +88,7 @@ func TruncateTables(t *testing.T, pool *pgxpool.Pool, tables []string) {
 func GetConnection(t *testing.T, pool *pgxpool.Pool) *pgx.Conn {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), DBOperationTimeout)
 	defer cancel()
 
 	conn, err := pool.Acquire(ctx)

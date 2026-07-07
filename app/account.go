@@ -37,13 +37,10 @@ func (a *App) ChangePassword(
 
 // verifyAndValidatePassword checks the current password and validates the new one.
 func (a *App) verifyAndValidatePassword(currentPassword, newPassword, storedHash string) error {
-	if verifyErr := a.authn.VerifyPassword(currentPassword, storedHash); verifyErr != nil {
-		return verifyErr
+	if err := a.authn.VerifyPassword(currentPassword, storedHash); err != nil {
+		return err
 	}
-	if policyErr := a.authn.ValidatePasswordPolicy(newPassword); policyErr != nil {
-		return policyErr
-	}
-	return nil
+	return a.authn.ValidatePasswordPolicy(newPassword)
 }
 
 // updatePasswordHash hashes the new password and stores it.

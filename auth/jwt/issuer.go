@@ -66,14 +66,15 @@ func (i *Issuer) IssueAccess(_ context.Context, subject string, claims auth.Clai
 }
 
 // generateTokenMetadata creates the UUID and expiration time for a new token.
-func (i *Issuer) generateTokenMetadata() (uuid.UUID, time.Time, time.Time, error) {
-	id, err := uuid.NewV7()
+func (i *Issuer) generateTokenMetadata() (id uuid.UUID, now, exp time.Time, err error) {
+	id, err = uuid.NewV7()
 	if err != nil {
-		return uuid.UUID{}, time.Time{}, time.Time{}, fmt.Errorf("jwt: generate access token id: %w", err)
+		err = fmt.Errorf("jwt: generate access token id: %w", err)
+		return
 	}
-	now := time.Now()
-	exp := now.Add(i.accessTTL)
-	return id, now, exp, nil
+	now = time.Now()
+	exp = now.Add(i.accessTTL)
+	return
 }
 
 // buildAccessClaims constructs JWT claims with registered and custom fields.

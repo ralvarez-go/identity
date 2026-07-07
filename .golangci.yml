@@ -80,6 +80,8 @@ linters:
     - unconvert
     - wastedassign
     - usestdlibvars
+    - mnd              # Flag magic numbers (complements goconst for literals)
+    - prealloc         # Flag non-preallocated slices in loops (idiomatic performance)
 
     # Modernization — flags for i := 0; i < n; i++ → for i := range n, etc.
     - modernize
@@ -257,6 +259,23 @@ linters:
         - hugeParam
         - rangeValCopy
 
+    mnd:
+      ignored-numbers:
+        - "0"
+        - "1"
+        - "2"
+        - "3"
+      checks:
+        - assign
+        - case
+        - condition
+        - argument
+
+    prealloc:
+      simple: true
+      range-loops: true
+      for-loops: true
+
   exclusions:
     warn-unused: true
 
@@ -313,6 +332,7 @@ severity:
     - linters:
         - dupl
         - goconst
+        - mnd
       severity: info
 
     # Security linters use their own severity

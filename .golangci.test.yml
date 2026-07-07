@@ -1,0 +1,314 @@
+# Testing-focused golangci-lint configuration
+# Enables additional linters for comprehensive test coverage analysis
+# Usage: golangci-lint run -c .golangci.test.yml ./auth/postgres/db/... ./internal/testhelper/...
+
+version: "2"
+
+run:
+  timeout: 5m
+  concurrency: 0
+  tests: true
+  modules-download-mode: readonly
+  go: "1.26.3"
+  relative-path-mode: gomod
+
+output:
+  formats:
+    text:
+      path: stdout
+      print-linter-name: true
+      colors: true
+  sort-order:
+    - severity
+    - linter
+    - file
+  show-stats: true
+
+formatters:
+  enable:
+    - goimports
+    - golines
+
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/ralvarezdev/identity
+
+    golines:
+      max-len: 120
+      shorten-comments: true
+
+  exclusions:
+    generated: lax
+    paths:
+      - "vendor/"
+      - "third_party/"
+
+linters:
+  enable:
+    # Essential Linters
+    - govet
+    - staticcheck
+    - unused
+    - goconst
+    - godoclint
+    - sloglint
+    - misspell
+
+    # Security Linters
+    - gosec
+    - bidichk
+
+    # Resource Management
+    - bodyclose
+    - sqlclosecheck
+    - rowserrcheck
+
+    # Error Handling Linters
+    - errorlint
+    - errcheck
+    - nilerr
+    - nilnil
+
+    # Code Quality
+    - dupl
+    - nestif
+    - ineffassign
+    - revive
+    - gocritic
+    - unconvert
+    - wastedassign
+    - usestdlibvars
+
+    # Modernization
+    - modernize
+    - intrange
+    - copyloopvar
+    - perfsprint
+
+    # Context & Concurrency
+    - contextcheck
+    - noctx
+
+    # Enum checking
+    - exhaustive
+
+    # TESTING-SPECIFIC: Enable for test files
+    - thelper        # Verify test helpers are marked with t.Helper()
+    - testifylint    # Check testify/assert patterns (even if not using testify)
+
+    # TESTING-SPECIFIC: Structure validation for test setup
+    - exhaustruct    # Catch incomplete struct literals in test fixtures
+
+    # TESTING-SPECIFIC: Complexity checks for test functions
+    - gocognit       # Cognitive complexity per function (helps keep tests simple)
+    - maintidx       # Maintainability index (monitor test code quality)
+
+    # TESTING-SPECIFIC: Magic number detection in tests
+    - mnd            # Flag magic numbers (useful for test data)
+
+    # Declaration ordering (useful for consistent test structure)
+    - decorder       # const → var → type → func ordering
+
+  settings:
+    govet:
+      disable:
+        - shadow
+      enable:
+        - fieldalignment
+
+    errcheck:
+      check-type-assertions: true
+      check-blank: false
+      exclude-functions:
+        - io.Copy(*bytes.Buffer)
+        - io.Copy(os.Stdout)
+        - (*net/http.ResponseWriter).Write
+        - (*database/sql.Tx).Rollback
+
+    staticcheck:
+      checks:
+        - "all"
+        - "-SA1019"
+        - "-ST1000"
+        - "-ST1003"
+        - "-ST1016"
+
+    goconst:
+      min-len: 3
+      min-occurrences: 3
+      ignore-string-values:
+        - "http.*"
+        - "^test.*"
+        - '.*\.proto$'
+        - "^true$"
+
+    godoclint:
+      default: basic
+      disable:
+        - require-pkg-doc
+
+    sloglint:
+      no-global: ""
+      static-msg: true
+      key-naming-case: "snake"
+      forbidden-keys:
+        - time
+        - level
+        - msg
+        - source
+
+    misspell:
+      locale: US
+      mode: restricted
+      ignore-rules:
+        - referer
+        - kubernetes
+        - grpc
+        - protobuf
+
+    dupl:
+      threshold: 250
+
+    nestif:
+      min-complexity: 4
+
+    nilnil:
+      only-two: true
+      detect-opposite: true
+
+    gosec:
+      excludes:
+        - G104
+      includes:
+        - G201
+        - G202
+        - G204
+        - G301
+        - G302
+        - G304
+        - G401
+        - G402
+
+    errorlint:
+      errorf: true
+      asserts: true
+      comparison: true
+
+    intrange:
+      int-aliases:
+        - int
+        - rune
+
+    revive:
+      rules:
+        - name: error-return
+        - name: error-strings
+        - name: error-naming
+        - name: if-return
+        - name: increment-decrement
+        - name: indent-error-flow
+        - name: superfluous-else
+        - name: unreachable-code
+        - name: var-naming
+        - name: range
+        - name: receiver-naming
+        - name: blank-imports
+        - name: context-as-argument
+        - name: dot-imports
+        - name: empty-block
+        - name: exported
+          disabled: true
+        - name: package-comments
+          disabled: true
+        - name: unused-parameter
+          disabled: true
+
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - style
+        - performance
+      disabled-checks:
+        - commentFormatting
+        - whyNoLint
+        - hugeParam
+        - rangeValCopy
+
+    # Testing-specific settings
+    thelper:
+      checks:
+        - begin
+        - error
+        - fatal
+        - log
+        - print
+
+    mnd:
+      ignored-numbers:
+        - "0"
+        - "1"
+        - "2"
+        - "3"
+      checks:
+        - assign
+        - case
+        - condition
+        - argument
+
+    gocognit:
+      min-complexity: 15  # Relaxed for tests, but still enforce reasonable limits
+
+    maintidx:
+      under: 100  # Flag poorly maintainable test code
+
+    exhaustruct:
+      exclude:
+        - std
+        - internal/testhelper
+      check-unexported: false
+
+  exclusions:
+    warn-unused: true
+
+    presets:
+      - common-false-positives
+      - std-error-handling
+
+    rules:
+      # Test file exclusions for noisy linters
+      - path: '_test\.go'
+        linters:
+          - dupl           # Tests often have similar patterns
+          - goconst        # Test values are intentionally repeated
+          - funlen         # Test setup can be verbose
+          - gocyclo        # Tests may have multiple branches
+          - lll            # Test lines can be long for fixtures
+
+      # Generated code
+      - path: '\.pb\.go$'
+        linters:
+          - all
+
+      - path: 'mock_.+\.go$'
+        linters:
+          - all
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 50
+  uniq-by-line: true
+
+severity:
+  default: error
+
+  rules:
+    - linters:
+        - dupl
+        - goconst
+        - mnd
+      severity: info
+
+    - linters:
+        - gosec
+      severity: "@linter"
