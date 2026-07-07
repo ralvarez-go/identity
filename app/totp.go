@@ -15,7 +15,7 @@ import (
 func (a *App) GenerateTOTP(ctx context.Context, userID string) (auth.TOTPSetup, error) {
 	u, err := a.users.GetByID(ctx, userID)
 	if err != nil {
-		return auth.TOTPSetup{}, err
+		return auth.TOTPSetup{}, fmt.Errorf("app: generate TOTP: get user: %w", err)
 	}
 	if u.TOTPEnabled {
 		return auth.TOTPSetup{}, auth.ErrTOTPAlreadyEnabled
@@ -42,7 +42,7 @@ func (a *App) GenerateTOTP(ctx context.Context, userID string) (auth.TOTPSetup, 
 func (a *App) EnableTOTP(ctx context.Context, userID, code string) error {
 	u, err := a.users.GetByID(ctx, userID)
 	if err != nil {
-		return err
+		return fmt.Errorf("app: enable TOTP: get user: %w", err)
 	}
 	if u.TOTPEnabled {
 		return auth.ErrTOTPAlreadyEnabled
@@ -53,7 +53,10 @@ func (a *App) EnableTOTP(ctx context.Context, userID, code string) error {
 	if !a.authn.ValidateTOTPCode(u.TOTPSecret, code) {
 		return auth.ErrTOTPInvalid
 	}
-	return a.users.EnableTOTP(ctx, userID)
+	if err := a.users.EnableTOTP(ctx, userID); err != nil {
+		return fmt.Errorf("app: enable TOTP: %w", err)
+	}
+	return nil
 }
 
 // DisableTOTP verifies password, removes the TOTP secret, and deletes all
@@ -61,25 +64,28 @@ func (a *App) EnableTOTP(ctx context.Context, userID, code string) error {
 func (a *App) DisableTOTP(ctx context.Context, userID, password string) error {
 	u, err := a.users.GetByID(ctx, userID)
 	if err != nil {
-		return err
+		return fmt.Errorf("app: disable TOTP: get user: %w", err)
 	}
 	if !u.TOTPEnabled {
 		return auth.ErrTOTPNotEnabled
 	}
 	if err := a.authn.VerifyPassword(password, u.PasswordHash); err != nil {
-		return err
+		return fmt.Errorf("app: disable TOTP: verify password: %w", err)
 	}
 	if err := a.authn.DeleteBackupCodes(ctx, userID); err != nil {
 		return fmt.Errorf("app: disable TOTP: delete backup codes: %w", err)
 	}
-	return a.users.ClearTOTP(ctx, userID)
+	if err := a.users.ClearTOTP(ctx, userID); err != nil {
+		return fmt.Errorf("app: disable TOTP: clear TOTP: %w", err)
+	}
+	return nil
 }
 
 // GetTwoFAStatus reports whether TOTP 2FA is currently enabled for userID.
 func (a *App) GetTwoFAStatus(ctx context.Context, userID string) (bool, error) {
 	u, err := a.users.GetByID(ctx, userID)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("app: get 2fa status: %w", err)
 	}
 	return u.TOTPEnabled, nil
 }

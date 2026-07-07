@@ -5,6 +5,13 @@ import (
 	"time"
 )
 
+const (
+	// RoleCodeAdmin is the built-in administrator role.
+	RoleCodeAdmin RoleCode = "admin"
+	// RoleCodeMember is the built-in member role.
+	RoleCodeMember RoleCode = "member"
+)
+
 // RoleCode identifies a role by its unique code. The two built-in codes are
 // seeded by migration 004; custom codes may be added via EnsureRole at
 // application startup.
@@ -93,10 +100,3 @@ type PermCachePort interface {
 	// next call to GetPermissionsForUser to hit the database.
 	Invalidate(ctx context.Context, userID string) error
 }
-
-const (
-	// RoleCodeAdmin is the built-in administrator role.
-	RoleCodeAdmin RoleCode = "admin"
-	// RoleCodeMember is the built-in member role.
-	RoleCodeMember RoleCode = "member"
-)

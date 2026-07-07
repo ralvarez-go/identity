@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://golangci-lint.run/jsonschema/golangci.jsonschema.json
 # golangci-lint configuration for github.com/ralvarezdev/identity
 # Based on v2.5.0 best practices + Go 1.26 architecture recommendations
-# Last updated: 2026-07-05
+# Last updated: 2026-07-06
 
 version: "2"
 
@@ -70,6 +70,9 @@ linters:
     - errcheck
     - nilerr
     - nilnil
+    - wrapcheck       # Ensure external package errors are wrapped with context
+    - forcetypeassert # Flag forced type assertions without ok check
+    - errname         # Enforce error naming convention (ErrFoo, not FooError)
 
     # Code Quality
     - dupl
@@ -82,6 +85,8 @@ linters:
     - usestdlibvars
     - mnd              # Flag magic numbers (complements goconst for literals)
     - prealloc         # Flag non-preallocated slices in loops (idiomatic performance)
+    - nolintlint       # Validate //nolint directives are specific
+    - makezero         # Catch unintended zero-length slice declarations
 
     # Modernization — flags for i := 0; i < n; i++ → for i := range n, etc.
     - modernize
@@ -89,12 +94,19 @@ linters:
     # Context & Concurrency
     - contextcheck
     - noctx
+    - containedctx    # Prevent embedding context.Context in structs
+    - durationcheck   # Catch time.Second * 60 anti-pattern
+    - fatcontext      # Detect nested contexts in loops/closures
+
+    # Interface Design
+    - interfacebloat  # Enforce small interfaces (1-3 methods)
+    - ireturn         # Accept interfaces, return concrete types
+
+    # Declaration & Structure
+    - decorder        # Enforce const → var → type → func ordering
 
     # OPTIONAL - Declaration & Structure (enable when refactoring)
-    # - decorder        # Enforce const → var → type → func ordering (requires manual refactoring)
     # - gochecknoinits  # Flag init() functions (prefer constructors)
-    # - interfacebloat  # Enforce small interfaces (1-3 methods)
-    # - ireturn         # Accept interfaces, return concrete types
     - exhaustive      # Force enum switch statements to cover all values
 
     # Type Safety & Modern Go
@@ -102,15 +114,23 @@ linters:
     - intrange        # Flag for i := 0; i < n; i++ where range n works (Go 1.22+)
     - copyloopvar     # Flag redundant x := x copies (Go 1.22+ semantics fixed)
     - perfsprint      # Suggest faster fmt.Sprintf/Errorf alternatives
+    - mirror          # Catch bytes/strings type mismatches; encourage idiomatic comparisons
+    - exptostd        # Flag golang.org/x/exp packages; prefer stdlib equivalents
+    - predeclared     # Prevent shadowing Go builtins
 
     # OPTIONAL - Complexity Checks (enable when refactoring)
     # - mnd             # Magic numbers (complements goconst for literals)
     # - gocognit        # Cognitive complexity per function
     # - maintidx        # Maintainability index per file
 
+    # Testing
+    - paralleltest    # Detect tests missing t.Parallel()
+    - thelper         # Ensure test helpers call t.Helper()
+    - tparallel       # Catch inappropriate t.Parallel() in subtests; prevent serialization bugs
+    - usetesting      # Replace deprecated testing helpers with modern stdlib equivalents
+
     # OPTIONAL - Testing (if using testify)
     # - testifylint
-    # - thelper
 
     # OPTIONAL - Struct validation (scope to specific packages to reduce noise)
     # - exhaustruct     # Incomplete struct literals (enable scoped to DTOs/configs)
@@ -275,6 +295,36 @@ linters:
       simple: true
       range-loops: true
       for-loops: true
+
+    decorder:
+      dec-order:
+        - const
+        - var
+        - type
+        - func
+      disable-dec-order-check: false
+      disable-init-func-first-check: false
+
+    interfacebloat:
+      max: 3  # Enforce small interfaces (1-3 methods, Go 1.26 idiom)
+
+    wrapcheck:
+      ignoreSigs:
+        - .Errorf(
+        - errors.New(
+        - errors.Unwrap(
+        - fmt.Errorf(
+        - fmt.Sprint(
+        - fmt.Sprintf(
+
+    errname:
+      cases:
+        - CamelCase
+        - pascalCase
+
+    paralleltest:
+      ignore-missing-t-parallel: false
+      ignore-missing-t-fatal: false
 
   exclusions:
     warn-unused: true

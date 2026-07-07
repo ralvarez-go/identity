@@ -2,6 +2,18 @@ package auth
 
 import "context"
 
+const (
+	// OTTEmailVerification is issued when a new user registers and must confirm their email.
+	OTTEmailVerification OTTKind = "email_verification"
+
+	// OTTPasswordReset is issued when a user requests a forgotten-password flow.
+	OTTPasswordReset OTTKind = "password_reset"
+
+	// OTTEmailChange is issued when a user requests an email address change and
+	// must verify ownership of the new address.
+	OTTEmailChange OTTKind = "email_change"
+)
+
 // OTTKind identifies the purpose of a one-time token, allowing the same
 // store table to hold tokens for different flows without confusion.
 type OTTKind string
@@ -21,15 +33,3 @@ type OTTStore interface {
 	// preventing replay. Returns ErrNotFound when the id is unknown.
 	MarkOTTUsed(ctx context.Context, id string) error
 }
-
-const (
-	// OTTEmailVerification is issued when a new user registers and must confirm their email.
-	OTTEmailVerification OTTKind = "email_verification"
-
-	// OTTPasswordReset is issued when a user requests a forgotten-password flow.
-	OTTPasswordReset OTTKind = "password_reset"
-
-	// OTTEmailChange is issued when a user requests an email address change and
-	// must verify ownership of the new address.
-	OTTEmailChange OTTKind = "email_change"
-)

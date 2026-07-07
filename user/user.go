@@ -11,37 +11,6 @@ import (
 	"time"
 )
 
-// UserStatus is the account lifecycle state. Legal transitions are:
-//
-//	pending  → active
-//	active   → suspended | deleted
-//	suspended → active   | deleted
-//
-// Possible values are StatusPending, StatusActive, StatusSuspended, and StatusDeleted.
-type UserStatus string
-
-// Email is a validated email address value object. The zero value is invalid;
-// always construct with NewEmail.
-type Email struct {
-	value string
-}
-
-// User is the user account entity. It owns its state transitions and never
-// calls a crypto library — password hashing is delegated to auth.PasswordHasher.
-type User struct {
-	UpdatedAt    time.Time
-	CreatedAt    time.Time
-	DeletedAt    *time.Time
-	PendingEmail *string // non-nil while an email-change flow is in progress
-	Email        Email
-	ID           string
-	Name         string
-	PasswordHash string
-	TOTPSecret   string
-	Status       UserStatus
-	TOTPEnabled  bool
-}
-
 const (
 	// StatusPending is the initial state after registration; the user has not
 	// yet confirmed their email address.
@@ -78,6 +47,37 @@ var (
 
 	emailRE = regexp.MustCompile(`(?i)^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$`)
 )
+
+// UserStatus is the account lifecycle state. Legal transitions are:
+//
+//	pending  → active
+//	active   → suspended | deleted
+//	suspended → active   | deleted
+//
+// Possible values are StatusPending, StatusActive, StatusSuspended, and StatusDeleted.
+type UserStatus string
+
+// Email is a validated email address value object. The zero value is invalid;
+// always construct with NewEmail.
+type Email struct {
+	value string
+}
+
+// User is the user account entity. It owns its state transitions and never
+// calls a crypto library — password hashing is delegated to auth.PasswordHasher.
+type User struct {
+	UpdatedAt    time.Time
+	CreatedAt    time.Time
+	DeletedAt    *time.Time
+	PendingEmail *string // non-nil while an email-change flow is in progress
+	Email        Email
+	ID           string
+	Name         string
+	PasswordHash string
+	TOTPSecret   string
+	Status       UserStatus
+	TOTPEnabled  bool
+}
 
 // String returns the string representation of the status, matching the value
 // stored in the database.

@@ -50,6 +50,7 @@ func insertTestUser(t *testing.T, pool *pgxpool.Pool, email string) string {
 }
 
 func TestListSessionsByUser(t *testing.T) {
+	t.Parallel()
 	pool := setupTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -90,6 +91,7 @@ func TestListSessionsByUser(t *testing.T) {
 }
 
 func TestRevokeAllAccessTokensForUser(t *testing.T) {
+	t.Parallel()
 	pool := setupTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -117,6 +119,7 @@ func TestRevokeAllAccessTokensForUser(t *testing.T) {
 }
 
 func TestRevokeAllRefreshTokensForUser(t *testing.T) {
+	t.Parallel()
 	pool := setupTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()

@@ -239,7 +239,10 @@ func (s *Store) SaveBackupCodes(ctx context.Context, userID string, hashes []str
 			return fmt.Errorf("postgres: insert backup code: %w", err)
 		}
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("postgres: commit backup codes: %w", err)
+	}
+	return nil
 }
 
 // FindBackupCodeByHash implements auth.BackupCodeStore.

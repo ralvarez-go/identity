@@ -16,81 +16,128 @@ func (a *App) CreateRole(ctx context.Context, code, name string, description *st
 	if err != nil {
 		return auth.Role{}, fmt.Errorf("app: create role: generate id: %w", err)
 	}
-	return a.roles.CreateRole(ctx, auth.Role{
+	role, err := a.roles.CreateRole(ctx, auth.Role{
 		ID:          id.String(),
 		Code:        code,
 		Name:        name,
 		Description: description,
 	})
+	if err != nil {
+		return auth.Role{}, fmt.Errorf("app: create role: %w", err)
+	}
+	return role, nil
 }
 
 // UpdateRole updates a role's code, name, and description.
 // Returns auth.ErrRoleNotFound when the role does not exist.
 // Returns auth.ErrRoleCodeTaken when the new code conflicts.
 func (a *App) UpdateRole(ctx context.Context, role auth.Role) (auth.Role, error) {
-	return a.roles.UpdateRole(ctx, role)
+	updated, err := a.roles.UpdateRole(ctx, role)
+	if err != nil {
+		return auth.Role{}, fmt.Errorf("app: update role: %w", err)
+	}
+	return updated, nil
 }
 
 // DeleteRole soft-deletes a role. deletedBy is the admin user ID for audit.
 func (a *App) DeleteRole(ctx context.Context, id, deletedBy string) error {
-	return a.roles.DeleteRole(ctx, id, deletedBy)
+	if err := a.roles.DeleteRole(ctx, id, deletedBy); err != nil {
+		return fmt.Errorf("app: delete role: %w", err)
+	}
+	return nil
 }
 
 // GetRole retrieves a role by ID.
 func (a *App) GetRole(ctx context.Context, id string) (auth.Role, error) {
-	return a.roles.GetRoleByID(ctx, id)
+	role, err := a.roles.GetRoleByID(ctx, id)
+	if err != nil {
+		return auth.Role{}, fmt.Errorf("app: get role: %w", err)
+	}
+	return role, nil
 }
 
 // GetRoleByCode retrieves a role by its human-readable code.
 func (a *App) GetRoleByCode(ctx context.Context, code string) (auth.Role, error) {
-	return a.roles.GetRoleByCode(ctx, code)
+	role, err := a.roles.GetRoleByCode(ctx, code)
+	if err != nil {
+		return auth.Role{}, fmt.Errorf("app: get role by code: %w", err)
+	}
+	return role, nil
 }
 
 // ListRoles returns all non-deleted roles.
 func (a *App) ListRoles(ctx context.Context) ([]auth.Role, error) {
-	return a.roles.ListRoles(ctx)
+	roles, err := a.roles.ListRoles(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("app: list roles: %w", err)
+	}
+	return roles, nil
 }
 
 // AssignRoleToUser grants roleID to userID and invalidates the user's
 // permission cache so the new permissions take effect immediately.
 func (a *App) AssignRoleToUser(ctx context.Context, userID, roleID, grantedBy string) error {
 	if err := a.uroles.AssignRoleToUser(ctx, userID, roleID, grantedBy); err != nil {
-		return err
+		return fmt.Errorf("app: assign role: %w", err)
 	}
-	return a.authn.InvalidatePermCache(ctx, userID)
+	if err := a.authn.InvalidatePermCache(ctx, userID); err != nil {
+		return fmt.Errorf("app: assign role: invalidate cache: %w", err)
+	}
+	return nil
 }
 
 // RemoveRoleFromUser revokes roleID from userID and invalidates the cache.
 func (a *App) RemoveRoleFromUser(ctx context.Context, userID, roleID string) error {
 	if err := a.uroles.RemoveRoleFromUser(ctx, userID, roleID); err != nil {
-		return err
+		return fmt.Errorf("app: remove role: %w", err)
 	}
-	return a.authn.InvalidatePermCache(ctx, userID)
+	if err := a.authn.InvalidatePermCache(ctx, userID); err != nil {
+		return fmt.Errorf("app: remove role: invalidate cache: %w", err)
+	}
+	return nil
 }
 
 // ListUserRoles returns all roles currently assigned to userID.
 func (a *App) ListUserRoles(ctx context.Context, userID string) ([]auth.Role, error) {
-	return a.uroles.ListRolesForUser(ctx, userID)
+	roles, err := a.uroles.ListRolesForUser(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("app: list user roles: %w", err)
+	}
+	return roles, nil
 }
 
 // ListPermissions returns every permission record in the system.
 func (a *App) ListPermissions(ctx context.Context) ([]auth.Permission, error) {
-	return a.perms.ListPermissions(ctx)
+	perms, err := a.perms.ListPermissions(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("app: list permissions: %w", err)
+	}
+	return perms, nil
 }
 
 // ListRolePermissions returns all permissions assigned to roleID.
 func (a *App) ListRolePermissions(ctx context.Context, roleID string) ([]auth.Permission, error) {
-	return a.perms.ListPermissionsForRole(ctx, roleID)
+	perms, err := a.perms.ListPermissionsForRole(ctx, roleID)
+	if err != nil {
+		return nil, fmt.Errorf("app: list role permissions: %w", err)
+	}
+	return perms, nil
 }
 
 // SetRolePermission grants permID to roleID. Idempotent (ON CONFLICT DO NOTHING).
 // Invalidating the cache for all affected users is not implemented here —
 // callers should pair this with a targeted cache invalidation or a full flush.
 func (a *App) SetRolePermission(ctx context.Context, roleID, permID string) error {
-	return a.perms.SetRolePermission(ctx, roleID, permID)
+	if err := a.perms.SetRolePermission(ctx, roleID, permID); err != nil {
+		return fmt.Errorf("app: set role permission: %w", err)
+	}
+	return nil
 }
 
 // RemoveRolePermission revokes permID from roleID.
 func (a *App) RemoveRolePermission(ctx context.Context, roleID, permID string) error {
-	return a.perms.RemoveRolePermission(ctx, roleID, permID)
+	if err := a.perms.RemoveRolePermission(ctx, roleID, permID); err != nil {
+		return fmt.Errorf("app: remove role permission: %w", err)
+	}
+	return nil
 }

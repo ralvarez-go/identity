@@ -108,7 +108,7 @@ func (s *Service) Create(ctx context.Context, em Email, passwordHash, name strin
 		UpdatedAt:    now,
 	}
 	if err := s.store.Save(ctx, u); err != nil {
-		return User{}, err
+		return User{}, fmt.Errorf("user: save user: %w", err)
 	}
 	return u, nil
 }
@@ -116,48 +116,75 @@ func (s *Service) Create(ctx context.Context, em Email, passwordHash, name strin
 // GetByID retrieves a non-deleted user.
 // Returns ErrNotFound when absent.
 func (s *Service) GetByID(ctx context.Context, id string) (User, error) {
-	return s.store.FindByID(ctx, id)
+	u, err := s.store.FindByID(ctx, id)
+	if err != nil {
+		return User{}, fmt.Errorf("user: find by id: %w", err)
+	}
+	return u, nil
 }
 
 // GetByEmail retrieves a non-deleted user by email.
 // Returns ErrNotFound when absent.
 func (s *Service) GetByEmail(ctx context.Context, email string) (User, error) {
-	return s.store.FindByEmail(ctx, email)
+	u, err := s.store.FindByEmail(ctx, email)
+	if err != nil {
+		return User{}, fmt.Errorf("user: find by email: %w", err)
+	}
+	return u, nil
 }
 
 // GetByIDs retrieves the non-deleted users whose IDs are in ids. Missing IDs
 // are absent from the result; order is unspecified.
 func (s *Service) GetByIDs(ctx context.Context, ids []string) ([]User, error) {
-	return s.store.FindByIDs(ctx, ids)
+	users, err := s.store.FindByIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("user: find by ids: %w", err)
+	}
+	return users, nil
 }
 
 // List returns non-deleted users ordered newest-first, paginated by limit
 // and offset.
 func (s *Service) List(ctx context.Context, limit, offset int) ([]User, error) {
-	return s.store.ListUsers(ctx, limit, offset)
+	users, err := s.store.ListUsers(ctx, limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("user: list users: %w", err)
+	}
+	return users, nil
 }
 
 // Count returns the total number of non-deleted users.
 func (s *Service) Count(ctx context.Context) (int, error) {
-	return s.store.CountUsers(ctx)
+	count, err := s.store.CountUsers(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("user: count users: %w", err)
+	}
+	return count, nil
 }
 
 // SearchByEmail returns non-deleted users whose email starts with the given
 // case-insensitive prefix, capped at limit.
 func (s *Service) SearchByEmail(ctx context.Context, prefix string, limit int) ([]User, error) {
-	return s.store.SearchByEmail(ctx, prefix, limit)
+	users, err := s.store.SearchByEmail(ctx, prefix, limit)
+	if err != nil {
+		return nil, fmt.Errorf("user: search by email: %w", err)
+	}
+	return users, nil
 }
 
 // MarkVerified transitions the user from pending → active (email confirmed).
 func (s *Service) MarkVerified(ctx context.Context, id string) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
-		return err
+		return fmt.Errorf("user: mark verified: find user: %w", err)
 	}
 	if err := u.Activate(time.Now()); err != nil {
-		return err
+		return fmt.Errorf("user: mark verified: activate: %w", err)
 	}
-	return s.store.Update(ctx, u)
+	if err := s.store.Update(ctx, u); err != nil {
+		return fmt.Errorf("user: mark verified: update: %w", err)
+	}
+	return nil
 }
 
 // SetPasswordHash replaces the stored password hash.
@@ -165,11 +192,14 @@ func (s *Service) MarkVerified(ctx context.Context, id string) error {
 func (s *Service) SetPasswordHash(ctx context.Context, id, hash string) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
-		return err
+		return fmt.Errorf("user: set password hash: find user: %w", err)
 	}
 	u.PasswordHash = hash
 	u.UpdatedAt = time.Now()
-	return s.store.Update(ctx, u)
+	if err := s.store.Update(ctx, u); err != nil {
+		return fmt.Errorf("user: set password hash: update: %w", err)
+	}
+	return nil
 }
 
 // RequestEmailChange records newEmail as a pending change.
@@ -177,11 +207,14 @@ func (s *Service) SetPasswordHash(ctx context.Context, id, hash string) error {
 func (s *Service) RequestEmailChange(ctx context.Context, id, newEmail string) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
-		return err
+		return fmt.Errorf("user: request email change: find user: %w", err)
 	}
 	u.PendingEmail = &newEmail
 	u.UpdatedAt = time.Now()
-	return s.store.Update(ctx, u)
+	if err := s.store.Update(ctx, u); err != nil {
+		return fmt.Errorf("user: request email change: update: %w", err)
+	}
+	return nil
 }
 
 // ConfirmEmailChange swaps the live email with the pending email and
@@ -189,16 +222,19 @@ func (s *Service) RequestEmailChange(ctx context.Context, id, newEmail string) e
 func (s *Service) ConfirmEmailChange(ctx context.Context, id string) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
-		return err
+		return fmt.Errorf("user: confirm email change: find user: %w", err)
 	}
 
 	// Validate pending email exists and convert to Email value object.
 	if err := s.applyPendingEmailChange(&u); err != nil {
-		return err
+		return fmt.Errorf("user: confirm email change: apply: %w", err)
 	}
 
 	u.UpdatedAt = time.Now()
-	return s.store.Update(ctx, u)
+	if err := s.store.Update(ctx, u); err != nil {
+		return fmt.Errorf("user: confirm email change: update: %w", err)
+	}
+	return nil
 }
 
 // applyPendingEmailChange validates the pending email exists and swaps it into the live field.
@@ -208,7 +244,7 @@ func (s *Service) applyPendingEmailChange(u *User) error {
 	}
 	em, err := NewEmail(*u.PendingEmail)
 	if err != nil {
-		return err
+		return fmt.Errorf("user: apply pending email: new email: %w", err)
 	}
 	u.Email = em
 	u.PendingEmail = nil
@@ -219,11 +255,14 @@ func (s *Service) applyPendingEmailChange(u *User) error {
 func (s *Service) UpdateProfile(ctx context.Context, id, name string) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
-		return err
+		return fmt.Errorf("user: update profile: find user: %w", err)
 	}
 	u.Name = name
 	u.UpdatedAt = time.Now()
-	return s.store.Update(ctx, u)
+	if err := s.store.Update(ctx, u); err != nil {
+		return fmt.Errorf("user: update profile: update: %w", err)
+	}
+	return nil
 }
 
 // SetTOTPSecret stores the TOTP secret. The secret is stored but not
@@ -231,22 +270,28 @@ func (s *Service) UpdateProfile(ctx context.Context, id, name string) error {
 func (s *Service) SetTOTPSecret(ctx context.Context, id, secret string) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
-		return err
+		return fmt.Errorf("user: set totp secret: find user: %w", err)
 	}
 	u.TOTPSecret = secret
 	u.UpdatedAt = time.Now()
-	return s.store.Update(ctx, u)
+	if err := s.store.Update(ctx, u); err != nil {
+		return fmt.Errorf("user: set totp secret: update: %w", err)
+	}
+	return nil
 }
 
 // EnableTOTP activates TOTP for the user.
 func (s *Service) EnableTOTP(ctx context.Context, id string) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
-		return err
+		return fmt.Errorf("user: enable totp: find user: %w", err)
 	}
 	u.TOTPEnabled = true
 	u.UpdatedAt = time.Now()
-	return s.store.Update(ctx, u)
+	if err := s.store.Update(ctx, u); err != nil {
+		return fmt.Errorf("user: enable totp: update: %w", err)
+	}
+	return nil
 }
 
 // ClearTOTP removes the TOTP secret and disables 2FA.
@@ -254,46 +299,58 @@ func (s *Service) EnableTOTP(ctx context.Context, id string) error {
 func (s *Service) ClearTOTP(ctx context.Context, id string) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
-		return err
+		return fmt.Errorf("user: clear totp: find user: %w", err)
 	}
 	u.TOTPSecret = ""
 	u.TOTPEnabled = false
 	u.UpdatedAt = time.Now()
-	return s.store.Update(ctx, u)
+	if err := s.store.Update(ctx, u); err != nil {
+		return fmt.Errorf("user: clear totp: update: %w", err)
+	}
+	return nil
 }
 
 // Suspend transitions the user from active → suspended.
 func (s *Service) Suspend(ctx context.Context, id string) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
-		return err
+		return fmt.Errorf("user: suspend: find user: %w", err)
 	}
 	if err := u.Suspend(time.Now()); err != nil {
-		return err
+		return fmt.Errorf("user: suspend: suspend: %w", err)
 	}
-	return s.store.Update(ctx, u)
+	if err := s.store.Update(ctx, u); err != nil {
+		return fmt.Errorf("user: suspend: update: %w", err)
+	}
+	return nil
 }
 
 // Reactivate transitions the user from suspended → active.
 func (s *Service) Reactivate(ctx context.Context, id string) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
-		return err
+		return fmt.Errorf("user: reactivate: find user: %w", err)
 	}
 	if err := u.Reactivate(time.Now()); err != nil {
-		return err
+		return fmt.Errorf("user: reactivate: reactivate: %w", err)
 	}
-	return s.store.Update(ctx, u)
+	if err := s.store.Update(ctx, u); err != nil {
+		return fmt.Errorf("user: reactivate: update: %w", err)
+	}
+	return nil
 }
 
 // Delete soft-deletes the user and scrubs PII.
 func (s *Service) Delete(ctx context.Context, id string) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
-		return err
+		return fmt.Errorf("user: delete: find user: %w", err)
 	}
 	if err := u.Delete(time.Now()); err != nil {
-		return err
+		return fmt.Errorf("user: delete: delete: %w", err)
 	}
-	return s.store.Update(ctx, u)
+	if err := s.store.Update(ctx, u); err != nil {
+		return fmt.Errorf("user: delete: update: %w", err)
+	}
+	return nil
 }

@@ -15,7 +15,7 @@ func (a *App) ChangePassword(
 ) error {
 	u, err := a.users.GetByID(ctx, userID)
 	if err != nil {
-		return err
+		return fmt.Errorf("app: change password: get user: %w", err)
 	}
 
 	// Verify current password and validate new password policy.
@@ -32,15 +32,21 @@ func (a *App) ChangePassword(
 	// A future enhancement could keep the current session alive by using the
 	// currentRefreshHash to skip revoking it specifically.
 	_ = currentRefreshHash
-	return a.authn.LogoutAll(ctx, userID)
+	if err := a.authn.LogoutAll(ctx, userID); err != nil {
+		return fmt.Errorf("app: change password: logout all: %w", err)
+	}
+	return nil
 }
 
 // verifyAndValidatePassword checks the current password and validates the new one.
 func (a *App) verifyAndValidatePassword(currentPassword, newPassword, storedHash string) error {
 	if err := a.authn.VerifyPassword(currentPassword, storedHash); err != nil {
-		return err
+		return fmt.Errorf("app: verify password: %w", err)
 	}
-	return a.authn.ValidatePasswordPolicy(newPassword)
+	if err := a.authn.ValidatePasswordPolicy(newPassword); err != nil {
+		return fmt.Errorf("app: validate password policy: %w", err)
+	}
+	return nil
 }
 
 // updatePasswordHash hashes the new password and stores it.
@@ -60,7 +66,7 @@ func (a *App) updatePasswordHash(ctx context.Context, userID, newPassword string
 func (a *App) RequestEmailChange(ctx context.Context, userID, newEmailAddr string) error {
 	// Record the pending email change in the user account.
 	if err := a.users.RequestEmailChange(ctx, userID, newEmailAddr); err != nil {
-		return err
+		return fmt.Errorf("app: request email change: record pending: %w", err)
 	}
 
 	// Issue a one-time token for email verification.
@@ -88,7 +94,7 @@ func (a *App) ConfirmEmailChange(ctx context.Context, rawToken string) error {
 	// Validate token and extract the user ID.
 	userID, err := a.authn.ConsumeOTT(ctx, rawToken, auth.OTTEmailChange)
 	if err != nil {
-		return err
+		return fmt.Errorf("app: confirm email change: consume token: %w", err)
 	}
 
 	// Apply the pending email change and revoke all sessions.
@@ -109,7 +115,7 @@ func (a *App) completeEmailChange(ctx context.Context, userID string) error {
 // SuspendAccount suspends the user and revokes all active sessions.
 func (a *App) SuspendAccount(ctx context.Context, userID string) error {
 	if err := a.users.Suspend(ctx, userID); err != nil {
-		return err
+		return fmt.Errorf("app: suspend account: %w", err)
 	}
 	if err := a.authn.LogoutAll(ctx, userID); err != nil {
 		return fmt.Errorf("app: suspend account: logout all: %w", err)
@@ -119,7 +125,10 @@ func (a *App) SuspendAccount(ctx context.Context, userID string) error {
 
 // ReactivateAccount lifts a suspension — the user may log in again immediately.
 func (a *App) ReactivateAccount(ctx context.Context, userID string) error {
-	return a.users.Reactivate(ctx, userID)
+	if err := a.users.Reactivate(ctx, userID); err != nil {
+		return fmt.Errorf("app: reactivate account: %w", err)
+	}
+	return nil
 }
 
 // DeleteAccount verifies the user's password, soft-deletes the account (which
@@ -127,10 +136,10 @@ func (a *App) ReactivateAccount(ctx context.Context, userID string) error {
 func (a *App) DeleteAccount(ctx context.Context, userID, password string) error {
 	u, err := a.users.GetByID(ctx, userID)
 	if err != nil {
-		return err
+		return fmt.Errorf("app: delete account: get user: %w", err)
 	}
 	if err := a.authn.VerifyPassword(password, u.PasswordHash); err != nil {
-		return err
+		return fmt.Errorf("app: delete account: verify password: %w", err)
 	}
 	if err := a.users.Delete(ctx, userID); err != nil {
 		return fmt.Errorf("app: delete account: %w", err)

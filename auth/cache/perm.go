@@ -12,12 +12,12 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+const permKeyPrefix = "perm:"
+
 // PermCache implements auth.PermCachePort backed by Valkey/Redis.
 type PermCache struct {
 	client *redis.Client
 }
-
-const permKeyPrefix = "perm:"
 
 // NewPermCache constructs a PermCache using the provided Redis client.
 func NewPermCache(client *redis.Client) *PermCache {
@@ -30,7 +30,10 @@ func (c *PermCache) Set(ctx context.Context, userID string, perms []string, ttl 
 	if err != nil {
 		return fmt.Errorf("cache: marshal perms: %w", err)
 	}
-	return c.client.Set(ctx, permKeyPrefix+userID, data, ttl).Err()
+	if err := c.client.Set(ctx, permKeyPrefix+userID, data, ttl).Err(); err != nil {
+		return fmt.Errorf("cache: set perms: %w", err)
+	}
+	return nil
 }
 
 // Get retrieves the cached permission codes for userID.
@@ -52,5 +55,8 @@ func (c *PermCache) Get(ctx context.Context, userID string) (result []string, ok
 
 // Invalidate removes the cached permission set for userID.
 func (c *PermCache) Invalidate(ctx context.Context, userID string) error {
-	return c.client.Del(ctx, permKeyPrefix+userID).Err()
+	if err := c.client.Del(ctx, permKeyPrefix+userID).Err(); err != nil {
+		return fmt.Errorf("cache: invalidate perms: %w", err)
+	}
+	return nil
 }

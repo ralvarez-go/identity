@@ -22,6 +22,7 @@ func setupCredentialTestDB(t *testing.T) *pgxpool.Pool {
 }
 
 func TestSaveCredential(t *testing.T) {
+	t.Parallel()
 	pool := setupCredentialTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -44,6 +45,7 @@ func TestSaveCredential(t *testing.T) {
 }
 
 func TestFindCredentialsByUserID(t *testing.T) {
+	t.Parallel()
 	pool := setupCredentialTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -76,6 +78,7 @@ func TestFindCredentialsByUserID(t *testing.T) {
 }
 
 func TestDeleteCredential(t *testing.T) {
+	t.Parallel()
 	pool := setupCredentialTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -113,6 +116,7 @@ func TestDeleteCredential(t *testing.T) {
 }
 
 func TestUpdateCredentialSignCount(t *testing.T) {
+	t.Parallel()
 	pool := setupCredentialTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()

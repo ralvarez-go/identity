@@ -6,6 +6,12 @@ import (
 	"github.com/ralvarezdev/email"
 )
 
+const (
+	emailVerifyAction        = "Confirm your email address"
+	emailPasswordResetAction = "Reset your password"
+	emailChangeAction        = "Confirm your new email address"
+)
+
 // EmailComposer builds the outbound messages for the token-bearing identity
 // flows: email verification, password reset, and email change. A consuming
 // application supplies its own implementation to control subject, body,
@@ -63,12 +69,6 @@ type LinkEmailComposer struct {
 // keeps working with zero configuration; production deployments should supply a
 // LinkEmailComposer or a custom EmailComposer instead.
 type DefaultEmailComposer struct{}
-
-const (
-	emailVerifyAction        = "Confirm your email address"
-	emailPasswordResetAction = "Reset your password"
-	emailChangeAction        = "Confirm your new email address"
-)
 
 // VerifyEmail implements EmailComposer.
 func (c LinkEmailComposer) VerifyEmail(to email.Address, token string) email.Message {

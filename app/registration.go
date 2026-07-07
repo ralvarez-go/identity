@@ -17,7 +17,7 @@ import (
 // Returns auth.ErrPasswordTooShort when the password does not meet policy.
 func (a *App) Register(ctx context.Context, emailAddr, password, name string) error {
 	if err := a.authn.ValidatePasswordPolicy(password); err != nil {
-		return err
+		return fmt.Errorf("app: register: validate password: %w", err)
 	}
 	hash, err := a.authn.HashPassword(password)
 	if err != nil {
@@ -26,12 +26,12 @@ func (a *App) Register(ctx context.Context, emailAddr, password, name string) er
 
 	em, err := user.NewEmail(emailAddr)
 	if err != nil {
-		return err
+		return fmt.Errorf("app: register: invalid email: %w", err)
 	}
 
 	u, err := a.users.Create(ctx, em, hash, name)
 	if err != nil {
-		return err
+		return fmt.Errorf("app: register: create user: %w", err)
 	}
 
 	rawOTT, err := a.authn.IssueOTT(ctx, u.ID, auth.OTTEmailVerification, a.cfg.EmailVerifyTTL)
@@ -46,7 +46,7 @@ func (a *App) Register(ctx context.Context, emailAddr, password, name string) er
 func (a *App) VerifyEmail(ctx context.Context, rawToken string) error {
 	userID, err := a.authn.ConsumeOTT(ctx, rawToken, auth.OTTEmailVerification)
 	if err != nil {
-		return err
+		return fmt.Errorf("app: verify email: consume token: %w", err)
 	}
 	if err := a.users.MarkVerified(ctx, userID); err != nil {
 		return fmt.Errorf("app: verify email: mark verified: %w", err)
@@ -88,5 +88,8 @@ func (a *App) sendComposed(
 	if err != nil {
 		return fmt.Errorf("app: send email: bad address %q: %w", toAddr, err)
 	}
-	return a.mailer.Send(ctx, build(to, token))
+	if err := a.mailer.Send(ctx, build(to, token)); err != nil {
+		return fmt.Errorf("app: send email: %w", err)
+	}
+	return nil
 }

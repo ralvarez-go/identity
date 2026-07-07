@@ -76,21 +76,25 @@ func (a *App) ensureRole(ctx context.Context, code, name string, description *st
 		return role, nil
 	}
 	if !errors.Is(err, auth.ErrRoleNotFound) {
-		return auth.Role{}, err
+		return auth.Role{}, fmt.Errorf("app: ensure role: get by code: %w", err)
 	}
 
 	id, idErr := uuid.NewV7()
 	if idErr != nil {
-		return auth.Role{}, fmt.Errorf("generate role id: %w", idErr)
+		return auth.Role{}, fmt.Errorf("app: ensure role: generate id: %w", idErr)
 	}
 
 	role, err = a.roles.CreateRole(ctx, auth.Role{ID: id.String(), Code: code, Name: name, Description: description})
 	if errors.Is(err, auth.ErrRoleCodeTaken) {
 		// Lost a creation race; the role now exists — fetch it.
-		return a.roles.GetRoleByCode(ctx, code)
+		role, err := a.roles.GetRoleByCode(ctx, code)
+		if err != nil {
+			return auth.Role{}, fmt.Errorf("app: ensure role: get after race: %w", err)
+		}
+		return role, nil
 	}
 	if err != nil {
-		return auth.Role{}, err
+		return auth.Role{}, fmt.Errorf("app: ensure role: create: %w", err)
 	}
 	return role, nil
 }

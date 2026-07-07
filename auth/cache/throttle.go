@@ -11,6 +11,8 @@ import (
 	"github.com/ralvarezdev/identity/auth"
 )
 
+const throttleKeyPrefix = "throttle:"
+
 // Throttle implements auth.AttemptLimiter using a Redis counter with a
 // sliding expiry window. Each failure increments the counter; on success
 // the key is deleted. A lockout is enforced when the count reaches max.
@@ -19,8 +21,6 @@ type Throttle struct {
 	max    int
 	window time.Duration
 }
-
-const throttleKeyPrefix = "throttle:"
 
 // NewThrottle constructs a Throttle. maxAttempts is the number of failures allowed
 // within window before ErrLockedOut is returned by Check.
@@ -56,5 +56,8 @@ func (t *Throttle) RecordFailure(ctx context.Context, key string) error {
 
 // Reset clears the failure counter for key on a successful login.
 func (t *Throttle) Reset(ctx context.Context, key string) error {
-	return t.client.Del(ctx, throttleKeyPrefix+key).Err()
+	if err := t.client.Del(ctx, throttleKeyPrefix+key).Err(); err != nil {
+		return fmt.Errorf("cache: reset throttle: %w", err)
+	}
+	return nil
 }

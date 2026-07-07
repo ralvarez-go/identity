@@ -27,6 +27,7 @@ func setupTokenTestDB(t *testing.T) *pgxpool.Pool {
 }
 
 func TestSaveAccessToken(t *testing.T) {
+	t.Parallel()
 	pool := setupTokenTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -48,6 +49,7 @@ func TestSaveAccessToken(t *testing.T) {
 }
 
 func TestIsAccessTokenActive(t *testing.T) {
+	t.Parallel()
 	pool := setupTokenTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -77,6 +79,7 @@ func TestIsAccessTokenActive(t *testing.T) {
 }
 
 func TestSaveRefreshToken(t *testing.T) {
+	t.Parallel()
 	pool := setupTokenTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -102,6 +105,7 @@ func TestSaveRefreshToken(t *testing.T) {
 }
 
 func TestFindRefreshTokenByHash(t *testing.T) {
+	t.Parallel()
 	pool := setupTokenTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -136,6 +140,7 @@ func TestFindRefreshTokenByHash(t *testing.T) {
 }
 
 func TestSaveOTT(t *testing.T) {
+	t.Parallel()
 	pool := setupTokenTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -158,6 +163,7 @@ func TestSaveOTT(t *testing.T) {
 }
 
 func TestFindOTTByHash(t *testing.T) {
+	t.Parallel()
 	pool := setupTokenTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -196,6 +202,7 @@ func TestFindOTTByHash(t *testing.T) {
 }
 
 func TestInsertBackupCode(t *testing.T) {
+	t.Parallel()
 	pool := setupTokenTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -214,6 +221,7 @@ func TestInsertBackupCode(t *testing.T) {
 }
 
 func TestFindBackupCodeByHash(t *testing.T) {
+	t.Parallel()
 	pool := setupTokenTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -244,6 +252,7 @@ func TestFindBackupCodeByHash(t *testing.T) {
 }
 
 func TestMarkBackupCodeUsed(t *testing.T) {
+	t.Parallel()
 	pool := setupTokenTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -267,6 +276,7 @@ func TestMarkBackupCodeUsed(t *testing.T) {
 }
 
 func TestDeleteBackupCodesForUser(t *testing.T) {
+	t.Parallel()
 	pool := setupTokenTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -293,6 +303,7 @@ func TestDeleteBackupCodesForUser(t *testing.T) {
 }
 
 func TestRevokeAccessToken(t *testing.T) {
+	t.Parallel()
 	pool := setupTokenTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()

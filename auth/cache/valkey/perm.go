@@ -15,13 +15,13 @@ import (
 	"github.com/valkey-io/valkey-go"
 )
 
+const permKeyPrefix = "perm:"
+
 // PermCache implements auth.PermCachePort backed by Valkey.
 // Resolved permission sets are stored as JSON with a configurable TTL.
 type PermCache struct {
 	client valkey.Client
 }
-
-const permKeyPrefix = "perm:"
 
 // NewPermCache constructs a PermCache.
 func NewPermCache(client valkey.Client) *PermCache {
@@ -39,7 +39,10 @@ func (c *PermCache) Set(ctx context.Context, userID string, perms []string, ttl 
 		Value(string(data)).
 		Ex(ttl).
 		Build()
-	return c.client.Do(ctx, cmd).Error()
+	if err := c.client.Do(ctx, cmd).Error(); err != nil {
+		return fmt.Errorf("valkey: set perms: %w", err)
+	}
+	return nil
 }
 
 // Get retrieves the cached permission codes for userID.
@@ -64,5 +67,8 @@ func (c *PermCache) Get(ctx context.Context, userID string) (result []string, ok
 // call to GetPermissionsForUser to read from the database.
 func (c *PermCache) Invalidate(ctx context.Context, userID string) error {
 	cmd := c.client.B().Del().Key(permKeyPrefix + userID).Build()
-	return c.client.Do(ctx, cmd).Error()
+	if err := c.client.Do(ctx, cmd).Error(); err != nil {
+		return fmt.Errorf("valkey: invalidate perms: %w", err)
+	}
+	return nil
 }

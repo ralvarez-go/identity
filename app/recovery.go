@@ -33,12 +33,12 @@ func (a *App) RequestPasswordReset(ctx context.Context, emailAddr string) error 
 // credential, and revokes all existing sessions.
 func (a *App) ResetPassword(ctx context.Context, rawToken, newPassword string) error {
 	if err := a.authn.ValidatePasswordPolicy(newPassword); err != nil {
-		return err
+		return fmt.Errorf("app: reset password: validate policy: %w", err)
 	}
 
 	userID, err := a.authn.ConsumeOTT(ctx, rawToken, auth.OTTPasswordReset)
 	if err != nil {
-		return err
+		return fmt.Errorf("app: reset password: consume token: %w", err)
 	}
 
 	hash, err := a.authn.HashPassword(newPassword)

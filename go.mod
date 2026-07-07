@@ -10,7 +10,7 @@ require (
 	github.com/jackc/pgx/v5 v5.10.0
 	github.com/pquerna/otp v1.4.0
 	github.com/pressly/goose/v3 v3.27.1
-	github.com/ralvarezdev/email v0.1.0
+	github.com/ralvarezdev/email v0.1.3
 	github.com/redis/go-redis/v9 v9.7.3
 	github.com/valkey-io/valkey-go v1.0.54
 	golang.org/x/crypto v0.52.0

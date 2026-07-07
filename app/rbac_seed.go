@@ -66,12 +66,12 @@ func (a *App) ensurePermission(ctx context.Context, code, description string) (a
 		return perm, nil
 	}
 	if !errors.Is(err, auth.ErrPermissionNotFound) {
-		return auth.Permission{}, err
+		return auth.Permission{}, fmt.Errorf("app: ensure permission: get by code: %w", err)
 	}
 
 	id, idErr := uuid.NewV7()
 	if idErr != nil {
-		return auth.Permission{}, fmt.Errorf("generate permission id: %w", idErr)
+		return auth.Permission{}, fmt.Errorf("app: ensure permission: generate id: %w", idErr)
 	}
 
 	var desc *string
@@ -82,10 +82,14 @@ func (a *App) ensurePermission(ctx context.Context, code, description string) (a
 	perm, err = a.perms.CreatePermission(ctx, auth.Permission{ID: id.String(), Code: code, Description: desc})
 	if errors.Is(err, auth.ErrPermissionCodeTaken) {
 		// Lost a creation race; the permission now exists — fetch it.
-		return a.perms.GetPermissionByCode(ctx, code)
+		perm, err := a.perms.GetPermissionByCode(ctx, code)
+		if err != nil {
+			return auth.Permission{}, fmt.Errorf("app: ensure permission: get after race: %w", err)
+		}
+		return perm, nil
 	}
 	if err != nil {
-		return auth.Permission{}, err
+		return auth.Permission{}, fmt.Errorf("app: ensure permission: create: %w", err)
 	}
 	return perm, nil
 }

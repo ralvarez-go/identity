@@ -11,18 +11,18 @@ import (
 	"github.com/ralvarezdev/identity/user"
 )
 
-type userLookupAdapter struct {
+type UserLookupAdapter struct {
 	svc user.UserService
 }
 
 // UserLookupFrom adapts a user.UserService to the auth.UserLookup port.
 // It translates user domain errors to auth domain errors and projects
 // user.User to the narrower auth.UserIdentity value object.
-func UserLookupFrom(svc user.UserService) auth.UserLookup {
-	return &userLookupAdapter{svc: svc}
+func UserLookupFrom(svc user.UserService) *UserLookupAdapter {
+	return &UserLookupAdapter{svc: svc}
 }
 
-func (a *userLookupAdapter) FindByEmail(ctx context.Context, email string) (auth.UserIdentity, error) {
+func (a *UserLookupAdapter) FindByEmail(ctx context.Context, email string) (auth.UserIdentity, error) {
 	u, err := a.svc.GetByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, user.ErrNotFound) {
@@ -33,7 +33,7 @@ func (a *userLookupAdapter) FindByEmail(ctx context.Context, email string) (auth
 	return toIdentity(u), nil
 }
 
-func (a *userLookupAdapter) FindByID(ctx context.Context, id string) (auth.UserIdentity, error) {
+func (a *UserLookupAdapter) FindByID(ctx context.Context, id string) (auth.UserIdentity, error) {
 	u, err := a.svc.GetByID(ctx, id)
 	if err != nil {
 		if errors.Is(err, user.ErrNotFound) {

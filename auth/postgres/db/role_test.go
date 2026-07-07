@@ -27,6 +27,7 @@ func setupRoleTestDB(t *testing.T) *pgxpool.Pool {
 }
 
 func TestCreateRole(t *testing.T) {
+	t.Parallel()
 	pool := setupRoleTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -56,6 +57,7 @@ func TestCreateRole(t *testing.T) {
 }
 
 func TestGetRoleByCode(t *testing.T) {
+	t.Parallel()
 	pool := setupRoleTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -85,6 +87,7 @@ func TestGetRoleByCode(t *testing.T) {
 }
 
 func TestGetRoleByID(t *testing.T) {
+	t.Parallel()
 	pool := setupRoleTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -114,6 +117,7 @@ func TestGetRoleByID(t *testing.T) {
 }
 
 func TestCreatePermission(t *testing.T) {
+	t.Parallel()
 	pool := setupRoleTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -135,6 +139,7 @@ func TestCreatePermission(t *testing.T) {
 }
 
 func TestGetPermissionByCode(t *testing.T) {
+	t.Parallel()
 	pool := setupRoleTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -160,6 +165,7 @@ func TestGetPermissionByCode(t *testing.T) {
 }
 
 func TestListPermissions(t *testing.T) {
+	t.Parallel()
 	pool := setupRoleTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -186,6 +192,7 @@ func TestListPermissions(t *testing.T) {
 }
 
 func TestAssignRoleToUser(t *testing.T) {
+	t.Parallel()
 	pool := setupRoleTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -233,6 +240,7 @@ func TestAssignRoleToUser(t *testing.T) {
 }
 
 func TestSetRolePermission(t *testing.T) {
+	t.Parallel()
 	pool := setupRoleTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()
@@ -282,6 +290,7 @@ func TestSetRolePermission(t *testing.T) {
 }
 
 func TestGetPermissionsForUser(t *testing.T) {
+	t.Parallel()
 	pool := setupRoleTestDB(t)
 	queries := New(pool)
 	ctx := context.Background()

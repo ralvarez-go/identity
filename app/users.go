@@ -12,13 +12,21 @@ import (
 // features that resolve a user from an email — e.g. sharing a resource with
 // another account — so callers need not depend on the user service directly.
 func (a *App) FindUserByEmail(ctx context.Context, emailAddr string) (user.User, error) {
-	return a.users.GetByEmail(ctx, emailAddr)
+	u, err := a.users.GetByEmail(ctx, emailAddr)
+	if err != nil {
+		return user.User{}, fmt.Errorf("app: find user by email: %w", err)
+	}
+	return u, nil
 }
 
 // GetUser returns the account with the given id. Returns user.ErrNotFound when
 // the account is absent or soft-deleted.
 func (a *App) GetUser(ctx context.Context, id string) (user.User, error) {
-	return a.users.GetByID(ctx, id)
+	u, err := a.users.GetByID(ctx, id)
+	if err != nil {
+		return user.User{}, fmt.Errorf("app: get user: %w", err)
+	}
+	return u, nil
 }
 
 // GetUsersByIDs resolves a set of user IDs to their accounts in one round trip.
@@ -26,26 +34,42 @@ func (a *App) GetUser(ctx context.Context, id string) (user.User, error) {
 // rendering lists that reference users by ID (e.g. who a resource is shared
 // with) without an N+1 lookup.
 func (a *App) GetUsersByIDs(ctx context.Context, ids []string) ([]user.User, error) {
-	return a.users.GetByIDs(ctx, ids)
+	users, err := a.users.GetByIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("app: get users by ids: %w", err)
+	}
+	return users, nil
 }
 
 // ListUsers returns a page of accounts, newest first. limit is clamped to
 // [1, MaxUserPageSize] and offset is floored at 0. Pair with CountUsers for
 // pagination metadata. Intended for admin user-management screens.
 func (a *App) ListUsers(ctx context.Context, limit, offset int) ([]user.User, error) {
-	return a.users.List(ctx, clampLimit(limit, DefaultUserPageSize), maxInt(offset, 0))
+	users, err := a.users.List(ctx, clampLimit(limit, DefaultUserPageSize), maxInt(offset, 0))
+	if err != nil {
+		return nil, fmt.Errorf("app: list users: %w", err)
+	}
+	return users, nil
 }
 
 // CountUsers returns the total number of non-deleted accounts.
 func (a *App) CountUsers(ctx context.Context) (int, error) {
-	return a.users.Count(ctx)
+	count, err := a.users.Count(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("app: count users: %w", err)
+	}
+	return count, nil
 }
 
 // SearchUsersByEmail returns accounts whose email starts with prefix
 // (case-insensitive), capped at MaxUserSearchResults. Intended for "share with"
 // autocompletes. An empty prefix returns the first page of users by email.
 func (a *App) SearchUsersByEmail(ctx context.Context, prefix string) ([]user.User, error) {
-	return a.users.SearchByEmail(ctx, prefix, MaxUserSearchResults)
+	users, err := a.users.SearchByEmail(ctx, prefix, MaxUserSearchResults)
+	if err != nil {
+		return nil, fmt.Errorf("app: search users by email: %w", err)
+	}
+	return users, nil
 }
 
 // CreateUser provisions a new account on behalf of an administrator. Unlike
@@ -56,7 +80,7 @@ func (a *App) SearchUsersByEmail(ctx context.Context, prefix string) ([]user.Use
 // AssignRoleToUser.
 func (a *App) CreateUser(ctx context.Context, emailAddr, password, name string) (user.User, error) {
 	if err := a.authn.ValidatePasswordPolicy(password); err != nil {
-		return user.User{}, err
+		return user.User{}, fmt.Errorf("app: create user: validate password: %w", err)
 	}
 	hash, err := a.authn.HashPassword(password)
 	if err != nil {
@@ -65,12 +89,12 @@ func (a *App) CreateUser(ctx context.Context, emailAddr, password, name string) 
 
 	em, err := user.NewEmail(emailAddr)
 	if err != nil {
-		return user.User{}, err
+		return user.User{}, fmt.Errorf("app: create user: invalid email: %w", err)
 	}
 
 	u, err := a.users.Create(ctx, em, hash, name)
 	if err != nil {
-		return user.User{}, err
+		return user.User{}, fmt.Errorf("app: create user: create: %w", err)
 	}
 	if err := a.users.MarkVerified(ctx, u.ID); err != nil {
 		return user.User{}, fmt.Errorf("app: create user: mark verified: %w", err)
@@ -82,7 +106,10 @@ func (a *App) CreateUser(ctx context.Context, emailAddr, password, name string) 
 // UpdateUserName changes a user's display name. Administrative counterpart to a
 // user's own profile update.
 func (a *App) UpdateUserName(ctx context.Context, userID, name string) error {
-	return a.users.UpdateProfile(ctx, userID, name)
+	if err := a.users.UpdateProfile(ctx, userID, name); err != nil {
+		return fmt.Errorf("app: update user name: %w", err)
+	}
+	return nil
 }
 
 // AdminDeleteUser soft-deletes an account without requiring the user's password,

@@ -229,7 +229,7 @@ func NewService(
 // Authenticate implements Authenticator.
 func (s *Service) Authenticate(ctx context.Context, email, password string, device DeviceInfo) (AuthResult, error) {
 	if err := s.limiter.Check(ctx, email); err != nil {
-		return AuthResult{}, err
+		return AuthResult{}, fmt.Errorf("auth: check attempts: %w", err)
 	}
 
 	identity, err := s.lookup.FindByEmail(ctx, email)
@@ -238,7 +238,7 @@ func (s *Service) Authenticate(ctx context.Context, email, password string, devi
 		if errors.Is(err, ErrNotFound) {
 			return AuthResult{}, ErrInvalidCredentials
 		}
-		return AuthResult{}, err
+		return AuthResult{}, fmt.Errorf("auth: find by email: %w", err)
 	}
 
 	if identity.Disabled {
@@ -282,7 +282,7 @@ func (s *Service) CompleteTwoFA(ctx context.Context, preAuthToken, code string, 
 
 	identity, err := s.lookup.FindByID(ctx, userID)
 	if err != nil {
-		return AuthResult{}, err
+		return AuthResult{}, fmt.Errorf("auth: find by id: %w", err)
 	}
 
 	validTOTP := identity.TOTPEnabled && s.totp.ValidateCode(identity.TOTPSecret, code)
@@ -313,7 +313,7 @@ func userInfoFrom(u UserIdentity) *UserInfo {
 func (s *Service) ValidateAccess(ctx context.Context, raw string) (Claims, error) {
 	claims, err := s.issuer.ValidateAccess(ctx, raw)
 	if err != nil {
-		return Claims{}, err
+		return Claims{}, fmt.Errorf("auth: validate access: %w", err)
 	}
 
 	active, err := s.access.IsAccessTokenActive(ctx, claims.TokenID)
@@ -355,7 +355,7 @@ func (s *Service) Refresh(ctx context.Context, rawRefresh string, device DeviceI
 			_ = s.refresh.RevokeAllRefreshTokens(ctx, old.UserID)
 			_ = s.access.RevokeAllAccessTokens(ctx, old.UserID)
 		}
-		return TokenPair{}, err
+		return TokenPair{}, fmt.Errorf("auth: rotate token: %w", err)
 	}
 
 	if err := s.access.SaveAccessToken(ctx, newAccess); err != nil {
@@ -397,9 +397,12 @@ func (s *Service) Logout(ctx context.Context, accessTokenID, rawRefreshToken str
 		if errors.Is(findErr, ErrNotFound) {
 			return nil // already gone — that's fine
 		}
-		return findErr
+		return fmt.Errorf("auth: find refresh token: %w", findErr)
 	}
-	return s.refresh.RevokeRefreshToken(ctx, rt.ID)
+	if err := s.refresh.RevokeRefreshToken(ctx, rt.ID); err != nil {
+		return fmt.Errorf("auth: revoke refresh token: %w", err)
+	}
+	return nil
 }
 
 // LogoutAll implements Authenticator.
@@ -435,7 +438,10 @@ func (s *Service) RevokeSession(ctx context.Context, userID, sessionID string) e
 	}
 	for _, sess := range sessions {
 		if sess.ID == sessionID {
-			return s.refresh.RevokeRefreshToken(ctx, sessionID)
+			if err := s.refresh.RevokeRefreshToken(ctx, sessionID); err != nil {
+				return fmt.Errorf("auth: revoke session: %w", err)
+			}
+			return nil
 		}
 	}
 	return ErrNotFound
@@ -443,12 +449,19 @@ func (s *Service) RevokeSession(ctx context.Context, userID, sessionID string) e
 
 // HashPassword implements Authenticator.
 func (s *Service) HashPassword(plain string) (string, error) {
-	return s.hasher.Hash(plain)
+	h, err := s.hasher.Hash(plain)
+	if err != nil {
+		return "", fmt.Errorf("auth: hash password: %w", err)
+	}
+	return h, nil
 }
 
 // VerifyPassword implements Authenticator.
 func (s *Service) VerifyPassword(plain, hash string) error {
-	return s.hasher.Verify(plain, hash)
+	if err := s.hasher.Verify(plain, hash); err != nil {
+		return fmt.Errorf("auth: verify password: %w", err)
+	}
+	return nil
 }
 
 // NeedsRehash implements Authenticator.
@@ -492,7 +505,7 @@ func (s *Service) ConsumeOTT(ctx context.Context, raw string, kind OTTKind) (str
 		if errors.Is(err, ErrNotFound) {
 			return "", ErrTokenInvalid
 		}
-		return "", err
+		return "", fmt.Errorf("auth: find OTT: %w", err)
 	}
 	if t.UsedAt != nil {
 		return "", ErrTokenUsed
@@ -512,12 +525,18 @@ func (s *Service) StoreBackupCodes(ctx context.Context, userID string, rawCodes 
 	for i, code := range rawCodes {
 		hashes[i] = hashToken(code)
 	}
-	return s.backup.SaveBackupCodes(ctx, userID, hashes)
+	if err := s.backup.SaveBackupCodes(ctx, userID, hashes); err != nil {
+		return fmt.Errorf("auth: save backup codes: %w", err)
+	}
+	return nil
 }
 
 // DeleteBackupCodes implements Authenticator.
 func (s *Service) DeleteBackupCodes(ctx context.Context, userID string) error {
-	return s.backup.DeleteAllBackupCodes(ctx, userID)
+	if err := s.backup.DeleteAllBackupCodes(ctx, userID); err != nil {
+		return fmt.Errorf("auth: delete backup codes: %w", err)
+	}
+	return nil
 }
 
 // ValidateBackupCode implements Authenticator.
@@ -527,27 +546,39 @@ func (s *Service) ValidateBackupCode(ctx context.Context, userID, code string) e
 		if errors.Is(err, ErrNotFound) {
 			return ErrBackupCodeInvalid
 		}
-		return err
+		return fmt.Errorf("auth: find backup code: %w", err)
 	}
 	if bc.UsedAt != nil {
 		return ErrBackupCodeInvalid
 	}
-	return s.backup.MarkBackupCodeUsed(ctx, bc.ID)
+	if err := s.backup.MarkBackupCodeUsed(ctx, bc.ID); err != nil {
+		return fmt.Errorf("auth: mark backup code used: %w", err)
+	}
+	return nil
 }
 
 // CheckAttempts implements Authenticator.
 func (s *Service) CheckAttempts(ctx context.Context, key string) error {
-	return s.limiter.Check(ctx, key)
+	if err := s.limiter.Check(ctx, key); err != nil {
+		return fmt.Errorf("auth: check attempts: %w", err)
+	}
+	return nil
 }
 
 // RecordFailure implements Authenticator.
 func (s *Service) RecordFailure(ctx context.Context, key string) error {
-	return s.limiter.RecordFailure(ctx, key)
+	if err := s.limiter.RecordFailure(ctx, key); err != nil {
+		return fmt.Errorf("auth: record failure: %w", err)
+	}
+	return nil
 }
 
 // ResetAttempts implements Authenticator.
 func (s *Service) ResetAttempts(ctx context.Context, key string) error {
-	return s.limiter.Reset(ctx, key)
+	if err := s.limiter.Reset(ctx, key); err != nil {
+		return fmt.Errorf("auth: reset attempts: %w", err)
+	}
+	return nil
 }
 
 // GetPermissionsForUser implements Authenticator.
@@ -571,7 +602,10 @@ func (s *Service) GetPermissionsForUser(ctx context.Context, userID string) ([]s
 
 // InvalidatePermCache implements Authenticator.
 func (s *Service) InvalidatePermCache(ctx context.Context, userID string) error {
-	return s.permCache.Invalidate(ctx, userID)
+	if err := s.permCache.Invalidate(ctx, userID); err != nil {
+		return fmt.Errorf("auth: invalidate perm cache: %w", err)
+	}
+	return nil
 }
 
 // GenerateTOTPSetup implements Authenticator.
@@ -616,7 +650,7 @@ func (s *Service) FinishWebAuthnRegistration(
 ) error {
 	cred, err := s.webauthn.FinishRegistration(ceremony, attestationResponse)
 	if err != nil {
-		return err
+		return fmt.Errorf("auth: finish webauthn registration: %w", err)
 	}
 	cred.UserID = ceremony.UserID
 	if err := s.credentials.SaveCredential(ctx, cred); err != nil {
@@ -627,12 +661,19 @@ func (s *Service) FinishWebAuthnRegistration(
 
 // ListWebAuthnCredentials implements Authenticator.
 func (s *Service) ListWebAuthnCredentials(ctx context.Context, userID string) ([]Credential, error) {
-	return s.credentials.FindCredentialsByUserID(ctx, userID)
+	creds, err := s.credentials.FindCredentialsByUserID(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("auth: list webauthn credentials: %w", err)
+	}
+	return creds, nil
 }
 
 // DeleteWebAuthnCredential implements Authenticator.
 func (s *Service) DeleteWebAuthnCredential(ctx context.Context, userID, credentialID string) error {
-	return s.credentials.DeleteCredential(ctx, userID, credentialID)
+	if err := s.credentials.DeleteCredential(ctx, userID, credentialID); err != nil {
+		return fmt.Errorf("auth: delete webauthn credential: %w", err)
+	}
+	return nil
 }
 
 // BeginWebAuthnLogin implements Authenticator.
@@ -642,7 +683,7 @@ func (s *Service) BeginWebAuthnLogin(ctx context.Context, email string) ([]byte,
 		if errors.Is(err, ErrNotFound) {
 			return nil, LoginCeremony{}, ErrInvalidCredentials
 		}
-		return nil, LoginCeremony{}, err
+		return nil, LoginCeremony{}, fmt.Errorf("auth: begin webauthn login: find email: %w", err)
 	}
 	if identity.Disabled || !identity.Verified {
 		return nil, LoginCeremony{}, ErrUserInactive
@@ -677,7 +718,7 @@ func (s *Service) FinishWebAuthnLogin(
 
 	credentialID, newSignCount, err := s.webauthn.FinishLogin(ceremony, credentials, assertionResponse)
 	if err != nil {
-		return AuthResult{}, err
+		return AuthResult{}, fmt.Errorf("auth: finish webauthn login: %w", err)
 	}
 	if err = s.credentials.UpdateCredentialSignCount(ctx, credentialID, newSignCount); err != nil {
 		return AuthResult{}, fmt.Errorf("auth: update credential sign count: %w", err)
@@ -685,12 +726,12 @@ func (s *Service) FinishWebAuthnLogin(
 
 	identity, err := s.lookup.FindByID(ctx, ceremony.UserID)
 	if err != nil {
-		return AuthResult{}, err
+		return AuthResult{}, fmt.Errorf("auth: finish webauthn login: find user: %w", err)
 	}
 
 	pair, err := s.IssueTokenPair(ctx, ceremony.UserID, device)
 	if err != nil {
-		return AuthResult{}, err
+		return AuthResult{}, fmt.Errorf("auth: finish webauthn login: issue token pair: %w", err)
 	}
 	return AuthResult{Pair: &pair, User: userInfoFrom(identity)}, nil
 }

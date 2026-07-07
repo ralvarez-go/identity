@@ -10,6 +10,8 @@ import (
 	"github.com/ralvarezdev/identity/auth"
 )
 
+const throttleKeyPrefix = "throttle:"
+
 // Throttle implements auth.AttemptLimiter using a Valkey counter with a
 // sliding expiry window. Each failure increments the counter; on success the
 // key is deleted. A lockout is enforced when the count reaches max.
@@ -18,8 +20,6 @@ type Throttle struct {
 	max    int
 	window time.Duration
 }
-
-const throttleKeyPrefix = "throttle:"
 
 // NewThrottle constructs a Throttle. maxAttempts is the number of failures allowed
 // within window before auth.ErrLockedOut is returned by Check.
@@ -63,5 +63,8 @@ func (t *Throttle) RecordFailure(ctx context.Context, key string) error {
 // Reset clears the failure counter for key on a successful authentication.
 func (t *Throttle) Reset(ctx context.Context, key string) error {
 	cmd := t.client.B().Del().Key(throttleKeyPrefix + key).Build()
-	return t.client.Do(ctx, cmd).Error()
+	if err := t.client.Do(ctx, cmd).Error(); err != nil {
+		return fmt.Errorf("valkey: reset throttle: %w", err)
+	}
+	return nil
 }

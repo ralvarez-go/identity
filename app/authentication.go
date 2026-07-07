@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/ralvarezdev/identity/auth"
 )
@@ -9,7 +10,11 @@ import (
 // Login validates credentials and returns either a TokenPair (no 2FA) or an
 // AuthResult with NeedsTwoFA=true and a PreAuthToken to pass to CompleteTwoFA.
 func (a *App) Login(ctx context.Context, emailAddr, password string, device auth.DeviceInfo) (auth.AuthResult, error) {
-	return a.authn.Authenticate(ctx, emailAddr, password, device)
+	result, err := a.authn.Authenticate(ctx, emailAddr, password, device)
+	if err != nil {
+		return auth.AuthResult{}, fmt.Errorf("app: login: %w", err)
+	}
+	return result, nil
 }
 
 // CompleteTwoFA exchanges a PreAuthToken and TOTP code (or backup code) for a
@@ -20,47 +25,76 @@ func (a *App) CompleteTwoFA(
 	preAuthToken, code string,
 	device auth.DeviceInfo,
 ) (auth.AuthResult, error) {
-	return a.authn.CompleteTwoFA(ctx, preAuthToken, code, device)
+	result, err := a.authn.CompleteTwoFA(ctx, preAuthToken, code, device)
+	if err != nil {
+		return auth.AuthResult{}, fmt.Errorf("app: complete two fa: %w", err)
+	}
+	return result, nil
 }
 
 // ValidateAccessToken verifies the JWT signature and checks revocation status.
 // Returns Claims (containing UserID and JTI) for middleware use.
 func (a *App) ValidateAccessToken(ctx context.Context, raw string) (auth.Claims, error) {
-	return a.authn.ValidateAccess(ctx, raw)
+	claims, err := a.authn.ValidateAccess(ctx, raw)
+	if err != nil {
+		return auth.Claims{}, fmt.Errorf("app: validate access: %w", err)
+	}
+	return claims, nil
 }
 
 // RefreshToken rotates the caller's refresh token and returns a new TokenPair.
 // On ErrTokenReuse the auth domain automatically revokes all sessions for the
 // affected user (token-theft defense).
 func (a *App) RefreshToken(ctx context.Context, rawRefresh string, device auth.DeviceInfo) (auth.TokenPair, error) {
-	return a.authn.Refresh(ctx, rawRefresh, device)
+	pair, err := a.authn.Refresh(ctx, rawRefresh, device)
+	if err != nil {
+		return auth.TokenPair{}, fmt.Errorf("app: refresh token: %w", err)
+	}
+	return pair, nil
 }
 
 // Logout revokes the caller's current access token and refresh token.
 func (a *App) Logout(ctx context.Context, accessTokenID, rawRefreshToken string) error {
-	return a.authn.Logout(ctx, accessTokenID, rawRefreshToken)
+	if err := a.authn.Logout(ctx, accessTokenID, rawRefreshToken); err != nil {
+		return fmt.Errorf("app: logout: %w", err)
+	}
+	return nil
 }
 
 // LogoutAll revokes every token issued for userID (password change, account
 // take-over response, admin action).
 func (a *App) LogoutAll(ctx context.Context, userID string) error {
-	return a.authn.LogoutAll(ctx, userID)
+	if err := a.authn.LogoutAll(ctx, userID); err != nil {
+		return fmt.Errorf("app: logout all: %w", err)
+	}
+	return nil
 }
 
 // ListSessions returns the safe device-session view for userID.
 // currentRefreshHash identifies the caller's own session so it can be marked.
 func (a *App) ListSessions(ctx context.Context, userID, currentRefreshHash string) ([]auth.Session, error) {
-	return a.authn.ListSessions(ctx, userID, currentRefreshHash)
+	sessions, err := a.authn.ListSessions(ctx, userID, currentRefreshHash)
+	if err != nil {
+		return nil, fmt.Errorf("app: list sessions: %w", err)
+	}
+	return sessions, nil
 }
 
 // RevokeSession remotely revokes a specific session belonging to userID.
 // Returns auth.ErrNotFound when the session does not belong to that user.
 func (a *App) RevokeSession(ctx context.Context, userID, sessionID string) error {
-	return a.authn.RevokeSession(ctx, userID, sessionID)
+	if err := a.authn.RevokeSession(ctx, userID, sessionID); err != nil {
+		return fmt.Errorf("app: revoke session: %w", err)
+	}
+	return nil
 }
 
 // GetUserPermissions returns the resolved set of permission codes for userID,
 // reading from the permission cache before hitting the database.
 func (a *App) GetUserPermissions(ctx context.Context, userID string) ([]string, error) {
-	return a.authn.GetPermissionsForUser(ctx, userID)
+	perms, err := a.authn.GetPermissionsForUser(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("app: get permissions: %w", err)
+	}
+	return perms, nil
 }
