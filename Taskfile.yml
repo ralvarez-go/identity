@@ -43,6 +43,12 @@ tasks:
     cmds:
       - go test -v -race -run Integration ./...
 
+  test:db:run:
+    desc: Run database integration tests
+    deps: [test:db:up, test:migrate:up]
+    cmds:
+      - go test -v -race -cover ./auth/postgres/db/...
+
   test:coverage:
     desc: Generate test coverage report
     cmds:

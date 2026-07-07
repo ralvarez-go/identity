@@ -1,0 +1,328 @@
+package db
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ralvarezdev/identity/internal/testhelper"
+)
+
+func setupTokenTestDB(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	cfg := testhelper.GetDBConfig()
+	pool := testhelper.ConnectDB(t, cfg)
+	testhelper.TruncateTables(t, pool, []string{
+		"backup_codes",
+		"one_time_tokens",
+		"refresh_tokens",
+		"access_tokens",
+		"users",
+	})
+	return pool
+}
+
+func TestSaveAccessToken(t *testing.T) {
+	pool := setupTokenTestDB(t)
+	queries := New(pool)
+	ctx := context.Background()
+
+	userID := insertTestUser(t, pool, "accesstoken@example.com")
+	tokenID := uuid.New().String()
+	expiresAt := pgtype.Timestamptz{Time: time.Now().Add(24 * time.Hour), Valid: true}
+
+	err := queries.SaveAccessToken(ctx, SaveAccessTokenParams{
+		ID:        tokenID,
+		UserID:    userID,
+		Hash:      "token_hash_123",
+		ExpiresAt: expiresAt,
+	})
+
+	if err != nil {
+		t.Fatalf("failed to save access token: %v", err)
+	}
+}
+
+func TestIsAccessTokenActive(t *testing.T) {
+	pool := setupTokenTestDB(t)
+	queries := New(pool)
+	ctx := context.Background()
+
+	userID := insertTestUser(t, pool, "tokenactive@example.com")
+	tokenID := uuid.New().String()
+	expiresAt := pgtype.Timestamptz{Time: time.Now().Add(24 * time.Hour), Valid: true}
+
+	err := queries.SaveAccessToken(ctx, SaveAccessTokenParams{
+		ID:        tokenID,
+		UserID:    userID,
+		Hash:      "active_token_hash",
+		ExpiresAt: expiresAt,
+	})
+	if err != nil {
+		t.Fatalf("failed to save access token: %v", err)
+	}
+
+	isActive, err := queries.IsAccessTokenActive(ctx, tokenID)
+	if err != nil {
+		t.Fatalf("failed to check if token is active: %v", err)
+	}
+
+	if !isActive {
+		t.Error("expected token to be active")
+	}
+}
+
+func TestSaveRefreshToken(t *testing.T) {
+	pool := setupTokenTestDB(t)
+	queries := New(pool)
+	ctx := context.Background()
+
+	userID := insertTestUser(t, pool, "refreshtoken@example.com")
+	tokenID := uuid.New().String()
+	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
+	expiresAt := pgtype.Timestamptz{Time: time.Now().Add(30 * 24 * time.Hour), Valid: true}
+
+	err := queries.SaveRefreshToken(ctx, SaveRefreshTokenParams{
+		ID:        tokenID,
+		UserID:    userID,
+		Hash:      "refresh_token_hash",
+		UserAgent: "Mozilla/5.0",
+		Ip:        "192.168.1.1",
+		CreatedAt: now,
+		ExpiresAt: expiresAt,
+	})
+
+	if err != nil {
+		t.Fatalf("failed to save refresh token: %v", err)
+	}
+}
+
+func TestFindRefreshTokenByHash(t *testing.T) {
+	pool := setupTokenTestDB(t)
+	queries := New(pool)
+	ctx := context.Background()
+
+	userID := insertTestUser(t, pool, "findrefresh@example.com")
+	tokenID := uuid.New().String()
+	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
+	expiresAt := pgtype.Timestamptz{Time: time.Now().Add(30 * 24 * time.Hour), Valid: true}
+	tokenHash := "lookup_refresh_token"
+
+	err := queries.SaveRefreshToken(ctx, SaveRefreshTokenParams{
+		ID:        tokenID,
+		UserID:    userID,
+		Hash:      tokenHash,
+		UserAgent: "Mozilla/5.0",
+		Ip:        "192.168.1.1",
+		CreatedAt: now,
+		ExpiresAt: expiresAt,
+	})
+	if err != nil {
+		t.Fatalf("failed to save refresh token: %v", err)
+	}
+
+	token, err := queries.FindRefreshTokenByHash(ctx, tokenHash)
+	if err != nil {
+		t.Fatalf("failed to find refresh token by hash: %v", err)
+	}
+
+	if token.ID != tokenID {
+		t.Errorf("expected token ID %s, got %s", tokenID, token.ID)
+	}
+}
+
+func TestSaveOTT(t *testing.T) {
+	pool := setupTokenTestDB(t)
+	queries := New(pool)
+	ctx := context.Background()
+
+	userID := insertTestUser(t, pool, "ottuser@example.com")
+	tokenID := uuid.New().String()
+	expiresAt := pgtype.Timestamptz{Time: time.Now().Add(15 * time.Minute), Valid: true}
+
+	err := queries.SaveOTT(ctx, SaveOTTParams{
+		ID:        tokenID,
+		UserID:    userID,
+		Kind:      "email_verification",
+		Hash:      "ott_hash_123",
+		ExpiresAt: expiresAt,
+	})
+
+	if err != nil {
+		t.Fatalf("failed to save OTT: %v", err)
+	}
+}
+
+func TestFindOTTByHash(t *testing.T) {
+	pool := setupTokenTestDB(t)
+	queries := New(pool)
+	ctx := context.Background()
+
+	userID := insertTestUser(t, pool, "findott@example.com")
+	tokenID := uuid.New().String()
+	expiresAt := pgtype.Timestamptz{Time: time.Now().Add(15 * time.Minute), Valid: true}
+	ottHash := "ott_lookup_hash"
+
+	err := queries.SaveOTT(ctx, SaveOTTParams{
+		ID:        tokenID,
+		UserID:    userID,
+		Kind:      "password_reset",
+		Hash:      ottHash,
+		ExpiresAt: expiresAt,
+	})
+	if err != nil {
+		t.Fatalf("failed to save OTT: %v", err)
+	}
+
+	token, err := queries.FindOTTByHash(ctx, FindOTTByHashParams{
+		Hash: ottHash,
+		Kind: "password_reset",
+	})
+	if err != nil {
+		t.Fatalf("failed to find OTT by hash: %v", err)
+	}
+
+	if token.ID != tokenID {
+		t.Errorf("expected token ID %s, got %s", tokenID, token.ID)
+	}
+
+	if token.Kind != "password_reset" {
+		t.Errorf("expected kind 'password_reset', got %s", token.Kind)
+	}
+}
+
+func TestInsertBackupCode(t *testing.T) {
+	pool := setupTokenTestDB(t)
+	queries := New(pool)
+	ctx := context.Background()
+
+	userID := insertTestUser(t, pool, "backupcode@example.com")
+
+	err := queries.InsertBackupCode(ctx, InsertBackupCodeParams{
+		ID:     uuid.New().String(),
+		UserID: userID,
+		Hash:   "backup_code_hash",
+	})
+
+	if err != nil {
+		t.Fatalf("failed to insert backup code: %v", err)
+	}
+}
+
+func TestFindBackupCodeByHash(t *testing.T) {
+	pool := setupTokenTestDB(t)
+	queries := New(pool)
+	ctx := context.Background()
+
+	userID := insertTestUser(t, pool, "findbackup@example.com")
+	codeHash := "backup_code_lookup_hash"
+
+	err := queries.InsertBackupCode(ctx, InsertBackupCodeParams{
+		ID:     uuid.New().String(),
+		UserID: userID,
+		Hash:   codeHash,
+	})
+	if err != nil {
+		t.Fatalf("failed to insert backup code: %v", err)
+	}
+
+	code, err := queries.FindBackupCodeByHash(ctx, FindBackupCodeByHashParams{
+		Hash:   codeHash,
+		UserID: userID,
+	})
+	if err != nil {
+		t.Fatalf("failed to find backup code by hash: %v", err)
+	}
+
+	if code.Hash != codeHash {
+		t.Errorf("expected hash %s, got %s", codeHash, code.Hash)
+	}
+}
+
+func TestMarkBackupCodeUsed(t *testing.T) {
+	pool := setupTokenTestDB(t)
+	queries := New(pool)
+	ctx := context.Background()
+
+	userID := insertTestUser(t, pool, "markused@example.com")
+	codeID := uuid.New().String()
+
+	err := queries.InsertBackupCode(ctx, InsertBackupCodeParams{
+		ID:     codeID,
+		UserID: userID,
+		Hash:   "mark_used_hash",
+	})
+	if err != nil {
+		t.Fatalf("failed to insert backup code: %v", err)
+	}
+
+	err = queries.MarkBackupCodeUsed(ctx, codeID)
+	if err != nil {
+		t.Fatalf("failed to mark backup code as used: %v", err)
+	}
+}
+
+func TestDeleteBackupCodesForUser(t *testing.T) {
+	pool := setupTokenTestDB(t)
+	queries := New(pool)
+	ctx := context.Background()
+
+	userID := insertTestUser(t, pool, "deletebackup@example.com")
+
+	// Insert multiple backup codes
+	for range 3 {
+		err := queries.InsertBackupCode(ctx, InsertBackupCodeParams{
+			ID:     uuid.New().String(),
+			UserID: userID,
+			Hash:   "hash_" + uuid.New().String()[:8],
+		})
+		if err != nil {
+			t.Fatalf("failed to insert backup code: %v", err)
+		}
+	}
+
+	// Delete all backup codes for user
+	err := queries.DeleteBackupCodesForUser(ctx, userID)
+	if err != nil {
+		t.Fatalf("failed to delete backup codes: %v", err)
+	}
+}
+
+func TestRevokeAccessToken(t *testing.T) {
+	pool := setupTokenTestDB(t)
+	queries := New(pool)
+	ctx := context.Background()
+
+	userID := insertTestUser(t, pool, "revokeaccess@example.com")
+	tokenID := uuid.New().String()
+	expiresAt := pgtype.Timestamptz{Time: time.Now().Add(24 * time.Hour), Valid: true}
+
+	err := queries.SaveAccessToken(ctx, SaveAccessTokenParams{
+		ID:        tokenID,
+		UserID:    userID,
+		Hash:      "revoke_token_hash",
+		ExpiresAt: expiresAt,
+	})
+	if err != nil {
+		t.Fatalf("failed to save access token: %v", err)
+	}
+
+	err = queries.RevokeAccessToken(ctx, tokenID)
+	if err != nil {
+		t.Fatalf("failed to revoke access token: %v", err)
+	}
+
+	// Verify token is revoked
+	isActive, err := queries.IsAccessTokenActive(ctx, tokenID)
+	if err != nil {
+		t.Fatalf("failed to check if token is active: %v", err)
+	}
+
+	if isActive {
+		t.Error("expected token to be revoked (inactive)")
+	}
+}
