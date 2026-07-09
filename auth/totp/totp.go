@@ -58,7 +58,7 @@ func randomAlphanumeric(n int) (string, error) {
 	for i := range b {
 		idx, err := rand.Int(rand.Reader, limit)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("totp: generate random index: %w", err)
 		}
 		b[i] = BackupCodeAlphabet[idx.Int64()]
 	}

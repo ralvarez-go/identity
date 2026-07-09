@@ -17,13 +17,21 @@ const (
 // application startup.
 type RoleCode string
 
-// RoleStore manages Role entities. Roles are soft-deleted so audit trails
-// and foreign key references remain intact.
-type RoleStore interface {
+// RoleWriter creates, updates, and soft-deletes roles.
+type RoleWriter interface {
 	// CreateRole persists a new role. Returns ErrRoleCodeTaken when the code
 	// is already in use by a non-deleted role.
 	CreateRole(ctx context.Context, r Role) (Role, error)
 
+	// UpdateRole applies changes to an existing role's name, code, or description.
+	UpdateRole(ctx context.Context, r Role) (Role, error)
+
+	// DeleteRole soft-deletes the role. deletedBy records the actor for audit.
+	DeleteRole(ctx context.Context, id string, deletedBy string) error
+}
+
+// RoleReader retrieves roles.
+type RoleReader interface {
 	// GetRoleByID retrieves a non-deleted role by primary key.
 	// Returns ErrRoleNotFound when absent.
 	GetRoleByID(ctx context.Context, id string) (Role, error)
@@ -34,12 +42,13 @@ type RoleStore interface {
 
 	// ListRoles returns all non-deleted roles.
 	ListRoles(ctx context.Context) ([]Role, error)
+}
 
-	// UpdateRole applies changes to an existing role's name, code, or description.
-	UpdateRole(ctx context.Context, r Role) (Role, error)
-
-	// DeleteRole soft-deletes the role. deletedBy records the actor for audit.
-	DeleteRole(ctx context.Context, id string, deletedBy string) error
+// RoleStore manages Role entities. Roles are soft-deleted so audit trails
+// and foreign key references remain intact.
+type RoleStore interface {
+	RoleWriter
+	RoleReader
 }
 
 // UserRoleStore manages role membership for users.
@@ -55,15 +64,21 @@ type UserRoleStore interface {
 	ListRolesForUser(ctx context.Context, userID string) ([]Role, error)
 }
 
-// PermissionStore manages Permission entities and their assignment to roles.
-// Permissions are seed data: defined at deploy time and granted to roles. They
-// are created idempotently through CreatePermission (e.g. from a consuming app's
-// EnsurePermissions bootstrap) rather than via an interactive management UI.
-type PermissionStore interface {
+// PermissionWriter creates permissions and manages role grants.
+type PermissionWriter interface {
 	// CreatePermission persists a new permission. Returns ErrPermissionCodeTaken
 	// when the code is already in use.
 	CreatePermission(ctx context.Context, p Permission) (Permission, error)
 
+	// SetRolePermission grants permID to roleID. No-ops if already granted.
+	SetRolePermission(ctx context.Context, roleID, permID string) error
+
+	// RemoveRolePermission revokes permID from roleID.
+	RemoveRolePermission(ctx context.Context, roleID, permID string) error
+}
+
+// PermissionReader retrieves permissions and their role grants.
+type PermissionReader interface {
 	// GetPermissionByCode retrieves a permission by its unique code.
 	// Returns ErrPermissionNotFound when absent.
 	GetPermissionByCode(ctx context.Context, code string) (Permission, error)
@@ -73,16 +88,23 @@ type PermissionStore interface {
 
 	// ListPermissionsForRole returns the permissions granted to roleID.
 	ListPermissionsForRole(ctx context.Context, roleID string) ([]Permission, error)
+}
 
+// UserPermissionResolver resolves the effective permission set for a user.
+type UserPermissionResolver interface {
 	// GetPermissionsForUser resolves the full permission set for a user by
 	// joining role memberships → permissions. Returns codes (e.g. "orders:read").
 	GetPermissionsForUser(ctx context.Context, userID string) ([]string, error)
+}
 
-	// SetRolePermission grants permID to roleID. No-ops if already granted.
-	SetRolePermission(ctx context.Context, roleID, permID string) error
-
-	// RemoveRolePermission revokes permID from roleID.
-	RemoveRolePermission(ctx context.Context, roleID, permID string) error
+// PermissionStore manages Permission entities and their assignment to roles.
+// Permissions are seed data: defined at deploy time and granted to roles. They
+// are created idempotently through CreatePermission (e.g. from a consuming app's
+// EnsurePermissions bootstrap) rather than via an interactive management UI.
+type PermissionStore interface {
+	PermissionWriter
+	PermissionReader
+	UserPermissionResolver
 }
 
 // PermCachePort caches a user's resolved permission set on the hot path.

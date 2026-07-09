@@ -2,16 +2,18 @@ package user
 
 import "context"
 
-// UserStore is the persistence port for user accounts.
-// Adapters live in user/postgres/.
-type UserStore interface {
+// UserRecordWriter persists new users and mutations to existing ones.
+type UserRecordWriter interface {
 	// Save persists a newly created user. Returns ErrEmailTaken when the
 	// email is already registered.
 	Save(ctx context.Context, u User) error
 
 	// Update persists a mutation to an existing user.
 	Update(ctx context.Context, u User) error
+}
 
+// UserRecordReader retrieves individual users by identifier.
+type UserRecordReader interface {
 	// FindByID retrieves a non-deleted user by primary key.
 	// Returns ErrNotFound when the user does not exist or is deleted.
 	FindByID(ctx context.Context, id string) (User, error)
@@ -24,7 +26,10 @@ type UserStore interface {
 	// deleted IDs are simply absent from the result; order is unspecified. An
 	// empty ids slice yields an empty result without querying.
 	FindByIDs(ctx context.Context, ids []string) ([]User, error)
+}
 
+// UserRecordQuery browses and searches the user collection.
+type UserRecordQuery interface {
 	// ListUsers returns non-deleted users ordered newest-first, paginated by
 	// limit and offset.
 	ListUsers(ctx context.Context, limit, offset int) ([]User, error)
@@ -35,4 +40,12 @@ type UserStore interface {
 	// SearchByEmail returns non-deleted users whose email starts with the given
 	// case-insensitive prefix, capped at limit.
 	SearchByEmail(ctx context.Context, prefix string, limit int) ([]User, error)
+}
+
+// UserStore is the persistence port for user accounts.
+// Adapters live in user/postgres/.
+type UserStore interface {
+	UserRecordWriter
+	UserRecordReader
+	UserRecordQuery
 }

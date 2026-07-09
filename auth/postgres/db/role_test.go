@@ -6,38 +6,32 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ralvarezdev/identity/internal/testhelper"
 )
 
-func setupRoleTestDB(t *testing.T) *pgxpool.Pool {
+func setupRoleTestDB(t *testing.T) pgx.Tx { //nolint:ireturn // pgx exposes no concrete Tx type
 	t.Helper()
 	cfg := testhelper.GetDBConfig()
 	pool := testhelper.ConnectDB(t, cfg)
-	testhelper.TruncateTables(t, pool, []string{
-		"role_permissions",
-		"user_roles",
-		"roles",
-		"permissions",
-		"users",
-	})
-	return pool
+	return testhelper.BeginTx(t, pool)
 }
 
 func TestCreateRole(t *testing.T) {
 	t.Parallel()
-	pool := setupRoleTestDB(t)
-	queries := New(pool)
+	tx := setupRoleTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
 	roleID := uuid.New().String()
+	code := "admin-" + uuid.New().String()
 	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
 
 	role, err := queries.CreateRole(ctx, CreateRoleParams{
 		ID:        roleID,
-		Code:      "admin",
+		Code:      code,
 		Name:      "Administrator",
 		CreatedAt: now,
 		UpdatedAt: now,
@@ -51,15 +45,15 @@ func TestCreateRole(t *testing.T) {
 		t.Errorf("expected role ID %s, got %s", roleID, role.ID)
 	}
 
-	if role.Code != "admin" {
-		t.Errorf("expected code 'admin', got %s", role.Code)
+	if role.Code != code {
+		t.Errorf("expected code %q, got %s", code, role.Code)
 	}
 }
 
 func TestGetRoleByCode(t *testing.T) {
 	t.Parallel()
-	pool := setupRoleTestDB(t)
-	queries := New(pool)
+	tx := setupRoleTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
 	roleID := uuid.New().String()
@@ -88,8 +82,8 @@ func TestGetRoleByCode(t *testing.T) {
 
 func TestGetRoleByID(t *testing.T) {
 	t.Parallel()
-	pool := setupRoleTestDB(t)
-	queries := New(pool)
+	tx := setupRoleTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
 	roleID := uuid.New().String()
@@ -118,30 +112,31 @@ func TestGetRoleByID(t *testing.T) {
 
 func TestCreatePermission(t *testing.T) {
 	t.Parallel()
-	pool := setupRoleTestDB(t)
-	queries := New(pool)
+	tx := setupRoleTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
 	permID := uuid.New().String()
+	code := "users:read-" + uuid.New().String()
 
 	perm, err := queries.CreatePermission(ctx, CreatePermissionParams{
 		ID:   permID,
-		Code: "users:read",
+		Code: code,
 	})
 
 	if err != nil {
 		t.Fatalf("failed to create permission: %v", err)
 	}
 
-	if perm.Code != "users:read" {
-		t.Errorf("expected code 'users:read', got %s", perm.Code)
+	if perm.Code != code {
+		t.Errorf("expected code %q, got %s", code, perm.Code)
 	}
 }
 
 func TestGetPermissionByCode(t *testing.T) {
 	t.Parallel()
-	pool := setupRoleTestDB(t)
-	queries := New(pool)
+	tx := setupRoleTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
 	permID := uuid.New().String()
@@ -166,8 +161,8 @@ func TestGetPermissionByCode(t *testing.T) {
 
 func TestListPermissions(t *testing.T) {
 	t.Parallel()
-	pool := setupRoleTestDB(t)
-	queries := New(pool)
+	tx := setupRoleTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
 	codes := []string{"perm:read", "perm:write", "perm:delete"}
@@ -193,19 +188,19 @@ func TestListPermissions(t *testing.T) {
 
 func TestAssignRoleToUser(t *testing.T) {
 	t.Parallel()
-	pool := setupRoleTestDB(t)
-	queries := New(pool)
+	tx := setupRoleTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
 	// Create user
-	userID := insertTestUser(t, pool, "roleuser@example.com")
+	userID := insertTestUser(t, tx, "roleuser@example.com")
 
 	// Create role
 	roleID := uuid.New().String()
 	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
 	_, err := queries.CreateRole(ctx, CreateRoleParams{
 		ID:        roleID,
-		Code:      "admin",
+		Code:      "admin-" + uuid.New().String(),
 		Name:      "Admin",
 		CreatedAt: now,
 		UpdatedAt: now,
@@ -241,15 +236,15 @@ func TestAssignRoleToUser(t *testing.T) {
 
 func TestSetRolePermission(t *testing.T) {
 	t.Parallel()
-	pool := setupRoleTestDB(t)
-	queries := New(pool)
+	tx := setupRoleTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
 	// Create permission
 	permID := uuid.New().String()
 	_, err := queries.CreatePermission(ctx, CreatePermissionParams{
 		ID:   permID,
-		Code: "users:read",
+		Code: "users:read-" + uuid.New().String(),
 	})
 	if err != nil {
 		t.Fatalf("failed to create permission: %v", err)
@@ -260,7 +255,7 @@ func TestSetRolePermission(t *testing.T) {
 	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
 	_, err = queries.CreateRole(ctx, CreateRoleParams{
 		ID:        roleID,
-		Code:      "admin",
+		Code:      "admin-" + uuid.New().String(),
 		Name:      "Admin",
 		CreatedAt: now,
 		UpdatedAt: now,
@@ -291,19 +286,19 @@ func TestSetRolePermission(t *testing.T) {
 
 func TestGetPermissionsForUser(t *testing.T) {
 	t.Parallel()
-	pool := setupRoleTestDB(t)
-	queries := New(pool)
+	tx := setupRoleTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
 	// Create user
-	userID := insertTestUser(t, pool, "permuser@example.com")
+	userID := insertTestUser(t, tx, "permuser@example.com")
 
 	// Create role
 	roleID := uuid.New().String()
 	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
 	_, err := queries.CreateRole(ctx, CreateRoleParams{
 		ID:        roleID,
-		Code:      "admin",
+		Code:      "admin-" + uuid.New().String(),
 		Name:      "Admin",
 		CreatedAt: now,
 		UpdatedAt: now,
@@ -316,7 +311,7 @@ func TestGetPermissionsForUser(t *testing.T) {
 	permID := uuid.New().String()
 	_, err = queries.CreatePermission(ctx, CreatePermissionParams{
 		ID:   permID,
-		Code: "users:read",
+		Code: "users:read-" + uuid.New().String(),
 	})
 	if err != nil {
 		t.Fatalf("failed to create permission: %v", err)

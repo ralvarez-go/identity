@@ -6,33 +6,26 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ralvarezdev/identity/internal/testhelper"
 )
 
-func setupTokenTestDB(t *testing.T) *pgxpool.Pool {
+func setupTokenTestDB(t *testing.T) pgx.Tx { //nolint:ireturn // pgx exposes no concrete Tx type
 	t.Helper()
 	cfg := testhelper.GetDBConfig()
 	pool := testhelper.ConnectDB(t, cfg)
-	testhelper.TruncateTables(t, pool, []string{
-		"backup_codes",
-		"one_time_tokens",
-		"refresh_tokens",
-		"access_tokens",
-		"users",
-	})
-	return pool
+	return testhelper.BeginTx(t, pool)
 }
 
 func TestSaveAccessToken(t *testing.T) {
 	t.Parallel()
-	pool := setupTokenTestDB(t)
-	queries := New(pool)
+	tx := setupTokenTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
-	userID := insertTestUser(t, pool, "accesstoken@example.com")
+	userID := insertTestUser(t, tx, "accesstoken@example.com")
 	tokenID := uuid.New().String()
 	expiresAt := pgtype.Timestamptz{Time: time.Now().Add(24 * time.Hour), Valid: true}
 
@@ -50,11 +43,11 @@ func TestSaveAccessToken(t *testing.T) {
 
 func TestIsAccessTokenActive(t *testing.T) {
 	t.Parallel()
-	pool := setupTokenTestDB(t)
-	queries := New(pool)
+	tx := setupTokenTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
-	userID := insertTestUser(t, pool, "tokenactive@example.com")
+	userID := insertTestUser(t, tx, "tokenactive@example.com")
 	tokenID := uuid.New().String()
 	expiresAt := pgtype.Timestamptz{Time: time.Now().Add(24 * time.Hour), Valid: true}
 
@@ -80,11 +73,11 @@ func TestIsAccessTokenActive(t *testing.T) {
 
 func TestSaveRefreshToken(t *testing.T) {
 	t.Parallel()
-	pool := setupTokenTestDB(t)
-	queries := New(pool)
+	tx := setupTokenTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
-	userID := insertTestUser(t, pool, "refreshtoken@example.com")
+	userID := insertTestUser(t, tx, "refreshtoken@example.com")
 	tokenID := uuid.New().String()
 	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
 	expiresAt := pgtype.Timestamptz{Time: time.Now().Add(30 * 24 * time.Hour), Valid: true}
@@ -106,11 +99,11 @@ func TestSaveRefreshToken(t *testing.T) {
 
 func TestFindRefreshTokenByHash(t *testing.T) {
 	t.Parallel()
-	pool := setupTokenTestDB(t)
-	queries := New(pool)
+	tx := setupTokenTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
-	userID := insertTestUser(t, pool, "findrefresh@example.com")
+	userID := insertTestUser(t, tx, "findrefresh@example.com")
 	tokenID := uuid.New().String()
 	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
 	expiresAt := pgtype.Timestamptz{Time: time.Now().Add(30 * 24 * time.Hour), Valid: true}
@@ -141,11 +134,11 @@ func TestFindRefreshTokenByHash(t *testing.T) {
 
 func TestSaveOTT(t *testing.T) {
 	t.Parallel()
-	pool := setupTokenTestDB(t)
-	queries := New(pool)
+	tx := setupTokenTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
-	userID := insertTestUser(t, pool, "ottuser@example.com")
+	userID := insertTestUser(t, tx, "ottuser@example.com")
 	tokenID := uuid.New().String()
 	expiresAt := pgtype.Timestamptz{Time: time.Now().Add(15 * time.Minute), Valid: true}
 
@@ -164,11 +157,11 @@ func TestSaveOTT(t *testing.T) {
 
 func TestFindOTTByHash(t *testing.T) {
 	t.Parallel()
-	pool := setupTokenTestDB(t)
-	queries := New(pool)
+	tx := setupTokenTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
-	userID := insertTestUser(t, pool, "findott@example.com")
+	userID := insertTestUser(t, tx, "findott@example.com")
 	tokenID := uuid.New().String()
 	expiresAt := pgtype.Timestamptz{Time: time.Now().Add(15 * time.Minute), Valid: true}
 	ottHash := "ott_lookup_hash"
@@ -203,11 +196,11 @@ func TestFindOTTByHash(t *testing.T) {
 
 func TestInsertBackupCode(t *testing.T) {
 	t.Parallel()
-	pool := setupTokenTestDB(t)
-	queries := New(pool)
+	tx := setupTokenTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
-	userID := insertTestUser(t, pool, "backupcode@example.com")
+	userID := insertTestUser(t, tx, "backupcode@example.com")
 
 	err := queries.InsertBackupCode(ctx, InsertBackupCodeParams{
 		ID:     uuid.New().String(),
@@ -222,11 +215,11 @@ func TestInsertBackupCode(t *testing.T) {
 
 func TestFindBackupCodeByHash(t *testing.T) {
 	t.Parallel()
-	pool := setupTokenTestDB(t)
-	queries := New(pool)
+	tx := setupTokenTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
-	userID := insertTestUser(t, pool, "findbackup@example.com")
+	userID := insertTestUser(t, tx, "findbackup@example.com")
 	codeHash := "backup_code_lookup_hash"
 
 	err := queries.InsertBackupCode(ctx, InsertBackupCodeParams{
@@ -253,11 +246,11 @@ func TestFindBackupCodeByHash(t *testing.T) {
 
 func TestMarkBackupCodeUsed(t *testing.T) {
 	t.Parallel()
-	pool := setupTokenTestDB(t)
-	queries := New(pool)
+	tx := setupTokenTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
-	userID := insertTestUser(t, pool, "markused@example.com")
+	userID := insertTestUser(t, tx, "markused@example.com")
 	codeID := uuid.New().String()
 
 	err := queries.InsertBackupCode(ctx, InsertBackupCodeParams{
@@ -277,11 +270,11 @@ func TestMarkBackupCodeUsed(t *testing.T) {
 
 func TestDeleteBackupCodesForUser(t *testing.T) {
 	t.Parallel()
-	pool := setupTokenTestDB(t)
-	queries := New(pool)
+	tx := setupTokenTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
-	userID := insertTestUser(t, pool, "deletebackup@example.com")
+	userID := insertTestUser(t, tx, "deletebackup@example.com")
 
 	// Insert multiple backup codes
 	for range 3 {
@@ -304,11 +297,11 @@ func TestDeleteBackupCodesForUser(t *testing.T) {
 
 func TestRevokeAccessToken(t *testing.T) {
 	t.Parallel()
-	pool := setupTokenTestDB(t)
-	queries := New(pool)
+	tx := setupTokenTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
-	userID := insertTestUser(t, pool, "revokeaccess@example.com")
+	userID := insertTestUser(t, tx, "revokeaccess@example.com")
 	tokenID := uuid.New().String()
 	expiresAt := pgtype.Timestamptz{Time: time.Now().Add(24 * time.Hour), Valid: true}
 

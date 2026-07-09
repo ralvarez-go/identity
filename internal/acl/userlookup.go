@@ -6,6 +6,7 @@ package acl
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/ralvarezdev/identity/auth"
 	"github.com/ralvarezdev/identity/user"
@@ -28,7 +29,7 @@ func (a *UserLookupAdapter) FindByEmail(ctx context.Context, email string) (auth
 		if errors.Is(err, user.ErrNotFound) {
 			return auth.UserIdentity{}, auth.ErrNotFound
 		}
-		return auth.UserIdentity{}, err
+		return auth.UserIdentity{}, fmt.Errorf("acl: find by email: %w", err)
 	}
 	return toIdentity(u), nil
 }
@@ -39,7 +40,7 @@ func (a *UserLookupAdapter) FindByID(ctx context.Context, id string) (auth.UserI
 		if errors.Is(err, user.ErrNotFound) {
 			return auth.UserIdentity{}, auth.ErrNotFound
 		}
-		return auth.UserIdentity{}, err
+		return auth.UserIdentity{}, fmt.Errorf("acl: find by id: %w", err)
 	}
 	return toIdentity(u), nil
 }

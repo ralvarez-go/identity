@@ -6,33 +6,21 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ralvarezdev/identity/internal/testhelper"
 )
 
-func setupTestDB(t *testing.T) *pgxpool.Pool {
+func setupTestDB(t *testing.T) pgx.Tx { //nolint:ireturn // pgx exposes no concrete Tx type
 	t.Helper()
 	cfg := testhelper.GetDBConfig()
 	pool := testhelper.ConnectDB(t, cfg)
-	testhelper.TruncateTables(t, pool, []string{
-		"credentials",
-		"backup_codes",
-		"one_time_tokens",
-		"refresh_tokens",
-		"access_tokens",
-		"role_permissions",
-		"user_roles",
-		"roles",
-		"permissions",
-		"users",
-	})
-	return pool
+	return testhelper.BeginTx(t, pool)
 }
 
 // Helper to insert a test user directly into the database
-func insertTestUser(t *testing.T, pool *pgxpool.Pool, email string) string {
+func insertTestUser(t *testing.T, tx DBTX, email string) string {
 	t.Helper()
 	userID := uuid.New().String()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -41,7 +29,7 @@ func insertTestUser(t *testing.T, pool *pgxpool.Pool, email string) string {
 	query := `INSERT INTO users (id, email, password_hash, created_at, updated_at)
 	          VALUES ($1, $2, $3, now(), now())`
 
-	_, err := pool.Exec(ctx, query, userID, email, "hashed_password")
+	_, err := tx.Exec(ctx, query, userID, email, "hashed_password")
 	if err != nil {
 		t.Fatalf("failed to insert test user: %v", err)
 	}
@@ -51,11 +39,11 @@ func insertTestUser(t *testing.T, pool *pgxpool.Pool, email string) string {
 
 func TestListSessionsByUser(t *testing.T) {
 	t.Parallel()
-	pool := setupTestDB(t)
-	queries := New(pool)
+	tx := setupTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
-	userID := insertTestUser(t, pool, "sessions@example.com")
+	userID := insertTestUser(t, tx, "sessions@example.com")
 	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
 
 	// Create some refresh tokens (sessions)
@@ -92,11 +80,11 @@ func TestListSessionsByUser(t *testing.T) {
 
 func TestRevokeAllAccessTokensForUser(t *testing.T) {
 	t.Parallel()
-	pool := setupTestDB(t)
-	queries := New(pool)
+	tx := setupTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
-	userID := insertTestUser(t, pool, "revoke@example.com")
+	userID := insertTestUser(t, tx, "revoke@example.com")
 
 	// Create some access tokens
 	for range 3 {
@@ -120,11 +108,11 @@ func TestRevokeAllAccessTokensForUser(t *testing.T) {
 
 func TestRevokeAllRefreshTokensForUser(t *testing.T) {
 	t.Parallel()
-	pool := setupTestDB(t)
-	queries := New(pool)
+	tx := setupTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
-	userID := insertTestUser(t, pool, "revokerefresh@example.com")
+	userID := insertTestUser(t, tx, "revokerefresh@example.com")
 	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
 
 	// Create some refresh tokens

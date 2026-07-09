@@ -5,29 +5,25 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/ralvarezdev/identity/internal/testhelper"
 )
 
-func setupCredentialTestDB(t *testing.T) *pgxpool.Pool {
+func setupCredentialTestDB(t *testing.T) pgx.Tx { //nolint:ireturn // pgx exposes no concrete Tx type
 	t.Helper()
 	cfg := testhelper.GetDBConfig()
 	pool := testhelper.ConnectDB(t, cfg)
-	testhelper.TruncateTables(t, pool, []string{
-		"credentials",
-		"users",
-	})
-	return pool
+	return testhelper.BeginTx(t, pool)
 }
 
 func TestSaveCredential(t *testing.T) {
 	t.Parallel()
-	pool := setupCredentialTestDB(t)
-	queries := New(pool)
+	tx := setupCredentialTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
-	userID := insertTestUser(t, pool, "cred@example.com")
+	userID := insertTestUser(t, tx, "cred@example.com")
 	credID := uuid.New().String()
 
 	err := queries.SaveCredential(ctx, SaveCredentialParams{
@@ -46,11 +42,11 @@ func TestSaveCredential(t *testing.T) {
 
 func TestFindCredentialsByUserID(t *testing.T) {
 	t.Parallel()
-	pool := setupCredentialTestDB(t)
-	queries := New(pool)
+	tx := setupCredentialTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
-	userID := insertTestUser(t, pool, "findcred@example.com")
+	userID := insertTestUser(t, tx, "findcred@example.com")
 
 	// Create multiple credentials
 	for range 3 {
@@ -79,11 +75,11 @@ func TestFindCredentialsByUserID(t *testing.T) {
 
 func TestDeleteCredential(t *testing.T) {
 	t.Parallel()
-	pool := setupCredentialTestDB(t)
-	queries := New(pool)
+	tx := setupCredentialTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
-	userID := insertTestUser(t, pool, "delcred@example.com")
+	userID := insertTestUser(t, tx, "delcred@example.com")
 	credID := uuid.New().String()
 
 	err := queries.SaveCredential(ctx, SaveCredentialParams{
@@ -99,7 +95,8 @@ func TestDeleteCredential(t *testing.T) {
 	}
 
 	err = queries.DeleteCredential(ctx, DeleteCredentialParams{
-		ID: credID,
+		ID:     credID,
+		UserID: userID,
 	})
 	if err != nil {
 		t.Fatalf("failed to delete credential: %v", err)
@@ -117,11 +114,11 @@ func TestDeleteCredential(t *testing.T) {
 
 func TestUpdateCredentialSignCount(t *testing.T) {
 	t.Parallel()
-	pool := setupCredentialTestDB(t)
-	queries := New(pool)
+	tx := setupCredentialTestDB(t)
+	queries := New(tx)
 	ctx := context.Background()
 
-	userID := insertTestUser(t, pool, "updatecred@example.com")
+	userID := insertTestUser(t, tx, "updatecred@example.com")
 	credID := uuid.New().String()
 
 	err := queries.SaveCredential(ctx, SaveCredentialParams{

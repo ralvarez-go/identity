@@ -70,18 +70,28 @@ func ConnectDB(t *testing.T, cfg DBConfig) *pgxpool.Pool {
 	return pool
 }
 
-// TruncateTables removes all data from tables but keeps schema intact
-func TruncateTables(t *testing.T, pool *pgxpool.Pool, tables []string) {
+// BeginTx starts a transaction on pool and registers a rollback in
+// t.Cleanup. Run each test's queries against the returned Tx instead of the
+// pool directly: because nothing is ever committed, concurrently running
+// t.Parallel() tests never see each other's fixtures, even though they share
+// one database. This replaces truncate-then-insert fixture resets, which
+// are unsafe once more than one test touches the same tables in parallel.
+func BeginTx(t *testing.T, pool *pgxpool.Pool) pgx.Tx { //nolint:ireturn // pgx exposes no concrete Tx type
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(context.Background(), DBOperationTimeout)
 	defer cancel()
 
-	for _, table := range tables {
-		if _, err := pool.Exec(ctx, fmt.Sprintf("TRUNCATE TABLE %s CASCADE", table)); err != nil {
-			t.Fatalf("failed to truncate table %s: %v", table, err)
-		}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("failed to begin transaction: %v", err)
 	}
+
+	t.Cleanup(func() {
+		_ = tx.Rollback(context.Background())
+	})
+
+	return tx
 }
 
 // GetConnection returns a single connection from the pool

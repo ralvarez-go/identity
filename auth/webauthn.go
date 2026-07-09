@@ -37,16 +37,10 @@ type LoginCeremony struct {
 	State  []byte
 }
 
-// CredentialStore persists registered WebAuthn credentials. Postgres-backed,
-// same as AccessTokenStore/RefreshTokenStore.
-type CredentialStore interface {
+// CredentialWriter persists, updates, and removes WebAuthn credentials.
+type CredentialWriter interface {
 	// SaveCredential persists a newly registered credential.
 	SaveCredential(ctx context.Context, c Credential) error
-
-	// FindCredentialsByUserID returns every credential registered for userID,
-	// used both to populate WebAuthnPort ceremonies and for account management
-	// (listing enrolled authenticators).
-	FindCredentialsByUserID(ctx context.Context, userID string) ([]Credential, error)
 
 	// UpdateCredentialSignCount persists the authenticator's new signature
 	// counter after a successful login, used to detect cloned authenticators.
@@ -57,11 +51,24 @@ type CredentialStore interface {
 	DeleteCredential(ctx context.Context, userID, credentialID string) error
 }
 
-// WebAuthnPort performs the FIDO2 ceremony cryptography (challenge
-// generation, attestation/assertion verification). The mechanism — which
-// library, which relying-party config — is entirely an adapter concern, same
-// pattern as TokenIssuer and TOTPPort.
-type WebAuthnPort interface {
+// CredentialReader retrieves registered WebAuthn credentials.
+type CredentialReader interface {
+	// FindCredentialsByUserID returns every credential registered for userID,
+	// used both to populate WebAuthnPort ceremonies and for account management
+	// (listing enrolled authenticators).
+	FindCredentialsByUserID(ctx context.Context, userID string) ([]Credential, error)
+}
+
+// CredentialStore persists registered WebAuthn credentials. Postgres-backed,
+// same as AccessTokenStore/RefreshTokenStore.
+type CredentialStore interface {
+	CredentialWriter
+	CredentialReader
+}
+
+// WebAuthnRegistrationCeremony performs the enrollment half of the FIDO2
+// ceremony cryptography.
+type WebAuthnRegistrationCeremony interface {
 	// BeginRegistration starts an enrollment ceremony for userID. existing is
 	// passed so the adapter can exclude already-registered authenticators.
 	// options is the opaque JSON payload the caller returns verbatim to the
@@ -75,7 +82,11 @@ type WebAuthnPort interface {
 	// navigator.credentials.create()) against ceremony. Returns
 	// ErrWebAuthnVerificationFailed on any verification failure.
 	FinishRegistration(ceremony RegistrationCeremony, attestationResponse []byte) (Credential, error)
+}
 
+// WebAuthnLoginCeremony performs the login half of the FIDO2 ceremony
+// cryptography.
+type WebAuthnLoginCeremony interface {
 	// BeginLogin starts a login ceremony for a user identified by userID,
 	// scoped to their registered credentials. options is the opaque JSON
 	// payload the caller returns verbatim to the frontend for
@@ -91,4 +102,13 @@ type WebAuthnPort interface {
 		credentials []Credential,
 		assertionResponse []byte,
 	) (credentialID string, newSignCount uint32, err error)
+}
+
+// WebAuthnPort performs the FIDO2 ceremony cryptography (challenge
+// generation, attestation/assertion verification). The mechanism — which
+// library, which relying-party config — is entirely an adapter concern, same
+// pattern as TokenIssuer and TOTPPort.
+type WebAuthnPort interface {
+	WebAuthnRegistrationCeremony
+	WebAuthnLoginCeremony
 }

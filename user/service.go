@@ -8,16 +8,8 @@ import (
 	"github.com/google/uuid"
 )
 
-// UserService is the user account management port. Single-domain operations
-// live here; cross-domain flows (register, reset password) live in app/.
-//
-// Password hashing belongs to auth.PasswordHasher — this service stores and
-// retrieves the already-computed hash and never calls a crypto library.
-type UserService interface {
-	// Create registers a new user in StatusPending.
-	// Returns ErrEmailTaken when the address is already registered.
-	Create(ctx context.Context, email Email, passwordHash, name string) (User, error)
-
+// UserGetter retrieves individual users.
+type UserGetter interface {
 	// GetByID retrieves a non-deleted user.
 	// Returns ErrNotFound when absent.
 	GetByID(ctx context.Context, id string) (User, error)
@@ -29,7 +21,10 @@ type UserService interface {
 	// GetByIDs retrieves the non-deleted users whose IDs are in ids. Missing IDs
 	// are absent from the result; order is unspecified.
 	GetByIDs(ctx context.Context, ids []string) ([]User, error)
+}
 
+// UserBrowser lists, counts, and searches the user collection.
+type UserBrowser interface {
 	// List returns non-deleted users ordered newest-first, paginated by limit
 	// and offset.
 	List(ctx context.Context, limit, offset int) ([]User, error)
@@ -40,14 +35,59 @@ type UserService interface {
 	// SearchByEmail returns non-deleted users whose email starts with the given
 	// case-insensitive prefix, capped at limit.
 	SearchByEmail(ctx context.Context, prefix string, limit int) ([]User, error)
+}
 
-	// MarkVerified transitions the user from pending → active (email confirmed).
-	MarkVerified(ctx context.Context, id string) error
+// UserQueries groups every read-only user operation.
+type UserQueries interface {
+	UserGetter
+	UserBrowser
+}
+
+// UserProfileWriter creates users and updates non-lifecycle profile fields.
+//
+// Password hashing belongs to auth.PasswordHasher — this service stores and
+// retrieves the already-computed hash and never calls a crypto library.
+type UserProfileWriter interface {
+	// Create registers a new user in StatusPending.
+	// Returns ErrEmailTaken when the address is already registered.
+	Create(ctx context.Context, email Email, passwordHash, name string) (User, error)
+
+	// UpdateProfile updates non-credential profile fields (name, etc.).
+	UpdateProfile(ctx context.Context, id, name string) error
 
 	// SetPasswordHash replaces the stored password hash.
 	// Called by auth after a successful password change or reset.
 	SetPasswordHash(ctx context.Context, id, hash string) error
+}
 
+// UserVerifier confirms a user's email address.
+type UserVerifier interface {
+	// MarkVerified transitions the user from pending → active (email confirmed).
+	MarkVerified(ctx context.Context, id string) error
+}
+
+// UserStatusManager transitions a user through the account lifecycle
+// (suspend, reactivate, delete).
+type UserStatusManager interface {
+	// Suspend transitions the user from active → suspended.
+	Suspend(ctx context.Context, id string) error
+
+	// Reactivate transitions the user from suspended → active.
+	Reactivate(ctx context.Context, id string) error
+
+	// Delete soft-deletes the user and scrubs PII.
+	Delete(ctx context.Context, id string) error
+}
+
+// UserMutations groups every user create/update/lifecycle operation.
+type UserMutations interface {
+	UserProfileWriter
+	UserVerifier
+	UserStatusManager
+}
+
+// EmailChangeManager drives the email-address change flow.
+type EmailChangeManager interface {
 	// RequestEmailChange records newEmail as a pending change.
 	// The caller must send a verification OTT before calling ConfirmEmailChange.
 	RequestEmailChange(ctx context.Context, id, newEmail string) error
@@ -55,10 +95,11 @@ type UserService interface {
 	// ConfirmEmailChange swaps the live email with the pending email and
 	// clears the pending field.
 	ConfirmEmailChange(ctx context.Context, id string) error
+}
 
-	// UpdateProfile updates non-credential profile fields (name, etc.).
-	UpdateProfile(ctx context.Context, id, name string) error
-
+// UserTOTPManager stores and clears a user's TOTP secret and enablement flag.
+// TOTP code generation/validation itself is auth.TOTPPort's concern.
+type UserTOTPManager interface {
 	// SetTOTPSecret stores the TOTP secret. The secret is stored but not
 	// activated until EnableTOTP is called with a valid first code.
 	SetTOTPSecret(ctx context.Context, id, secret string) error
@@ -69,15 +110,20 @@ type UserService interface {
 	// ClearTOTP removes the TOTP secret and disables 2FA.
 	// Called by app/totp.go after password confirmation.
 	ClearTOTP(ctx context.Context, id string) error
+}
 
-	// Suspend transitions the user from active → suspended.
-	Suspend(ctx context.Context, id string) error
+// UserSecurityCredentials groups the email-change and TOTP-credential flows.
+type UserSecurityCredentials interface {
+	EmailChangeManager
+	UserTOTPManager
+}
 
-	// Reactivate transitions the user from suspended → active.
-	Reactivate(ctx context.Context, id string) error
-
-	// Delete soft-deletes the user and scrubs PII.
-	Delete(ctx context.Context, id string) error
+// UserService is the user account management port. Single-domain operations
+// live here; cross-domain flows (register, reset password) live in app/.
+type UserService interface {
+	UserQueries
+	UserMutations
+	UserSecurityCredentials
 }
 
 // Service is the concrete implementation of UserService.
