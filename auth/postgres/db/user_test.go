@@ -14,9 +14,7 @@ import (
 
 func setupTestDB(t *testing.T) pgx.Tx { //nolint:ireturn // pgx exposes no concrete Tx type
 	t.Helper()
-	cfg := testhelper.GetDBConfig()
-	pool := testhelper.ConnectDB(t, cfg)
-	return testhelper.BeginTx(t, pool)
+	return testhelper.BeginTx(t, testPool)
 }
 
 // Helper to insert a test user directly into the database

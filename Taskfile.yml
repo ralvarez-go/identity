@@ -1,7 +1,5 @@
 version: '3'
 
-dotenv: ['.env.test']
-
 tasks:
   default:
     desc: Show available tasks
@@ -46,8 +44,7 @@ tasks:
       - go test -v -race -run Integration ./...
 
   test:db:run:
-    desc: Run database integration tests
-    deps: [test:db:up, test:migrate:up]
+    desc: Run database integration tests (spins up Postgres via testcontainers-go)
     cmds:
       - go test -v -race -cover ./auth/postgres/db/...
 
@@ -269,65 +266,6 @@ tasks:
         cmd: echo '{{.VERSION}}' | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Invalid version {{.VERSION}} — expected X.Y.Z"; exit 1; }
       - git tag {{.TAG}}
       - git push origin {{.TAG}}
-
-  # Database Testing Tasks
-  test:db:up:
-    desc: Start PostgreSQL test database (port 5433)
-    cmds:
-      - docker compose up -d postgres
-      - sleep 3
-      - docker compose exec -T postgres pg_isready -U {{.DB_USER}} -d {{.DB_NAME}} -h localhost
-
-  test:db:down:
-    desc: Stop PostgreSQL test database
-    cmds:
-      - docker compose down
-
-  test:db:logs:
-    desc: Stream PostgreSQL logs
-    cmds:
-      - docker compose logs -f postgres
-
-  test:db:tables:
-    desc: List all tables in test database
-    cmds:
-      - docker compose exec -T postgres psql -U {{.DB_USER}} -d {{.DB_NAME}} -c "SELECT table_name FROM information_schema.tables WHERE table_schema='public' ORDER BY table_name;"
-
-  test:db:query:
-    desc: Query users table structure
-    cmds:
-      - docker compose exec -T postgres psql -U {{.DB_USER}} -d {{.DB_NAME}} -c "\d users"
-
-  test:db:clean:
-    desc: Stop test database and remove volumes
-    cmds:
-      - docker compose down -v
-      - docker volume rm identity_postgres_data 2>/dev/null || true
-
-  test:migrate:up:
-    desc: Run all migrations up against test database
-    deps: [test:db:up]
-    preconditions:
-      - sh: command -v goose
-        msg: "goose not installed. Run: go install github.com/pressly/goose/v3/cmd/goose@latest"
-    cmds:
-      - goose postgres "user={{.DB_USER}} password={{.DB_PASSWORD}} host=localhost port={{.DB_PORT}} dbname={{.DB_NAME}} sslmode=disable" -dir ./migrations up
-
-  test:migrate:down:
-    desc: Rollback all migrations to version 0
-    preconditions:
-      - sh: command -v goose
-        msg: "goose not installed. Run: go install github.com/pressly/goose/v3/cmd/goose@latest"
-    cmds:
-      - goose postgres "user={{.DB_USER}} password={{.DB_PASSWORD}} host=localhost port={{.DB_PORT}} dbname={{.DB_NAME}} sslmode=disable" -dir ./migrations down-to 0
-
-  test:migrate:status:
-    desc: Show migration status for test database
-    preconditions:
-      - sh: command -v goose
-        msg: "goose not installed. Run: go install github.com/pressly/goose/v3/cmd/goose@latest"
-    cmds:
-      - goose postgres "user={{.DB_USER}} password={{.DB_PASSWORD}} host=localhost port={{.DB_PORT}} dbname={{.DB_NAME}} sslmode=disable" -dir ./migrations status
 
 vars:
   DB_URL: "postgres://user:password@localhost/identity"

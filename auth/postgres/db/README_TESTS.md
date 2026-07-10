@@ -4,15 +4,10 @@ This directory contains integration tests for the PostgreSQL database layer usin
 
 ## Setup
 
-Before running tests, you need to have the test database running and migrated:
-
-```bash
-# Start the test database
-task test:db:up
-
-# Run migrations
-task test:migrate:up
-```
+No setup required. `TestMain` (see `main_test.go`) starts an ephemeral
+Postgres container via [testcontainers-go](https://github.com/testcontainers/testcontainers-go)
+and applies identity's migrations against it before any test runs — you only
+need a working Docker daemon.
 
 ## Running Tests
 
@@ -88,65 +83,42 @@ Tests for credential management (WebAuthn, FIDO2, etc.):
 
 ## Test Helpers
 
+### main_test.go
+`TestMain` starts one Postgres container for the whole package run
+(`testhelper.StartPostgres`), applies migrations, and stores the pool in the
+package-level `testPool` variable. The container is terminated once all
+tests finish.
+
 ### testhelper/db.go
 Provides utilities for tests:
-- `GetDBConfig()` - Load database config from environment
-- `ConnectDB()` - Connect to test database
-- `TruncateTables()` - Clean up tables between tests
-- `GetConnection()` - Get a single connection from pool
+- `StartPostgres()` - Launch an ephemeral Postgres container, apply migrations, return a pool and teardown func
+- `BeginTx()` - Start a transaction on the shared pool, rolled back in `t.Cleanup`
+- `GetConnection()` - Get a single connection from the pool
 
-## Environment Variables
-
-Tests use these environment variables (defaults shown):
-- `DB_HOST=localhost`
-- `DB_PORT=5433`
-- `DB_USER=testuser`
-- `DB_PASSWORD=testpass`
-- `DB_NAME=identity_test`
-
-You can override these by setting them in your environment or in a `.env.test` file.
-
-## Test Database Cleanup
+## Test Isolation
 
 Each test function calls `setupTestDB()` or similar which:
-1. Connects to the database
-2. Truncates all relevant tables
-3. Registers a cleanup function to close the connection
+1. Begins a transaction against the shared container's pool
+2. Registers a rollback in `t.Cleanup`
 
-This ensures tests are isolated and don't interfere with each other.
+Because nothing is ever committed, `t.Parallel()` tests never see each
+other's fixtures even though they share one database.
 
 ## Notes
 
-- Tests run against the actual PostgreSQL database, not mocks
-- Each test runs in a transaction context where applicable
-- Table truncation uses CASCADE to handle foreign keys
+- Tests run against a real PostgreSQL instance (in a container), not mocks
+- Each test runs in its own transaction, rolled back afterward
 - Tests are sequential by default; use `-parallel N` for concurrent runs
-- The test database must be healthy before running tests
+- A working Docker daemon is required to run these tests
 
 ## Troubleshooting
 
-### "Database connection refused"
-Ensure the test database is running:
-```bash
-task test:db:up
-docker compose ps
-```
-
-### "Migration table not found"
-Run migrations first:
-```bash
-task test:migrate:up
-```
+### "Could not start container" / Docker errors
+Ensure Docker is running and accessible to the current user; testcontainers-go
+needs a working Docker (or Podman/Colima, etc.) daemon to launch the Postgres
+container.
 
 ### Tests pass individually but fail together
 This usually indicates test isolation issues. Check that:
-- Table truncation is working properly
+- `setupXTestDB` is being called (so the test runs inside a rolled-back tx)
 - No lingering transactions are holding locks
-- The database is not in a transaction that was rolled back
-
-### Clear the test database
-```bash
-docker compose down -v
-task test:db:up
-task test:migrate:up
-```

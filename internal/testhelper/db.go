@@ -2,72 +2,85 @@ package testhelper
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" database/sql driver used to apply migrations
+	"github.com/testcontainers/testcontainers-go/modules/postgres"
+
+	"github.com/ralvarezdev/identity/migrate"
 )
 
 const (
-	// DBConnectTimeout is the maximum time to wait for database connection.
-	DBConnectTimeout = 10 * time.Second
+	// DBStartupTimeout is the maximum time to wait for the test container to
+	// become ready and migrations to apply.
+	DBStartupTimeout = 30 * time.Second
 	// DBOperationTimeout is the maximum time to wait for database operations (truncate, acquire).
 	DBOperationTimeout = 5 * time.Second
+
+	testDBName    = "identity_test"
+	testDBUser    = "testuser"
+	testDBPass    = "testpass"
+	postgresImage = "postgres:17-alpine"
 )
 
-// DBConfig holds test database configuration
-type DBConfig struct {
-	Host     string
-	Port     string
-	User     string
-	Password string
-	Database string
-}
-
-// GetDBConfig returns test database configuration from environment or defaults
-func GetDBConfig() DBConfig {
-	return DBConfig{
-		Host:     getEnv("DB_HOST", "localhost"),
-		Port:     getEnv("DB_PORT", "5433"),
-		User:     getEnv("DB_USER", "testuser"),
-		Password: getEnv("DB_PASSWORD", "testpass"),
-		Database: getEnv("DB_NAME", "identity_test"),
-	}
-}
-
-// ConnectDB connects to the test database
-func ConnectDB(t *testing.T, cfg DBConfig) *pgxpool.Pool {
-	t.Helper()
-
-	dsn := fmt.Sprintf(
-		"postgres://%s:%s@%s:%s/%s?sslmode=disable",
-		cfg.User,
-		cfg.Password,
-		cfg.Host,
-		cfg.Port,
-		cfg.Database,
-	)
-
-	ctx, cancel := context.WithTimeout(context.Background(), DBConnectTimeout)
+// StartPostgres launches an ephemeral Postgres container, applies identity's
+// migrations against it, and returns a connection pool plus a teardown func.
+//
+// Call this once from a package's TestMain rather than per-test: the
+// container is shared across that package's tests, with BeginTx giving each
+// test its own rolled-back transaction for isolation.
+func StartPostgres() (*pgxpool.Pool, func(), error) {
+	ctx, cancel := context.WithTimeout(context.Background(), DBStartupTimeout)
 	defer cancel()
+
+	container, err := postgres.Run(ctx, postgresImage,
+		postgres.WithDatabase(testDBName),
+		postgres.WithUsername(testDBUser),
+		postgres.WithPassword(testDBPass),
+		postgres.BasicWaitStrategies(),
+	)
+	if err != nil {
+		return nil, nil, fmt.Errorf("testhelper: start postgres container: %w", err)
+	}
+
+	dsn, err := container.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		return nil, nil, fmt.Errorf("testhelper: build connection string: %w", err)
+	}
+
+	if err := applyMigrations(ctx, dsn); err != nil {
+		return nil, nil, err
+	}
 
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
-		t.Fatalf("failed to create pool: %v", err)
+		return nil, nil, fmt.Errorf("testhelper: create pool: %w", err)
 	}
 
-	if err := pool.Ping(ctx); err != nil {
-		t.Fatalf("failed to ping database: %v", err)
-	}
-
-	t.Cleanup(func() {
+	cleanup := func() {
 		pool.Close()
-	})
+		_ = container.Terminate(context.Background())
+	}
 
-	return pool
+	return pool, cleanup, nil
+}
+
+func applyMigrations(ctx context.Context, dsn string) error {
+	sqlDB, err := sql.Open("pgx", dsn)
+	if err != nil {
+		return fmt.Errorf("testhelper: open sql.DB: %w", err)
+	}
+	defer sqlDB.Close()
+
+	if err := migrate.Up(ctx, sqlDB); err != nil {
+		return fmt.Errorf("testhelper: apply migrations: %w", err)
+	}
+	return nil
 }
 
 // BeginTx starts a transaction on pool and registers a rollback in
@@ -111,11 +124,4 @@ func GetConnection(t *testing.T, pool *pgxpool.Pool) *pgx.Conn {
 	})
 
 	return conn.Conn()
-}
-
-func getEnv(key, defaultVal string) string {
-	if val := os.Getenv(key); val != "" {
-		return val
-	}
-	return defaultVal
 }
