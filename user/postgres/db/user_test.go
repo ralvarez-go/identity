@@ -1,0 +1,246 @@
+package db
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/ralvarezdev/identity/internal/testhelper"
+	"github.com/ralvarezdev/identity/user"
+)
+
+func setupTestDB(t *testing.T) pgx.Tx { //nolint:ireturn // pgx exposes no concrete Tx type
+	t.Helper()
+	return testhelper.BeginTx(t, testPool)
+}
+
+// Helper to insert a test user directly via SaveUser and return its ID.
+func insertTestUser(t *testing.T, queries *Queries, email string) string {
+	t.Helper()
+	userID := uuid.New().String()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
+	err := queries.SaveUser(ctx, SaveUserParams{
+		ID:           userID,
+		Email:        email,
+		Name:         "Test User",
+		PasswordHash: "hashed_password",
+		Status:       user.StatusActive,
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	})
+	if err != nil {
+		t.Fatalf("failed to save test user: %v", err)
+	}
+
+	return userID
+}
+
+func TestSaveAndFindUserByID(t *testing.T) {
+	t.Parallel()
+	tx := setupTestDB(t)
+	queries := New(tx)
+	ctx := context.Background()
+
+	userID := insertTestUser(t, queries, "findbyid@example.com")
+
+	got, err := queries.FindUserByID(ctx, userID)
+	if err != nil {
+		t.Fatalf("failed to find user by id: %v", err)
+	}
+	if got.ID != userID {
+		t.Errorf("expected id %q, got %q", userID, got.ID)
+	}
+	if got.Email != "findbyid@example.com" {
+		t.Errorf("expected email findbyid@example.com, got %q", got.Email)
+	}
+}
+
+func TestFindUserByEmail(t *testing.T) {
+	t.Parallel()
+	tx := setupTestDB(t)
+	queries := New(tx)
+	ctx := context.Background()
+
+	userID := insertTestUser(t, queries, "findbyemail@example.com")
+
+	got, err := queries.FindUserByEmail(ctx, "findbyemail@example.com")
+	if err != nil {
+		t.Fatalf("failed to find user by email: %v", err)
+	}
+	if got.ID != userID {
+		t.Errorf("expected id %q, got %q", userID, got.ID)
+	}
+}
+
+func TestFindUserByEmail_NotFound(t *testing.T) {
+	t.Parallel()
+	tx := setupTestDB(t)
+	queries := New(tx)
+	ctx := context.Background()
+
+	_, err := queries.FindUserByEmail(ctx, "doesnotexist@example.com")
+	if err == nil {
+		t.Fatal("expected error for missing user, got nil")
+	}
+}
+
+func TestFindUsersByIDs(t *testing.T) {
+	t.Parallel()
+	tx := setupTestDB(t)
+	queries := New(tx)
+	ctx := context.Background()
+
+	id1 := insertTestUser(t, queries, "batch1@example.com")
+	id2 := insertTestUser(t, queries, "batch2@example.com")
+	insertTestUser(t, queries, "batch3@example.com") // not requested
+
+	got, err := queries.FindUsersByIDs(ctx, []string{id1, id2})
+	if err != nil {
+		t.Fatalf("failed to find users by ids: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("expected 2 users, got %d", len(got))
+	}
+}
+
+func TestListUsers(t *testing.T) {
+	t.Parallel()
+	tx := setupTestDB(t)
+	queries := New(tx)
+	ctx := context.Background()
+
+	for range 3 {
+		insertTestUser(t, queries, uuid.New().String()+"@example.com")
+	}
+
+	got, err := queries.ListUsers(ctx, ListUsersParams{PageOffset: 0, PageLimit: 2})
+	if err != nil {
+		t.Fatalf("failed to list users: %v", err)
+	}
+	if len(got) != 2 {
+		t.Errorf("expected 2 users (page limit), got %d", len(got))
+	}
+}
+
+func TestSearchUsersByEmail(t *testing.T) {
+	t.Parallel()
+	tx := setupTestDB(t)
+	queries := New(tx)
+	ctx := context.Background()
+
+	insertTestUser(t, queries, "search-match@example.com")
+	insertTestUser(t, queries, "unrelated@other.com")
+
+	got, err := queries.SearchUsersByEmail(ctx, SearchUsersByEmailParams{
+		EmailPattern: "search-%",
+		ResultLimit:  10,
+	})
+	if err != nil {
+		t.Fatalf("failed to search users by email: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("expected 1 matching user, got %d", len(got))
+	}
+	if got[0].Email != "search-match@example.com" {
+		t.Errorf("expected search-match@example.com, got %q", got[0].Email)
+	}
+}
+
+func TestUpdateUser(t *testing.T) {
+	t.Parallel()
+	tx := setupTestDB(t)
+	queries := New(tx)
+	ctx := context.Background()
+
+	userID := insertTestUser(t, queries, "update@example.com")
+	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
+
+	err := queries.UpdateUser(ctx, UpdateUserParams{
+		Email:        "updated@example.com",
+		Name:         "Updated Name",
+		PasswordHash: "new_hashed_password",
+		TotpSecret:   "",
+		TotpEnabled:  false,
+		Status:       user.StatusSuspended,
+		PendingEmail: pgtype.Text{},
+		UpdatedAt:    now,
+		DeletedAt:    pgtype.Timestamptz{},
+		ID:           userID,
+	})
+	if err != nil {
+		t.Fatalf("failed to update user: %v", err)
+	}
+
+	got, err := queries.FindUserByID(ctx, userID)
+	if err != nil {
+		t.Fatalf("failed to find updated user: %v", err)
+	}
+	if got.Email != "updated@example.com" {
+		t.Errorf("expected updated email, got %q", got.Email)
+	}
+	if got.Name != "Updated Name" {
+		t.Errorf("expected updated name, got %q", got.Name)
+	}
+	if got.Status != user.StatusSuspended {
+		t.Errorf("expected status suspended, got %q", got.Status)
+	}
+}
+
+func TestUpdateUser_SoftDeleteExcludesFromLookups(t *testing.T) {
+	t.Parallel()
+	tx := setupTestDB(t)
+	queries := New(tx)
+	ctx := context.Background()
+
+	userID := insertTestUser(t, queries, "softdelete@example.com")
+	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
+
+	err := queries.UpdateUser(ctx, UpdateUserParams{
+		Email:        "softdelete@example.com",
+		Name:         "Test User",
+		PasswordHash: "hashed_password",
+		Status:       user.StatusDeleted,
+		UpdatedAt:    now,
+		DeletedAt:    now,
+		ID:           userID,
+	})
+	if err != nil {
+		t.Fatalf("failed to soft delete user: %v", err)
+	}
+
+	_, err = queries.FindUserByID(ctx, userID)
+	if err == nil {
+		t.Fatal("expected error looking up soft-deleted user, got nil")
+	}
+}
+
+func TestCountUsers(t *testing.T) {
+	t.Parallel()
+	tx := setupTestDB(t)
+	queries := New(tx)
+	ctx := context.Background()
+
+	before, err := queries.CountUsers(ctx)
+	if err != nil {
+		t.Fatalf("failed to count users: %v", err)
+	}
+
+	for range 3 {
+		insertTestUser(t, queries, uuid.New().String()+"@example.com")
+	}
+
+	after, err := queries.CountUsers(ctx)
+	if err != nil {
+		t.Fatalf("failed to count users after insert: %v", err)
+	}
+	if after != before+3 {
+		t.Errorf("expected count to increase by 3, got before=%d after=%d", before, after)
+	}
+}

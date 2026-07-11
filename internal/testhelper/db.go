@@ -38,19 +38,9 @@ func StartPostgres() (*pgxpool.Pool, func(), error) {
 	ctx, cancel := context.WithTimeout(context.Background(), DBStartupTimeout)
 	defer cancel()
 
-	container, err := postgres.Run(ctx, postgresImage,
-		postgres.WithDatabase(testDBName),
-		postgres.WithUsername(testDBUser),
-		postgres.WithPassword(testDBPass),
-		postgres.BasicWaitStrategies(),
-	)
+	container, dsn, err := runPostgresContainer(ctx)
 	if err != nil {
-		return nil, nil, fmt.Errorf("testhelper: start postgres container: %w", err)
-	}
-
-	dsn, err := container.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		return nil, nil, fmt.Errorf("testhelper: build connection string: %w", err)
+		return nil, nil, err
 	}
 
 	if err := applyMigrations(ctx, dsn); err != nil {
@@ -68,6 +58,52 @@ func StartPostgres() (*pgxpool.Pool, func(), error) {
 	}
 
 	return pool, cleanup, nil
+}
+
+// StartRawPostgres launches an ephemeral Postgres container without applying
+// identity's migrations, and returns a database/sql handle plus a teardown
+// func. Use this instead of StartPostgres when the test itself needs to
+// drive migration state (e.g. testing the migrate package's Up/Down/Version
+// behavior against an unmigrated database).
+func StartRawPostgres() (*sql.DB, func(), error) {
+	ctx, cancel := context.WithTimeout(context.Background(), DBStartupTimeout)
+	defer cancel()
+
+	container, dsn, err := runPostgresContainer(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	sqlDB, err := sql.Open("pgx", dsn)
+	if err != nil {
+		return nil, nil, fmt.Errorf("testhelper: open sql.DB: %w", err)
+	}
+
+	cleanup := func() {
+		_ = sqlDB.Close()
+		_ = container.Terminate(context.Background())
+	}
+
+	return sqlDB, cleanup, nil
+}
+
+func runPostgresContainer(ctx context.Context) (*postgres.PostgresContainer, string, error) {
+	container, err := postgres.Run(ctx, postgresImage,
+		postgres.WithDatabase(testDBName),
+		postgres.WithUsername(testDBUser),
+		postgres.WithPassword(testDBPass),
+		postgres.BasicWaitStrategies(),
+	)
+	if err != nil {
+		return nil, "", fmt.Errorf("testhelper: start postgres container: %w", err)
+	}
+
+	dsn, err := container.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		return nil, "", fmt.Errorf("testhelper: build connection string: %w", err)
+	}
+
+	return container, dsn, nil
 }
 
 func applyMigrations(ctx context.Context, dsn string) error {
