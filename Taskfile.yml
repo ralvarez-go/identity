@@ -139,11 +139,29 @@ tasks:
       - task: lint:modern
       - task: lint:doccheck
       - task: align:check
+      - task: scan
 
   staticcheck:
     desc: Run staticcheck (Go static analysis tool)
     cmds:
       - staticcheck ./...
+
+  # Security Scanning Tasks
+  scan:fs:
+    desc: Scan filesystem for vulnerabilities in dependencies
+    cmds:
+      - trivy fs --scanners vuln .
+
+  scan:secrets:
+    desc: Scan filesystem for leaked secrets
+    cmds:
+      - trivy fs --scanners secret .
+
+  scan:
+    desc: Run all Trivy security scans (vulnerabilities + secrets)
+    cmds:
+      - task: scan:fs
+      - task: scan:secrets
 
   # Module Management
   mod:tidy:
