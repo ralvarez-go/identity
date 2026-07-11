@@ -97,20 +97,13 @@ tasks:
       - golangci-lint run --disable-all -E intrange -E copyloopvar -E perfsprint -E modernize ./...
 
   # Struct Alignment Tasks
-  align:install:
-    desc: Install the betteralign struct-field-alignment tool.
-    cmds:
-      - go install github.com/dkorunic/betteralign/cmd/betteralign@latest
-
   align:check:
     desc: Report struct field alignment issues (memory efficiency check).
-    deps: [align:install]
     cmds:
       - betteralign ./...
 
   align:fix:
     desc: Auto-reorder struct fields for optimal memory alignment (in-place).
-    deps: [align:install]
     cmds:
       - betteralign -apply ./...
 
