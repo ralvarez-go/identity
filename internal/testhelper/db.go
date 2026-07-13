@@ -25,7 +25,7 @@ const (
 	testDBName    = "identity_test"
 	testDBUser    = "testuser"
 	testDBPass    = "testpass"
-	postgresImage = "postgres:17-alpine"
+	postgresImage = "postgres:18-alpine"
 )
 
 // StartPostgres launches an ephemeral Postgres container, applies identity's

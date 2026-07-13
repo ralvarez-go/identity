@@ -11,6 +11,8 @@ sql:
         overrides:
           - db_type: "uuid"
             go_type: "string"
+          - db_type: "citext"
+            go_type: "string"
           - db_type: "user_status"
             go_type:
               import: "github.com/ralvarezdev/identity/user"
@@ -30,6 +32,8 @@ sql:
         sql_package: "pgx/v5"
         overrides:
           - db_type: "uuid"
+            go_type: "string"
+          - db_type: "citext"
             go_type: "string"
           - db_type: "ott_kind"
             go_type:

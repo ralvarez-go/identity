@@ -62,16 +62,16 @@ func TestDown_RollsBackLatestMigration(t *testing.T) {
 	if err := migrate.Up(ctx, db); err != nil {
 		t.Fatalf("Up failed: %v", err)
 	}
-	if !tableExists(t, ctx, db, "webauthn_credentials") {
-		t.Fatal("expected webauthn_credentials table to exist after Up")
+	if got := columnType(t, ctx, db, "users", "email"); got != "citext" {
+		t.Fatalf("expected users.email to be citext after Up, got %q", got)
 	}
 
 	if err := migrate.Down(ctx, db); err != nil {
 		t.Fatalf("Down failed: %v", err)
 	}
 
-	if tableExists(t, ctx, db, "webauthn_credentials") {
-		t.Error("expected webauthn_credentials table to be dropped after Down")
+	if got := columnType(t, ctx, db, "users", "email"); got != "text" {
+		t.Errorf("expected users.email to revert to text after Down, got %q", got)
 	}
 }
 
@@ -138,4 +138,18 @@ func tableExists(t *testing.T, ctx context.Context, db *sql.DB, name string) boo
 		t.Fatalf("failed to check existence of table %q: %v", name, err)
 	}
 	return exists
+}
+
+//nolint:revive // t before ctx matches this file's other test helpers
+func columnType(t *testing.T, ctx context.Context, db *sql.DB, table, column string) string {
+	t.Helper()
+
+	const query = `SELECT udt_name FROM information_schema.columns
+		WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2`
+
+	var udtName string
+	if err := db.QueryRowContext(ctx, query, table, column).Scan(&udtName); err != nil {
+		t.Fatalf("failed to check type of column %q.%q: %v", table, column, err)
+	}
+	return udtName
 }
