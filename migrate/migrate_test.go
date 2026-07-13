@@ -53,6 +53,9 @@ func TestUp_Idempotent(t *testing.T) {
 	}
 }
 
+// TestDown_RollsBackLatestMigration checks Down's effect via goose's own
+// version/status bookkeeping rather than asserting on specific schema
+// content, so it doesn't need updating every time a new migration is added.
 func TestDown_RollsBackLatestMigration(t *testing.T) {
 	t.Parallel()
 	db := setupRawDB(t)
@@ -62,17 +65,33 @@ func TestDown_RollsBackLatestMigration(t *testing.T) {
 	if err := migrate.Up(ctx, db); err != nil {
 		t.Fatalf("Up failed: %v", err)
 	}
-	const checkName = "access_tokens_expires_after_created_check"
-	if !constraintExists(t, ctx, db, "access_tokens", checkName) {
-		t.Fatalf("expected %s to exist after Up", checkName)
+	before, err := migrate.Version(ctx, db)
+	if err != nil {
+		t.Fatalf("failed to get version after Up: %v", err)
 	}
 
 	if err := migrate.Down(ctx, db); err != nil {
 		t.Fatalf("Down failed: %v", err)
 	}
+	after, err := migrate.Version(ctx, db)
+	if err != nil {
+		t.Fatalf("failed to get version after Down: %v", err)
+	}
 
-	if constraintExists(t, ctx, db, "access_tokens", checkName) {
-		t.Errorf("expected %s to be dropped after Down", checkName)
+	if after >= before {
+		t.Fatalf("expected version to decrease after Down, got %d then %d", before, after)
+	}
+
+	status, err := migrate.Status(ctx, db)
+	if err != nil {
+		t.Fatalf("failed to get status after Down: %v", err)
+	}
+	for _, m := range status {
+		wantApplied := m.Source.Version <= after
+		gotApplied := m.State == goose.StateApplied
+		if gotApplied != wantApplied {
+			t.Errorf("migration version %d: state %q, expected applied=%v", m.Source.Version, m.State, wantApplied)
+		}
 	}
 }
 
@@ -123,36 +142,4 @@ func TestStatus_PendingThenApplied(t *testing.T) {
 			t.Errorf("expected all migrations applied after Up, got %q", m.State)
 		}
 	}
-}
-
-//nolint:revive // t before ctx matches this file's other test helpers
-func tableExists(t *testing.T, ctx context.Context, db *sql.DB, name string) bool {
-	t.Helper()
-
-	const query = `SELECT EXISTS (
-		SELECT 1 FROM information_schema.tables
-		WHERE table_schema = 'public' AND table_name = $1
-	)`
-
-	var exists bool
-	if err := db.QueryRowContext(ctx, query, name).Scan(&exists); err != nil {
-		t.Fatalf("failed to check existence of table %q: %v", name, err)
-	}
-	return exists
-}
-
-//nolint:revive // t before ctx matches this file's other test helpers
-func constraintExists(t *testing.T, ctx context.Context, db *sql.DB, table, name string) bool {
-	t.Helper()
-
-	const query = `SELECT EXISTS (
-		SELECT 1 FROM information_schema.table_constraints
-		WHERE table_schema = 'public' AND table_name = $1 AND constraint_name = $2
-	)`
-
-	var exists bool
-	if err := db.QueryRowContext(ctx, query, table, name).Scan(&exists); err != nil {
-		t.Fatalf("failed to check existence of constraint %q on %q: %v", name, table, err)
-	}
-	return exists
 }
