@@ -62,16 +62,17 @@ func TestDown_RollsBackLatestMigration(t *testing.T) {
 	if err := migrate.Up(ctx, db); err != nil {
 		t.Fatalf("Up failed: %v", err)
 	}
-	if got := columnType(t, ctx, db, "users", "email"); got != "citext" {
-		t.Fatalf("expected users.email to be citext after Up, got %q", got)
+	const checkName = "access_tokens_expires_after_created_check"
+	if !constraintExists(t, ctx, db, "access_tokens", checkName) {
+		t.Fatalf("expected %s to exist after Up", checkName)
 	}
 
 	if err := migrate.Down(ctx, db); err != nil {
 		t.Fatalf("Down failed: %v", err)
 	}
 
-	if got := columnType(t, ctx, db, "users", "email"); got != "text" {
-		t.Errorf("expected users.email to revert to text after Down, got %q", got)
+	if constraintExists(t, ctx, db, "access_tokens", checkName) {
+		t.Errorf("expected %s to be dropped after Down", checkName)
 	}
 }
 
@@ -141,15 +142,17 @@ func tableExists(t *testing.T, ctx context.Context, db *sql.DB, name string) boo
 }
 
 //nolint:revive // t before ctx matches this file's other test helpers
-func columnType(t *testing.T, ctx context.Context, db *sql.DB, table, column string) string {
+func constraintExists(t *testing.T, ctx context.Context, db *sql.DB, table, name string) bool {
 	t.Helper()
 
-	const query = `SELECT udt_name FROM information_schema.columns
-		WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2`
+	const query = `SELECT EXISTS (
+		SELECT 1 FROM information_schema.table_constraints
+		WHERE table_schema = 'public' AND table_name = $1 AND constraint_name = $2
+	)`
 
-	var udtName string
-	if err := db.QueryRowContext(ctx, query, table, column).Scan(&udtName); err != nil {
-		t.Fatalf("failed to check type of column %q.%q: %v", table, column, err)
+	var exists bool
+	if err := db.QueryRowContext(ctx, query, table, name).Scan(&exists); err != nil {
+		t.Fatalf("failed to check existence of constraint %q on %q: %v", name, table, err)
 	}
-	return udtName
+	return exists
 }

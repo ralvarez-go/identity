@@ -20,15 +20,15 @@ version = 1
 
 [[skills]]
   name = "go-architect"
-  version = "1.5.0"
+  version = "1.6.2"
   source = "registry"
-  path = "C:\\Users\\ralva\\.config\\rsk\\cache\\registry\\go-architect\\1.5.0"
+  path = "C:\\Users\\ralva\\.config\\rsk\\cache\\registry\\go-architect\\1.6.2"
 
 [[skills]]
   name = "sql-architect"
-  version = "1.0.0"
+  version = "1.0.1"
   source = "registry"
-  path = "C:\\Users\\ralva\\.config\\rsk\\cache\\registry\\sql-architect\\1.0.0"
+  path = "C:\\Users\\ralva\\.config\\rsk\\cache\\registry\\sql-architect\\1.0.1"
 
 [[skills]]
   name = "repo-tooling-architect"
