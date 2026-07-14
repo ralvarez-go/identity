@@ -30,9 +30,10 @@ type UserRecordReader interface {
 
 // UserRecordQuery browses and searches the user collection.
 type UserRecordQuery interface {
-	// ListUsers returns non-deleted users ordered newest-first, paginated by
-	// limit and offset.
-	ListUsers(ctx context.Context, limit, offset int) ([]User, error)
+	// ListUsers returns up to limit non-deleted users ordered newest-first,
+	// starting after the given cursor. A zero-value cursor starts from the
+	// first page.
+	ListUsers(ctx context.Context, limit int, after Cursor) ([]User, error)
 
 	// CountUsers returns the total number of non-deleted users.
 	CountUsers(ctx context.Context) (int, error)

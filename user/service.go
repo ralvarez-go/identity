@@ -25,9 +25,10 @@ type UserGetter interface {
 
 // UserBrowser lists, counts, and searches the user collection.
 type UserBrowser interface {
-	// List returns non-deleted users ordered newest-first, paginated by limit
-	// and offset.
-	List(ctx context.Context, limit, offset int) ([]User, error)
+	// List returns up to limit non-deleted users ordered newest-first,
+	// starting after the given cursor. A zero-value cursor starts from the
+	// first page.
+	List(ctx context.Context, limit int, after Cursor) ([]User, error)
 
 	// Count returns the total number of non-deleted users.
 	Count(ctx context.Context) (int, error)
@@ -189,10 +190,10 @@ func (s *Service) GetByIDs(ctx context.Context, ids []string) ([]User, error) {
 	return users, nil
 }
 
-// List returns non-deleted users ordered newest-first, paginated by limit
-// and offset.
-func (s *Service) List(ctx context.Context, limit, offset int) ([]User, error) {
-	users, err := s.store.ListUsers(ctx, limit, offset)
+// List returns up to limit non-deleted users ordered newest-first, starting
+// after the given cursor.
+func (s *Service) List(ctx context.Context, limit int, after Cursor) ([]User, error) {
+	users, err := s.store.ListUsers(ctx, limit, after)
 	if err != nil {
 		return nil, fmt.Errorf("user: list users: %w", err)
 	}

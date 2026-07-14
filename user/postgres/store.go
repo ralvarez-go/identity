@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -107,10 +108,11 @@ func (s *Store) FindByIDs(ctx context.Context, ids []string) ([]user.User, error
 }
 
 // ListUsers implements user.UserStore.
-func (s *Store) ListUsers(ctx context.Context, limit, offset int) ([]user.User, error) {
+func (s *Store) ListUsers(ctx context.Context, limit int, after user.Cursor) ([]user.User, error) {
 	rows, err := s.q.ListUsers(ctx, udb.ListUsersParams{
-		PageLimit:  int32(limit),
-		PageOffset: int32(offset),
+		AfterCreatedAt: pgtype.Timestamptz{Time: after.CreatedAt, Valid: !after.CreatedAt.IsZero()},
+		AfterID:        uuidOrNull(after.ID),
+		PageLimit:      int32(limit),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list users: %w", err)
@@ -211,4 +213,15 @@ func tsToPtr(t pgtype.Timestamptz) *time.Time {
 		return nil
 	}
 	return &t.Time
+}
+
+func uuidOrNull(s string) pgtype.UUID {
+	if s == "" {
+		return pgtype.UUID{}
+	}
+	parsed, err := uuid.Parse(s)
+	if err != nil {
+		return pgtype.UUID{}
+	}
+	return pgtype.UUID{Bytes: parsed, Valid: true}
 }

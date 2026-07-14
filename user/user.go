@@ -63,6 +63,19 @@ type Email struct {
 	value string
 }
 
+// Cursor identifies a position in the newest-first user listing, as the
+// (CreatedAt, ID) of the last row seen. The zero value starts from the
+// first page.
+type Cursor struct {
+	CreatedAt time.Time
+	ID        string
+}
+
+// IsZero reports whether c is the zero value (i.e. the first page).
+func (c Cursor) IsZero() bool {
+	return c.CreatedAt.IsZero() && c.ID == ""
+}
+
 // User is the user account entity. It owns its state transitions and never
 // calls a crypto library — password hashing is delegated to auth.PasswordHasher.
 type User struct {

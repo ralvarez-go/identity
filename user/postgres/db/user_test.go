@@ -120,12 +120,53 @@ func TestListUsers(t *testing.T) {
 		insertTestUser(t, queries, uuid.New().String()+"@example.com")
 	}
 
-	got, err := queries.ListUsers(ctx, ListUsersParams{PageOffset: 0, PageLimit: 2})
+	got, err := queries.ListUsers(ctx, ListUsersParams{PageLimit: 2})
 	if err != nil {
 		t.Fatalf("failed to list users: %v", err)
 	}
 	if len(got) != 2 {
 		t.Errorf("expected 2 users (page limit), got %d", len(got))
+	}
+}
+
+func TestListUsers_Cursor(t *testing.T) {
+	t.Parallel()
+	tx := setupTestDB(t)
+	queries := New(tx)
+	ctx := context.Background()
+
+	for range 3 {
+		insertTestUser(t, queries, uuid.New().String()+"@example.com")
+	}
+
+	first, err := queries.ListUsers(ctx, ListUsersParams{PageLimit: 2})
+	if err != nil {
+		t.Fatalf("failed to list first page: %v", err)
+	}
+	if len(first) != 2 {
+		t.Fatalf("expected 2 users on first page, got %d", len(first))
+	}
+
+	last := first[len(first)-1]
+	parsedID, err := uuid.Parse(last.ID)
+	if err != nil {
+		t.Fatalf("failed to parse cursor id: %v", err)
+	}
+	second, err := queries.ListUsers(ctx, ListUsersParams{
+		PageLimit:      2,
+		AfterCreatedAt: last.CreatedAt,
+		AfterID:        pgtype.UUID{Bytes: parsedID, Valid: true},
+	})
+	if err != nil {
+		t.Fatalf("failed to list second page: %v", err)
+	}
+	if len(second) != 1 {
+		t.Fatalf("expected 1 user on second page, got %d", len(second))
+	}
+	for _, u := range second {
+		if u.ID == last.ID {
+			t.Errorf("second page repeated user %q from first page", u.ID)
+		}
 	}
 }
 

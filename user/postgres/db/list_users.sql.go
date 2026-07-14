@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const listUsers = `-- name: ListUsers :many
@@ -14,18 +16,22 @@ SELECT id, email, name, password_hash, totp_secret, totp_enabled,
        status, pending_email, created_at, updated_at, deleted_at
   FROM users
  WHERE deleted_at IS NULL
- ORDER BY created_at DESC
- LIMIT  $2
-OFFSET $1
+   AND (created_at, id) < (
+         COALESCE($1::timestamptz, 'infinity'::timestamptz),
+         COALESCE($2::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+       )
+ ORDER BY created_at DESC, id DESC
+ LIMIT $3
 `
 
 type ListUsersParams struct {
-	PageOffset int32
-	PageLimit  int32
+	AfterCreatedAt pgtype.Timestamptz
+	AfterID        pgtype.UUID
+	PageLimit      int32
 }
 
 func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, error) {
-	rows, err := q.db.Query(ctx, listUsers, arg.PageOffset, arg.PageLimit)
+	rows, err := q.db.Query(ctx, listUsers, arg.AfterCreatedAt, arg.AfterID, arg.PageLimit)
 	if err != nil {
 		return nil, err
 	}

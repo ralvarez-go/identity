@@ -41,11 +41,11 @@ func (a *App) GetUsersByIDs(ctx context.Context, ids []string) ([]user.User, err
 	return users, nil
 }
 
-// ListUsers returns a page of accounts, newest first. limit is clamped to
-// [1, MaxUserPageSize] and offset is floored at 0. Pair with CountUsers for
-// pagination metadata. Intended for admin user-management screens.
-func (a *App) ListUsers(ctx context.Context, limit, offset int) ([]user.User, error) {
-	users, err := a.users.List(ctx, clampLimit(limit, DefaultUserPageSize), maxInt(offset, 0))
+// ListUsers returns a page of accounts, newest first, starting after cursor.
+// limit is clamped to [1, MaxUserPageSize]. Intended for admin
+// user-management screens using next-page navigation.
+func (a *App) ListUsers(ctx context.Context, limit int, after user.Cursor) ([]user.User, error) {
+	users, err := a.users.List(ctx, clampLimit(limit, DefaultUserPageSize), after)
 	if err != nil {
 		return nil, fmt.Errorf("app: list users: %w", err)
 	}
@@ -136,11 +136,4 @@ func clampLimit(n, fallback int) int {
 		return MaxUserPageSize
 	}
 	return n
-}
-
-func maxInt(a, b int) int {
-	if a < b {
-		return b
-	}
-	return a
 }
