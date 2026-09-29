@@ -253,6 +253,8 @@ github.com/ralvarezdev/email v0.2.0 h1:65ghsHGQdtfLiJ+R/spK445DMtrLJMMv7cAPF6T7n
 github.com/ralvarezdev/email v0.2.0/go.mod h1:3FrI4knFbfkNTobnBvzfcnsYGZOQY24UsAihki8QF7A=
 github.com/ralvarezdev/pgkit v0.3.0 h1:NvatsAipCJLeDVlmokMhAUbUOvpeSdO6mvyVQN8GDIs=
 github.com/ralvarezdev/pgkit v0.3.0/go.mod h1:Ywxq4ERO2AbKq/tB9ezvAcaE4bCZTl2s7NH0vQ8j3LI=
+github.com/ralvarezdev/ratelimit v0.3.0 h1:+1FbxESR6Rygbv4gL+8/Z9gp+AXjHst7P96rywne72Y=
+github.com/ralvarezdev/ratelimit v0.3.0/go.mod h1:iFFA8qvMmIry3TJ9N5NkYTeODO2MjM5Ma7HyTi6S51g=
 github.com/redis/go-redis/v9 v9.21.0 h1:FPBE4hhbAke+TLmcY3WkpbDffJEomdqPn3HYiqAtL9E=
 github.com/redis/go-redis/v9 v9.21.0/go.mod h1:v/M13XI1PVCDcm01VtPFOADfZtHf8YW3baQf57KlIkA=
 github.com/rekby/fixenv v0.6.1 h1:jUFiSPpajT4WY2cYuc++7Y1zWrnCxnovGCIX72PZniM=

@@ -1,6 +1,6 @@
 module github.com/ralvarezdev/identity
 
-go 1.26.0
+go 1.26.4
 
 require (
 	github.com/Masterminds/squirrel v1.5.4
@@ -12,8 +12,8 @@ require (
 	github.com/pressly/goose/v3 v3.28.0
 	github.com/ralvarezdev/email v0.2.0
 	github.com/ralvarezdev/pgkit v0.3.0
+	github.com/ralvarezdev/ratelimit v0.3.0
 	github.com/redis/go-redis/v9 v9.21.0
-	github.com/testcontainers/testcontainers-go/modules/valkey v0.43.0
 	github.com/valkey-io/valkey-go v1.0.76
 	golang.org/x/crypto v0.55.0
 )
@@ -104,6 +104,7 @@ require (
 	github.com/stretchr/testify v1.12.1 // indirect
 	github.com/testcontainers/testcontainers-go v0.44.0 // indirect
 	github.com/testcontainers/testcontainers-go/modules/postgres v0.44.0 // indirect
+	github.com/testcontainers/testcontainers-go/modules/valkey v0.43.0 // indirect
 	github.com/tinylib/msgp v1.6.4 // indirect
 	github.com/tklauser/go-sysconf v0.4.0 // indirect
 	github.com/tklauser/numcpus v0.12.0 // indirect
