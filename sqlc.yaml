@@ -39,3 +39,15 @@ sql:
             go_type:
               import: "github.com/ralvarezdev/identity/auth"
               type: "OTTKind"
+
+  - engine: "postgresql"
+    schema: "schema.sql"
+    queries: "pat/postgres/queries/"
+    gen:
+      go:
+        package: "db"
+        out: "pat/postgres/db"
+        sql_package: "pgx/v5"
+        overrides:
+          - db_type: "uuid"
+            go_type: "string"

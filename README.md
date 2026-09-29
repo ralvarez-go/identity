@@ -17,7 +17,8 @@ A reusable Go module owning a single bounded context: **who a user is and how th
 |---|---|
 | `user/` | User entity, email VO, account lifecycle (`pending → active → suspended → deleted`) |
 | `auth/` | Token lifecycle, session management, TOTP/2FA, RBAC, all driven ports |
-| `app/` | Cross-domain use cases (Register, Login, ResetPassword, …) |
+| `pat/` | Personal Access Tokens: long-lived Bearer credentials that resolve to the same `auth.Claims` as a cookie session |
+| `app/` | Cross-domain use cases (Register, Login, ResetPassword, CreatePAT, AuthenticatePAT, …) |
 | `internal/acl/` | Anti-corruption layer adapting `user.UserService` → `auth.UserLookup` |
 
 ## Quick start (in-process)
@@ -43,6 +44,22 @@ authSvc  := auth.NewService(
 
 identityApp := identityapp.New(userSvc, authSvc, pgStore, pgStore, pgStore, mailer, cfg)
 ```
+
+## Personal Access Tokens (optional)
+
+Wire the Postgres store into `app.Config` and the PAT use cases light up; leave `PATs` nil and they return `app.ErrPATsNotConfigured`.
+
+```go
+identityApp := identityapp.New(/* … */, identityapp.Config{
+    PATs:      patpg.NewStore(identityDB), // pat/postgres
+    PATPrefix: "myapp_",                   // optional, defaults to "pat_"
+})
+
+created, _ := identityApp.CreatePAT(ctx, userID, "ci", nil) // created.Raw is shown once
+claims, err := identityApp.AuthenticatePAT(ctx, rawBearer)  // same auth.Claims as a cookie
+```
+
+HTTP handlers and middleware stay in the consuming app. See [docs/2026-09-28-personal-access-tokens.md](docs/2026-09-28-personal-access-tokens.md).
 
 ## Local development
 

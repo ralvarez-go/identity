@@ -1,0 +1,255 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/ralvarezdev/identity/internal/testhelper"
+	"github.com/ralvarezdev/identity/pat"
+	patdb "github.com/ralvarezdev/identity/pat/postgres/db"
+)
+
+// newTestStore returns a Store bound to a per-test transaction that is rolled
+// back on cleanup, so parallel tests never see each other's rows.
+func newTestStore(t *testing.T) (store *Store, tx pgx.Tx) { //nolint:ireturn // pgx exposes no concrete Tx type
+	t.Helper()
+	tx = testhelper.BeginTx(t, testPool)
+	return &Store{q: patdb.New(tx)}, tx
+}
+
+// insertTestUser seeds a bare user row; personal_access_tokens FKs to users(id).
+func insertTestUser(t *testing.T, tx pgx.Tx) string {
+	t.Helper()
+	id := uuid.NewString()
+	_, err := tx.Exec(context.Background(),
+		`INSERT INTO users (id, email, password_hash) VALUES ($1, $2, 'x')`,
+		id, id+"@example.com")
+	if err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+	return id
+}
+
+// insertPAT creates a token for userID and returns its stored record and hash.
+func insertPAT(
+	t *testing.T,
+	s *Store,
+	userID, name string,
+	expiresAt *time.Time,
+) (rec pat.PersonalAccessToken, hash string) {
+	t.Helper()
+	raw, hash, err := pat.GenerateToken("")
+	if err != nil {
+		t.Fatalf("generate token: %v", err)
+	}
+	rec, err = s.Insert(context.Background(), pat.InsertParams{
+		ID:          uuid.NewString(),
+		UserID:      userID,
+		Name:        name,
+		TokenHash:   hash,
+		TokenPrefix: pat.DisplayPrefix(raw),
+		ExpiresAt:   expiresAt,
+	})
+	if err != nil {
+		t.Fatalf("insert pat: %v", err)
+	}
+	return rec, hash
+}
+
+func TestStore_InsertAndGetByHash_RoundTrips(t *testing.T) {
+	t.Parallel()
+	s, tx := newTestStore(t)
+	ctx := context.Background()
+	userID := insertTestUser(t, tx)
+	exp := time.Now().Add(time.Hour).Truncate(time.Microsecond)
+
+	inserted, hash := insertPAT(t, s, userID, "mcp-server", &exp)
+
+	if inserted.ID == "" || inserted.CreatedAt.IsZero() {
+		t.Fatalf("insert returned incomplete record: %+v", inserted)
+	}
+	got, err := s.GetByHash(ctx, hash)
+	if err != nil {
+		t.Fatalf("GetByHash: %v", err)
+	}
+	if got.ID != inserted.ID || got.UserID != userID || got.Name != "mcp-server" {
+		t.Errorf("got %+v, want id=%s user=%s name=mcp-server", got, inserted.ID, userID)
+	}
+	if got.TokenHash != hash {
+		t.Errorf("TokenHash = %q, want %q", got.TokenHash, hash)
+	}
+	if got.ExpiresAt == nil || !got.ExpiresAt.Equal(exp) {
+		t.Errorf("ExpiresAt = %v, want %v", got.ExpiresAt, exp)
+	}
+	if got.RevokedAt != nil || got.LastUsedAt != nil {
+		t.Errorf("fresh token has RevokedAt=%v LastUsedAt=%v, want nil", got.RevokedAt, got.LastUsedAt)
+	}
+}
+
+func TestStore_Insert_NoExpiry_StoresNull(t *testing.T) {
+	t.Parallel()
+	s, tx := newTestStore(t)
+	userID := insertTestUser(t, tx)
+
+	rec, _ := insertPAT(t, s, userID, "forever", nil)
+	if rec.ExpiresAt != nil {
+		t.Errorf("ExpiresAt = %v, want nil", rec.ExpiresAt)
+	}
+}
+
+func TestStore_Insert_DuplicateHash_Fails(t *testing.T) {
+	t.Parallel()
+	s, tx := newTestStore(t)
+	userID := insertTestUser(t, tx)
+	_, hash := insertPAT(t, s, userID, "first", nil)
+
+	_, err := s.Insert(context.Background(), pat.InsertParams{
+		ID: uuid.NewString(), UserID: userID, Name: "second", TokenHash: hash, TokenPrefix: "x",
+	})
+	if err == nil {
+		t.Fatal("inserting a duplicate token_hash succeeded, want unique violation")
+	}
+}
+
+func TestStore_Insert_UnknownUser_Fails(t *testing.T) {
+	t.Parallel()
+	s, _ := newTestStore(t)
+
+	_, err := s.Insert(context.Background(), pat.InsertParams{
+		ID: uuid.NewString(), UserID: uuid.NewString(), Name: "orphan", TokenHash: "h", TokenPrefix: "p",
+	})
+	if err == nil {
+		t.Fatal("inserting for a nonexistent user succeeded, want FK violation")
+	}
+}
+
+func TestStore_GetByHash_Unknown_ReturnsNotFound(t *testing.T) {
+	t.Parallel()
+	s, _ := newTestStore(t)
+
+	_, err := s.GetByHash(context.Background(), "nonexistent-hash")
+	if !errors.Is(err, pat.ErrNotFound) {
+		t.Fatalf("err = %v, want pat.ErrNotFound", err)
+	}
+}
+
+func TestStore_GetByHash_Revoked_ReturnsErrRevoked(t *testing.T) {
+	t.Parallel()
+	s, tx := newTestStore(t)
+	ctx := context.Background()
+	userID := insertTestUser(t, tx)
+	rec, hash := insertPAT(t, s, userID, "revoke-me", nil)
+
+	if err := s.Revoke(ctx, rec.ID, userID); err != nil {
+		t.Fatalf("Revoke: %v", err)
+	}
+	if _, err := s.GetByHash(ctx, hash); !errors.Is(err, pat.ErrRevoked) {
+		t.Fatalf("err = %v, want pat.ErrRevoked", err)
+	}
+}
+
+func TestStore_GetByHash_Expired_ReturnsErrExpired(t *testing.T) {
+	t.Parallel()
+	s, tx := newTestStore(t)
+	past := time.Now().Add(-time.Hour)
+	_, hash := insertPAT(t, s, insertTestUser(t, tx), "expired", &past)
+
+	if _, err := s.GetByHash(context.Background(), hash); !errors.Is(err, pat.ErrExpired) {
+		t.Fatalf("err = %v, want pat.ErrExpired", err)
+	}
+}
+
+func TestStore_Revoke_ForeignUser_ReturnsNotFoundAndLeavesTokenUsable(t *testing.T) {
+	t.Parallel()
+	s, tx := newTestStore(t)
+	ctx := context.Background()
+	ownerID, otherID := insertTestUser(t, tx), insertTestUser(t, tx)
+	rec, hash := insertPAT(t, s, ownerID, "owner-token", nil)
+
+	if err := s.Revoke(ctx, rec.ID, otherID); !errors.Is(err, pat.ErrNotFound) {
+		t.Fatalf("revoke as foreign user: err = %v, want pat.ErrNotFound", err)
+	}
+	if _, err := s.GetByHash(ctx, hash); err != nil {
+		t.Errorf("token must still authenticate after a foreign revoke attempt: %v", err)
+	}
+}
+
+func TestStore_Revoke_AlreadyRevoked_ReturnsNotFound(t *testing.T) {
+	t.Parallel()
+	s, tx := newTestStore(t)
+	ctx := context.Background()
+	userID := insertTestUser(t, tx)
+	rec, _ := insertPAT(t, s, userID, "twice", nil)
+
+	if err := s.Revoke(ctx, rec.ID, userID); err != nil {
+		t.Fatalf("first Revoke: %v", err)
+	}
+	if err := s.Revoke(ctx, rec.ID, userID); !errors.Is(err, pat.ErrNotFound) {
+		t.Fatalf("second Revoke: err = %v, want pat.ErrNotFound", err)
+	}
+}
+
+func TestStore_TouchLastUsed_SetsTimestamp(t *testing.T) {
+	t.Parallel()
+	s, tx := newTestStore(t)
+	ctx := context.Background()
+	rec, hash := insertPAT(t, s, insertTestUser(t, tx), "touched", nil)
+
+	if err := s.TouchLastUsed(ctx, rec.ID); err != nil {
+		t.Fatalf("TouchLastUsed: %v", err)
+	}
+	got, err := s.GetByHash(ctx, hash)
+	if err != nil {
+		t.Fatalf("GetByHash: %v", err)
+	}
+	if got.LastUsedAt == nil {
+		t.Fatal("LastUsedAt is nil after TouchLastUsed")
+	}
+}
+
+func TestStore_ListByUser_ExcludesRevokedAndOtherUsers_NewestFirst(t *testing.T) {
+	t.Parallel()
+	s, tx := newTestStore(t)
+	ctx := context.Background()
+	userID, otherID := insertTestUser(t, tx), insertTestUser(t, tx)
+
+	first, _ := insertPAT(t, s, userID, "first", nil)
+	revoked, _ := insertPAT(t, s, userID, "revoked", nil)
+	// created_at is now(), which is constant within a transaction; space the
+	// rows out so newest-first ordering is actually exercised.
+	const backdate = `UPDATE personal_access_tokens SET created_at = now() - interval '1 hour' WHERE id = $1`
+	if _, err := tx.Exec(ctx, backdate, first.ID); err != nil {
+		t.Fatalf("backdate: %v", err)
+	}
+	last, _ := insertPAT(t, s, userID, "last", nil)
+	insertPAT(t, s, otherID, "someone-elses", nil)
+	if err := s.Revoke(ctx, revoked.ID, userID); err != nil {
+		t.Fatalf("Revoke: %v", err)
+	}
+
+	list, err := s.ListByUser(ctx, userID)
+	if err != nil {
+		t.Fatalf("ListByUser: %v", err)
+	}
+	if len(list) != 2 || list[0].ID != last.ID || list[1].ID != first.ID {
+		t.Fatalf("list = %+v, want [last, first]", list)
+	}
+}
+
+func TestStore_ListByUser_None_ReturnsEmpty(t *testing.T) {
+	t.Parallel()
+	s, tx := newTestStore(t)
+
+	list, err := s.ListByUser(context.Background(), insertTestUser(t, tx))
+	if err != nil {
+		t.Fatalf("ListByUser: %v", err)
+	}
+	if len(list) != 0 {
+		t.Fatalf("list = %+v, want empty", list)
+	}
+}

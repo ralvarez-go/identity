@@ -1,0 +1,22 @@
+package pat
+
+import "errors"
+
+var (
+	// ErrNotFound is returned when no PAT matches the lookup, or when Revoke
+	// targets a PAT the caller does not own (or that is already revoked).
+	ErrNotFound = errors.New("pat: not found")
+
+	// ErrRevoked is returned when a PAT looked up by hash has been revoked.
+	ErrRevoked = errors.New("pat: revoked")
+
+	// ErrExpired is returned when a PAT looked up by hash is past its expiry.
+	ErrExpired = errors.New("pat: expired")
+
+	// ErrInvalidName is returned when a PAT is created with a blank name.
+	ErrInvalidName = errors.New("pat: invalid name")
+
+	// ErrInvalidExpiry is returned when a PAT is created with an expiry that
+	// is not in the future.
+	ErrInvalidExpiry = errors.New("pat: expiry must be in the future")
+)

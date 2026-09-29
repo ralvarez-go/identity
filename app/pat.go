@@ -1,0 +1,141 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/ralvarezdev/identity/auth"
+	"github.com/ralvarezdev/identity/pat"
+	"github.com/ralvarezdev/identity/user"
+)
+
+// ErrPATsNotConfigured is returned by the PAT use cases when Config.PATs was
+// not supplied to New.
+var ErrPATsNotConfigured = errors.New("app: personal access tokens not configured")
+
+// CreatedPAT is the result of CreatePAT. Raw is the only place the plaintext
+// token ever exists: show it to the owner once and discard it.
+type CreatedPAT struct {
+	Raw   string
+	Token pat.PersonalAccessToken
+}
+
+// CreatePAT issues a new personal access token for userID. expiresAt is
+// optional (nil means the token never expires) and must be in the future.
+// Returns pat.ErrInvalidName for a blank name and pat.ErrInvalidExpiry for a
+// non-future expiry.
+func (a *App) CreatePAT(ctx context.Context, userID, name string, expiresAt *time.Time) (CreatedPAT, error) {
+	if a.cfg.PATs == nil {
+		return CreatedPAT{}, ErrPATsNotConfigured
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return CreatedPAT{}, pat.ErrInvalidName
+	}
+	if expiresAt != nil && !expiresAt.After(time.Now()) {
+		return CreatedPAT{}, pat.ErrInvalidExpiry
+	}
+
+	id, err := uuid.NewV7()
+	if err != nil {
+		return CreatedPAT{}, fmt.Errorf("app: create pat: generate id: %w", err)
+	}
+	raw, hash, err := pat.GenerateToken(a.cfg.PATPrefix)
+	if err != nil {
+		return CreatedPAT{}, fmt.Errorf("app: create pat: %w", err)
+	}
+
+	rec, err := a.cfg.PATs.Insert(ctx, pat.InsertParams{
+		ID:          id.String(),
+		UserID:      userID,
+		Name:        name,
+		TokenHash:   hash,
+		TokenPrefix: pat.DisplayPrefix(raw),
+		ExpiresAt:   expiresAt,
+	})
+	if err != nil {
+		return CreatedPAT{}, fmt.Errorf("app: create pat: %w", err)
+	}
+	return CreatedPAT{Raw: raw, Token: rec}, nil
+}
+
+// ListPATs returns userID's non-revoked personal access tokens, newest first.
+// Records carry only the hash and display prefix, never the raw token.
+func (a *App) ListPATs(ctx context.Context, userID string) ([]pat.PersonalAccessToken, error) {
+	if a.cfg.PATs == nil {
+		return nil, ErrPATsNotConfigured
+	}
+	tokens, err := a.cfg.PATs.ListByUser(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("app: list pats: %w", err)
+	}
+	return tokens, nil
+}
+
+// RevokePAT revokes the PAT with the given id, scoped to userID so a caller can
+// only revoke their own tokens. Returns pat.ErrNotFound when the id is
+// malformed, unknown, owned by someone else, or already revoked.
+func (a *App) RevokePAT(ctx context.Context, id, userID string) error {
+	if a.cfg.PATs == nil {
+		return ErrPATsNotConfigured
+	}
+	// A malformed id can never match a row; report it as not-found rather than
+	// surfacing a database cast error.
+	if _, err := uuid.Parse(id); err != nil {
+		return pat.ErrNotFound
+	}
+	if err := a.cfg.PATs.Revoke(ctx, id, userID); err != nil {
+		return fmt.Errorf("app: revoke pat: %w", err)
+	}
+	return nil
+}
+
+// AuthenticatePAT resolves a raw personal access token to the same auth.Claims
+// a cookie session yields, so downstream authorization runs unchanged. Treat
+// pat.ErrNotFound, pat.ErrRevoked, pat.ErrExpired and auth.ErrUserInactive as
+// "reject the request" (401); any other error is an infrastructure failure.
+//
+// Unlike ValidateAccessToken, which never consults the user's status and
+// relies on SuspendAccount revoking sessions, PATs are not touched by
+// LogoutAll — so the owner's status is checked here on every call and only an
+// active account authenticates.
+func (a *App) AuthenticatePAT(ctx context.Context, raw string) (auth.Claims, error) {
+	if a.cfg.PATs == nil {
+		return auth.Claims{}, ErrPATsNotConfigured
+	}
+	if raw == "" {
+		return auth.Claims{}, pat.ErrNotFound
+	}
+
+	rec, err := a.cfg.PATs.GetByHash(ctx, pat.HashToken(raw))
+	if err != nil {
+		return auth.Claims{}, fmt.Errorf("app: authenticate pat: %w", err)
+	}
+	// The port contract says GetByHash rejects revoked/expired tokens; re-check
+	// so a repository that forgets can never authenticate one.
+	if err := rec.Check(time.Now()); err != nil {
+		return auth.Claims{}, fmt.Errorf("app: authenticate pat: %w", err)
+	}
+
+	owner, err := a.users.GetByID(ctx, rec.UserID)
+	if err != nil {
+		// GetByID reports soft-deleted accounts as not found.
+		if errors.Is(err, user.ErrNotFound) {
+			return auth.Claims{}, auth.ErrUserInactive
+		}
+		return auth.Claims{}, fmt.Errorf("app: authenticate pat: get owner: %w", err)
+	}
+	if owner.Status != user.StatusActive {
+		return auth.Claims{}, auth.ErrUserInactive
+	}
+
+	// Best-effort: a failed last-used write must never fail the request.
+	_ = a.cfg.PATs.TouchLastUsed(ctx, rec.ID)
+
+	return auth.Claims{Subject: rec.UserID, UserID: rec.UserID}, nil
+}

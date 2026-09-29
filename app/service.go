@@ -15,6 +15,7 @@ import (
 
 	"github.com/ralvarezdev/identity/auth"
 	"github.com/ralvarezdev/identity/internal/acl"
+	"github.com/ralvarezdev/identity/pat"
 	"github.com/ralvarezdev/identity/user"
 )
 
@@ -25,8 +26,17 @@ type Config struct {
 	// messages. Supply a LinkEmailComposer (or a custom one) to control the
 	// action link, subject, and body. Defaults to DefaultEmailComposer, which
 	// mails the raw token — fine for development, not for production UX.
-	EmailComposer    EmailComposer
-	AdminRole        auth.RoleCode
+	EmailComposer EmailComposer
+	// PATs is the persistence port for personal access tokens. Optional: leave
+	// nil when the consuming app does not use PATs, in which case the PAT use
+	// cases return ErrPATsNotConfigured. pat/postgres.Store satisfies it.
+	PATs      pat.Repository
+	AdminRole auth.RoleCode
+	// PATPrefix is prepended to newly issued PATs so they are recognizable as
+	// this app's (e.g. "fpat_"). Defaults to pat.DefaultTokenPrefix. It only
+	// affects new tokens: verification hashes the whole raw string, so tokens
+	// issued under any earlier prefix keep working.
+	PATPrefix        string
 	Auth             auth.Config
 	EmailVerifyTTL   time.Duration
 	PasswordResetTTL time.Duration
@@ -57,6 +67,9 @@ func (c *Config) setDefaults() {
 	}
 	if c.AdminRole == "" {
 		c.AdminRole = DefaultAdminRole
+	}
+	if c.PATPrefix == "" {
+		c.PATPrefix = pat.DefaultTokenPrefix
 	}
 	if c.EmailComposer == nil {
 		c.EmailComposer = DefaultEmailComposer{}

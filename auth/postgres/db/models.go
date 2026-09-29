@@ -132,6 +132,18 @@ type Permission struct {
 	Description pgtype.Text
 }
 
+type PersonalAccessToken struct {
+	ID          string
+	UserID      string
+	Name        string
+	TokenHash   string
+	TokenPrefix string
+	ExpiresAt   pgtype.Timestamptz
+	RevokedAt   pgtype.Timestamptz
+	LastUsedAt  pgtype.Timestamptz
+	CreatedAt   pgtype.Timestamptz
+}
+
 type RefreshToken struct {
 	ID            string
 	UserID        string
