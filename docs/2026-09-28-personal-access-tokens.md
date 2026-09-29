@@ -15,8 +15,8 @@ here so finance-platform and ralvagym share one implementation.
 - **Hexagonal.** `pat/` (entity, errors, ports, token generation) imports no
   infrastructure. `pat/postgres` is the adapter (sqlc, one query per file, like
   `auth/postgres`). `app/pat.go` holds the use cases. No HTTP/gin code.
-- **Ports.** `pat.Repository` = `Writer` (`Insert`, `Revoke`, `TouchLastUsed`) +
-  `Reader` (`GetByHash`, `ListByUser`). Split because this repo lints
+- **Ports.** `pat.Repository` = `Writer` (`Insert`, `Revoke`, `RevokeAllForUser`) +
+  `Reader` (`GetByHash`, `ListByUser`) + `LastUsedRecorder` (`TouchLastUsed`). Split because this repo lints
   `interfacebloat`; it mirrors `auth.CredentialStore`.
 - **Reject rules live in the domain.** `PersonalAccessToken.Check(now)` returns
   `ErrRevoked` / `ErrExpired`. The store applies it in `GetByHash`, and
@@ -151,12 +151,25 @@ tokens keep working**: lookup is `SHA-256(raw)` against `token_hash`, unchanged.
 ralvagym: same wiring with its own `PATPrefix`; it gets the table from
 `migrate.Up` with nothing to converge.
 
-## Known limits / follow-ups
+## Revocation and last-used tracking
 
-- `LogoutAll` (password change/reset, account takeover response) does **not**
-  revoke PATs. Revoking them on those events would need a
-  `Writer.RevokeAllForUser`; deliberately out of scope here.
-- `TouchLastUsed` writes on every authenticated request. Fine at current volume;
-  throttle (e.g. only when older than a minute) if it shows up in profiles.
+- **Everywhere sessions end, PATs end.** `App.revokeAllCredentials` revokes a
+  user's sessions (`auth.LogoutAll`) and then, when `Config.PATs` is set, every
+  PAT (`pat.Writer.RevokeAllForUser`). All six paths that used to call
+  `LogoutAll` go through it: `LogoutAll`, `ChangePassword`, `ResetPassword`,
+  email-change confirmation, `SuspendAccount` and `DeleteAccount`. The trade-off
+  is deliberate: a routine password change also revokes the user's API keys, so
+  automation using a PAT must be re-keyed. If either step fails the error is
+  returned, so a stolen token can't survive silently; sessions are revoked first.
+- **`last_used_at` is throttled.** `AuthenticatePAT` already holds the record it
+  just loaded, so it skips the write when `LastUsedAt` is newer than
+  `Config.PATTouchInterval` (default 1 minute; negative = every request). No SQL
+  or port change was needed, and `last_used_at` is accurate to within the
+  interval.
+
+## Known limits
+
 - No Valkey/cache layer, by design: every PAT request hits Postgres twice
-  (token + owner).
+  (token + owner), plus at most one write per interval.
+- `pat.Writer` gained `RevokeAllForUser`, so a custom `pat.Repository`
+  implementation (a test fake, say) must add it.

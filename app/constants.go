@@ -14,6 +14,10 @@ const (
 	// DefaultEmailChangeTTL is the default TTL for email change tokens.
 	DefaultEmailChangeTTL = 24 * time.Hour
 
+	// DefaultPATTouchInterval is how stale a PAT's last_used_at may get before
+	// AuthenticatePAT refreshes it.
+	DefaultPATTouchInterval = time.Minute
+
 	// DefaultAdminRole is the default admin role code used by EnsureAdmin and Config.
 	DefaultAdminRole auth.RoleCode = auth.RoleCodeAdmin
 	// DefaultMemberRole is the default member role code seeded on first boot.

@@ -64,6 +64,32 @@ func (a *App) CreatePAT(ctx context.Context, userID, name string, expiresAt *tim
 	return CreatedPAT{Raw: raw, Token: rec}, nil
 }
 
+// patTouchDue reports whether rec's last_used_at is stale enough to refresh.
+func (a *App) patTouchDue(rec pat.PersonalAccessToken, now time.Time) bool {
+	if rec.LastUsedAt == nil || a.cfg.PATTouchInterval < 0 {
+		return true
+	}
+	return now.Sub(*rec.LastUsedAt) >= a.cfg.PATTouchInterval
+}
+
+// revokeAllCredentials ends every credential a user holds: their sessions
+// (access and refresh tokens) and, when PATs are configured, their personal
+// access tokens. Every "log this user out everywhere" path goes through it, so
+// a password change, reset, suspension or deletion cannot leave a long-lived
+// PAT behind.
+func (a *App) revokeAllCredentials(ctx context.Context, userID string) error {
+	if err := a.authn.LogoutAll(ctx, userID); err != nil {
+		return err //nolint:wrapcheck // callers wrap with their own operation context
+	}
+	if a.cfg.PATs == nil {
+		return nil
+	}
+	if err := a.cfg.PATs.RevokeAllForUser(ctx, userID); err != nil {
+		return fmt.Errorf("revoke personal access tokens: %w", err)
+	}
+	return nil
+}
+
 // ListPATs returns userID's non-revoked personal access tokens, newest first.
 // Records carry only the hash and display prefix, never the raw token.
 func (a *App) ListPATs(ctx context.Context, userID string) ([]pat.PersonalAccessToken, error) {
@@ -134,8 +160,12 @@ func (a *App) AuthenticatePAT(ctx context.Context, raw string) (auth.Claims, err
 		return auth.Claims{}, auth.ErrUserInactive
 	}
 
-	// Best-effort: a failed last-used write must never fail the request.
-	_ = a.cfg.PATs.TouchLastUsed(ctx, rec.ID)
+	// Best-effort: a failed last-used write must never fail the request. It is
+	// also throttled — rec already carries LastUsedAt, so a token used within
+	// PATTouchInterval costs no write.
+	if a.patTouchDue(rec, time.Now()) {
+		_ = a.cfg.PATs.TouchLastUsed(ctx, rec.ID)
+	}
 
 	return auth.Claims{Subject: rec.UserID, UserID: rec.UserID}, nil
 }

@@ -26,6 +26,13 @@ type Writer interface {
 	// ErrNotFound.
 	Revoke(ctx context.Context, id, userID string) error
 
+	// RevokeAllForUser revokes every non-revoked PAT owned by userID. It is
+	// idempotent: a user with none (or all already revoked) is not an error.
+	RevokeAllForUser(ctx context.Context, userID string) error
+}
+
+// LastUsedRecorder records PAT usage.
+type LastUsedRecorder interface {
 	// TouchLastUsed records that a PAT authenticated a request. Best-effort:
 	// callers must not fail a request over this write failing.
 	TouchLastUsed(ctx context.Context, id string) error
@@ -47,4 +54,5 @@ type Reader interface {
 type Repository interface {
 	Writer
 	Reader
+	LastUsedRecorder
 }

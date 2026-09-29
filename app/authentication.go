@@ -61,10 +61,11 @@ func (a *App) Logout(ctx context.Context, accessTokenID, rawRefreshToken string)
 	return nil
 }
 
-// LogoutAll revokes every token issued for userID (password change, account
-// take-over response, admin action).
+// LogoutAll revokes every credential issued for userID — sessions and, when
+// configured, personal access tokens (password change, account take-over
+// response, admin action).
 func (a *App) LogoutAll(ctx context.Context, userID string) error {
-	if err := a.authn.LogoutAll(ctx, userID); err != nil {
+	if err := a.revokeAllCredentials(ctx, userID); err != nil {
 		return fmt.Errorf("app: logout all: %w", err)
 	}
 	return nil

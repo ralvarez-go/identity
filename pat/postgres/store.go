@@ -90,6 +90,14 @@ func (s *Store) Revoke(ctx context.Context, id, userID string) error {
 	return nil
 }
 
+// RevokeAllForUser implements pat.Writer.
+func (s *Store) RevokeAllForUser(ctx context.Context, userID string) error {
+	if err := s.q.RevokeAllPATsForUser(ctx, userID); err != nil {
+		return fmt.Errorf("postgres: revoke all pats for user: %w", err)
+	}
+	return nil
+}
+
 // TouchLastUsed implements pat.Writer.
 func (s *Store) TouchLastUsed(ctx context.Context, id string) error {
 	if err := s.q.TouchPATLastUsed(ctx, id); err != nil {

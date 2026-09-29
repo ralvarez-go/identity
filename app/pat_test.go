@@ -17,10 +17,12 @@ const ownerID = "0192f0aa-0000-7000-8000-000000000001"
 // fakePATs is an in-memory pat.Repository. Its GetByHash deliberately returns
 // records unchecked, so tests can prove App re-applies the reject rules.
 type fakePATs struct {
-	touchErr  error
-	insertErr error
-	byHash    map[string]pat.PersonalAccessToken
-	touched   []string
+	touchErr       error
+	insertErr      error
+	byHash         map[string]pat.PersonalAccessToken
+	touched        []string
+	revokeAllErr   error
+	revokeAllCalls []string
 }
 
 // fakeUsers embeds the interface so only GetByID needs implementing.
@@ -28,6 +30,18 @@ type fakeUsers struct {
 	user.UserService
 	users map[string]user.User
 	err   error
+}
+
+// suspendableUsers adds Suspend to fakeUsers for the SuspendAccount path.
+type suspendableUsers struct {
+	fakeUsers
+}
+
+// fakeAuthn embeds the interface so only LogoutAll needs implementing.
+type fakeAuthn struct {
+	auth.Authenticator
+	err    error
+	called []string
 }
 
 func newFakePATs() *fakePATs { return &fakePATs{byHash: map[string]pat.PersonalAccessToken{}} }
@@ -72,6 +86,21 @@ func (f *fakePATs) Revoke(_ context.Context, id, userID string) error {
 		}
 	}
 	return pat.ErrNotFound
+}
+
+func (f *fakePATs) RevokeAllForUser(_ context.Context, userID string) error {
+	f.revokeAllCalls = append(f.revokeAllCalls, userID)
+	if f.revokeAllErr != nil {
+		return f.revokeAllErr
+	}
+	now := time.Now()
+	for h, rec := range f.byHash {
+		if rec.UserID == userID && rec.RevokedAt == nil {
+			rec.RevokedAt = &now
+			f.byHash[h] = rec
+		}
+	}
+	return nil
 }
 
 func (f *fakePATs) TouchLastUsed(_ context.Context, id string) error {
@@ -405,5 +434,154 @@ func TestListPATs_ScopedToUserAndOmitsRevoked(t *testing.T) {
 	other, _ := a.ListPATs(context.Background(), "someone-else")
 	if len(other) != 0 {
 		t.Errorf("another user's list = %+v, want empty", other)
+	}
+}
+
+func (f *fakeAuthn) LogoutAll(_ context.Context, userID string) error {
+	f.called = append(f.called, userID)
+	return f.err
+}
+
+func (suspendableUsers) Suspend(context.Context, string) error { return nil }
+
+func newLogoutApp(repo *fakePATs, authn *fakeAuthn) *App {
+	a := newPATApp(repo, user.StatusActive)
+	a.authn = authn
+	return a
+}
+
+func TestLogoutAll_RevokesSessionsAndPATs(t *testing.T) {
+	t.Parallel()
+	repo, authn := newFakePATs(), &fakeAuthn{}
+	a := newLogoutApp(repo, authn)
+	created := issue(t, a, nil)
+
+	if err := a.LogoutAll(context.Background(), ownerID); err != nil {
+		t.Fatalf("LogoutAll: %v", err)
+	}
+	if len(authn.called) != 1 || authn.called[0] != ownerID {
+		t.Errorf("session LogoutAll calls = %v, want [%s]", authn.called, ownerID)
+	}
+	if _, err := a.AuthenticatePAT(context.Background(), created.Raw); !errors.Is(err, pat.ErrRevoked) {
+		t.Fatalf("PAT after LogoutAll: err = %v, want pat.ErrRevoked", err)
+	}
+}
+
+func TestSuspendAccount_RevokesPATs(t *testing.T) {
+	t.Parallel()
+	repo, authn := newFakePATs(), &fakeAuthn{}
+	a := newLogoutApp(repo, authn)
+	a.users = suspendableUsers{
+		fakeUsers{users: map[string]user.User{ownerID: {ID: ownerID, Status: user.StatusActive}}},
+	}
+	created := issue(t, a, nil)
+
+	if err := a.SuspendAccount(context.Background(), ownerID); err != nil {
+		t.Fatalf("SuspendAccount: %v", err)
+	}
+	if got := repo.byHash[pat.HashToken(created.Raw)]; got.RevokedAt == nil {
+		t.Error("suspending an account left its PAT active")
+	}
+}
+
+func TestRevokeAllCredentials_OnlyThatUsersPATs(t *testing.T) {
+	t.Parallel()
+	repo := newFakePATs()
+	a := newLogoutApp(repo, &fakeAuthn{})
+	mine := issue(t, a, nil)
+	repo.byHash["other"] = pat.PersonalAccessToken{ID: "x", UserID: "someone-else", TokenHash: "other"}
+
+	if err := a.revokeAllCredentials(context.Background(), ownerID); err != nil {
+		t.Fatalf("revokeAllCredentials: %v", err)
+	}
+	if repo.byHash[pat.HashToken(mine.Raw)].RevokedAt == nil {
+		t.Error("owner's PAT not revoked")
+	}
+	if repo.byHash["other"].RevokedAt != nil {
+		t.Error("another user's PAT was revoked")
+	}
+}
+
+func TestRevokeAllCredentials_SessionFailure_LeavesPATsAndReports(t *testing.T) {
+	t.Parallel()
+	repo, boom := newFakePATs(), errors.New("valkey down")
+	a := newLogoutApp(repo, &fakeAuthn{err: boom})
+	issue(t, a, nil)
+
+	if err := a.revokeAllCredentials(context.Background(), ownerID); !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want the session error", err)
+	}
+	if len(repo.revokeAllCalls) != 0 {
+		t.Error("PATs must not be touched when session revocation failed first")
+	}
+}
+
+func TestRevokeAllCredentials_PATFailure_IsReported(t *testing.T) {
+	t.Parallel()
+	repo, boom := newFakePATs(), errors.New("db down")
+	repo.revokeAllErr = boom
+	a := newLogoutApp(repo, &fakeAuthn{})
+
+	if err := a.revokeAllCredentials(context.Background(), ownerID); !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want the PAT store error surfaced (a stolen PAT must not survive silently)", err)
+	}
+}
+
+func TestRevokeAllCredentials_PATsNotConfigured_OnlySessions(t *testing.T) {
+	t.Parallel()
+	authn := &fakeAuthn{}
+	a := &App{authn: authn}
+
+	if err := a.revokeAllCredentials(context.Background(), ownerID); err != nil {
+		t.Fatalf("err = %v, want nil when PATs are not configured", err)
+	}
+	if len(authn.called) != 1 {
+		t.Errorf("session LogoutAll calls = %d, want 1", len(authn.called))
+	}
+}
+
+func TestAuthenticatePAT_TouchThrottle(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	recent, stale := now.Add(-10*time.Second), now.Add(-2*time.Minute)
+
+	tests := []struct {
+		lastUsed *time.Time
+		name     string
+		interval time.Duration
+		want     int
+	}{
+		{name: "never used is touched", lastUsed: nil, interval: time.Minute, want: 1},
+		{name: "used within interval is skipped", lastUsed: &recent, interval: time.Minute, want: 0},
+		{name: "used before interval is touched", lastUsed: &stale, interval: time.Minute, want: 1},
+		{name: "negative interval always touches", lastUsed: &recent, interval: -1, want: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			repo := newFakePATs()
+			a := newPATApp(repo, user.StatusActive)
+			a.cfg.PATTouchInterval = tt.interval
+			created := issue(t, a, nil)
+			rec := repo.byHash[created.Token.TokenHash]
+			rec.LastUsedAt = tt.lastUsed
+			repo.byHash[created.Token.TokenHash] = rec
+
+			if _, err := a.AuthenticatePAT(context.Background(), created.Raw); err != nil {
+				t.Fatalf("AuthenticatePAT: %v", err)
+			}
+			if len(repo.touched) != tt.want {
+				t.Errorf("TouchLastUsed calls = %d, want %d", len(repo.touched), tt.want)
+			}
+		})
+	}
+}
+
+func TestConfigDefaults_PATTouchInterval(t *testing.T) {
+	t.Parallel()
+	cfg := Config{}
+	cfg.setDefaults()
+	if cfg.PATTouchInterval != DefaultPATTouchInterval {
+		t.Errorf("PATTouchInterval = %v, want %v", cfg.PATTouchInterval, DefaultPATTouchInterval)
 	}
 }

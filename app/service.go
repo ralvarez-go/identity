@@ -41,6 +41,10 @@ type Config struct {
 	EmailVerifyTTL   time.Duration
 	PasswordResetTTL time.Duration
 	EmailChangeTTL   time.Duration
+	// PATTouchInterval is the minimum time between last_used_at writes for one
+	// PAT, so a busy token does not write on every request. Defaults to
+	// DefaultPATTouchInterval; a negative value writes on every request.
+	PATTouchInterval time.Duration
 }
 
 // App orchestrates identity use-cases. All methods are safe for concurrent use.
@@ -67,6 +71,9 @@ func (c *Config) setDefaults() {
 	}
 	if c.AdminRole == "" {
 		c.AdminRole = DefaultAdminRole
+	}
+	if c.PATTouchInterval == 0 {
+		c.PATTouchInterval = DefaultPATTouchInterval
 	}
 	if c.PATPrefix == "" {
 		c.PATPrefix = pat.DefaultTokenPrefix

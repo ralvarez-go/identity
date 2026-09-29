@@ -253,3 +253,58 @@ func TestStore_ListByUser_None_ReturnsEmpty(t *testing.T) {
 		t.Fatalf("list = %+v, want empty", list)
 	}
 }
+
+func TestStore_RevokeAllForUser_RevokesOnlyThatUsersTokens(t *testing.T) {
+	t.Parallel()
+	s, tx := newTestStore(t)
+	ctx := context.Background()
+	userID, otherID := insertTestUser(t, tx), insertTestUser(t, tx)
+	_, h1 := insertPAT(t, s, userID, "one", nil)
+	_, h2 := insertPAT(t, s, userID, "two", nil)
+	_, otherHash := insertPAT(t, s, otherID, "theirs", nil)
+
+	if err := s.RevokeAllForUser(ctx, userID); err != nil {
+		t.Fatalf("RevokeAllForUser: %v", err)
+	}
+	for _, h := range []string{h1, h2} {
+		if _, err := s.GetByHash(ctx, h); !errors.Is(err, pat.ErrRevoked) {
+			t.Errorf("owner's token: err = %v, want pat.ErrRevoked", err)
+		}
+	}
+	if _, err := s.GetByHash(ctx, otherHash); err != nil {
+		t.Errorf("another user's token must stay usable: %v", err)
+	}
+}
+
+func TestStore_RevokeAllForUser_IdempotentAndPreservesFirstRevocation(t *testing.T) {
+	t.Parallel()
+	s, tx := newTestStore(t)
+	ctx := context.Background()
+	userID := insertTestUser(t, tx)
+	rec, hash := insertPAT(t, s, userID, "one", nil)
+	if err := s.Revoke(ctx, rec.ID, userID); err != nil {
+		t.Fatalf("Revoke: %v", err)
+	}
+	var before time.Time
+	if err := tx.QueryRow(ctx, `SELECT revoked_at FROM personal_access_tokens WHERE token_hash = $1`, hash).
+		Scan(&before); err != nil {
+		t.Fatalf("read revoked_at: %v", err)
+	}
+
+	for range 2 {
+		if err := s.RevokeAllForUser(ctx, userID); err != nil {
+			t.Fatalf("RevokeAllForUser: %v", err)
+		}
+	}
+	var after time.Time
+	if err := tx.QueryRow(ctx, `SELECT revoked_at FROM personal_access_tokens WHERE token_hash = $1`, hash).
+		Scan(&after); err != nil {
+		t.Fatalf("read revoked_at: %v", err)
+	}
+	if !after.Equal(before) {
+		t.Errorf("revoked_at changed from %v to %v; an already-revoked token must be left alone", before, after)
+	}
+	if err := s.RevokeAllForUser(ctx, insertTestUser(t, tx)); err != nil {
+		t.Errorf("user with no tokens: err = %v, want nil", err)
+	}
+}

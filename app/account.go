@@ -32,7 +32,7 @@ func (a *App) ChangePassword(
 	// A future enhancement could keep the current session alive by using the
 	// currentRefreshHash to skip revoking it specifically.
 	_ = currentRefreshHash
-	if err := a.authn.LogoutAll(ctx, userID); err != nil {
+	if err := a.revokeAllCredentials(ctx, userID); err != nil {
 		return fmt.Errorf("app: change password: logout all: %w", err)
 	}
 	return nil
@@ -106,7 +106,7 @@ func (a *App) completeEmailChange(ctx context.Context, userID string) error {
 	if err := a.users.ConfirmEmailChange(ctx, userID); err != nil {
 		return fmt.Errorf("app: confirm email change: %w", err)
 	}
-	if err := a.authn.LogoutAll(ctx, userID); err != nil {
+	if err := a.revokeAllCredentials(ctx, userID); err != nil {
 		return fmt.Errorf("app: confirm email change: logout all: %w", err)
 	}
 	return nil
@@ -117,7 +117,7 @@ func (a *App) SuspendAccount(ctx context.Context, userID string) error {
 	if err := a.users.Suspend(ctx, userID); err != nil {
 		return fmt.Errorf("app: suspend account: %w", err)
 	}
-	if err := a.authn.LogoutAll(ctx, userID); err != nil {
+	if err := a.revokeAllCredentials(ctx, userID); err != nil {
 		return fmt.Errorf("app: suspend account: logout all: %w", err)
 	}
 	return nil
@@ -144,7 +144,7 @@ func (a *App) DeleteAccount(ctx context.Context, userID, password string) error 
 	if err := a.users.Delete(ctx, userID); err != nil {
 		return fmt.Errorf("app: delete account: %w", err)
 	}
-	if err := a.authn.LogoutAll(ctx, userID); err != nil {
+	if err := a.revokeAllCredentials(ctx, userID); err != nil {
 		return fmt.Errorf("app: delete account: logout all: %w", err)
 	}
 	return nil

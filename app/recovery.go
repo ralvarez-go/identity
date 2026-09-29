@@ -50,7 +50,7 @@ func (a *App) ResetPassword(ctx context.Context, rawToken, newPassword string) e
 		return fmt.Errorf("app: reset password: set hash: %w", err)
 	}
 
-	if err := a.authn.LogoutAll(ctx, userID); err != nil {
+	if err := a.revokeAllCredentials(ctx, userID); err != nil {
 		return fmt.Errorf("app: reset password: logout all: %w", err)
 	}
 
