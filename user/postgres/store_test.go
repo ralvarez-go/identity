@@ -1,0 +1,152 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/ralvarezdev/identity/internal/testhelper"
+	"github.com/ralvarezdev/identity/user"
+	udb "github.com/ralvarezdev/identity/user/postgres/db"
+)
+
+// newTestStore returns a Store bound to a per-test transaction that is rolled
+// back on cleanup, so parallel tests never see each other's rows.
+func newTestStore(t *testing.T) (store *Store, tx pgx.Tx) { //nolint:ireturn // pgx exposes no concrete Tx type
+	t.Helper()
+	tx = testhelper.BeginTx(t, testPool)
+	return &Store{q: udb.New(tx)}, tx
+}
+
+func newUser(t *testing.T, createdAt time.Time) user.User {
+	t.Helper()
+	id := uuid.NewString()
+	email, err := user.NewEmail(id + "@example.com")
+	if err != nil {
+		t.Fatalf("email: %v", err)
+	}
+	return user.User{
+		ID: id, Email: email, Name: "Test", PasswordHash: "x",
+		Status: user.StatusActive, CreatedAt: createdAt, UpdatedAt: createdAt,
+	}
+}
+
+func TestStore_UpdateNullableFieldsRoundTrip(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, tx := newTestStore(t)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+
+	u := newUser(t, now)
+	if err := store.Save(ctx, u); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	got, err := store.FindByID(ctx, u.ID)
+	if err != nil {
+		t.Fatalf("find: %v", err)
+	}
+	if got.PendingEmail != nil || got.DeletedAt != nil {
+		t.Errorf("fresh user: PendingEmail=%v DeletedAt=%v, want both nil", got.PendingEmail, got.DeletedAt)
+	}
+
+	pending := "new-" + u.Email.String()
+	u.PendingEmail = &pending
+	if err := store.Update(ctx, u); err != nil {
+		t.Fatalf("set pending email: %v", err)
+	}
+	if got, err = store.FindByEmail(ctx, u.Email.String()); err != nil {
+		t.Fatalf("find by email: %v", err)
+	}
+	if got.PendingEmail == nil || *got.PendingEmail != pending {
+		t.Errorf("PendingEmail = %v, want %q", got.PendingEmail, pending)
+	}
+
+	// Lookups hide soft-deleted users, so read deleted_at back directly.
+	deleted := now.Add(time.Minute)
+	u.DeletedAt = &deleted
+	if err := store.Update(ctx, u); err != nil {
+		t.Fatalf("soft delete: %v", err)
+	}
+	var stored *time.Time
+	if err := tx.QueryRow(ctx, `SELECT deleted_at FROM users WHERE id = $1`, u.ID).Scan(&stored); err != nil {
+		t.Fatalf("read deleted_at: %v", err)
+	}
+	if stored == nil || !stored.Equal(deleted) {
+		t.Errorf("stored deleted_at = %v, want %v", stored, deleted)
+	}
+	if _, err := store.FindByID(ctx, u.ID); !errors.Is(err, user.ErrNotFound) {
+		t.Errorf("soft-deleted user: err = %v, want user.ErrNotFound", err)
+	}
+
+	u.PendingEmail, u.DeletedAt = nil, nil
+	if err := store.Update(ctx, u); err != nil {
+		t.Fatalf("clear: %v", err)
+	}
+	if got, err = store.FindByID(ctx, u.ID); err != nil {
+		t.Fatalf("find after clear: %v", err)
+	}
+	if got.PendingEmail != nil || got.DeletedAt != nil {
+		t.Errorf("after clear: PendingEmail=%v DeletedAt=%v, want both nil", got.PendingEmail, got.DeletedAt)
+	}
+}
+
+func TestStore_FindNotFound(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, _ := newTestStore(t)
+
+	if _, err := store.FindByID(ctx, uuid.NewString()); !errors.Is(err, user.ErrNotFound) {
+		t.Errorf("FindByID: err = %v, want user.ErrNotFound", err)
+	}
+	if _, err := store.FindByEmail(ctx, "nobody@example.com"); !errors.Is(err, user.ErrNotFound) {
+		t.Errorf("FindByEmail: err = %v, want user.ErrNotFound", err)
+	}
+}
+
+func TestStore_ListUsersAfterCursor(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, _ := newTestStore(t)
+	base := time.Now().UTC().Truncate(time.Microsecond).Add(24 * time.Hour)
+
+	older, newer := newUser(t, base), newUser(t, base.Add(time.Second))
+	for _, u := range []user.User{older, newer} {
+		if err := store.Save(ctx, u); err != nil {
+			t.Fatalf("save: %v", err)
+		}
+	}
+
+	// Pages run newest first and the cursor is exclusive.
+	page, err := store.ListUsers(ctx, 10, user.Cursor{CreatedAt: base.Add(time.Minute), ID: newer.ID})
+	if err != nil {
+		t.Fatalf("list from a later cursor: %v", err)
+	}
+	if len(page) < 2 || page[0].ID != newer.ID || page[1].ID != older.ID {
+		t.Errorf("page = %v, want newer then older first", ids(page))
+	}
+
+	page, err = store.ListUsers(ctx, 10, user.Cursor{CreatedAt: newer.CreatedAt, ID: newer.ID})
+	if err != nil {
+		t.Fatalf("list after newer: %v", err)
+	}
+	if len(page) == 0 || page[0].ID != older.ID {
+		t.Errorf("page after newer = %v, want older first", ids(page))
+	}
+	for _, u := range page {
+		if u.ID == newer.ID {
+			t.Error("cursor at newer still returned newer")
+		}
+	}
+}
+
+func ids(users []user.User) []string {
+	out := make([]string, len(users))
+	for i, u := range users {
+		out[i] = u.ID
+	}
+	return out
+}

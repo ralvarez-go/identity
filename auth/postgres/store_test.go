@@ -1,0 +1,187 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/ralvarezdev/identity/auth"
+	adb "github.com/ralvarezdev/identity/auth/postgres/db"
+	"github.com/ralvarezdev/identity/internal/testhelper"
+)
+
+// newTestStore returns a Store bound to a per-test transaction that is rolled
+// back on cleanup, so parallel tests never see each other's rows.
+func newTestStore(t *testing.T) (store *Store, tx pgx.Tx) { //nolint:ireturn // pgx exposes no concrete Tx type
+	t.Helper()
+	tx = testhelper.BeginTx(t, testPool)
+	return &Store{q: adb.New(tx)}, tx
+}
+
+// insertTestUser seeds a bare user row that token tables can reference.
+func insertTestUser(t *testing.T, tx pgx.Tx) string {
+	t.Helper()
+	id := uuid.NewString()
+	if _, err := tx.Exec(context.Background(),
+		`INSERT INTO users (id, email, password_hash) VALUES ($1, $2, 'x')`,
+		id, id+"@example.com"); err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+	return id
+}
+
+func TestRefreshToken_RoundTripAndNotFound(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, tx := newTestStore(t)
+	userID := insertTestUser(t, tx)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+
+	first := auth.RefreshToken{
+		ID: uuid.NewString(), UserID: userID, Hash: "hash-" + uuid.NewString(),
+		UserAgent: "ua", IP: "127.0.0.1", CreatedAt: now, ExpiresAt: now.Add(time.Hour),
+	}
+	if err := store.SaveRefreshToken(ctx, first); err != nil {
+		t.Fatalf("save first: %v", err)
+	}
+	got, err := store.FindRefreshTokenByHash(ctx, first.Hash)
+	if err != nil {
+		t.Fatalf("find first: %v", err)
+	}
+	if got.RotatedFromID != nil || got.RevokedAt != nil {
+		t.Errorf("first: RotatedFromID=%v RevokedAt=%v, want both nil", got.RotatedFromID, got.RevokedAt)
+	}
+
+	second := first
+	second.ID, second.Hash = uuid.NewString(), "hash-"+uuid.NewString()
+	second.RotatedFromID = &first.ID
+	if err := store.SaveRefreshToken(ctx, second); err != nil {
+		t.Fatalf("save second: %v", err)
+	}
+	got, err = store.FindRefreshTokenByHash(ctx, second.Hash)
+	if err != nil {
+		t.Fatalf("find second: %v", err)
+	}
+	if got.RotatedFromID == nil || *got.RotatedFromID != first.ID {
+		t.Errorf("second RotatedFromID = %v, want %q", got.RotatedFromID, first.ID)
+	}
+
+	if err := store.RevokeRefreshToken(ctx, second.ID); err != nil {
+		t.Fatalf("revoke: %v", err)
+	}
+	if got, _ = store.FindRefreshTokenByHash(ctx, second.Hash); got.RevokedAt == nil {
+		t.Error("RevokedAt is nil after revoke, want a time")
+	}
+
+	if _, err := store.FindRefreshTokenByHash(ctx, "missing"); !errors.Is(err, auth.ErrNotFound) {
+		t.Errorf("unknown hash: err = %v, want auth.ErrNotFound", err)
+	}
+}
+
+func TestOTT_UsedAtAndNotFound(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, tx := newTestStore(t)
+	userID := insertTestUser(t, tx)
+
+	ott := auth.OneTimeToken{
+		ID: uuid.NewString(), UserID: userID, Kind: auth.OTTPasswordReset,
+		Hash: "hash-" + uuid.NewString(), ExpiresAt: time.Now().Add(time.Hour),
+	}
+	if err := store.SaveOTT(ctx, ott); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	got, err := store.FindOTTByHash(ctx, ott.Hash, ott.Kind)
+	if err != nil {
+		t.Fatalf("find: %v", err)
+	}
+	if got.UsedAt != nil {
+		t.Errorf("UsedAt = %v before use, want nil", got.UsedAt)
+	}
+	if err := store.MarkOTTUsed(ctx, ott.ID); err != nil {
+		t.Fatalf("mark used: %v", err)
+	}
+	if got, _ = store.FindOTTByHash(ctx, ott.Hash, ott.Kind); got.UsedAt == nil {
+		t.Error("UsedAt is nil after MarkOTTUsed, want a time")
+	}
+
+	if _, err := store.FindOTTByHash(ctx, "missing", auth.OTTPasswordReset); !errors.Is(err, auth.ErrNotFound) {
+		t.Errorf("unknown hash: err = %v, want auth.ErrNotFound", err)
+	}
+	if _, err := store.FindBackupCodeByHash(ctx, userID, "missing"); !errors.Is(err, auth.ErrNotFound) {
+		t.Errorf("unknown backup code: err = %v, want auth.ErrNotFound", err)
+	}
+}
+
+func TestRole_DescriptionRoundTripAndNotFound(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, _ := newTestStore(t)
+
+	desc := "can do things"
+	withDesc, err := store.CreateRole(
+		ctx,
+		auth.Role{ID: uuid.NewString(), Code: "r-" + uuid.NewString(), Name: "A", Description: &desc},
+	)
+	if err != nil {
+		t.Fatalf("create with description: %v", err)
+	}
+	if withDesc.Description == nil || *withDesc.Description != desc {
+		t.Errorf("Description = %v, want %q", withDesc.Description, desc)
+	}
+	noDesc, err := store.CreateRole(ctx, auth.Role{ID: uuid.NewString(), Code: "r-" + uuid.NewString(), Name: "B"})
+	if err != nil {
+		t.Fatalf("create without description: %v", err)
+	}
+	if noDesc.Description != nil {
+		t.Errorf("Description = %q, want nil", *noDesc.Description)
+	}
+
+	if got, err := store.GetRoleByCode(ctx, withDesc.Code); err != nil || got.ID != withDesc.ID {
+		t.Errorf("GetRoleByCode = (%v, %v), want role %s", got, err, withDesc.ID)
+	}
+	if _, err := store.GetRoleByID(ctx, uuid.NewString()); !errors.Is(err, auth.ErrRoleNotFound) {
+		t.Errorf("GetRoleByID unknown: err = %v, want auth.ErrRoleNotFound", err)
+	}
+	if _, err := store.GetRoleByCode(ctx, "missing"); !errors.Is(err, auth.ErrRoleNotFound) {
+		t.Errorf("GetRoleByCode unknown: err = %v, want auth.ErrRoleNotFound", err)
+	}
+	if _, err := store.UpdateRole(
+		ctx,
+		auth.Role{ID: uuid.NewString(), Code: "x", Name: "x"},
+	); !errors.Is(
+		err,
+		auth.ErrRoleNotFound,
+	) {
+		t.Errorf("UpdateRole unknown: err = %v, want auth.ErrRoleNotFound", err)
+	}
+}
+
+func TestPermission_DescriptionRoundTripAndNotFound(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, _ := newTestStore(t)
+
+	desc := "read things"
+	created, err := store.CreatePermission(
+		ctx,
+		auth.Permission{ID: uuid.NewString(), Code: "p:" + uuid.NewString(), Description: &desc},
+	)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	got, err := store.GetPermissionByCode(ctx, created.Code)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if got.Description == nil || *got.Description != desc {
+		t.Errorf("Description = %v, want %q", got.Description, desc)
+	}
+	if _, err := store.GetPermissionByCode(ctx, "missing"); !errors.Is(err, auth.ErrPermissionNotFound) {
+		t.Errorf("unknown code: err = %v, want auth.ErrPermissionNotFound", err)
+	}
+}
