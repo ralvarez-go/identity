@@ -19,6 +19,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/ralvarezdev/pgkit"
+
 	"github.com/ralvarezdev/identity/auth"
 	adb "github.com/ralvarezdev/identity/auth/postgres/db"
 	ipg "github.com/ralvarezdev/identity/internal/pg"
@@ -82,7 +84,7 @@ func (s *Store) SaveRefreshToken(ctx context.Context, t auth.RefreshToken) error
 	if err := s.q.SaveRefreshToken(ctx, adb.SaveRefreshTokenParams{
 		ID:            t.ID,
 		UserID:        t.UserID,
-		RotatedFromID: uuidOrNull(t.RotatedFromID),
+		RotatedFromID: pgkit.OptUUID(t.RotatedFromID),
 		Hash:          t.Hash,
 		UserAgent:     t.UserAgent,
 		Ip:            t.IP,
@@ -98,10 +100,7 @@ func (s *Store) SaveRefreshToken(ctx context.Context, t auth.RefreshToken) error
 func (s *Store) FindRefreshTokenByHash(ctx context.Context, hash string) (auth.RefreshToken, error) {
 	row, err := s.q.FindRefreshTokenByHash(ctx, hash)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return auth.RefreshToken{}, auth.ErrNotFound
-		}
-		return auth.RefreshToken{}, fmt.Errorf("postgres: find refresh token: %w", err)
+		return auth.RefreshToken{}, pgkit.MapNoRows(err, auth.ErrNotFound, "postgres: find refresh token")
 	}
 	return auth.RefreshToken{
 		ID:            row.ID,
@@ -112,7 +111,7 @@ func (s *Store) FindRefreshTokenByHash(ctx context.Context, hash string) (auth.R
 		IP:            row.Ip,
 		CreatedAt:     row.CreatedAt.Time,
 		ExpiresAt:     row.ExpiresAt.Time,
-		RevokedAt:     tsToPtr(row.RevokedAt),
+		RevokedAt:     pgkit.TimePtr(row.RevokedAt),
 	}, nil
 }
 
@@ -160,7 +159,7 @@ func (s *Store) RotateRefreshToken(ctx context.Context, oldHash string, newToken
 		OldHash:       oldHash,
 		ID:            newToken.ID,
 		UserID:        newToken.UserID,
-		RotatedFromID: uuidOrNull(newToken.RotatedFromID),
+		RotatedFromID: pgkit.OptUUID(newToken.RotatedFromID),
 		Hash:          newToken.Hash,
 		UserAgent:     newToken.UserAgent,
 		Ip:            newToken.IP,
@@ -194,10 +193,7 @@ func (s *Store) SaveOTT(ctx context.Context, t auth.OneTimeToken) error {
 func (s *Store) FindOTTByHash(ctx context.Context, hash string, kind auth.OTTKind) (auth.OneTimeToken, error) {
 	row, err := s.q.FindOTTByHash(ctx, adb.FindOTTByHashParams{Hash: hash, Kind: kind})
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return auth.OneTimeToken{}, auth.ErrNotFound
-		}
-		return auth.OneTimeToken{}, fmt.Errorf("postgres: find OTT: %w", err)
+		return auth.OneTimeToken{}, pgkit.MapNoRows(err, auth.ErrNotFound, "postgres: find OTT")
 	}
 	return auth.OneTimeToken{
 		ID:        row.ID,
@@ -205,7 +201,7 @@ func (s *Store) FindOTTByHash(ctx context.Context, hash string, kind auth.OTTKin
 		Kind:      row.Kind,
 		Hash:      row.Hash,
 		ExpiresAt: row.ExpiresAt.Time,
-		UsedAt:    tsToPtr(row.UsedAt),
+		UsedAt:    pgkit.TimePtr(row.UsedAt),
 	}, nil
 }
 
@@ -249,16 +245,13 @@ func (s *Store) SaveBackupCodes(ctx context.Context, userID string, hashes []str
 func (s *Store) FindBackupCodeByHash(ctx context.Context, userID, hash string) (auth.BackupCode, error) {
 	row, err := s.q.FindBackupCodeByHash(ctx, adb.FindBackupCodeByHashParams{UserID: userID, Hash: hash})
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return auth.BackupCode{}, auth.ErrNotFound
-		}
-		return auth.BackupCode{}, fmt.Errorf("postgres: find backup code: %w", err)
+		return auth.BackupCode{}, pgkit.MapNoRows(err, auth.ErrNotFound, "postgres: find backup code")
 	}
 	return auth.BackupCode{
 		ID:     row.ID,
 		UserID: row.UserID,
 		Hash:   row.Hash,
-		UsedAt: tsToPtr(row.UsedAt),
+		UsedAt: pgkit.TimePtr(row.UsedAt),
 	}, nil
 }
 
@@ -285,7 +278,7 @@ func (s *Store) CreateRole(ctx context.Context, r auth.Role) (auth.Role, error) 
 		ID:          r.ID,
 		Code:        r.Code,
 		Name:        r.Name,
-		Description: textOrNull(r.Description),
+		Description: pgkit.OptText(r.Description),
 		CreatedAt:   pgtype.Timestamptz{Time: now, Valid: true},
 		UpdatedAt:   pgtype.Timestamptz{Time: now, Valid: true},
 	})
@@ -302,10 +295,7 @@ func (s *Store) CreateRole(ctx context.Context, r auth.Role) (auth.Role, error) 
 func (s *Store) GetRoleByID(ctx context.Context, id string) (auth.Role, error) {
 	row, err := s.q.GetRoleByID(ctx, id)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return auth.Role{}, auth.ErrRoleNotFound
-		}
-		return auth.Role{}, fmt.Errorf("postgres: get role by id: %w", err)
+		return auth.Role{}, pgkit.MapNoRows(err, auth.ErrRoleNotFound, "postgres: get role by id")
 	}
 	return rowToRole(row.ID, row.Code, row.Name, row.Description), nil
 }
@@ -314,10 +304,7 @@ func (s *Store) GetRoleByID(ctx context.Context, id string) (auth.Role, error) {
 func (s *Store) GetRoleByCode(ctx context.Context, code string) (auth.Role, error) {
 	row, err := s.q.GetRoleByCode(ctx, code)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return auth.Role{}, auth.ErrRoleNotFound
-		}
-		return auth.Role{}, fmt.Errorf("postgres: get role by code: %w", err)
+		return auth.Role{}, pgkit.MapNoRows(err, auth.ErrRoleNotFound, "postgres: get role by code")
 	}
 	return rowToRole(row.ID, row.Code, row.Name, row.Description), nil
 }
@@ -341,7 +328,7 @@ func (s *Store) UpdateRole(ctx context.Context, r auth.Role) (auth.Role, error) 
 		ID:          r.ID,
 		Code:        r.Code,
 		Name:        r.Name,
-		Description: textOrNull(r.Description),
+		Description: pgkit.OptText(r.Description),
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -411,7 +398,7 @@ func (s *Store) CreatePermission(ctx context.Context, p auth.Permission) (auth.P
 	row, err := s.q.CreatePermission(ctx, adb.CreatePermissionParams{
 		ID:          p.ID,
 		Code:        p.Code,
-		Description: textOrNull(p.Description),
+		Description: pgkit.OptText(p.Description),
 	})
 	if err != nil {
 		if ipg.IsUniqueViolation(err) {
@@ -419,19 +406,16 @@ func (s *Store) CreatePermission(ctx context.Context, p auth.Permission) (auth.P
 		}
 		return auth.Permission{}, fmt.Errorf("postgres: create permission: %w", err)
 	}
-	return auth.Permission{ID: row.ID, Code: row.Code, Description: textToPtr(row.Description)}, nil
+	return auth.Permission{ID: row.ID, Code: row.Code, Description: pgkit.TextPtr(row.Description)}, nil
 }
 
 // GetPermissionByCode implements auth.PermissionStore.
 func (s *Store) GetPermissionByCode(ctx context.Context, code string) (auth.Permission, error) {
 	row, err := s.q.GetPermissionByCode(ctx, code)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return auth.Permission{}, auth.ErrPermissionNotFound
-		}
-		return auth.Permission{}, fmt.Errorf("postgres: get permission by code: %w", err)
+		return auth.Permission{}, pgkit.MapNoRows(err, auth.ErrPermissionNotFound, "postgres: get permission by code")
 	}
-	return auth.Permission{ID: row.ID, Code: row.Code, Description: textToPtr(row.Description)}, nil
+	return auth.Permission{ID: row.ID, Code: row.Code, Description: pgkit.TextPtr(row.Description)}, nil
 }
 
 // ListPermissions implements auth.PermissionStore.
@@ -556,48 +540,15 @@ func splitTransports(s string) []string {
 }
 
 func rowToRole(id, code, name string, description pgtype.Text) auth.Role {
-	return auth.Role{ID: id, Code: code, Name: name, Description: textToPtr(description)}
+	return auth.Role{ID: id, Code: code, Name: name, Description: pgkit.TextPtr(description)}
 }
 
 func rowsToPerms(rows []adb.Permission) []auth.Permission {
 	perms := make([]auth.Permission, len(rows))
 	for i, r := range rows {
-		perms[i] = auth.Permission{ID: r.ID, Code: r.Code, Description: textToPtr(r.Description)}
+		perms[i] = auth.Permission{ID: r.ID, Code: r.Code, Description: pgkit.TextPtr(r.Description)}
 	}
 	return perms
-}
-
-func textOrNull(s *string) pgtype.Text {
-	if s == nil {
-		return pgtype.Text{}
-	}
-	return pgtype.Text{String: *s, Valid: true}
-}
-
-func textToPtr(t pgtype.Text) *string {
-	if !t.Valid {
-		return nil
-	}
-	s := t.String
-	return &s
-}
-
-func tsToPtr(t pgtype.Timestamptz) *time.Time {
-	if !t.Valid {
-		return nil
-	}
-	return &t.Time
-}
-
-func uuidOrNull(s *string) pgtype.UUID {
-	if s == nil {
-		return pgtype.UUID{}
-	}
-	parsed, err := uuid.Parse(*s)
-	if err != nil {
-		return pgtype.UUID{}
-	}
-	return pgtype.UUID{Bytes: parsed, Valid: true}
 }
 
 func nullUUIDToStr(u pgtype.UUID) *string {

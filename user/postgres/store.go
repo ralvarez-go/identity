@@ -5,15 +5,13 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
-	"time"
 
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ralvarezdev/pgkit"
 
 	ipg "github.com/ralvarezdev/identity/internal/pg"
 	"github.com/ralvarezdev/identity/user"
@@ -62,9 +60,9 @@ func (s *Store) Update(ctx context.Context, u user.User) error {
 		TotpSecret:   u.TOTPSecret,
 		TotpEnabled:  u.TOTPEnabled,
 		Status:       u.Status,
-		PendingEmail: textOrNull(u.PendingEmail),
+		PendingEmail: pgkit.OptText(u.PendingEmail),
 		UpdatedAt:    pgtype.Timestamptz{Time: u.UpdatedAt, Valid: true},
-		DeletedAt:    timeOrNull(u.DeletedAt),
+		DeletedAt:    pgkit.OptTimestamptz(u.DeletedAt),
 	}); err != nil {
 		return fmt.Errorf("postgres: update user: %w", err)
 	}
@@ -75,10 +73,7 @@ func (s *Store) Update(ctx context.Context, u user.User) error {
 func (s *Store) FindByID(ctx context.Context, id string) (user.User, error) {
 	row, err := s.q.FindUserByID(ctx, id)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return user.User{}, user.ErrNotFound
-		}
-		return user.User{}, fmt.Errorf("postgres: find user by id: %w", err)
+		return user.User{}, pgkit.MapNoRows(err, user.ErrNotFound, "postgres: find user by id")
 	}
 	return rowToUser(row)
 }
@@ -87,10 +82,7 @@ func (s *Store) FindByID(ctx context.Context, id string) (user.User, error) {
 func (s *Store) FindByEmail(ctx context.Context, email string) (user.User, error) {
 	row, err := s.q.FindUserByEmail(ctx, email)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return user.User{}, user.ErrNotFound
-		}
-		return user.User{}, fmt.Errorf("postgres: find user by email: %w", err)
+		return user.User{}, pgkit.MapNoRows(err, user.ErrNotFound, "postgres: find user by email")
 	}
 	return rowToUser(row)
 }
@@ -111,7 +103,7 @@ func (s *Store) FindByIDs(ctx context.Context, ids []string) ([]user.User, error
 func (s *Store) ListUsers(ctx context.Context, limit int, after user.Cursor) ([]user.User, error) {
 	rows, err := s.q.ListUsers(ctx, udb.ListUsersParams{
 		AfterCreatedAt: pgtype.Timestamptz{Time: after.CreatedAt, Valid: !after.CreatedAt.IsZero()},
-		AfterID:        uuidOrNull(after.ID),
+		AfterID:        pgkit.UUID(after.ID),
 		PageLimit:      int32(limit),
 	})
 	if err != nil {
@@ -179,49 +171,9 @@ func rowToUser(r udb.User) (user.User, error) {
 		TOTPSecret:   r.TotpSecret,
 		TOTPEnabled:  r.TotpEnabled,
 		Status:       r.Status,
-		PendingEmail: textToPtr(r.PendingEmail),
+		PendingEmail: pgkit.TextPtr(r.PendingEmail),
 		CreatedAt:    r.CreatedAt.Time,
 		UpdatedAt:    r.UpdatedAt.Time,
-		DeletedAt:    tsToPtr(r.DeletedAt),
+		DeletedAt:    pgkit.TimePtr(r.DeletedAt),
 	}, nil
-}
-
-func textOrNull(s *string) pgtype.Text {
-	if s == nil {
-		return pgtype.Text{}
-	}
-	return pgtype.Text{String: *s, Valid: true}
-}
-
-func timeOrNull(t *time.Time) pgtype.Timestamptz {
-	if t == nil {
-		return pgtype.Timestamptz{}
-	}
-	return pgtype.Timestamptz{Time: *t, Valid: true}
-}
-
-func textToPtr(t pgtype.Text) *string {
-	if !t.Valid {
-		return nil
-	}
-	s := t.String
-	return &s
-}
-
-func tsToPtr(t pgtype.Timestamptz) *time.Time {
-	if !t.Valid {
-		return nil
-	}
-	return &t.Time
-}
-
-func uuidOrNull(s string) pgtype.UUID {
-	if s == "" {
-		return pgtype.UUID{}
-	}
-	parsed, err := uuid.Parse(s)
-	if err != nil {
-		return pgtype.UUID{}
-	}
-	return pgtype.UUID{Bytes: parsed, Valid: true}
 }

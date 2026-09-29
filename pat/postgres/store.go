@@ -5,13 +5,13 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ralvarezdev/pgkit"
 
 	"github.com/ralvarezdev/identity/pat"
 	patdb "github.com/ralvarezdev/identity/pat/postgres/db"
@@ -51,10 +51,7 @@ func (s *Store) Insert(ctx context.Context, p pat.InsertParams) (pat.PersonalAcc
 func (s *Store) GetByHash(ctx context.Context, tokenHash string) (pat.PersonalAccessToken, error) {
 	row, err := s.q.FindPATByHash(ctx, tokenHash)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return pat.PersonalAccessToken{}, pat.ErrNotFound
-		}
-		return pat.PersonalAccessToken{}, fmt.Errorf("postgres: find pat by hash: %w", err)
+		return pat.PersonalAccessToken{}, pgkit.MapNoRows(err, pat.ErrNotFound, "postgres: find pat by hash")
 	}
 
 	rec := toPAT(row)

@@ -9,8 +9,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" database/sql driver used to apply migrations
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
+	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" database/sql driver used by StartRawPostgres
+
+	"github.com/ralvarezdev/pgkit/pgtest"
 
 	"github.com/ralvarezdev/identity/migrate"
 )
@@ -21,12 +22,20 @@ const (
 	DBStartupTimeout = 30 * time.Second
 	// DBOperationTimeout is the maximum time to wait for database operations (truncate, acquire).
 	DBOperationTimeout = 5 * time.Second
-
-	testDBName    = "identity_test"
-	testDBUser    = "testuser"
-	testDBPass    = "testpass"
-	postgresImage = "postgres:18-alpine"
 )
+
+// containerConfig describes the throwaway Postgres container. migrateFn is
+// applied to the container DSN after startup, or nil to leave it unmigrated.
+func containerConfig(migrateFn func(ctx context.Context, dsn string) error) pgtest.Config {
+	return pgtest.Config{
+		Image:          "postgres:18-alpine",
+		Database:       "identity_test",
+		User:           "testuser",
+		Password:       "testpass",
+		StartupTimeout: DBStartupTimeout,
+		Migrate:        migrateFn,
+	}
+}
 
 // StartPostgres launches an ephemeral Postgres container, applies identity's
 // migrations against it, and returns a connection pool plus a teardown func.
@@ -38,23 +47,20 @@ func StartPostgres() (*pgxpool.Pool, func(), error) {
 	ctx, cancel := context.WithTimeout(context.Background(), DBStartupTimeout)
 	defer cancel()
 
-	container, dsn, err := runPostgresContainer(ctx)
+	dsn, stop, err := pgtest.Start(ctx, containerConfig(applyMigrations))
 	if err != nil {
-		return nil, nil, err
-	}
-
-	if err := applyMigrations(ctx, dsn); err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("testhelper: %w", err)
 	}
 
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
+		_ = stop(context.Background())
 		return nil, nil, fmt.Errorf("testhelper: create pool: %w", err)
 	}
 
 	cleanup := func() {
 		pool.Close()
-		_ = container.Terminate(context.Background())
+		_ = stop(context.Background())
 	}
 
 	return pool, cleanup, nil
@@ -69,52 +75,34 @@ func StartRawPostgres() (*sql.DB, func(), error) {
 	ctx, cancel := context.WithTimeout(context.Background(), DBStartupTimeout)
 	defer cancel()
 
-	container, dsn, err := runPostgresContainer(ctx)
+	dsn, stop, err := pgtest.Start(ctx, containerConfig(nil))
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("testhelper: %w", err)
 	}
 
 	sqlDB, err := sql.Open("pgx", dsn)
 	if err != nil {
+		_ = stop(context.Background())
 		return nil, nil, fmt.Errorf("testhelper: open sql.DB: %w", err)
 	}
 
 	cleanup := func() {
 		_ = sqlDB.Close()
-		_ = container.Terminate(context.Background())
+		_ = stop(context.Background())
 	}
 
 	return sqlDB, cleanup, nil
 }
 
-func runPostgresContainer(ctx context.Context) (*postgres.PostgresContainer, string, error) {
-	container, err := postgres.Run(ctx, postgresImage,
-		postgres.WithDatabase(testDBName),
-		postgres.WithUsername(testDBUser),
-		postgres.WithPassword(testDBPass),
-		postgres.BasicWaitStrategies(),
-	)
-	if err != nil {
-		return nil, "", fmt.Errorf("testhelper: start postgres container: %w", err)
-	}
-
-	dsn, err := container.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		return nil, "", fmt.Errorf("testhelper: build connection string: %w", err)
-	}
-
-	return container, dsn, nil
-}
-
 func applyMigrations(ctx context.Context, dsn string) error {
 	sqlDB, err := sql.Open("pgx", dsn)
 	if err != nil {
-		return fmt.Errorf("testhelper: open sql.DB: %w", err)
+		return fmt.Errorf("open sql.DB: %w", err)
 	}
 	defer sqlDB.Close()
 
 	if err := migrate.Up(ctx, sqlDB); err != nil {
-		return fmt.Errorf("testhelper: apply migrations: %w", err)
+		return fmt.Errorf("apply identity migrations: %w", err)
 	}
 	return nil
 }

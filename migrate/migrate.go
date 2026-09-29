@@ -18,10 +18,11 @@ package migrate
 import (
 	"context"
 	"database/sql"
-	"fmt"
 
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/database"
+
+	pgmigrate "github.com/ralvarezdev/pgkit/migrate"
 
 	"github.com/ralvarezdev/identity/migrations"
 )
@@ -33,65 +34,35 @@ const Dialect = database.DialectPostgres
 // history in, kept separate from the consumer's own migration table.
 const TableName = "identity_schema_version"
 
+// config binds pgkit's migration runner to identity's embedded files and its
+// dedicated version table.
+var config = pgmigrate.Config{FS: migrations.FS, TableName: TableName}
+
 // NewProvider builds a goose Provider bound to identity's embedded migrations
 // and dedicated version table. Use it directly when you want to orchestrate
 // migrations yourself (custom ordering, telemetry, a shared transaction);
 // otherwise prefer Up.
 func NewProvider(db *sql.DB) (*goose.Provider, error) {
-	p, err := goose.NewProvider(Dialect, db, migrations.FS, goose.WithTableName(TableName))
-	if err != nil {
-		return nil, fmt.Errorf("migrate: new provider: %w", err)
-	}
-	return p, nil
+	return pgmigrate.NewProvider(db, config)
 }
 
 // Up applies all pending identity migrations. It is idempotent and safe to call
 // on every boot.
 func Up(ctx context.Context, db *sql.DB) error {
-	p, err := NewProvider(db)
-	if err != nil {
-		return err
-	}
-	if _, err := p.Up(ctx); err != nil {
-		return fmt.Errorf("migrate: up: %w", err)
-	}
-	return nil
+	return pgmigrate.Up(ctx, db, config)
 }
 
 // Down rolls back the most recently applied identity migration.
 func Down(ctx context.Context, db *sql.DB) error {
-	p, err := NewProvider(db)
-	if err != nil {
-		return err
-	}
-	if _, err := p.Down(ctx); err != nil {
-		return fmt.Errorf("migrate: down: %w", err)
-	}
-	return nil
+	return pgmigrate.Down(ctx, db, config)
 }
 
 // Version returns the current applied identity schema version (0 if none).
 func Version(ctx context.Context, db *sql.DB) (int64, error) {
-	p, err := NewProvider(db)
-	if err != nil {
-		return 0, err
-	}
-	version, err := p.GetDBVersion(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("migrate: get version: %w", err)
-	}
-	return version, nil
+	return pgmigrate.Version(ctx, db, config)
 }
 
 // Status returns the applied/pending state of each identity migration.
 func Status(ctx context.Context, db *sql.DB) ([]*goose.MigrationStatus, error) {
-	p, err := NewProvider(db)
-	if err != nil {
-		return nil, err
-	}
-	status, err := p.Status(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("migrate: status: %w", err)
-	}
-	return status, nil
+	return pgmigrate.Status(ctx, db, config)
 }
