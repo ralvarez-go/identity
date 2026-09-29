@@ -54,6 +54,19 @@ tasks:
       - go test -v -race -coverprofile=coverage.out ./...
       - go tool cover -html=coverage.out -o coverage.html
 
+  # Downloads into a throwaway module cache so a missing GOPRIVATE or git auth
+  # fails here instead of on a clean machine or CI. -modcacherw keeps the
+  # cache deletable; `go clean -modcache` empties it before and after.
+  deps:check:
+    desc: Verify every Go module resolves from an empty module cache
+    env:
+      GOMODCACHE: '{{.ROOT_DIR}}/.task/modcheck'
+      GOFLAGS: -modcacherw
+    cmds:
+      - defer: go clean -modcache
+      - go clean -modcache
+      - go mod download
+
   # Linting Tasks
   lint:
     desc: Run all linters with golangci-lint
