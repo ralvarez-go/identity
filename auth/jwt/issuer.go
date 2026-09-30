@@ -78,13 +78,11 @@ func (i *Issuer) generateTokenMetadata() (id uuid.UUID, now, exp time.Time, err 
 // buildAccessClaims constructs JWT claims with registered and custom fields.
 func (i *Issuer) buildAccessClaims(id, subject, userID string, now, exp time.Time) jwtClaims {
 	return jwtClaims{
-		RegisteredClaims: gojwt.RegisteredClaims{
-			ID:        id,
-			Subject:   subject,
-			IssuedAt:  gojwt.NewNumericDate(now),
-			ExpiresAt: gojwt.NewNumericDate(exp),
-		},
-		UserID: userID,
+		ID:        id,
+		Subject:   subject,
+		IssuedAt:  gojwt.NewNumericDate(now),
+		ExpiresAt: gojwt.NewNumericDate(exp),
+		UserID:    userID,
 	}
 }
 

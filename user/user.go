@@ -71,11 +71,6 @@ type Cursor struct {
 	ID        string
 }
 
-// IsZero reports whether c is the zero value (i.e. the first page).
-func (c Cursor) IsZero() bool {
-	return c.CreatedAt.IsZero() && c.ID == ""
-}
-
 // User is the user account entity. It owns its state transitions and never
 // calls a crypto library — password hashing is delegated to auth.PasswordHasher.
 type User struct {
@@ -90,6 +85,11 @@ type User struct {
 	TOTPSecret   string
 	Status       UserStatus
 	TOTPEnabled  bool
+}
+
+// IsZero reports whether c is the zero value (i.e. the first page).
+func (c Cursor) IsZero() bool {
+	return c.CreatedAt.IsZero() && c.ID == ""
 }
 
 // String returns the string representation of the status, matching the value
