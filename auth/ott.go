@@ -29,7 +29,9 @@ type OTTStore interface {
 	// Returns ErrNotFound when the hash is unknown or the kind does not match.
 	FindOTTByHash(ctx context.Context, hash string, kind OTTKind) (OneTimeToken, error)
 
-	// MarkOTTUsed stamps the token identified by id with the current time,
-	// preventing replay. Returns ErrNotFound when the id is unknown.
+	// MarkOTTUsed atomically stamps the token identified by id with the
+	// current time, preventing replay. Returns ErrTokenUsed when no unused
+	// token matches id (already consumed, or unknown), so two concurrent
+	// consumers of one token cannot both succeed.
 	MarkOTTUsed(ctx context.Context, id string) error
 }

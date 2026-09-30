@@ -150,3 +150,22 @@ func ids(users []user.User) []string {
 	}
 	return out
 }
+
+func TestStore_UpdateEmailCollisionIsErrEmailTaken(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, _ := newTestStore(t)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+
+	first, second := newUser(t, now), newUser(t, now)
+	for _, u := range []user.User{first, second} {
+		if err := store.Save(ctx, u); err != nil {
+			t.Fatalf("save: %v", err)
+		}
+	}
+
+	second.Email = first.Email
+	if err := store.Update(ctx, second); !errors.Is(err, user.ErrEmailTaken) {
+		t.Errorf("Update to a taken email = %v, want user.ErrEmailTaken", err)
+	}
+}

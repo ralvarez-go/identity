@@ -21,8 +21,10 @@ type TokenIssuer interface {
 	// SHA-256 hash (Hash). Raw is transient — never pass it to a store.
 	IssueRefresh(ctx context.Context, userID string, device DeviceInfo) (RefreshToken, error)
 
-	// ValidateAccess verifies the token's signature and standard claims
-	// (expiry, issuer). Returns ErrTokenExpired or ErrTokenInvalid on failure.
+	// ValidateAccess verifies the token's signature and its expiry. The
+	// adapter sets no iss/aud claims and therefore checks none; tokens are
+	// bound to this deployment by the signing secret alone. Returns
+	// ErrTokenExpired or ErrTokenInvalid on failure.
 	// Does NOT check revocation — that is the caller's responsibility via
 	// AccessTokenStore.IsActive.
 	ValidateAccess(ctx context.Context, raw string) (Claims, error)

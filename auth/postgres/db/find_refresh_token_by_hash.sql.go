@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const findRefreshTokenByHash = `-- name: FindRefreshTokenByHash :one
@@ -16,9 +18,21 @@ SELECT id, user_id, rotated_from_id, hash, user_agent, ip,
  WHERE hash = $1
 `
 
-func (q *Queries) FindRefreshTokenByHash(ctx context.Context, hash string) (RefreshToken, error) {
+type FindRefreshTokenByHashRow struct {
+	ID            string
+	UserID        string
+	RotatedFromID pgtype.UUID
+	Hash          string
+	UserAgent     string
+	Ip            string
+	CreatedAt     pgtype.Timestamptz
+	ExpiresAt     pgtype.Timestamptz
+	RevokedAt     pgtype.Timestamptz
+}
+
+func (q *Queries) FindRefreshTokenByHash(ctx context.Context, hash string) (FindRefreshTokenByHashRow, error) {
 	row := q.db.QueryRow(ctx, findRefreshTokenByHash, hash)
-	var i RefreshToken
+	var i FindRefreshTokenByHashRow
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,

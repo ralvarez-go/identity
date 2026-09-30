@@ -4,13 +4,15 @@ import "context"
 
 // BackupCodeWriter creates, consumes, and clears backup codes.
 type BackupCodeWriter interface {
-	// SaveBackupCodes stores the hashed recovery codes for userID.
-	// Call DeleteAllBackupCodes before SaveBackupCodes when replacing an
-	// existing set — deletion is the caller's responsibility.
+	// SaveBackupCodes stores the hashed recovery codes for userID, replacing
+	// any codes already stored for that user in a single atomic step, so
+	// re-running a pending TOTP setup never accumulates stale codes.
 	SaveBackupCodes(ctx context.Context, userID string, hashes []string) error
 
-	// MarkBackupCodeUsed stamps the backup code identified by id as consumed.
-	// A used code must not be accepted again — check UsedAt before calling.
+	// MarkBackupCodeUsed atomically stamps the backup code identified by id as
+	// consumed. Returns ErrBackupCodeInvalid when no unused code matches id
+	// (already consumed, or unknown), so two concurrent attempts with one code
+	// cannot both succeed.
 	MarkBackupCodeUsed(ctx context.Context, id string) error
 
 	// DeleteAllBackupCodes removes every backup code for userID.

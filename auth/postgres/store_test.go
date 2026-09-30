@@ -185,3 +185,119 @@ func TestPermission_DescriptionRoundTripAndNotFound(t *testing.T) {
 		t.Errorf("unknown code: err = %v, want auth.ErrPermissionNotFound", err)
 	}
 }
+
+func TestMarkOTTUsed_SecondCallIsErrTokenUsed(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, tx := newTestStore(t)
+	userID := insertTestUser(t, tx)
+
+	ott := auth.OneTimeToken{
+		ID: uuid.NewString(), UserID: userID, Kind: auth.OTTPasswordReset,
+		Hash: "hash-" + uuid.NewString(), ExpiresAt: time.Now().Add(time.Hour),
+	}
+	if err := store.SaveOTT(ctx, ott); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	if err := store.MarkOTTUsed(ctx, ott.ID); err != nil {
+		t.Fatalf("first mark: %v", err)
+	}
+	if err := store.MarkOTTUsed(ctx, ott.ID); !errors.Is(err, auth.ErrTokenUsed) {
+		t.Errorf("second mark = %v, want auth.ErrTokenUsed", err)
+	}
+	if err := store.MarkOTTUsed(ctx, uuid.NewString()); !errors.Is(err, auth.ErrTokenUsed) {
+		t.Errorf("mark of unknown id = %v, want auth.ErrTokenUsed", err)
+	}
+}
+
+// committedUser seeds a user outside any transaction (SaveBackupCodes opens
+// its own) and removes it, with its backup codes, when the test ends.
+func committedUser(t *testing.T) string {
+	t.Helper()
+	ctx := context.Background()
+	id := uuid.NewString()
+	if _, err := testPool.Exec(ctx,
+		`INSERT INTO users (id, email, password_hash) VALUES ($1, $2, 'x')`,
+		id, id+"@example.com"); err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = testPool.Exec(ctx, `DELETE FROM backup_codes WHERE user_id = $1`, id)
+		_, _ = testPool.Exec(ctx, `DELETE FROM users WHERE id = $1`, id)
+	})
+	return id
+}
+
+func TestBackupCodes_SaveReplacesAndMarkIsAtomic(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := NewStore(testPool)
+	userID := committedUser(t)
+
+	if err := store.SaveBackupCodes(ctx, userID, []string{"old-1", "old-2"}); err != nil {
+		t.Fatalf("save first set: %v", err)
+	}
+	if err := store.SaveBackupCodes(ctx, userID, []string{"new-1", "new-2", "new-3"}); err != nil {
+		t.Fatalf("save second set: %v", err)
+	}
+
+	var n int
+	row := testPool.QueryRow(ctx, `SELECT count(*) FROM backup_codes WHERE user_id = $1`, userID)
+	if err := row.Scan(&n); err != nil {
+		t.Fatalf("count: %v", err)
+	}
+	if n != 3 {
+		t.Errorf("stored codes = %d, want 3 (the second set replaces the first)", n)
+	}
+	if _, err := store.FindBackupCodeByHash(ctx, userID, "old-1"); !errors.Is(err, auth.ErrNotFound) {
+		t.Errorf("old code lookup = %v, want auth.ErrNotFound", err)
+	}
+
+	code, err := store.FindBackupCodeByHash(ctx, userID, "new-1")
+	if err != nil {
+		t.Fatalf("find new code: %v", err)
+	}
+	if err := store.MarkBackupCodeUsed(ctx, code.ID); err != nil {
+		t.Fatalf("first mark: %v", err)
+	}
+	if err := store.MarkBackupCodeUsed(ctx, code.ID); !errors.Is(err, auth.ErrBackupCodeInvalid) {
+		t.Errorf("second mark = %v, want auth.ErrBackupCodeInvalid", err)
+	}
+}
+
+func TestSessions_LastUsedAtFallsBackToCreatedAtThenTracksRotation(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, tx := newTestStore(t)
+	userID := insertTestUser(t, tx)
+	created := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
+
+	first := auth.RefreshToken{
+		ID: uuid.NewString(), UserID: userID, Hash: "hash-" + uuid.NewString(),
+		CreatedAt: created, ExpiresAt: created.Add(24 * time.Hour),
+	}
+	if err := store.SaveRefreshToken(ctx, first); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	sessions, err := store.ListSessionsByUser(ctx, userID)
+	if err != nil || len(sessions) != 1 {
+		t.Fatalf("list = %v, %v; want one session", sessions, err)
+	}
+	if !sessions[0].LastUsedAt.Equal(created) {
+		t.Errorf("never-rotated LastUsedAt = %v, want created_at %v", sessions[0].LastUsedAt, created)
+	}
+
+	second := first
+	second.ID, second.Hash = uuid.NewString(), "hash-"+uuid.NewString()
+	second.RotatedFromID = &first.ID
+	if err := store.RotateRefreshToken(ctx, first.Hash, second); err != nil {
+		t.Fatalf("rotate: %v", err)
+	}
+	sessions, err = store.ListSessionsByUser(ctx, userID)
+	if err != nil || len(sessions) != 1 {
+		t.Fatalf("list after rotate = %v, %v; want one session", sessions, err)
+	}
+	if !sessions[0].LastUsedAt.After(created.Add(30 * time.Minute)) {
+		t.Errorf("rotated LastUsedAt = %v, want a recent time (created_at is %v)", sessions[0].LastUsedAt, created)
+	}
+}

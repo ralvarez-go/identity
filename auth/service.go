@@ -74,12 +74,29 @@ type SessionTerminator interface {
 	RevokeSession(ctx context.Context, userID, sessionID string) error
 }
 
+// OtherSessionTerminator revokes every session but the caller's own. It is
+// deliberately not part of Authenticator, so adding it is not a breaking change
+// for outside Authenticator implementations; *Service implements it and callers
+// type-assert for it.
+type OtherSessionTerminator interface {
+	// LogoutOthers revokes every session of userID except the one identified
+	// by currentRefreshToken (the caller's RAW refresh token), which stays
+	// usable. All of the user's access tokens are revoked, including the
+	// caller's current one — the caller keeps its session by exchanging its
+	// refresh token for a fresh pair. When currentRefreshToken is empty,
+	// unknown, expired, revoked, or owned by another user, nothing can be
+	// kept and this behaves like LogoutAll.
+	LogoutOthers(ctx context.Context, userID, currentRefreshToken string) error
+}
+
 // SessionLister lists a user's active sessions.
 type SessionLister interface {
 	// ListSessions returns the safe session view for all active refresh tokens
-	// belonging to userID. currentRefreshHash identifies the caller's session
-	// so Session.Current can be set correctly.
-	ListSessions(ctx context.Context, userID, currentRefreshHash string) ([]Session, error)
+	// belonging to userID. currentRefreshToken is the caller's RAW refresh
+	// token (the cookie/body value, not a hash or session ID); it is resolved
+	// to a session so Session.Current can be set. An empty, unknown, or
+	// foreign token simply leaves every session with Current=false.
+	ListSessions(ctx context.Context, userID, currentRefreshToken string) ([]Session, error)
 }
 
 // SessionManagement groups session listing and revocation.
@@ -181,7 +198,8 @@ type TOTPManager interface {
 
 // BackupCodeManager stores, clears, and validates TOTP recovery codes.
 type BackupCodeManager interface {
-	// StoreBackupCodes hashes rawCodes and persists them under userID.
+	// StoreBackupCodes hashes rawCodes and persists them under userID,
+	// replacing any codes previously stored for that user.
 	StoreBackupCodes(ctx context.Context, userID string, rawCodes []string) error
 
 	// DeleteBackupCodes removes all backup codes for userID.
@@ -436,7 +454,7 @@ func (s *Service) ValidateAccess(ctx context.Context, raw string) (Claims, error
 
 // Refresh implements Authenticator.
 func (s *Service) Refresh(ctx context.Context, rawRefresh string, device DeviceInfo) (TokenPair, error) {
-	oldHash := hashToken(rawRefresh)
+	oldHash := HashToken(rawRefresh)
 
 	old, err := s.refresh.FindRefreshTokenByHash(ctx, oldHash)
 	if err != nil {
@@ -498,7 +516,7 @@ func (s *Service) Logout(ctx context.Context, accessTokenID, rawRefreshToken str
 	if revokeErr := s.access.RevokeAccessToken(ctx, accessTokenID); revokeErr != nil {
 		return fmt.Errorf("auth: revoke access token: %w", revokeErr)
 	}
-	refreshHash := hashToken(rawRefreshToken)
+	refreshHash := HashToken(rawRefreshToken)
 	rt, findErr := s.refresh.FindRefreshTokenByHash(ctx, refreshHash)
 	if findErr != nil {
 		if errors.Is(findErr, ErrNotFound) {
@@ -523,18 +541,74 @@ func (s *Service) LogoutAll(ctx context.Context, userID string) error {
 	return nil
 }
 
+// LogoutOthers implements Authenticator.
+func (s *Service) LogoutOthers(ctx context.Context, userID, currentRefreshToken string) error {
+	keepID, err := s.currentSessionID(ctx, userID, currentRefreshToken)
+	if err != nil {
+		return err
+	}
+	if keepID == "" {
+		return s.LogoutAll(ctx, userID)
+	}
+
+	if revokeAccessErr := s.access.RevokeAllAccessTokens(ctx, userID); revokeAccessErr != nil {
+		return fmt.Errorf("auth: revoke all access tokens: %w", revokeAccessErr)
+	}
+	sessions, err := s.refresh.ListSessionsByUser(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("auth: list sessions for logout others: %w", err)
+	}
+	for _, sess := range sessions {
+		if sess.ID == keepID {
+			continue
+		}
+		if err := s.refresh.RevokeRefreshToken(ctx, sess.ID); err != nil {
+			return fmt.Errorf("auth: revoke session: %w", err)
+		}
+	}
+	return nil
+}
+
 // ListSessions implements Authenticator.
-func (s *Service) ListSessions(ctx context.Context, userID, currentRefreshHash string) ([]Session, error) {
+func (s *Service) ListSessions(ctx context.Context, userID, currentRefreshToken string) ([]Session, error) {
 	sessions, err := s.refresh.ListSessionsByUser(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("auth: list sessions: %w", err)
 	}
+	currentID, err := s.currentSessionID(ctx, userID, currentRefreshToken)
+	if err != nil {
+		return nil, err
+	}
+	if currentID == "" {
+		return sessions, nil
+	}
 	for i, sess := range sessions {
-		if sess.ID == currentRefreshHash {
+		if sess.ID == currentID {
 			sessions[i].Current = true
 		}
 	}
 	return sessions, nil
+}
+
+// currentSessionID resolves the caller's raw refresh token to its session ID
+// (the refresh_tokens row ID). It returns "" — not an error — when there is no
+// usable current session: the token is empty, unknown, revoked, expired, or
+// belongs to another user.
+func (s *Service) currentSessionID(ctx context.Context, userID, rawRefresh string) (string, error) {
+	if rawRefresh == "" {
+		return "", nil
+	}
+	rt, err := s.refresh.FindRefreshTokenByHash(ctx, HashToken(rawRefresh))
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return "", nil
+		}
+		return "", fmt.Errorf("auth: find current refresh token: %w", err)
+	}
+	if rt.UserID != userID || rt.RevokedAt != nil || time.Now().After(rt.ExpiresAt) {
+		return "", nil
+	}
+	return rt.ID, nil
 }
 
 // RevokeSession implements Authenticator.
@@ -596,7 +670,7 @@ func (s *Service) IssueOTT(ctx context.Context, userID string, kind OTTKind, ttl
 		UserID:    userID,
 		Kind:      kind,
 		Raw:       raw,
-		Hash:      hashToken(raw),
+		Hash:      HashToken(raw),
 		ExpiresAt: time.Now().Add(ttl),
 	}
 	if err := s.otts.SaveOTT(ctx, t); err != nil {
@@ -607,7 +681,7 @@ func (s *Service) IssueOTT(ctx context.Context, userID string, kind OTTKind, ttl
 
 // ConsumeOTT implements Authenticator.
 func (s *Service) ConsumeOTT(ctx context.Context, raw string, kind OTTKind) (string, error) {
-	t, err := s.otts.FindOTTByHash(ctx, hashToken(raw), kind)
+	t, err := s.otts.FindOTTByHash(ctx, HashToken(raw), kind)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			return "", ErrTokenInvalid
@@ -621,6 +695,9 @@ func (s *Service) ConsumeOTT(ctx context.Context, raw string, kind OTTKind) (str
 		return "", ErrTokenExpired
 	}
 	if err := s.otts.MarkOTTUsed(ctx, t.ID); err != nil {
+		if errors.Is(err, ErrTokenUsed) {
+			return "", ErrTokenUsed // lost a race with a concurrent consumer
+		}
 		return "", fmt.Errorf("auth: mark OTT used: %w", err)
 	}
 	return t.UserID, nil
@@ -630,7 +707,7 @@ func (s *Service) ConsumeOTT(ctx context.Context, raw string, kind OTTKind) (str
 func (s *Service) StoreBackupCodes(ctx context.Context, userID string, rawCodes []string) error {
 	hashes := make([]string, len(rawCodes))
 	for i, code := range rawCodes {
-		hashes[i] = hashToken(code)
+		hashes[i] = HashToken(code)
 	}
 	if err := s.backup.SaveBackupCodes(ctx, userID, hashes); err != nil {
 		return fmt.Errorf("auth: save backup codes: %w", err)
@@ -648,7 +725,7 @@ func (s *Service) DeleteBackupCodes(ctx context.Context, userID string) error {
 
 // ValidateBackupCode implements Authenticator.
 func (s *Service) ValidateBackupCode(ctx context.Context, userID, code string) error {
-	bc, err := s.backup.FindBackupCodeByHash(ctx, userID, hashToken(code))
+	bc, err := s.backup.FindBackupCodeByHash(ctx, userID, HashToken(code))
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			return ErrBackupCodeInvalid
@@ -659,6 +736,9 @@ func (s *Service) ValidateBackupCode(ctx context.Context, userID, code string) e
 		return ErrBackupCodeInvalid
 	}
 	if err := s.backup.MarkBackupCodeUsed(ctx, bc.ID); err != nil {
+		if errors.Is(err, ErrBackupCodeInvalid) {
+			return ErrBackupCodeInvalid // lost a race with a concurrent attempt
+		}
 		return fmt.Errorf("auth: mark backup code used: %w", err)
 	}
 	return nil

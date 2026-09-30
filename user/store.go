@@ -8,7 +8,8 @@ type UserRecordWriter interface {
 	// email is already registered.
 	Save(ctx context.Context, u User) error
 
-	// Update persists a mutation to an existing user.
+	// Update persists a mutation to an existing user. Returns ErrEmailTaken
+	// when the new email collides with another active account.
 	Update(ctx context.Context, u User) error
 }
 

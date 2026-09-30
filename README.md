@@ -23,27 +23,55 @@ A reusable Go module owning a single bounded context: **who a user is and how th
 
 ## Quick start (in-process)
 
-```go
-// two pools, two Postgres roles (see spec §8)
-identityDB := mustOpen(identityDSN)
-cache      := valkey.NewClient(cacheAddr)
+`app.New` builds the auth service itself from the individual ports, so you
+wire adapters once and hand them to `app.New`. The snippet below assumes
+`pool` (`*pgxpool.Pool`), `vk` (`valkey.Client`) and `mailer` (`email.Mailer`)
+already exist; error handling is elided.
 
-userSvc  := user.NewService(userpg.NewStore(identityDB))
-authSvc  := auth.NewService(
-    pgStore, pgStore, pgStore, pgStore, // AccessToken, Refresh, OTT, BackupCode stores
-    pgStore, pgStore, pgStore,          // Role, UserRole, Permission stores
-    authcache.NewPermCache(cache),
-    authcache.NewPreAuth(cache),
-    authjwt.NewIssuer(cfg.JWTSecret, cfg.AccessTTL, cfg.RefreshTTL),
-    password.New(bcrypt.DefaultCost),
-    acl.UserLookupFrom(userSvc),
-    authcache.NewThrottle(cache, 10, 15*time.Minute),
-    authtotpadapter.New(),
-    auth.Config{ /* TTLs */ },
+```go
+import (
+    "github.com/ralvarezdev/identity/app"
+    "github.com/ralvarezdev/identity/auth"
+    authvalkey "github.com/ralvarezdev/identity/auth/cache/valkey"
+    authjwt "github.com/ralvarezdev/identity/auth/jwt"
+    "github.com/ralvarezdev/identity/auth/password"
+    authpg "github.com/ralvarezdev/identity/auth/postgres"
+    authtotp "github.com/ralvarezdev/identity/auth/totp"
+    authwebauthn "github.com/ralvarezdev/identity/auth/webauthn"
+    "github.com/ralvarezdev/identity/migrate"
+    "github.com/ralvarezdev/identity/user"
+    userpg "github.com/ralvarezdev/identity/user/postgres"
 )
 
-identityApp := identityapp.New(userSvc, authSvc, pgStore, pgStore, pgStore, mailer, cfg)
+// Apply identity's schema first (see identity/migrate), then wire the ports.
+pgStore := authpg.NewStore(pool) // one *Store satisfies all eight auth store ports
+userSvc := user.NewService(userpg.NewStore(pool))
+webAuthn, _ := authwebauthn.New(authwebauthn.Config{
+    RPID: "example.com", RPDisplayName: "Example", RPOrigins: []string{"https://example.com"},
+})
+
+identityApp := app.New(
+    userSvc,
+    pgStore, pgStore, pgStore, pgStore, // AccessToken, Refresh, OTT, BackupCode stores
+    pgStore, pgStore, pgStore,          // Role, UserRole, Permission stores
+    authvalkey.NewPermCache(vk),        // PermCachePort
+    authvalkey.NewPreAuth(vk),          // PreAuthStore
+    authjwt.New(jwtSecret, accessTTL, refreshTTL),
+    password.New(bcrypt.DefaultCost),
+    authvalkey.NewThrottle(vk, 10, 15*time.Minute),
+    authtotp.New(),
+    pgStore,                            // CredentialStore
+    webAuthn,
+    mailer,
+    app.Config{Auth: auth.Config{PreAuthTTL: 5 * time.Minute, PermCacheTTL: time.Minute, PasswordMinLen: 12}},
+)
 ```
+
+Session endpoints take the caller's **raw refresh token** (the cookie value),
+never a hash: `identityApp.ListSessions(ctx, userID, rawRefresh)` marks the
+caller's own session, and `identityApp.ChangePassword(..., rawRefresh)` keeps
+that session alive while revoking the rest. `auth.HashToken` is exported for
+consumers that need to look a token up by hash themselves.
 
 ## Personal Access Tokens (optional)
 
@@ -75,4 +103,4 @@ The `email` module (`github.com/ralvarezdev/email`) is a required external depen
 
 ## Spec
 
-See [docs/spec.md](docs/spec.md) for the full architecture specification.
+See [docs/2026-07-01-spec.md](docs/2026-07-01-spec.md) for the full architecture specification.

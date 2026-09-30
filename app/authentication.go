@@ -9,12 +9,33 @@ import (
 
 // Login validates credentials and returns either a TokenPair (no 2FA) or an
 // AuthResult with NeedsTwoFA=true and a PreAuthToken to pass to CompleteTwoFA.
+// On success the stored password hash is silently upgraded when it was made at
+// a weaker cost than the current hasher (best effort; a failure never fails
+// the login).
 func (a *App) Login(ctx context.Context, emailAddr, password string, device auth.DeviceInfo) (auth.AuthResult, error) {
 	result, err := a.authn.Authenticate(ctx, emailAddr, password, device)
 	if err != nil {
 		return auth.AuthResult{}, fmt.Errorf("app: login: %w", err)
 	}
+	a.rehashPassword(ctx, emailAddr, password)
 	return result, nil
+}
+
+// rehashPassword re-hashes password and stores it when the user's current
+// hash is stale per the hasher's NeedsRehash. The password has just been
+// verified, so this is the only moment the plain text is available. Every
+// failure is swallowed: the login already succeeded and the upgrade is retried
+// on the next one.
+func (a *App) rehashPassword(ctx context.Context, emailAddr, password string) {
+	u, err := a.users.GetByEmail(ctx, emailAddr)
+	if err != nil || !a.authn.NeedsRehash(u.PasswordHash) {
+		return
+	}
+	hash, err := a.authn.HashPassword(password)
+	if err != nil {
+		return
+	}
+	_ = a.users.SetPasswordHash(ctx, u.ID, hash)
 }
 
 // CompleteTwoFA exchanges a PreAuthToken and TOTP code (or backup code) for a
@@ -72,9 +93,11 @@ func (a *App) LogoutAll(ctx context.Context, userID string) error {
 }
 
 // ListSessions returns the safe device-session view for userID.
-// currentRefreshHash identifies the caller's own session so it can be marked.
-func (a *App) ListSessions(ctx context.Context, userID, currentRefreshHash string) ([]auth.Session, error) {
-	sessions, err := a.authn.ListSessions(ctx, userID, currentRefreshHash)
+// currentRefreshToken is the caller's raw refresh token (as read from its
+// cookie); it is resolved to the caller's own session so that session is
+// marked Current. Pass "" when it is unavailable.
+func (a *App) ListSessions(ctx context.Context, userID, currentRefreshToken string) ([]auth.Session, error) {
+	sessions, err := a.authn.ListSessions(ctx, userID, currentRefreshToken)
 	if err != nil {
 		return nil, fmt.Errorf("app: list sessions: %w", err)
 	}

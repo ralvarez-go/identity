@@ -11,6 +11,8 @@ import (
 // Returns the full TOTPSetup (secret + QR URL + raw backup codes).
 // The raw backup codes are shown to the user exactly once; after this call
 // the hashes are stored and the originals are gone.
+// Calling it again while setup is still pending replaces the secret and the
+// previously stored backup codes.
 // Returns auth.ErrTOTPAlreadyEnabled if 2FA is already active.
 func (a *App) GenerateTOTP(ctx context.Context, userID string) (auth.TOTPSetup, error) {
 	u, err := a.users.GetByID(ctx, userID)

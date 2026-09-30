@@ -155,6 +155,7 @@ type RefreshToken struct {
 	CreatedAt     pgtype.Timestamptz
 	ExpiresAt     pgtype.Timestamptz
 	RevokedAt     pgtype.Timestamptz
+	LastUsedAt    pgtype.Timestamptz
 }
 
 type Role struct {

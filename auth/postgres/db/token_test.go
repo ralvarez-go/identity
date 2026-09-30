@@ -260,9 +260,15 @@ func TestMarkBackupCodeUsed(t *testing.T) {
 		t.Fatalf("failed to insert backup code: %v", err)
 	}
 
-	err = queries.MarkBackupCodeUsed(ctx, codeID)
+	n, err := queries.MarkBackupCodeUsed(ctx, codeID)
 	if err != nil {
 		t.Fatalf("failed to mark backup code as used: %v", err)
+	}
+	if n != 1 {
+		t.Errorf("first mark affected %d rows, want 1", n)
+	}
+	if n, err = queries.MarkBackupCodeUsed(ctx, codeID); err != nil || n != 0 {
+		t.Errorf("second mark = (%d, %v), want (0, nil)", n, err)
 	}
 }
 

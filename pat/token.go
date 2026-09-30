@@ -2,9 +2,10 @@ package pat
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+
+	"github.com/ralvarezdev/identity/auth"
 )
 
 const (
@@ -45,9 +46,7 @@ func GenerateToken(prefix string) (raw, hash string, err error) {
 // looking it up without ever persisting the raw value. It hashes the whole
 // string, so tokens issued under any prefix verify identically.
 func HashToken(raw string) string {
-	sum := sha256.Sum256([]byte(raw))
-
-	return hex.EncodeToString(sum[:])
+	return auth.HashToken(raw)
 }
 
 // DisplayPrefix returns the display-only leading slice of a raw token, stored

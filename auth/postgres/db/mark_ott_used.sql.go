@@ -9,14 +9,17 @@ import (
 	"context"
 )
 
-const markOTTUsed = `-- name: MarkOTTUsed :exec
+const markOTTUsed = `-- name: MarkOTTUsed :execrows
 UPDATE one_time_tokens
    SET used_at = now()
  WHERE id      = $1
    AND used_at IS NULL
 `
 
-func (q *Queries) MarkOTTUsed(ctx context.Context, id string) error {
-	_, err := q.db.Exec(ctx, markOTTUsed, id)
-	return err
+func (q *Queries) MarkOTTUsed(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, markOTTUsed, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

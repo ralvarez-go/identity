@@ -33,8 +33,8 @@ var (
 	// ErrNotFound is returned by UserStore when no user matches the query.
 	ErrNotFound = errors.New("user: not found")
 
-	// ErrEmailTaken is returned by UserStore.Save when the email address is
-	// already registered to another account.
+	// ErrEmailTaken is returned by UserStore.Save and UserStore.Update when
+	// the email address is already registered to another account.
 	ErrEmailTaken = errors.New("user: email already taken")
 
 	// ErrInvalidEmail is returned by NewEmail when the raw address fails the

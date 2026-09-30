@@ -64,6 +64,9 @@ func (s *Store) Update(ctx context.Context, u user.User) error {
 		UpdatedAt:    pgtype.Timestamptz{Time: u.UpdatedAt, Valid: true},
 		DeletedAt:    pgkit.OptTimestamptz(u.DeletedAt),
 	}); err != nil {
+		if ipg.IsUniqueViolation(err) {
+			return user.ErrEmailTaken
+		}
 		return fmt.Errorf("postgres: update user: %w", err)
 	}
 	return nil

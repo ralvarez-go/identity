@@ -2,6 +2,8 @@
 -- Atomically revoke the old refresh token and insert the new one.
 -- If the old token is already revoked (revoked_at IS NOT NULL),
 -- no INSERT occurs and RowsAffected() returns 0 → ErrTokenReuse.
+-- The new token's last_used_at is stamped now: a rotation is the session's
+-- most recent activity.
 WITH revoked AS (
     UPDATE refresh_tokens AS rt
        SET revoked_at = now()
@@ -9,7 +11,7 @@ WITH revoked AS (
        AND rt.revoked_at IS NULL
      RETURNING rt.id
 )
-INSERT INTO refresh_tokens (id, user_id, rotated_from_id, hash, user_agent, ip, created_at, expires_at)
+INSERT INTO refresh_tokens (id, user_id, rotated_from_id, hash, user_agent, ip, created_at, expires_at, last_used_at)
 SELECT sqlc.arg(id), sqlc.arg(user_id), sqlc.arg(rotated_from_id), sqlc.arg(hash),
-       sqlc.arg(user_agent), sqlc.arg(ip), sqlc.arg(created_at), sqlc.arg(expires_at)
+       sqlc.arg(user_agent), sqlc.arg(ip), sqlc.arg(created_at), sqlc.arg(expires_at), now()
  WHERE EXISTS (SELECT 1 FROM revoked);

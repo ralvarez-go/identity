@@ -5,9 +5,7 @@ package jwt
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"time"
@@ -60,7 +58,7 @@ func (i *Issuer) IssueAccess(_ context.Context, subject string, claims auth.Clai
 		ID:        id.String(),
 		UserID:    claims.UserID,
 		Raw:       raw,
-		Hash:      sha256Hex(raw),
+		Hash:      auth.HashToken(raw),
 		ExpiresAt: exp,
 	}, nil
 }
@@ -116,7 +114,7 @@ func (i *Issuer) IssueRefresh(_ context.Context, userID string, device auth.Devi
 		ID:        id.String(),
 		UserID:    userID,
 		Raw:       raw,
-		Hash:      sha256Hex(raw),
+		Hash:      auth.HashToken(raw),
 		UserAgent: device.UserAgent,
 		IP:        device.IP,
 		CreatedAt: time.Now(),
@@ -172,11 +170,6 @@ func (i *Issuer) extractAccessClaims(token *gojwt.Token) (*jwtClaims, error) {
 		return nil, auth.ErrTokenInvalid
 	}
 	return jc, nil
-}
-
-func sha256Hex(s string) string {
-	h := sha256.Sum256([]byte(s))
-	return hex.EncodeToString(h[:])
 }
 
 func randomToken(n int) (string, error) {

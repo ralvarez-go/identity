@@ -7,9 +7,11 @@ import (
 	"encoding/hex"
 )
 
-// hashToken returns the SHA-256 hex digest of the raw token string.
-// This is the only value persisted to the database; raw tokens are never stored.
-func hashToken(raw string) string {
+// HashToken returns the SHA-256 hex digest of the raw token string.
+// This is the only value persisted to the database; raw tokens are never
+// stored. It is exported so consumers and sibling packages (auth/jwt, pat)
+// hash tokens the same way instead of keeping their own copies.
+func HashToken(raw string) string {
 	h := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(h[:])
 }

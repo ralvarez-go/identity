@@ -90,6 +90,26 @@ func (a *App) revokeAllCredentials(ctx context.Context, userID string) error {
 	return nil
 }
 
+// revokeOtherCredentials is revokeAllCredentials except the session behind
+// currentRefreshToken survives (see auth.OtherSessionTerminator).
+// Personal access tokens are still all revoked: they have no session to keep.
+func (a *App) revokeOtherCredentials(ctx context.Context, userID, currentRefreshToken string) error {
+	if terminator, ok := a.authn.(auth.OtherSessionTerminator); ok {
+		if err := terminator.LogoutOthers(ctx, userID, currentRefreshToken); err != nil {
+			return err //nolint:wrapcheck // callers wrap with their own operation context
+		}
+	} else if err := a.authn.LogoutAll(ctx, userID); err != nil {
+		return err //nolint:wrapcheck // callers wrap with their own operation context
+	}
+	if a.cfg.PATs == nil {
+		return nil
+	}
+	if err := a.cfg.PATs.RevokeAllForUser(ctx, userID); err != nil {
+		return fmt.Errorf("revoke personal access tokens: %w", err)
+	}
+	return nil
+}
+
 // ListPATs returns userID's non-revoked personal access tokens, newest first.
 // Records carry only the hash and display prefix, never the raw token.
 func (a *App) ListPATs(ctx context.Context, userID string) ([]pat.PersonalAccessToken, error) {

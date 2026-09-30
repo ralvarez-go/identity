@@ -9,14 +9,17 @@ import (
 	"context"
 )
 
-const markBackupCodeUsed = `-- name: MarkBackupCodeUsed :exec
+const markBackupCodeUsed = `-- name: MarkBackupCodeUsed :execrows
 UPDATE backup_codes
    SET used_at = now()
  WHERE id      = $1
    AND used_at IS NULL
 `
 
-func (q *Queries) MarkBackupCodeUsed(ctx context.Context, id string) error {
-	_, err := q.db.Exec(ctx, markBackupCodeUsed, id)
-	return err
+func (q *Queries) MarkBackupCodeUsed(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, markBackupCodeUsed, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

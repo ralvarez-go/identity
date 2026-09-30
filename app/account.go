@@ -7,11 +7,15 @@ import (
 	"github.com/ralvarezdev/identity/auth"
 )
 
-// ChangePassword verifies currentPassword, sets newPassword, and revokes all
-// sessions except the caller's current one (identified by currentRefreshHash).
+// ChangePassword verifies currentPassword, sets newPassword, and revokes every
+// other session and any personal access tokens. The caller's own session,
+// identified by currentRefreshToken (its raw refresh token), stays alive, but
+// all access tokens are revoked — the caller must Refresh to get a new pair.
+// When currentRefreshToken is empty or does not resolve to one of userID's
+// active sessions, every session is revoked instead.
 func (a *App) ChangePassword(
 	ctx context.Context,
-	userID, currentPassword, newPassword, currentRefreshHash string,
+	userID, currentPassword, newPassword, currentRefreshToken string,
 ) error {
 	u, err := a.users.GetByID(ctx, userID)
 	if err != nil {
@@ -28,12 +32,9 @@ func (a *App) ChangePassword(
 		return err
 	}
 
-	// Revoke all sessions; the caller must re-authenticate to get a new pair.
-	// A future enhancement could keep the current session alive by using the
-	// currentRefreshHash to skip revoking it specifically.
-	_ = currentRefreshHash
-	if err := a.revokeAllCredentials(ctx, userID); err != nil {
-		return fmt.Errorf("app: change password: logout all: %w", err)
+	// Revoke every other session; the caller's own survives.
+	if err := a.revokeOtherCredentials(ctx, userID, currentRefreshToken); err != nil {
+		return fmt.Errorf("app: change password: logout others: %w", err)
 	}
 	return nil
 }

@@ -207,15 +207,19 @@ func (s *Store) FindOTTByHash(ctx context.Context, hash string, kind auth.OTTKin
 
 // MarkOTTUsed implements auth.OTTStore.
 func (s *Store) MarkOTTUsed(ctx context.Context, id string) error {
-	if err := s.q.MarkOTTUsed(ctx, id); err != nil {
+	n, err := s.q.MarkOTTUsed(ctx, id)
+	if err != nil {
 		return fmt.Errorf("postgres: mark OTT used: %w", err)
+	}
+	if n == 0 {
+		return auth.ErrTokenUsed
 	}
 	return nil
 }
 
-// SaveBackupCodes implements auth.BackupCodeStore. Each hash is inserted as a
-// separate row within a single transaction; a UUID v7 primary key is generated
-// per row in Go.
+// SaveBackupCodes implements auth.BackupCodeStore. Any existing codes for the
+// user are deleted and each hash is inserted as a separate row, all within a
+// single transaction; a UUID v7 primary key is generated per row in Go.
 func (s *Store) SaveBackupCodes(ctx context.Context, userID string, hashes []string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -224,6 +228,9 @@ func (s *Store) SaveBackupCodes(ctx context.Context, userID string, hashes []str
 	defer tx.Rollback(ctx) //nolint:errcheck
 
 	q := s.q.WithTx(tx)
+	if err := q.DeleteBackupCodesForUser(ctx, userID); err != nil {
+		return fmt.Errorf("postgres: clear old backup codes: %w", err)
+	}
 	for _, hash := range hashes {
 		id, err := uuid.NewV7()
 		if err != nil {
@@ -257,8 +264,12 @@ func (s *Store) FindBackupCodeByHash(ctx context.Context, userID, hash string) (
 
 // MarkBackupCodeUsed implements auth.BackupCodeStore.
 func (s *Store) MarkBackupCodeUsed(ctx context.Context, id string) error {
-	if err := s.q.MarkBackupCodeUsed(ctx, id); err != nil {
+	n, err := s.q.MarkBackupCodeUsed(ctx, id)
+	if err != nil {
 		return fmt.Errorf("postgres: mark backup code used: %w", err)
+	}
+	if n == 0 {
+		return auth.ErrBackupCodeInvalid
 	}
 	return nil
 }
