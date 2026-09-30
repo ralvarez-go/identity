@@ -10,9 +10,9 @@ require (
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/pquerna/otp v1.5.0
 	github.com/pressly/goose/v3 v3.28.0
-	github.com/ralvarezdev/email v0.2.0
-	github.com/ralvarezdev/pgkit v0.6.0
-	github.com/ralvarezdev/ratelimit v0.3.0
+	github.com/ralvarezdev/email v0.3.0
+	github.com/ralvarezdev/pgkit v0.7.0
+	github.com/ralvarezdev/ratelimit v0.4.0
 	github.com/valkey-io/valkey-go v1.0.76
 	golang.org/x/crypto v0.55.0
 )
