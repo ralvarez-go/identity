@@ -16,26 +16,27 @@ const rotateRefreshToken = `-- name: RotateRefreshToken :execresult
 WITH revoked AS (
     UPDATE refresh_tokens AS rt
        SET revoked_at = now()
-     WHERE rt.hash        = $9
+     WHERE rt.hash        = $10
        AND rt.revoked_at IS NULL
      RETURNING rt.id
 )
-INSERT INTO refresh_tokens (id, user_id, rotated_from_id, hash, user_agent, ip, created_at, expires_at, last_used_at)
+INSERT INTO refresh_tokens (id, user_id, rotated_from_id, hash, user_agent, ip, created_at, expires_at, last_used_at, session_started_at)
 SELECT $1, $2, $3, $4,
-       $5, $6, $7, $8, now()
+       $5, $6, $7, $8, now(), $9
  WHERE EXISTS (SELECT 1 FROM revoked)
 `
 
 type RotateRefreshTokenParams struct {
-	ID            string
-	UserID        string
-	RotatedFromID pgtype.UUID
-	Hash          string
-	UserAgent     string
-	Ip            string
-	CreatedAt     pgtype.Timestamptz
-	ExpiresAt     pgtype.Timestamptz
-	OldHash       string
+	ID               string
+	UserID           string
+	RotatedFromID    pgtype.UUID
+	Hash             string
+	UserAgent        string
+	Ip               string
+	CreatedAt        pgtype.Timestamptz
+	ExpiresAt        pgtype.Timestamptz
+	SessionStartedAt pgtype.Timestamptz
+	OldHash          string
 }
 
 // Atomically revoke the old refresh token and insert the new one.
@@ -53,6 +54,7 @@ func (q *Queries) RotateRefreshToken(ctx context.Context, arg RotateRefreshToken
 		arg.Ip,
 		arg.CreatedAt,
 		arg.ExpiresAt,
+		arg.SessionStartedAt,
 		arg.OldHash,
 	)
 }

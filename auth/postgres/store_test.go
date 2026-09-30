@@ -301,3 +301,61 @@ func TestSessions_LastUsedAtFallsBackToCreatedAtThenTracksRotation(t *testing.T)
 		t.Errorf("rotated LastUsedAt = %v, want a recent time (created_at is %v)", sessions[0].LastUsedAt, created)
 	}
 }
+
+func TestRefreshToken_RotatedFlagAndSessionStart(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, tx := newTestStore(t)
+	userID := insertTestUser(t, tx)
+	created := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
+
+	first := auth.RefreshToken{
+		ID: uuid.NewString(), UserID: userID, Hash: "hash-" + uuid.NewString(),
+		CreatedAt: created, ExpiresAt: created.Add(24 * time.Hour),
+	}
+	if err := store.SaveRefreshToken(ctx, first); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	got, err := store.FindRefreshTokenByHash(ctx, first.Hash)
+	if err != nil {
+		t.Fatalf("find: %v", err)
+	}
+	if got.Rotated || !got.SessionStartedAt.Equal(created) {
+		t.Errorf(
+			"fresh token: Rotated=%v SessionStartedAt=%v, want false and created_at",
+			got.Rotated,
+			got.SessionStartedAt,
+		)
+	}
+
+	// A token revoked by logout has no child: not Rotated.
+	if err = store.RevokeRefreshToken(ctx, first.ID); err != nil {
+		t.Fatalf("revoke: %v", err)
+	}
+	if got, _ = store.FindRefreshTokenByHash(ctx, first.Hash); got.Rotated {
+		t.Error("explicitly revoked token must not report Rotated")
+	}
+
+	second := auth.RefreshToken{
+		ID: uuid.NewString(), UserID: userID, Hash: "hash-" + uuid.NewString(),
+		CreatedAt: time.Now().UTC(), ExpiresAt: created.Add(48 * time.Hour),
+		RotatedFromID: &first.ID, SessionStartedAt: created,
+	}
+	third := second
+	third.ID, third.Hash = uuid.NewString(), "hash-"+uuid.NewString()
+	if err = store.SaveRefreshToken(ctx, second); err != nil {
+		t.Fatalf("save second: %v", err)
+	}
+	third.RotatedFromID = &second.ID
+	if err = store.RotateRefreshToken(ctx, second.Hash, third); err != nil {
+		t.Fatalf("rotate: %v", err)
+	}
+	got, _ = store.FindRefreshTokenByHash(ctx, second.Hash)
+	if !got.Rotated {
+		t.Error("rotated token must report Rotated")
+	}
+	got, _ = store.FindRefreshTokenByHash(ctx, third.Hash)
+	if !got.SessionStartedAt.Equal(created) {
+		t.Errorf("session start not carried across rotation: %v, want %v", got.SessionStartedAt, created)
+	}
+}

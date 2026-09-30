@@ -82,14 +82,15 @@ func (s *Store) RevokeAllAccessTokens(ctx context.Context, userID string) error 
 // SaveRefreshToken implements auth.RefreshTokenStore.
 func (s *Store) SaveRefreshToken(ctx context.Context, t auth.RefreshToken) error {
 	if err := s.q.SaveRefreshToken(ctx, adb.SaveRefreshTokenParams{
-		ID:            t.ID,
-		UserID:        t.UserID,
-		RotatedFromID: pgkit.OptUUID(t.RotatedFromID),
-		Hash:          t.Hash,
-		UserAgent:     t.UserAgent,
-		Ip:            t.IP,
-		CreatedAt:     pgkit.Timestamptz(t.CreatedAt),
-		ExpiresAt:     pgkit.Timestamptz(t.ExpiresAt),
+		ID:               t.ID,
+		UserID:           t.UserID,
+		RotatedFromID:    pgkit.OptUUID(t.RotatedFromID),
+		Hash:             t.Hash,
+		UserAgent:        t.UserAgent,
+		Ip:               t.IP,
+		CreatedAt:        pgkit.Timestamptz(t.CreatedAt),
+		ExpiresAt:        pgkit.Timestamptz(t.ExpiresAt),
+		SessionStartedAt: optTime(t.SessionStartedAt),
 	}); err != nil {
 		return fmt.Errorf("postgres: save refresh token: %w", err)
 	}
@@ -112,7 +113,18 @@ func (s *Store) FindRefreshTokenByHash(ctx context.Context, hash string) (auth.R
 		CreatedAt:     row.CreatedAt.Time,
 		ExpiresAt:     row.ExpiresAt.Time,
 		RevokedAt:     pgkit.TimePtr(row.RevokedAt),
+
+		SessionStartedAt: row.SessionStartedAt.Time,
+		Rotated:          row.Rotated,
 	}, nil
+}
+
+// optTime maps the zero time to SQL NULL.
+func optTime(t time.Time) pgtype.Timestamptz {
+	if t.IsZero() {
+		return pgtype.Timestamptz{}
+	}
+	return pgkit.Timestamptz(t)
 }
 
 // RevokeRefreshToken implements auth.RefreshTokenStore.
@@ -156,15 +168,16 @@ func (s *Store) ListSessionsByUser(ctx context.Context, userID string) ([]auth.S
 // affected means the old token was already revoked, indicating token reuse.
 func (s *Store) RotateRefreshToken(ctx context.Context, oldHash string, newToken auth.RefreshToken) error {
 	tag, err := s.q.RotateRefreshToken(ctx, adb.RotateRefreshTokenParams{
-		OldHash:       oldHash,
-		ID:            newToken.ID,
-		UserID:        newToken.UserID,
-		RotatedFromID: pgkit.OptUUID(newToken.RotatedFromID),
-		Hash:          newToken.Hash,
-		UserAgent:     newToken.UserAgent,
-		Ip:            newToken.IP,
-		CreatedAt:     pgkit.Timestamptz(newToken.CreatedAt),
-		ExpiresAt:     pgkit.Timestamptz(newToken.ExpiresAt),
+		OldHash:          oldHash,
+		ID:               newToken.ID,
+		UserID:           newToken.UserID,
+		RotatedFromID:    pgkit.OptUUID(newToken.RotatedFromID),
+		Hash:             newToken.Hash,
+		UserAgent:        newToken.UserAgent,
+		Ip:               newToken.IP,
+		CreatedAt:        pgkit.Timestamptz(newToken.CreatedAt),
+		ExpiresAt:        pgkit.Timestamptz(newToken.ExpiresAt),
+		SessionStartedAt: optTime(newToken.SessionStartedAt),
 	})
 	if err != nil {
 		return fmt.Errorf("postgres: rotate refresh token: %w", err)

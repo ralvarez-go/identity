@@ -11,7 +11,7 @@ WITH revoked AS (
        AND rt.revoked_at IS NULL
      RETURNING rt.id
 )
-INSERT INTO refresh_tokens (id, user_id, rotated_from_id, hash, user_agent, ip, created_at, expires_at, last_used_at)
+INSERT INTO refresh_tokens (id, user_id, rotated_from_id, hash, user_agent, ip, created_at, expires_at, last_used_at, session_started_at)
 SELECT sqlc.arg(id), sqlc.arg(user_id), sqlc.arg(rotated_from_id), sqlc.arg(hash),
-       sqlc.arg(user_agent), sqlc.arg(ip), sqlc.arg(created_at), sqlc.arg(expires_at), now()
+       sqlc.arg(user_agent), sqlc.arg(ip), sqlc.arg(created_at), sqlc.arg(expires_at), now(), sqlc.narg(session_started_at)
  WHERE EXISTS (SELECT 1 FROM revoked);

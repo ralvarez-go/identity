@@ -12,24 +12,30 @@ import (
 )
 
 const findRefreshTokenByHash = `-- name: FindRefreshTokenByHash :one
-SELECT id, user_id, rotated_from_id, hash, user_agent, ip,
-       created_at, expires_at, revoked_at
-  FROM refresh_tokens
- WHERE hash = $1
+SELECT rt.id, rt.user_id, rt.rotated_from_id, rt.hash, rt.user_agent, rt.ip,
+       rt.created_at, rt.expires_at, rt.revoked_at,
+       COALESCE(rt.session_started_at, rt.created_at)::timestamptz AS session_started_at,
+       EXISTS (SELECT 1 FROM refresh_tokens c WHERE c.rotated_from_id = rt.id) AS rotated
+  FROM refresh_tokens rt
+ WHERE rt.hash = $1
 `
 
 type FindRefreshTokenByHashRow struct {
-	ID            string
-	UserID        string
-	RotatedFromID pgtype.UUID
-	Hash          string
-	UserAgent     string
-	Ip            string
-	CreatedAt     pgtype.Timestamptz
-	ExpiresAt     pgtype.Timestamptz
-	RevokedAt     pgtype.Timestamptz
+	ID               string
+	UserID           string
+	RotatedFromID    pgtype.UUID
+	Hash             string
+	UserAgent        string
+	Ip               string
+	CreatedAt        pgtype.Timestamptz
+	ExpiresAt        pgtype.Timestamptz
+	RevokedAt        pgtype.Timestamptz
+	SessionStartedAt pgtype.Timestamptz
+	Rotated          bool
 }
 
+// rotated reports whether a successor token was issued from this one, which is
+// what separates a replayed (stolen) token from one revoked by logout.
 func (q *Queries) FindRefreshTokenByHash(ctx context.Context, hash string) (FindRefreshTokenByHashRow, error) {
 	row := q.db.QueryRow(ctx, findRefreshTokenByHash, hash)
 	var i FindRefreshTokenByHashRow
@@ -43,6 +49,8 @@ func (q *Queries) FindRefreshTokenByHash(ctx context.Context, hash string) (Find
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.RevokedAt,
+		&i.SessionStartedAt,
+		&i.Rotated,
 	)
 	return i, err
 }

@@ -26,6 +26,10 @@ type Credential struct {
 // and callers never inspect it, only persist and return it unchanged (e.g. in
 // a session or short-lived cache) between the two calls.
 type RegistrationCeremony struct {
+	// ID identifies the ceremony in a CeremonyStore. It is set by
+	// BeginWebAuthnRegistration only when a CeremonyStore is configured and
+	// must be passed back unchanged to FinishWebAuthnRegistration.
+	ID     string
 	UserID string
 	State  []byte
 }
@@ -33,6 +37,8 @@ type RegistrationCeremony struct {
 // LoginCeremony holds the state for a WebAuthn login ceremony, persisted
 // between BeginWebAuthnLogin and FinishWebAuthnLogin.
 type LoginCeremony struct {
+	// ID identifies the ceremony in a CeremonyStore (see RegistrationCeremony.ID).
+	ID     string
 	UserID string
 	State  []byte
 }

@@ -41,6 +41,22 @@ var (
 	// attestation/assertion signatures. Callers map it to a single 400/401 —
 	// the FIDO2-level distinction is not actionable for the end user.
 	ErrWebAuthnVerificationFailed = errors.New("auth: webauthn ceremony verification failed")
+
+	// ErrWebAuthnCloneDetected is joined with ErrWebAuthnVerificationFailed
+	// when the authenticator reports a sign-count regression (clone warning).
+	ErrWebAuthnCloneDetected = errors.New("auth: webauthn authenticator may be cloned")
+
+	// ErrTooManyCredentials is returned when registering another WebAuthn
+	// credential would exceed Config.MaxCredentialsPerUser.
+	ErrTooManyCredentials = errors.New("auth: too many webauthn credentials")
+
+	// ErrPasswordTooLong is returned when a password exceeds MaxPasswordBytes
+	// (the bcrypt input limit) instead of surfacing a hasher failure.
+	ErrPasswordTooLong = errors.New("auth: password too long")
+
+	// ErrUnsupported is returned by optional Service operations whose backing
+	// port does not implement the required optional interface.
+	ErrUnsupported = errors.New("auth: operation not supported by the configured ports")
 )
 
 // UserIdentity is auth's narrow view of a user — NOT user.User.
@@ -102,12 +118,20 @@ type RefreshToken struct {
 	ExpiresAt     time.Time
 	RevokedAt     *time.Time
 	RotatedFromID *string
-	ID            string
-	UserID        string
-	Raw           string // transient — never persisted
-	Hash          string // SHA-256(Raw)
-	UserAgent     string
-	IP            string
+	// SessionStartedAt is when the session's first token was issued, carried
+	// across rotations so Config.MaxSessionAge can be enforced. Zero means
+	// "unknown": readers fall back to CreatedAt.
+	SessionStartedAt time.Time
+	ID               string
+	UserID           string
+	Raw              string // transient — never persisted
+	Hash             string // SHA-256(Raw)
+	UserAgent        string
+	IP               string
+	// Rotated is set by stores on read when a child token was issued from
+	// this one by rotation. A revoked token is only evidence of theft when it
+	// was rotated; one revoked by logout has no child.
+	Rotated bool
 }
 
 // Session is the safe, user-facing projection of an active RefreshToken,
@@ -155,9 +179,13 @@ type (
 	// (via Authenticator.StoreBackupCodes) before the setup can be activated.
 	// BackupCodes contains the raw codes shown once to the user.
 	TOTPSetup struct {
-		Secret      string
-		QRURL       string
-		BackupCodes []string // raw codes — show once, never store raw
+		Secret string
+		// SealedSecret is the value to persist as the user's TOTP secret. It
+		// equals Secret unless a SecretBox is configured, in which case it is
+		// the encrypted form. Secret itself is only for display/QR.
+		SealedSecret string
+		QRURL        string
+		BackupCodes  []string // raw codes — show once, never store raw
 	}
 
 	// Role is an RBAC role entity identified by a human-readable code.

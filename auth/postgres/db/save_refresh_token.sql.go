@@ -12,20 +12,22 @@ import (
 )
 
 const saveRefreshToken = `-- name: SaveRefreshToken :exec
-INSERT INTO refresh_tokens (id, user_id, rotated_from_id, hash, user_agent, ip, created_at, expires_at)
+INSERT INTO refresh_tokens (id, user_id, rotated_from_id, hash, user_agent, ip, created_at, expires_at, session_started_at)
 VALUES ($1, $2, $3, $4,
-        $5, $6, $7, $8)
+        $5, $6, $7, $8,
+        $9)
 `
 
 type SaveRefreshTokenParams struct {
-	ID            string
-	UserID        string
-	RotatedFromID pgtype.UUID
-	Hash          string
-	UserAgent     string
-	Ip            string
-	CreatedAt     pgtype.Timestamptz
-	ExpiresAt     pgtype.Timestamptz
+	ID               string
+	UserID           string
+	RotatedFromID    pgtype.UUID
+	Hash             string
+	UserAgent        string
+	Ip               string
+	CreatedAt        pgtype.Timestamptz
+	ExpiresAt        pgtype.Timestamptz
+	SessionStartedAt pgtype.Timestamptz
 }
 
 func (q *Queries) SaveRefreshToken(ctx context.Context, arg SaveRefreshTokenParams) error {
@@ -38,6 +40,7 @@ func (q *Queries) SaveRefreshToken(ctx context.Context, arg SaveRefreshTokenPara
 		arg.Ip,
 		arg.CreatedAt,
 		arg.ExpiresAt,
+		arg.SessionStartedAt,
 	)
 	return err
 }

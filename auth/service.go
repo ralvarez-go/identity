@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -28,8 +29,29 @@ type Config struct {
 	PermCacheTTL time.Duration
 
 	// PasswordMinLen is the minimum acceptable password length enforced by
-	// ValidatePasswordPolicy. Zero disables the check.
+	// ValidatePasswordPolicy. Zero selects DefaultPasswordMinLen; a negative
+	// value disables the minimum check.
 	PasswordMinLen int
+
+	// MaxTwoFAAttempts is the number of wrong second-factor codes tolerated
+	// per user before the pre-auth token is deleted. Zero selects
+	// DefaultMaxTwoFAAttempts. Counting needs an AttemptLimiter that also
+	// implements AttemptCounter; otherwise the limiter's own threshold applies.
+	MaxTwoFAAttempts int
+
+	// MaxSessionAge caps how long a session may keep rotating refresh tokens,
+	// measured from the session's first token. Zero means unlimited. Sessions
+	// that predate the session_started_at column are measured from their
+	// latest token (nothing is backfilled).
+	MaxSessionAge time.Duration
+
+	// MaxCredentialsPerUser caps registered WebAuthn credentials per user.
+	// Zero means unlimited.
+	MaxCredentialsPerUser int
+
+	// CeremonyTTL is how long a WebAuthn ceremony lives in a CeremonyStore.
+	// Zero selects DefaultCeremonyTTL. Ignored without a CeremonyStore.
+	CeremonyTTL time.Duration
 }
 
 // CredentialAuthenticator exchanges credentials for either a token pair or a
@@ -307,10 +329,20 @@ type Service struct {
 	totp        TOTPPort
 	credentials CredentialStore
 	webauthn    WebAuthnPort
+	replay      TOTPReplayGuard
+	invalidator PermCacheInvalidator
+	counter     AttemptCounter
+	ceremonies  CeremonyStore
+	box         SecretBox
+	dummy       *dummyVerifier
 	cfg         Config
 }
 
-// NewService constructs a Service with all required ports injected.
+// NewService constructs a Service with all required ports injected. Zero
+// Config fields take their documented defaults. Optional capabilities are
+// discovered by type assertion: TOTPReplayGuard on preAuth,
+// PermCacheInvalidator on permCache, AttemptCounter on limiter; the rest come
+// from WithExtensions.
 func NewService(
 	access AccessTokenStore,
 	refresh RefreshTokenStore,
@@ -330,7 +362,7 @@ func NewService(
 	webauthn WebAuthnPort,
 	cfg Config,
 ) *Service {
-	return &Service{
+	svc := &Service{
 		access:      access,
 		refresh:     refresh,
 		otts:        otts,
@@ -347,11 +379,21 @@ func NewService(
 		totp:        totp,
 		credentials: credentials,
 		webauthn:    webauthn,
-		cfg:         cfg,
+		dummy:       &dummyVerifier{},
+		cfg:         cfg.withDefaults(),
 	}
+	svc.replay, _ = preAuth.(TOTPReplayGuard)
+	svc.invalidator, _ = permCache.(PermCacheInvalidator)
+	svc.counter, _ = limiter.(AttemptCounter)
+	return svc
 }
 
 // Authenticate implements Authenticator.
+//
+// Ordering: the account's Disabled/Verified state is evaluated only after the
+// password check, and the unknown-email path spends a dummy hash verification,
+// so neither the returned error nor the response time reveals whether an
+// email is registered or what state it is in to a caller without the password.
 func (s *Service) Authenticate(ctx context.Context, email, password string, device DeviceInfo) (AuthResult, error) {
 	if err := s.limiter.Check(ctx, email); err != nil {
 		return AuthResult{}, fmt.Errorf("auth: check attempts: %w", err)
@@ -361,21 +403,19 @@ func (s *Service) Authenticate(ctx context.Context, email, password string, devi
 	if err != nil {
 		_ = s.limiter.RecordFailure(ctx, email)
 		if errors.Is(err, ErrNotFound) {
+			s.dummyVerify(password)
 			return AuthResult{}, ErrInvalidCredentials
 		}
 		return AuthResult{}, fmt.Errorf("auth: find by email: %w", err)
 	}
 
-	if identity.Disabled {
-		return AuthResult{}, ErrUserInactive
-	}
-	if !identity.Verified {
-		return AuthResult{}, ErrUserInactive
-	}
-
 	if verifyErr := s.hasher.Verify(password, identity.PasswordHash); verifyErr != nil {
 		_ = s.limiter.RecordFailure(ctx, email)
 		return AuthResult{}, ErrInvalidCredentials
+	}
+
+	if identity.Disabled || !identity.Verified {
+		return AuthResult{}, ErrUserInactive
 	}
 
 	_ = s.limiter.Reset(ctx, email)
@@ -395,7 +435,55 @@ func (s *Service) Authenticate(ctx context.Context, email, password string, devi
 	return AuthResult{Pair: &pair, User: userInfoFrom(identity)}, nil
 }
 
+// dummyVerify burns one password verification to equalize timing.
+func (s *Service) dummyVerify(password string) {
+	d := s.dummy
+	if d == nil {
+		d = &dummyVerifier{}
+	}
+	d.verify(s.hasher, password)
+}
+
+// twoFALocked reports ErrLockedOut when the user's second-factor attempts are
+// exhausted, by the limiter's threshold or by MaxTwoFAAttempts when countable.
+func (s *Service) twoFALocked(ctx context.Context, key string) error {
+	if err := s.limiter.Check(ctx, key); err != nil {
+		return fmt.Errorf("auth: check 2fa attempts: %w", err)
+	}
+	if s.counter == nil {
+		return nil
+	}
+	n, err := s.counter.Attempts(ctx, key)
+	if err != nil {
+		return fmt.Errorf("auth: count 2fa attempts: %w", err)
+	}
+	if n >= s.maxTwoFAAttempts() {
+		return ErrLockedOut
+	}
+	return nil
+}
+
+func (s *Service) maxTwoFAAttempts() int {
+	if s.cfg.MaxTwoFAAttempts <= 0 {
+		return DefaultMaxTwoFAAttempts
+	}
+	return s.cfg.MaxTwoFAAttempts
+}
+
+// failTwoFA records a wrong code and destroys the pre-auth token once the
+// user's attempts are exhausted.
+func (s *Service) failTwoFA(ctx context.Context, key, preAuthToken string) {
+	_ = s.limiter.RecordFailure(ctx, key)
+	if errors.Is(s.twoFALocked(ctx, key), ErrLockedOut) {
+		_ = s.preAuth.Delete(ctx, preAuthToken)
+	}
+}
+
 // CompleteTwoFA implements Authenticator.
+//
+// Wrong codes are limited per user (limiter key "2fa:<userID>", see
+// Config.MaxTwoFAAttempts); when the limit is hit the pre-auth token is
+// deleted. With a TOTPReplayGuard a TOTP code is accepted once.
 func (s *Service) CompleteTwoFA(ctx context.Context, preAuthToken, code string, device DeviceInfo) (AuthResult, error) {
 	userID, ok, err := s.preAuth.Get(ctx, preAuthToken)
 	if err != nil {
@@ -405,21 +493,40 @@ func (s *Service) CompleteTwoFA(ctx context.Context, preAuthToken, code string, 
 		return AuthResult{}, ErrTokenInvalid
 	}
 
+	limitKey := twoFAKeyPrefix + userID
+	if lockErr := s.twoFALocked(ctx, limitKey); lockErr != nil {
+		if errors.Is(lockErr, ErrLockedOut) {
+			_ = s.preAuth.Delete(ctx, preAuthToken)
+		}
+		return AuthResult{}, lockErr
+	}
+
 	identity, err := s.lookup.FindByID(ctx, userID)
 	if err != nil {
 		return AuthResult{}, fmt.Errorf("auth: find by id: %w", err)
 	}
 
-	validTOTP := identity.TOTPEnabled && s.totp.ValidateCode(identity.TOTPSecret, code)
+	validTOTP := false
+	if identity.TOTPEnabled {
+		validTOTP, err = s.VerifyTOTPCode(ctx, userID, identity.TOTPSecret, code)
+		if err != nil {
+			return AuthResult{}, err
+		}
+	}
 	if !validTOTP {
 		if err = s.ValidateBackupCode(ctx, userID, code); err != nil {
-			return AuthResult{}, ErrTOTPInvalid
+			if errors.Is(err, ErrBackupCodeInvalid) {
+				s.failTwoFA(ctx, limitKey, preAuthToken)
+				return AuthResult{}, ErrTOTPInvalid
+			}
+			return AuthResult{}, err
 		}
 	}
 
 	if err = s.preAuth.Delete(ctx, preAuthToken); err != nil {
 		return AuthResult{}, fmt.Errorf("auth: consume pre-auth: %w", err)
 	}
+	_ = s.limiter.Reset(ctx, limitKey)
 
 	pair, err := s.IssueTokenPair(ctx, userID, device)
 	if err != nil {
@@ -453,15 +560,46 @@ func (s *Service) ValidateAccess(ctx context.Context, raw string) (Claims, error
 }
 
 // Refresh implements Authenticator.
+//
+// A revoked token presented here is treated as theft (ErrTokenReuse, every
+// session of the user revoked) only when it was already rotated into a child.
+// A token revoked explicitly (Logout, RevokeSession, LogoutOthers) returns
+// ErrTokenRevoked and leaves the user's other sessions alone. The account is
+// re-checked, so disabled or unverified users get ErrUserInactive.
 func (s *Service) Refresh(ctx context.Context, rawRefresh string, device DeviceInfo) (TokenPair, error) {
 	oldHash := HashToken(rawRefresh)
 
 	old, err := s.refresh.FindRefreshTokenByHash(ctx, oldHash)
 	if err != nil {
-		return TokenPair{}, ErrTokenInvalid
+		if errors.Is(err, ErrNotFound) {
+			return TokenPair{}, ErrTokenInvalid
+		}
+		return TokenPair{}, fmt.Errorf("auth: find refresh token: %w", err)
+	}
+	if old.RevokedAt != nil {
+		return TokenPair{}, s.revokedRefreshErr(ctx, old)
 	}
 	if time.Now().After(old.ExpiresAt) {
 		return TokenPair{}, ErrTokenExpired
+	}
+	started := old.SessionStartedAt
+	if started.IsZero() {
+		started = old.CreatedAt
+	}
+	if s.cfg.MaxSessionAge > 0 && !started.IsZero() && time.Since(started) > s.cfg.MaxSessionAge {
+		_ = s.refresh.RevokeRefreshToken(ctx, old.ID)
+		return TokenPair{}, ErrTokenExpired
+	}
+
+	identity, err := s.lookup.FindByID(ctx, old.UserID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return TokenPair{}, ErrTokenInvalid
+		}
+		return TokenPair{}, fmt.Errorf("auth: find by id: %w", err)
+	}
+	if identity.Disabled || !identity.Verified {
+		return TokenPair{}, ErrUserInactive
 	}
 
 	newAccess, err := s.issuer.IssueAccess(ctx, old.UserID, Claims{Subject: old.UserID, UserID: old.UserID})
@@ -474,11 +612,17 @@ func (s *Service) Refresh(ctx context.Context, rawRefresh string, device DeviceI
 		return TokenPair{}, fmt.Errorf("auth: issue refresh: %w", err)
 	}
 	newRT.RotatedFromID = &old.ID
+	newRT.SessionStartedAt = started
 
 	if err := s.refresh.RotateRefreshToken(ctx, oldHash, newRT); err != nil {
 		if errors.Is(err, ErrTokenReuse) {
-			_ = s.refresh.RevokeAllRefreshTokens(ctx, old.UserID)
-			_ = s.access.RevokeAllAccessTokens(ctx, old.UserID)
+			// Lost a race: re-read to tell a concurrent rotation (theft
+			// signal) from a concurrent explicit revoke.
+			cur, findErr := s.refresh.FindRefreshTokenByHash(ctx, oldHash)
+			if findErr == nil && !cur.Rotated {
+				return TokenPair{}, ErrTokenRevoked
+			}
+			s.revokeFamily(ctx, old.UserID)
 		}
 		return TokenPair{}, fmt.Errorf("auth: rotate token: %w", err)
 	}
@@ -488,6 +632,21 @@ func (s *Service) Refresh(ctx context.Context, rawRefresh string, device DeviceI
 	}
 
 	return TokenPair{Access: newAccess.Raw, Refresh: newRT.Raw}, nil
+}
+
+// revokedRefreshErr classifies a presented revoked refresh token.
+func (s *Service) revokedRefreshErr(ctx context.Context, old RefreshToken) error {
+	if !old.Rotated {
+		return ErrTokenRevoked
+	}
+	s.revokeFamily(ctx, old.UserID)
+	return fmt.Errorf("auth: rotate token: %w", ErrTokenReuse)
+}
+
+// revokeFamily is the token-theft response: drop every session of the user.
+func (s *Service) revokeFamily(ctx context.Context, userID string) {
+	_ = s.refresh.RevokeAllRefreshTokens(ctx, userID)
+	_ = s.access.RevokeAllAccessTokens(ctx, userID)
 }
 
 // IssueTokenPair implements Authenticator.
@@ -630,6 +789,9 @@ func (s *Service) RevokeSession(ctx context.Context, userID, sessionID string) e
 
 // HashPassword implements Authenticator.
 func (s *Service) HashPassword(plain string) (string, error) {
+	if len(plain) > MaxPasswordBytes {
+		return "", ErrPasswordTooLong
+	}
 	h, err := s.hasher.Hash(plain)
 	if err != nil {
 		return "", fmt.Errorf("auth: hash password: %w", err)
@@ -654,6 +816,9 @@ func (s *Service) NeedsRehash(hash string) bool {
 func (s *Service) ValidatePasswordPolicy(plain string) error {
 	if len(plain) < s.cfg.PasswordMinLen {
 		return ErrPasswordTooShort(s.cfg.PasswordMinLen)
+	}
+	if len(plain) > MaxPasswordBytes {
+		return ErrPasswordTooLong
 	}
 	return nil
 }
@@ -703,16 +868,42 @@ func (s *Service) ConsumeOTT(ctx context.Context, raw string, kind OTTKind) (str
 	return t.UserID, nil
 }
 
-// StoreBackupCodes implements Authenticator.
+// StoreBackupCodes implements Authenticator. Codes are hashed in their
+// normalized form (see normalizeBackupCode).
 func (s *Service) StoreBackupCodes(ctx context.Context, userID string, rawCodes []string) error {
 	hashes := make([]string, len(rawCodes))
 	for i, code := range rawCodes {
-		hashes[i] = HashToken(code)
+		hashes[i] = HashToken(normalizeBackupCode(code))
 	}
 	if err := s.backup.SaveBackupCodes(ctx, userID, hashes); err != nil {
 		return fmt.Errorf("auth: save backup codes: %w", err)
 	}
 	return nil
+}
+
+// normalizeBackupCode upper-cases code and strips hyphens and spaces so
+// "abcd-efgh" matches "ABCDEFGH".
+func normalizeBackupCode(code string) string {
+	return strings.ToUpper(strings.NewReplacer("-", "", " ", "").Replace(strings.TrimSpace(code)))
+}
+
+// RegenerateBackupCodes implements BackupCodeRegenerator.
+func (s *Service) RegenerateBackupCodes(ctx context.Context, userID string) ([]string, error) {
+	identity, err := s.lookup.FindByID(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("auth: find by id: %w", err)
+	}
+	if !identity.TOTPEnabled {
+		return nil, ErrTOTPNotEnabled
+	}
+	codes, err := s.totp.GenerateBackupCodes(DefaultBackupCodeCount)
+	if err != nil {
+		return nil, fmt.Errorf("auth: generate backup codes: %w", err)
+	}
+	if storeErr := s.StoreBackupCodes(ctx, userID, codes); storeErr != nil {
+		return nil, storeErr
+	}
+	return codes, nil
 }
 
 // DeleteBackupCodes implements Authenticator.
@@ -724,13 +915,13 @@ func (s *Service) DeleteBackupCodes(ctx context.Context, userID string) error {
 }
 
 // ValidateBackupCode implements Authenticator.
+//
+// The code is normalized (case, hyphens, spaces) before hashing; the raw form
+// is tried as well so hashes stored before normalization stay valid.
 func (s *Service) ValidateBackupCode(ctx context.Context, userID, code string) error {
-	bc, err := s.backup.FindBackupCodeByHash(ctx, userID, HashToken(code))
+	bc, err := s.findBackupCode(ctx, userID, code)
 	if err != nil {
-		if errors.Is(err, ErrNotFound) {
-			return ErrBackupCodeInvalid
-		}
-		return fmt.Errorf("auth: find backup code: %w", err)
+		return err
 	}
 	if bc.UsedAt != nil {
 		return ErrBackupCodeInvalid
@@ -742,6 +933,24 @@ func (s *Service) ValidateBackupCode(ctx context.Context, userID, code string) e
 		return fmt.Errorf("auth: mark backup code used: %w", err)
 	}
 	return nil
+}
+
+// findBackupCode looks up code by its normalized hash, then by its literal one.
+func (s *Service) findBackupCode(ctx context.Context, userID, code string) (BackupCode, error) {
+	forms := []string{normalizeBackupCode(code)}
+	if forms[0] != code {
+		forms = append(forms, code)
+	}
+	for _, form := range forms {
+		bc, err := s.backup.FindBackupCodeByHash(ctx, userID, HashToken(form))
+		if err == nil {
+			return bc, nil
+		}
+		if !errors.Is(err, ErrNotFound) {
+			return BackupCode{}, fmt.Errorf("auth: find backup code: %w", err)
+		}
+	}
+	return BackupCode{}, ErrBackupCodeInvalid
 }
 
 // CheckAttempts implements Authenticator.
@@ -795,6 +1004,19 @@ func (s *Service) InvalidatePermCache(ctx context.Context, userID string) error 
 	return nil
 }
 
+// InvalidateAllPermCache implements PermCacheAllInvalidator. It returns
+// ErrUnsupported when the PermCachePort cannot drop everything (does not
+// implement PermCacheInvalidator). Best-effort: see PermCacheAllInvalidator.
+func (s *Service) InvalidateAllPermCache(ctx context.Context) error {
+	if s.invalidator == nil {
+		return ErrUnsupported
+	}
+	if err := s.invalidator.InvalidateAll(ctx); err != nil {
+		return fmt.Errorf("auth: invalidate all perm cache: %w", err)
+	}
+	return nil
+}
+
 // GenerateTOTPSetup implements Authenticator.
 func (s *Service) GenerateTOTPSetup(_ context.Context, accountName string) (TOTPSetup, error) {
 	secret, qrURL, err := s.totp.GenerateKey(TOTPIssuer, accountName)
@@ -805,15 +1027,75 @@ func (s *Service) GenerateTOTPSetup(_ context.Context, accountName string) (TOTP
 	if err != nil {
 		return TOTPSetup{}, fmt.Errorf("auth: generate backup codes: %w", err)
 	}
-	return TOTPSetup{Secret: secret, QRURL: qrURL, BackupCodes: codes}, nil
+	sealed, err := s.SealTOTPSecret(secret)
+	if err != nil {
+		return TOTPSetup{}, err
+	}
+	return TOTPSetup{Secret: secret, SealedSecret: sealed, QRURL: qrURL, BackupCodes: codes}, nil
 }
 
-// ValidateTOTPCode implements Authenticator.
+// SealTOTPSecret implements TOTPSecretSealer. Without a SecretBox it returns
+// secret unchanged.
+func (s *Service) SealTOTPSecret(secret string) (string, error) {
+	if s.box == nil {
+		return secret, nil
+	}
+	sealed, err := s.box.Seal(secret)
+	if err != nil {
+		return "", fmt.Errorf("auth: seal TOTP secret: %w", err)
+	}
+	return sealedSecretPrefix + sealed, nil
+}
+
+// openTOTPSecret reverses SealTOTPSecret; unprefixed secrets are plaintext.
+func (s *Service) openTOTPSecret(stored string) (string, error) {
+	rest, sealed := strings.CutPrefix(stored, sealedSecretPrefix)
+	if !sealed {
+		return stored, nil
+	}
+	if s.box == nil {
+		return "", errors.New("auth: TOTP secret is sealed but no SecretBox is configured")
+	}
+	plain, err := s.box.Open(rest)
+	if err != nil {
+		return "", fmt.Errorf("auth: open TOTP secret: %w", err)
+	}
+	return plain, nil
+}
+
+// ValidateTOTPCode implements Authenticator. It does not apply replay
+// protection (no user is known); use VerifyTOTPCode for that. An undecryptable
+// sealed secret validates as false.
 func (s *Service) ValidateTOTPCode(secret, code string) bool {
-	return s.totp.ValidateCode(secret, code)
+	plain, err := s.openTOTPSecret(secret)
+	if err != nil {
+		return false
+	}
+	return s.totp.ValidateCode(plain, code)
 }
 
-// BeginWebAuthnRegistration implements Authenticator.
+// VerifyTOTPCode implements TOTPVerifier.
+func (s *Service) VerifyTOTPCode(ctx context.Context, userID, secret, code string) (bool, error) {
+	plain, err := s.openTOTPSecret(secret)
+	if err != nil {
+		return false, err
+	}
+	if !s.totp.ValidateCode(plain, code) {
+		return false, nil
+	}
+	if s.replay == nil {
+		return true, nil
+	}
+	claimed, err := s.replay.ClaimTOTPCode(ctx, userID, code)
+	if err != nil {
+		return false, fmt.Errorf("auth: claim TOTP code: %w", err)
+	}
+	return claimed, nil
+}
+
+// BeginWebAuthnRegistration implements Authenticator. With Config
+// .MaxCredentialsPerUser set, ErrTooManyCredentials is returned when the user
+// is at the cap; with a CeremonyStore the returned ceremony carries an ID.
 func (s *Service) BeginWebAuthnRegistration(
 	ctx context.Context,
 	userID, userName, userDisplayName string,
@@ -822,19 +1104,72 @@ func (s *Service) BeginWebAuthnRegistration(
 	if err != nil {
 		return nil, RegistrationCeremony{}, fmt.Errorf("auth: list credentials for registration: %w", err)
 	}
+	if s.atCredentialCap(len(existing)) {
+		return nil, RegistrationCeremony{}, ErrTooManyCredentials
+	}
 	options, ceremony, err := s.webauthn.BeginRegistration(userID, userName, userDisplayName, existing)
 	if err != nil {
 		return nil, RegistrationCeremony{}, fmt.Errorf("auth: begin webauthn registration: %w", err)
 	}
+	if s.ceremonies != nil {
+		ceremony.ID = ceremonyIDPrefixRegister + generateToken(TokenLength)
+		if err = s.ceremonies.SaveCeremony(
+			ctx,
+			ceremony.ID,
+			ceremony.UserID,
+			ceremony.State,
+			s.cfg.CeremonyTTL,
+		); err != nil {
+			return nil, RegistrationCeremony{}, fmt.Errorf("auth: save webauthn ceremony: %w", err)
+		}
+	}
 	return options, ceremony, nil
 }
 
-// FinishWebAuthnRegistration implements Authenticator.
+func (s *Service) atCredentialCap(n int) bool {
+	return s.cfg.MaxCredentialsPerUser > 0 && n >= s.cfg.MaxCredentialsPerUser
+}
+
+// takeCeremony consumes a stored ceremony by id, enforcing single use and the
+// expected kind prefix. Missing/expired/consumed maps to
+// ErrWebAuthnVerificationFailed.
+func (s *Service) takeCeremony(ctx context.Context, id, prefix string) (userID string, state []byte, err error) {
+	if !strings.HasPrefix(id, prefix) {
+		return "", nil, fmt.Errorf("%w: unknown ceremony", ErrWebAuthnVerificationFailed)
+	}
+	userID, state, ok, err := s.ceremonies.TakeCeremony(ctx, id)
+	if err != nil {
+		return "", nil, fmt.Errorf("auth: take webauthn ceremony: %w", err)
+	}
+	if !ok {
+		return "", nil, fmt.Errorf("%w: ceremony expired or already used", ErrWebAuthnVerificationFailed)
+	}
+	return userID, state, nil
+}
+
+// FinishWebAuthnRegistration implements Authenticator. With a CeremonyStore
+// the ceremony (state and user) is taken from the store and is single-use.
 func (s *Service) FinishWebAuthnRegistration(
 	ctx context.Context,
 	ceremony RegistrationCeremony,
 	attestationResponse []byte,
 ) error {
+	if s.ceremonies != nil {
+		userID, state, err := s.takeCeremony(ctx, ceremony.ID, ceremonyIDPrefixRegister)
+		if err != nil {
+			return err
+		}
+		ceremony.UserID, ceremony.State = userID, state
+	}
+	if s.cfg.MaxCredentialsPerUser > 0 {
+		existing, err := s.credentials.FindCredentialsByUserID(ctx, ceremony.UserID)
+		if err != nil {
+			return fmt.Errorf("auth: list credentials for registration: %w", err)
+		}
+		if s.atCredentialCap(len(existing)) {
+			return ErrTooManyCredentials
+		}
+	}
 	cred, err := s.webauthn.FinishRegistration(ceremony, attestationResponse)
 	if err != nil {
 		return fmt.Errorf("auth: finish webauthn registration: %w", err)
@@ -863,7 +1198,9 @@ func (s *Service) DeleteWebAuthnCredential(ctx context.Context, userID, credenti
 	return nil
 }
 
-// BeginWebAuthnLogin implements Authenticator.
+// BeginWebAuthnLogin implements Authenticator. To avoid account enumeration an
+// unknown, disabled/unverified, or credential-less account all yield
+// ErrInvalidCredentials.
 func (s *Service) BeginWebAuthnLogin(ctx context.Context, email string) ([]byte, LoginCeremony, error) {
 	identity, err := s.lookup.FindByEmail(ctx, email)
 	if err != nil {
@@ -873,7 +1210,7 @@ func (s *Service) BeginWebAuthnLogin(ctx context.Context, email string) ([]byte,
 		return nil, LoginCeremony{}, fmt.Errorf("auth: begin webauthn login: find email: %w", err)
 	}
 	if identity.Disabled || !identity.Verified {
-		return nil, LoginCeremony{}, ErrUserInactive
+		return nil, LoginCeremony{}, ErrInvalidCredentials
 	}
 
 	credentials, err := s.credentials.FindCredentialsByUserID(ctx, identity.ID)
@@ -881,23 +1218,56 @@ func (s *Service) BeginWebAuthnLogin(ctx context.Context, email string) ([]byte,
 		return nil, LoginCeremony{}, fmt.Errorf("auth: list credentials for login: %w", err)
 	}
 	if len(credentials) == 0 {
-		return nil, LoginCeremony{}, ErrCredentialNotFound
+		return nil, LoginCeremony{}, ErrInvalidCredentials
 	}
 
 	options, ceremony, err := s.webauthn.BeginLogin(identity.ID, credentials)
 	if err != nil {
 		return nil, LoginCeremony{}, fmt.Errorf("auth: begin webauthn login: %w", err)
 	}
+	if s.ceremonies != nil {
+		ceremony.ID = ceremonyIDPrefixLogin + generateToken(TokenLength)
+		if err = s.ceremonies.SaveCeremony(
+			ctx,
+			ceremony.ID,
+			ceremony.UserID,
+			ceremony.State,
+			s.cfg.CeremonyTTL,
+		); err != nil {
+			return nil, LoginCeremony{}, fmt.Errorf("auth: save webauthn ceremony: %w", err)
+		}
+	}
 	return options, ceremony, nil
 }
 
-// FinishWebAuthnLogin implements Authenticator.
+// FinishWebAuthnLogin implements Authenticator. The account is re-checked and
+// ErrUserInactive returned when disabled or unverified. With a CeremonyStore
+// the ceremony is taken from the store and is single-use.
 func (s *Service) FinishWebAuthnLogin(
 	ctx context.Context,
 	ceremony LoginCeremony,
 	assertionResponse []byte,
 	device DeviceInfo,
 ) (AuthResult, error) {
+	if s.ceremonies != nil {
+		userID, state, err := s.takeCeremony(ctx, ceremony.ID, ceremonyIDPrefixLogin)
+		if err != nil {
+			return AuthResult{}, err
+		}
+		ceremony.UserID, ceremony.State = userID, state
+	}
+
+	identity, err := s.lookup.FindByID(ctx, ceremony.UserID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return AuthResult{}, ErrWebAuthnVerificationFailed
+		}
+		return AuthResult{}, fmt.Errorf("auth: finish webauthn login: find user: %w", err)
+	}
+	if identity.Disabled || !identity.Verified {
+		return AuthResult{}, ErrUserInactive
+	}
+
 	credentials, err := s.credentials.FindCredentialsByUserID(ctx, ceremony.UserID)
 	if err != nil {
 		return AuthResult{}, fmt.Errorf("auth: list credentials for login: %w", err)
@@ -909,11 +1279,6 @@ func (s *Service) FinishWebAuthnLogin(
 	}
 	if err = s.credentials.UpdateCredentialSignCount(ctx, credentialID, newSignCount); err != nil {
 		return AuthResult{}, fmt.Errorf("auth: update credential sign count: %w", err)
-	}
-
-	identity, err := s.lookup.FindByID(ctx, ceremony.UserID)
-	if err != nil {
-		return AuthResult{}, fmt.Errorf("auth: finish webauthn login: find user: %w", err)
 	}
 
 	pair, err := s.IssueTokenPair(ctx, ceremony.UserID, device)

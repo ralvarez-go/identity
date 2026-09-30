@@ -23,11 +23,18 @@ type Config struct {
 	RPID          string
 	RPDisplayName string
 	RPOrigins     []string
+
+	// RequireUserVerification makes login ceremonies demand user verification
+	// (PIN/biometric) from the authenticator, which is what makes a passkey
+	// login a true multi-factor proof. False keeps the library default
+	// ("preferred").
+	RequireUserVerification bool
 }
 
 // Adapter implements auth.WebAuthnPort.
 type Adapter struct {
-	wan *webauthn.WebAuthn
+	wan       *webauthn.WebAuthn
+	requireUV bool
 }
 
 // ceremonyUser adapts a plain userID/credential set to webauthn.User for the
@@ -49,7 +56,7 @@ func New(cfg Config) (*Adapter, error) {
 	if err != nil {
 		return nil, fmt.Errorf("webauthn: configure relying party: %w", err)
 	}
-	return &Adapter{wan: wan}, nil
+	return &Adapter{wan: wan, requireUV: cfg.RequireUserVerification}, nil
 }
 
 // BeginRegistration implements auth.WebAuthnPort.
@@ -57,11 +64,15 @@ func (a *Adapter) BeginRegistration(
 	userID, userName, userDisplayName string,
 	existing []auth.Credential,
 ) ([]byte, auth.RegistrationCeremony, error) {
+	libCreds, err := toLibraryCredentials(existing)
+	if err != nil {
+		return nil, auth.RegistrationCeremony{}, err
+	}
 	u := ceremonyUser{
 		id:          userID,
 		name:        userName,
 		displayName: userDisplayName,
-		credentials: toLibraryCredentials(existing),
+		credentials: libCreds,
 	}
 
 	exclusions := make([]protocol.CredentialDescriptor, len(u.credentials))
@@ -106,9 +117,17 @@ func (a *Adapter) FinishRegistration(
 
 // BeginLogin implements auth.WebAuthnPort.
 func (a *Adapter) BeginLogin(userID string, credentials []auth.Credential) ([]byte, auth.LoginCeremony, error) {
-	u := ceremonyUser{id: userID, credentials: toLibraryCredentials(credentials)}
+	libCreds, err := toLibraryCredentials(credentials)
+	if err != nil {
+		return nil, auth.LoginCeremony{}, err
+	}
+	u := ceremonyUser{id: userID, credentials: libCreds}
 
-	assertion, session, err := a.wan.BeginLogin(u)
+	var opts []webauthn.LoginOption
+	if a.requireUV {
+		opts = append(opts, webauthn.WithUserVerification(protocol.VerificationRequired))
+	}
+	assertion, session, err := a.wan.BeginLogin(u, opts...)
 	if err != nil {
 		return nil, auth.LoginCeremony{}, fmt.Errorf("webauthn: begin login: %w", err)
 	}
@@ -136,10 +155,17 @@ func (a *Adapter) FinishLogin(
 		return "", 0, fmt.Errorf("%w: parse assertion: %w", auth.ErrWebAuthnVerificationFailed, err)
 	}
 
-	u := ceremonyUser{id: ceremony.UserID, credentials: toLibraryCredentials(credentials)}
+	libCreds, err := toLibraryCredentials(credentials)
+	if err != nil {
+		return "", 0, fmt.Errorf("%w: %w", auth.ErrWebAuthnVerificationFailed, err)
+	}
+	u := ceremonyUser{id: ceremony.UserID, credentials: libCreds}
 	cred, err := a.wan.ValidateLogin(u, session, parsed)
 	if err != nil {
 		return "", 0, fmt.Errorf("%w: %w", auth.ErrWebAuthnVerificationFailed, err)
+	}
+	if cred.Authenticator.CloneWarning {
+		return "", 0, fmt.Errorf("%w: %w", auth.ErrWebAuthnVerificationFailed, auth.ErrWebAuthnCloneDetected)
 	}
 
 	return encodeCredentialID(cred.ID), cred.Authenticator.SignCount, nil
@@ -186,22 +212,27 @@ func marshalCeremony(
 // toLibraryCredentials reconstructs the library's Credential type from
 // stored domain credentials, including the current SignCount, so
 // ValidateLogin can verify the signature and detect a cloned authenticator.
-func toLibraryCredentials(creds []auth.Credential) []webauthn.Credential {
+// It fails on a stored credential ID that is not valid base64url.
+func toLibraryCredentials(creds []auth.Credential) ([]webauthn.Credential, error) {
 	out := make([]webauthn.Credential, len(creds))
 	for i, c := range creds {
+		id, err := decodeCredentialID(c.ID)
+		if err != nil {
+			return nil, err
+		}
 		transports := make([]protocol.AuthenticatorTransport, len(c.Transports))
 		for j, t := range c.Transports {
 			transports[j] = protocol.AuthenticatorTransport(t)
 		}
 		out[i] = webauthn.Credential{
-			ID:              decodeCredentialID(c.ID),
+			ID:              id,
 			PublicKey:       c.PublicKey,
 			AttestationType: c.AttestationType,
 			Transport:       transports,
 			Authenticator:   webauthn.Authenticator{SignCount: c.SignCount},
 		}
 	}
-	return out
+	return out, nil
 }
 
 // fromLibraryCredential projects a freshly created library Credential to the
@@ -225,10 +256,10 @@ func encodeCredentialID(id []byte) string {
 	return base64.RawURLEncoding.EncodeToString(id)
 }
 
-func decodeCredentialID(id string) []byte {
+func decodeCredentialID(id string) ([]byte, error) {
 	decoded, err := base64.RawURLEncoding.DecodeString(id)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("webauthn: decode credential id %q: %w", id, err)
 	}
-	return decoded
+	return decoded, nil
 }

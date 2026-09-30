@@ -1,0 +1,117 @@
+package webauthn
+
+import (
+	"bytes"
+	"encoding/base64"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/ralvarezdev/identity/auth"
+)
+
+var goodID = base64.RawURLEncoding.EncodeToString([]byte("credential-id"))
+
+func newAdapter(t *testing.T, requireUV bool) *Adapter {
+	t.Helper()
+	a, err := New(Config{
+		RPID: "localhost", RPDisplayName: "Test", RPOrigins: []string{"http://localhost"},
+		RequireUserVerification: requireUV,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func cred(id string) auth.Credential {
+	return auth.Credential{ID: id, PublicKey: []byte{1}, UserID: "u"}
+}
+
+func TestBeginLogin_UserVerification(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		want      string
+		requireUV bool
+	}{{`"rpId":"localhost"`, false}, {`"userVerification":"required"`, true}} {
+		opts, cer, err := newAdapter(t, tc.requireUV).BeginLogin("u", []auth.Credential{cred(goodID)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Contains(opts, []byte(tc.want)) {
+			t.Errorf("requireUV=%v options %s lack %s", tc.requireUV, opts, tc.want)
+		}
+		if !tc.requireUV && bytes.Contains(opts, []byte("userVerification")) {
+			t.Errorf("default must not add userVerification: %s", opts)
+		}
+		if cer.UserID != "u" || len(cer.State) == 0 {
+			t.Errorf("ceremony = %+v", cer)
+		}
+	}
+}
+
+func TestBeginLogin_BadCredentialIDIsError(t *testing.T) {
+	t.Parallel()
+	a := newAdapter(t, false)
+	if _, _, err := a.BeginLogin("u", []auth.Credential{cred("!!not base64!!")}); err == nil {
+		t.Error("BeginLogin accepted an undecodable credential ID")
+	}
+	if _, _, err := a.BeginRegistration("u", "n", "d", []auth.Credential{cred("%%")}); err == nil {
+		t.Error("BeginRegistration accepted an undecodable credential ID")
+	}
+	if _, _, err := a.FinishLogin(auth.LoginCeremony{UserID: "u", State: []byte("{}")},
+		[]auth.Credential{cred("%%")}, []byte("{}")); err == nil {
+		t.Error("FinishLogin accepted an undecodable credential ID")
+	}
+}
+
+func TestFinish_InvalidInputIsVerificationFailure(t *testing.T) {
+	t.Parallel()
+	a := newAdapter(t, false)
+	_, cer, err := a.BeginLogin("u", []auth.Credential{cred(goodID)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = a.FinishLogin(
+		auth.LoginCeremony{UserID: "u", State: []byte("nope")},
+		nil,
+		nil,
+	); !errors.Is(
+		err,
+		auth.ErrWebAuthnVerificationFailed,
+	) {
+		t.Errorf("bad state = %v", err)
+	}
+	if _, _, err = a.FinishLogin(
+		cer,
+		[]auth.Credential{cred(goodID)},
+		[]byte("garbage"),
+	); !errors.Is(
+		err,
+		auth.ErrWebAuthnVerificationFailed,
+	) {
+		t.Errorf("bad assertion = %v", err)
+	}
+	if _, err = a.FinishRegistration(
+		auth.RegistrationCeremony{UserID: "u", State: []byte("nope")},
+		nil,
+	); !errors.Is(
+		err,
+		auth.ErrWebAuthnVerificationFailed,
+	) {
+		t.Errorf("bad registration state = %v", err)
+	}
+}
+
+func TestCredentialIDCodec(t *testing.T) {
+	t.Parallel()
+	if got, err := decodeCredentialID(goodID); err != nil || string(got) != "credential-id" {
+		t.Errorf("decode = %q, %v", got, err)
+	}
+	if _, err := decodeCredentialID("a b"); err == nil || !strings.Contains(err.Error(), "decode credential id") {
+		t.Errorf("decode invalid = %v", err)
+	}
+	if encodeCredentialID([]byte("credential-id")) != goodID {
+		t.Error("encode mismatch")
+	}
+}

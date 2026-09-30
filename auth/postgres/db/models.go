@@ -145,16 +145,17 @@ type PersonalAccessToken struct {
 }
 
 type RefreshToken struct {
-	ID            string
-	UserID        string
-	RotatedFromID pgtype.UUID
-	Hash          string
-	UserAgent     string
-	Ip            string
-	CreatedAt     pgtype.Timestamptz
-	ExpiresAt     pgtype.Timestamptz
-	RevokedAt     pgtype.Timestamptz
-	LastUsedAt    pgtype.Timestamptz
+	ID               string
+	UserID           string
+	RotatedFromID    pgtype.UUID
+	Hash             string
+	UserAgent        string
+	Ip               string
+	CreatedAt        pgtype.Timestamptz
+	ExpiresAt        pgtype.Timestamptz
+	RevokedAt        pgtype.Timestamptz
+	LastUsedAt       pgtype.Timestamptz
+	SessionStartedAt pgtype.Timestamptz
 }
 
 type Role struct {

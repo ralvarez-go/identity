@@ -3,6 +3,7 @@ package valkey
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/valkey-io/valkey-go"
@@ -12,8 +13,20 @@ import (
 
 const throttleKeyPrefix = "throttle:"
 
-// Throttle implements auth.AttemptLimiter using a Valkey counter with a
-// sliding expiry window. Each failure increments the counter; on success the
+// recordFailureScript increments the counter and arms the expiry only when
+// the window starts (INCR returned 1) or when a key somehow has no TTL, so the
+// window is fixed from the first failure and repeated failures cannot extend
+// it. Running it as one script leaves no window in which a crash could strand
+// a counter without a TTL.
+var recordFailureScript = valkey.NewLuaScript(`
+local n = redis.call('INCR', KEYS[1])
+if n == 1 or redis.call('TTL', KEYS[1]) < 0 then
+  redis.call('EXPIRE', KEYS[1], ARGV[1])
+end
+return n`)
+
+// Throttle implements auth.AttemptLimiter (and auth.AttemptCounter) using a
+// Valkey counter with a fixed expiry window. Each failure increments the counter; on success the
 // key is deleted. A lockout is enforced when the count reaches max.
 type Throttle struct {
 	client valkey.Client
@@ -44,20 +57,29 @@ func (t *Throttle) Check(ctx context.Context, key string) error {
 	return nil
 }
 
-// RecordFailure increments the failure counter for key and refreshes its TTL.
-// Both operations are sent in a single pipeline call to minimize round trips.
+// RecordFailure increments the failure counter for key. The counter expires
+// one window after the first failure (a fixed window, not a sliding one).
 func (t *Throttle) RecordFailure(ctx context.Context, key string) error {
-	k := throttleKeyPrefix + key
-	results := t.client.DoMulti(ctx,
-		t.client.B().Incr().Key(k).Build(),
-		t.client.B().Expire().Key(k).Seconds(int64(t.window.Seconds())).Build(),
-	)
-	for _, r := range results {
-		if e := r.Error(); e != nil {
-			return fmt.Errorf("valkey: record failure: %w", e)
-		}
+	secs := int64(positiveTTL(t.window, time.Minute) / time.Second)
+	err := recordFailureScript.Exec(ctx, t.client,
+		[]string{throttleKeyPrefix + key}, []string{strconv.FormatInt(secs, 10)}).Error()
+	if err != nil {
+		return fmt.Errorf("valkey: record failure: %w", err)
 	}
 	return nil
+}
+
+// Attempts implements auth.AttemptCounter: the failures recorded for key in
+// the current window (0 when none).
+func (t *Throttle) Attempts(ctx context.Context, key string) (int, error) {
+	val, err := t.client.Do(ctx, t.client.B().Get().Key(throttleKeyPrefix+key).Build()).AsInt64()
+	if err != nil {
+		if valkey.IsValkeyNil(err) {
+			return 0, nil
+		}
+		return 0, fmt.Errorf("valkey: get throttle attempts: %w", err)
+	}
+	return int(val), nil
 }
 
 // Reset clears the failure counter for key on a successful authentication.

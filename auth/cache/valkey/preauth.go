@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/valkey-io/valkey-go"
+
+	"github.com/ralvarezdev/identity/auth"
 )
 
 const preAuthKeyPrefix = "preauth:"
@@ -22,12 +24,13 @@ func NewPreAuth(client valkey.Client) *PreAuth {
 	return &PreAuth{client: client}
 }
 
-// Set stores token → userID with the given TTL.
+// Set stores token → userID with the given TTL (auth.DefaultPreAuthTTL when
+// ttl <= 0; never below one second).
 func (p *PreAuth) Set(ctx context.Context, token, userID string, ttl time.Duration) error {
 	cmd := p.client.B().Set().
 		Key(preAuthKeyPrefix + token).
 		Value(userID).
-		Ex(ttl).
+		Ex(positiveTTL(ttl, auth.DefaultPreAuthTTL)).
 		Build()
 	if err := p.client.Do(ctx, cmd).Error(); err != nil {
 		return fmt.Errorf("valkey: set pre-auth: %w", err)
