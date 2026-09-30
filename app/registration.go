@@ -55,7 +55,8 @@ func (a *App) VerifyEmail(ctx context.Context, rawToken string) error {
 }
 
 // ResendVerification re-issues a verification email. Silently succeeds when
-// the email does not match any pending account to avoid user enumeration.
+// the email does not match any pending account to avoid user enumeration. See
+// Config.AsyncMail for removing the remaining timing difference.
 func (a *App) ResendVerification(ctx context.Context, emailAddr string) error {
 	u, err := a.users.GetByEmail(ctx, emailAddr)
 	if err != nil {
@@ -68,12 +69,13 @@ func (a *App) ResendVerification(ctx context.Context, emailAddr string) error {
 		return nil // already verified or otherwise inactive — do nothing
 	}
 
-	rawOTT, err := a.authn.IssueOTT(ctx, u.ID, auth.OTTEmailVerification, a.cfg.EmailVerifyTTL)
-	if err != nil {
-		return fmt.Errorf("app: resend verification: issue OTT: %w", err)
-	}
-
-	return a.sendComposed(ctx, emailAddr, rawOTT, a.compose.VerifyEmail)
+	return a.deliver(ctx, "resend verification", func(ctx context.Context) error {
+		rawOTT, err := a.authn.IssueOTT(ctx, u.ID, auth.OTTEmailVerification, a.cfg.EmailVerifyTTL)
+		if err != nil {
+			return fmt.Errorf("app: resend verification: issue OTT: %w", err)
+		}
+		return a.sendComposed(ctx, emailAddr, rawOTT, a.compose.VerifyEmail)
+	})
 }
 
 // sendComposed builds a message via the configured EmailComposer and sends it.

@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/ralvarezdev/identity/auth"
+	"github.com/ralvarezdev/identity/user"
 )
 
 // ChangePassword verifies currentPassword, sets newPassword, and revokes every
@@ -63,8 +64,18 @@ func (a *App) updatePasswordHash(ctx context.Context, userID, newPassword string
 }
 
 // RequestEmailChange records newEmailAddr as a pending change and sends a
-// verification link to the new address.
+// verification link to the new address. Returns user.ErrInvalidEmail for a
+// malformed address.
+//
+// Earlier unused email-change tokens are not invalidated when a new one is
+// issued (auth.OTTStore has no revoke-by-user operation); until it does, a
+// token mailed for an abandoned address still confirms the latest pending one.
 func (a *App) RequestEmailChange(ctx context.Context, userID, newEmailAddr string) error {
+	// Reject a malformed address before touching any state.
+	if _, err := user.NewEmail(newEmailAddr); err != nil {
+		return fmt.Errorf("app: request email change: invalid email: %w", err)
+	}
+
 	// Record the pending email change in the user account.
 	if err := a.users.RequestEmailChange(ctx, userID, newEmailAddr); err != nil {
 		return fmt.Errorf("app: request email change: record pending: %w", err)

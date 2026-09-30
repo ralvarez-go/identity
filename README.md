@@ -23,13 +23,16 @@ A reusable Go module owning a single bounded context: **who a user is and how th
 
 ## Quick start (in-process)
 
-`app.New` builds the auth service itself from the individual ports, so you
-wire adapters once and hand them to `app.New`. The snippet below assumes
-`pool` (`*pgxpool.Pool`), `vk` (`valkey.Client`) and `mailer` (`email.Mailer`)
-already exist; error handling is elided.
+`app.NewFromDeps` builds the auth service itself from the individual ports, so
+you wire adapters once and hand them over in one `app.Deps`. It returns an
+error naming the first nil dependency instead of panicking on first use. The
+snippet below assumes `pool` (`*pgxpool.Pool`), `vk` (`valkey.Client`) and
+`mailer` (`email.Mailer`) already exist; error handling is elided.
 
 ```go
 import (
+    "golang.org/x/crypto/bcrypt"
+
     "github.com/ralvarezdev/identity/app"
     "github.com/ralvarezdev/identity/auth"
     authvalkey "github.com/ralvarezdev/identity/auth/cache/valkey"
@@ -44,34 +47,50 @@ import (
 )
 
 // Apply identity's schema first (see identity/migrate), then wire the ports.
-pgStore := authpg.NewStore(pool) // one *Store satisfies all eight auth store ports
-userSvc := user.NewService(userpg.NewStore(pool))
 webAuthn, _ := authwebauthn.New(authwebauthn.Config{
     RPID: "example.com", RPDisplayName: "Example", RPOrigins: []string{"https://example.com"},
 })
+issuer, _ := authjwt.NewChecked(authjwt.Config{ // rejects a secret under 32 bytes
+    Secret: jwtSecret, AccessTTL: 15 * time.Minute, RefreshTTL: 30 * 24 * time.Hour,
+})
 
-identityApp := app.New(
-    userSvc,
-    pgStore, pgStore, pgStore, pgStore, // AccessToken, Refresh, OTT, BackupCode stores
-    pgStore, pgStore, pgStore,          // Role, UserRole, Permission stores
-    authvalkey.NewPermCache(vk),        // PermCachePort
-    authvalkey.NewPreAuth(vk),          // PreAuthStore
-    authjwt.New(jwtSecret, accessTTL, refreshTTL),
-    password.New(bcrypt.DefaultCost),
-    authvalkey.NewThrottle(vk, 10, 15*time.Minute),
-    authtotp.New(),
-    pgStore,                            // CredentialStore
-    webAuthn,
-    mailer,
-    app.Config{Auth: auth.Config{PreAuthTTL: 5 * time.Minute, PermCacheTTL: time.Minute, PasswordMinLen: 12}},
-)
+identityApp, err := app.NewFromDeps(app.Deps{
+    Users:     user.NewService(userpg.NewStore(pool)),
+    Store:     authpg.NewStore(pool), // one *Store satisfies all eight auth store ports
+    PermCache: authvalkey.NewPermCache(vk),
+    PreAuth:   authvalkey.NewPreAuth(vk),
+    Issuer:    issuer,
+    Hasher:    password.New(bcrypt.DefaultCost),
+    Limiter:   authvalkey.NewThrottle(vk, 10, 15*time.Minute),
+    TOTP:      authtotp.New(),
+    WebAuthn:  webAuthn,
+    Mailer:    mailer,
+    Config: app.Config{
+        Auth: auth.Config{PreAuthTTL: 5 * time.Minute, PermCacheTTL: time.Minute, PasswordMinLen: 12},
+    },
+})
 ```
+
+`app.New` still takes the same ports as eighteen positional arguments and does
+not nil-check them.
 
 Session endpoints take the caller's **raw refresh token** (the cookie value),
 never a hash: `identityApp.ListSessions(ctx, userID, rawRefresh)` marks the
 caller's own session, and `identityApp.ChangePassword(..., rawRefresh)` keeps
 that session alive while revoking the rest. `auth.HashToken` is exported for
 consumers that need to look a token up by hash themselves.
+
+## Hardening options
+
+All off by default, so zero-value config behaves as before:
+
+| `app.Config` field | Effect |
+|---|---|
+| `ProtectLastAdmin` | `DeleteRole` / `RemoveRoleFromUser` refuse to leave the admin role empty (`ErrLastAdmin`) |
+| `AsyncMail` (+ `MailErrorHook`, `AsyncMailWorkers`, `AsyncMailTimeout`) | password-reset / resend mail runs in the background so latency does not reveal whether an account exists; call `WaitMail` on shutdown |
+| `PATMaxTTL` | personal access tokens must expire within this duration (`ErrPATTTLExceeded`) |
+
+`authjwt.NewChecked` also accepts `Issuer`, `Audience`, `NotBefore` and `Leeway`.
 
 ## Personal Access Tokens (optional)
 
@@ -91,15 +110,17 @@ HTTP handlers and middleware stay in the consuming app. See [docs/2026-09-28-per
 
 ## Local development
 
-Use `go.work` (never committed) to develop against a local `email` checkout:
+`email` (`github.com/ralvarezdev/email`) is a published module, so a plain
+`go build` resolves it like any other dependency; set `GOPRIVATE` for the
+`ralvarezdev` modules if they are not public. To develop against a local
+checkout of `email` (or another sibling module), use a `go.work`, which is
+never committed:
 
 ```bash
 cd ~/dev
 go work init
 go work use ./identity ./email ./yourapp
 ```
-
-The `email` module (`github.com/ralvarezdev/email`) is a required external dependency — publish it or wire it via `go.work` before building.
 
 ## Spec
 

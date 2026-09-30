@@ -18,6 +18,11 @@ import (
 // not supplied to New.
 var ErrPATsNotConfigured = errors.New("app: personal access tokens not configured")
 
+// ErrPATTTLExceeded is returned by CreatePAT when Config.PATMaxTTL is set and
+// the requested expiry is missing or further out than the cap. It wraps
+// pat.ErrInvalidExpiry, so callers that map that error keep working.
+var ErrPATTTLExceeded = fmt.Errorf("%w: exceeds the maximum token lifetime", pat.ErrInvalidExpiry)
+
 // CreatedPAT is the result of CreatePAT. Raw is the only place the plaintext
 // token ever exists: show it to the owner once and discard it.
 type CreatedPAT struct {
@@ -28,7 +33,8 @@ type CreatedPAT struct {
 // CreatePAT issues a new personal access token for userID. expiresAt is
 // optional (nil means the token never expires) and must be in the future.
 // Returns pat.ErrInvalidName for a blank name and pat.ErrInvalidExpiry for a
-// non-future expiry.
+// non-future expiry. When Config.PATMaxTTL is positive a nil expiry, or one
+// beyond now+PATMaxTTL, yields ErrPATTTLExceeded.
 func (a *App) CreatePAT(ctx context.Context, userID, name string, expiresAt *time.Time) (CreatedPAT, error) {
 	if a.cfg.PATs == nil {
 		return CreatedPAT{}, ErrPATsNotConfigured
@@ -39,6 +45,9 @@ func (a *App) CreatePAT(ctx context.Context, userID, name string, expiresAt *tim
 	}
 	if expiresAt != nil && !expiresAt.After(time.Now()) {
 		return CreatedPAT{}, pat.ErrInvalidExpiry
+	}
+	if ttlCap := a.cfg.PATMaxTTL; ttlCap > 0 && (expiresAt == nil || expiresAt.After(time.Now().Add(ttlCap))) {
+		return CreatedPAT{}, ErrPATTTLExceeded
 	}
 
 	id, err := uuid.NewV7()

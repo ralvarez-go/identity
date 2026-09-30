@@ -2,12 +2,26 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
 
 	"github.com/ralvarezdev/identity/auth"
+	"github.com/ralvarezdev/identity/user"
 )
+
+// ErrLastAdmin is returned, when Config.ProtectLastAdmin is set, by the role
+// operations that would leave the admin role without a member.
+var ErrLastAdmin = errors.New("app: would remove the last admin")
+
+// RoleMemberCounter is an optional capability of the auth.UserRoleStore passed
+// to New: it counts the users holding a role in one query. App uses it for
+// Config.ProtectLastAdmin when present and otherwise scans the user list.
+type RoleMemberCounter interface {
+	// CountUsersWithRole returns how many users currently hold roleID.
+	CountUsersWithRole(ctx context.Context, roleID string) (int, error)
+}
 
 // CreateRole creates a new role with the given code, name, and optional
 // description. Returns auth.ErrRoleCodeTaken when code is already in use.
@@ -40,7 +54,15 @@ func (a *App) UpdateRole(ctx context.Context, role auth.Role) (auth.Role, error)
 }
 
 // DeleteRole soft-deletes a role. deletedBy is the admin user ID for audit.
+//
+// With Config.ProtectLastAdmin, deleting the admin role while it still has
+// members returns ErrLastAdmin.
 func (a *App) DeleteRole(ctx context.Context, id, deletedBy string) error {
+	if a.cfg.ProtectLastAdmin {
+		if err := a.guardAdminRoleDelete(ctx, id); err != nil {
+			return fmt.Errorf("app: delete role: %w", err)
+		}
+	}
 	if err := a.roles.DeleteRole(ctx, id, deletedBy); err != nil {
 		return fmt.Errorf("app: delete role: %w", err)
 	}
@@ -87,7 +109,14 @@ func (a *App) AssignRoleToUser(ctx context.Context, userID, roleID, grantedBy st
 }
 
 // RemoveRoleFromUser revokes roleID from userID and invalidates the cache.
+// With Config.ProtectLastAdmin, removing the admin role from its only remaining
+// member returns ErrLastAdmin.
 func (a *App) RemoveRoleFromUser(ctx context.Context, userID, roleID string) error {
+	if a.cfg.ProtectLastAdmin {
+		if err := a.guardLastAdmin(ctx, userID, roleID); err != nil {
+			return fmt.Errorf("app: remove role: %w", err)
+		}
+	}
 	if err := a.uroles.RemoveRoleFromUser(ctx, userID, roleID); err != nil {
 		return fmt.Errorf("app: remove role: %w", err)
 	}
@@ -140,4 +169,119 @@ func (a *App) RemoveRolePermission(ctx context.Context, roleID, permID string) e
 		return fmt.Errorf("app: remove role permission: %w", err)
 	}
 	return nil
+}
+
+// guardLastAdmin returns ErrLastAdmin when roleID is the admin role, userID
+// holds it, and nobody else does.
+func (a *App) guardLastAdmin(ctx context.Context, userID, roleID string) error {
+	role, err := a.roles.GetRoleByID(ctx, roleID)
+	if err != nil {
+		return fmt.Errorf("get role: %w", err)
+	}
+	if role.Code != string(a.cfg.AdminRole) {
+		return nil
+	}
+	holds, err := a.userHoldsRole(ctx, userID, roleID)
+	if err != nil || !holds {
+		return err
+	}
+	others, err := a.roleMembersExcluding(ctx, roleID, userID)
+	if err != nil {
+		return err
+	}
+	if others == 0 {
+		return ErrLastAdmin
+	}
+	return nil
+}
+
+func (a *App) userHoldsRole(ctx context.Context, userID, roleID string) (bool, error) {
+	roles, err := a.uroles.ListRolesForUser(ctx, userID)
+	if err != nil {
+		return false, fmt.Errorf("list user roles: %w", err)
+	}
+	for _, r := range roles {
+		if r.ID == roleID {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// guardAdminRoleDelete returns ErrLastAdmin when roleID is the admin role and
+// still has members.
+func (a *App) guardAdminRoleDelete(ctx context.Context, roleID string) error {
+	role, err := a.roles.GetRoleByID(ctx, roleID)
+	if err != nil {
+		return fmt.Errorf("get role: %w", err)
+	}
+	if role.Code != string(a.cfg.AdminRole) {
+		return nil
+	}
+	members, err := a.roleMembersExcluding(ctx, roleID, "")
+	if err != nil {
+		return err
+	}
+	if members > 0 {
+		return ErrLastAdmin
+	}
+	return nil
+}
+
+// roleMembersExcluding counts the users holding roleID other than exclude
+// ("" excludes nobody). With a RoleMemberCounter it is one query; otherwise it
+// pages through the active users and stops at the first member found.
+func (a *App) roleMembersExcluding(ctx context.Context, roleID, exclude string) (int, error) {
+	if counter, ok := a.uroles.(RoleMemberCounter); ok {
+		return a.countMembers(ctx, counter, roleID, exclude)
+	}
+	return a.scanMembers(ctx, roleID, exclude)
+}
+
+// countMembers counts via the store's RoleMemberCounter.
+func (a *App) countMembers(ctx context.Context, counter RoleMemberCounter, roleID, exclude string) (int, error) {
+	total, err := counter.CountUsersWithRole(ctx, roleID)
+	if err != nil {
+		return 0, fmt.Errorf("count role members: %w", err)
+	}
+	if exclude == "" {
+		return total, nil
+	}
+	holds, err := a.userHoldsRole(ctx, exclude, roleID)
+	if err != nil {
+		return 0, err
+	}
+	if holds {
+		total--
+	}
+	return total, nil
+}
+
+// scanMembers reports 1 when some active user other than exclude holds roleID,
+// else 0, paging through the user list.
+func (a *App) scanMembers(ctx context.Context, roleID, exclude string) (int, error) {
+	var cursor user.Cursor
+	for {
+		page, err := a.users.List(ctx, MaxUserPageSize, cursor)
+		if err != nil {
+			return 0, fmt.Errorf("list users: %w", err)
+		}
+		for _, u := range page {
+			if u.ID == exclude || u.Status != user.StatusActive {
+				continue
+			}
+			holds, err := a.userHoldsRole(ctx, u.ID, roleID)
+			if err != nil {
+				return 0, err
+			}
+			if holds {
+				return 1, nil
+			}
+		}
+		if len(page) < MaxUserPageSize {
+			return 0, nil
+		}
+		last := page[len(page)-1]
+		cursor = user.Cursor{CreatedAt: last.CreatedAt, ID: last.ID}
+	}
 }

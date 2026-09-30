@@ -113,14 +113,14 @@ func (a *App) UpdateUserName(ctx context.Context, userID, name string) error {
 }
 
 // AdminDeleteUser soft-deletes an account without requiring the user's password,
-// scrubbing PII and revoking all sessions. This is the administrative
+// scrubbing PII and revoking all sessions and personal access tokens. This is the administrative
 // counterpart to DeleteAccount (which a user calls on themselves with their
 // password).
 func (a *App) AdminDeleteUser(ctx context.Context, userID string) error {
 	if err := a.users.Delete(ctx, userID); err != nil {
 		return fmt.Errorf("app: admin delete user: %w", err)
 	}
-	if err := a.authn.LogoutAll(ctx, userID); err != nil {
+	if err := a.revokeAllCredentials(ctx, userID); err != nil {
 		return fmt.Errorf("app: admin delete user: logout all: %w", err)
 	}
 	return nil

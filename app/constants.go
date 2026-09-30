@@ -14,6 +14,11 @@ const (
 	// DefaultEmailChangeTTL is the default TTL for email change tokens.
 	DefaultEmailChangeTTL = 24 * time.Hour
 
+	// DefaultAsyncMailTimeout bounds one asynchronous mail job.
+	DefaultAsyncMailTimeout = 30 * time.Second
+	// DefaultAsyncMailWorkers bounds concurrent asynchronous mail jobs.
+	DefaultAsyncMailWorkers = 8
+
 	// DefaultPATTouchInterval is how stale a PAT's last_used_at may get before
 	// AuthenticatePAT refreshes it.
 	DefaultPATTouchInterval = time.Minute
@@ -26,6 +31,13 @@ const (
 	// defaultTokenParam is the query-parameter name LinkEmailComposer uses to
 	// carry a one-time token when none is configured.
 	defaultTokenParam = "token"
+
+	// DefaultVerifyPath, DefaultResetPath and DefaultEmailChangePath are the
+	// frontend routes LinkEmailComposer falls back to when its corresponding
+	// path is empty.
+	DefaultVerifyPath      = "/verify-email"
+	DefaultResetPath       = "/reset-password"
+	DefaultEmailChangePath = "/confirm-email-change"
 
 	// DefaultUserPageSize is the page size ListUsers applies when the caller
 	// passes a non-positive limit.

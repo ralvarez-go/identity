@@ -9,6 +9,8 @@
 package app
 
 import (
+	"context"
+	"sync"
 	"time"
 
 	"github.com/ralvarezdev/email"
@@ -30,21 +32,46 @@ type Config struct {
 	// PATs is the persistence port for personal access tokens. Optional: leave
 	// nil when the consuming app does not use PATs, in which case the PAT use
 	// cases return ErrPATsNotConfigured. pat/postgres.Store satisfies it.
-	PATs      pat.Repository
-	AdminRole auth.RoleCode
+	PATs pat.Repository
+	// MailErrorHook receives errors from asynchronous mail work. op names the
+	// flow ("request password reset", "resend verification"). May be nil.
+	MailErrorHook func(ctx context.Context, op string, err error)
 	// PATPrefix is prepended to newly issued PATs so they are recognizable as
 	// this app's (e.g. "fpat_"). Defaults to pat.DefaultTokenPrefix. It only
 	// affects new tokens: verification hashes the whole raw string, so tokens
 	// issued under any earlier prefix keep working.
 	PATPrefix        string
+	AdminRole        auth.RoleCode
 	Auth             auth.Config
 	EmailVerifyTTL   time.Duration
 	PasswordResetTTL time.Duration
 	EmailChangeTTL   time.Duration
+	// PATMaxTTL caps how long a personal access token may live. When positive,
+	// CreatePAT rejects a nil expiry and any expiry further out than PATMaxTTL
+	// with ErrPATTTLExceeded. Zero means unlimited (today's behavior).
+	PATMaxTTL time.Duration
 	// PATTouchInterval is the minimum time between last_used_at writes for one
 	// PAT, so a busy token does not write on every request. Defaults to
 	// DefaultPATTouchInterval; a negative value writes on every request.
 	PATTouchInterval time.Duration
+	// AsyncMailTimeout bounds each asynchronous mail job. Defaults to
+	// DefaultAsyncMailTimeout.
+	AsyncMailTimeout time.Duration
+	// AsyncMailWorkers bounds how many asynchronous mail jobs run at once;
+	// further requests wait for a free slot. Defaults to
+	// DefaultAsyncMailWorkers.
+	AsyncMailWorkers int
+	// AsyncMail sends password-reset and resend-verification mail (token
+	// issue included) from a background goroutine, so the request's latency no
+	// longer reveals whether the address has an account. Delivery failures go
+	// to MailErrorHook instead of the caller. Off by default: mail is sent
+	// inline and its errors are returned.
+	AsyncMail bool
+	// ProtectLastAdmin makes DeleteRole and RemoveRoleFromUser refuse, with
+	// ErrLastAdmin, to leave the AdminRole with no member. Off by default. The
+	// check is a read before the write, so two concurrent removals can still
+	// race past it; serialize admin changes if that matters.
+	ProtectLastAdmin bool
 }
 
 // App orchestrates identity use-cases. All methods are safe for concurrent use.
@@ -56,7 +83,10 @@ type App struct {
 	perms   auth.PermissionStore
 	mailer  email.Mailer
 	compose EmailComposer
-	cfg     Config
+	// mailSlots bounds concurrent async mail jobs; nil means unbounded.
+	mailSlots chan struct{}
+	cfg       Config
+	mailWG    sync.WaitGroup
 }
 
 func (c *Config) setDefaults() {
@@ -77,6 +107,12 @@ func (c *Config) setDefaults() {
 	}
 	if c.PATPrefix == "" {
 		c.PATPrefix = pat.DefaultTokenPrefix
+	}
+	if c.AsyncMailTimeout <= 0 {
+		c.AsyncMailTimeout = DefaultAsyncMailTimeout
+	}
+	if c.AsyncMailWorkers <= 0 {
+		c.AsyncMailWorkers = DefaultAsyncMailWorkers
 	}
 	if c.EmailComposer == nil {
 		c.EmailComposer = DefaultEmailComposer{}
@@ -118,7 +154,7 @@ func New(
 		credStore, webauthnPort,
 		cfg.Auth,
 	)
-	return &App{
+	app := &App{
 		users:   userSvc,
 		authn:   authn,
 		roles:   roleStore,
@@ -128,4 +164,8 @@ func New(
 		compose: cfg.EmailComposer,
 		cfg:     cfg,
 	}
+	if cfg.AsyncMail {
+		app.mailSlots = make(chan struct{}, cfg.AsyncMailWorkers)
+	}
+	return app
 }

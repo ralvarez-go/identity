@@ -2,6 +2,9 @@ package app
 
 import (
 	"fmt"
+	"html"
+	"net/url"
+	"strings"
 
 	"github.com/ralvarezdev/email"
 )
@@ -41,6 +44,7 @@ type EmailComposer interface {
 // LinkEmailComposer is a convenience EmailComposer for the common case where a
 // consumer only wants to point each flow at a frontend URL. It builds a simple
 // HTML + text body containing a link of the form `<BaseURL><Path>?<Param>=<token>`.
+// The token is query-escaped and the HTML body is HTML-escaped.
 //
 // Set From to control the sender; leave it zero to let the Mailer apply its
 // configured default sender.
@@ -54,7 +58,8 @@ type LinkEmailComposer struct {
 
 	// VerifyPath, ResetPath, and EmailChangePath are the frontend routes that
 	// handle each token, e.g. "/verify-email". The token is appended as a query
-	// parameter named TokenParam.
+	// parameter named TokenParam. An empty path falls back to DefaultVerifyPath,
+	// DefaultResetPath or DefaultEmailChangePath respectively.
 	VerifyPath      string
 	ResetPath       string
 	EmailChangePath string
@@ -72,38 +77,64 @@ type DefaultEmailComposer struct{}
 
 // VerifyEmail implements EmailComposer.
 func (c LinkEmailComposer) VerifyEmail(to email.Address, token string) email.Message {
-	return c.build(to, EmailVerifySubject, c.VerifyPath, token,
+	return c.build(to, EmailVerifySubject, c.VerifyPath, DefaultVerifyPath, token,
 		emailVerifyAction)
 }
 
 // PasswordReset implements EmailComposer.
 func (c LinkEmailComposer) PasswordReset(to email.Address, token string) email.Message {
-	return c.build(to, PasswordResetSubject, c.ResetPath, token,
+	return c.build(to, PasswordResetSubject, c.ResetPath, DefaultResetPath, token,
 		emailPasswordResetAction)
 }
 
 // EmailChange implements EmailComposer.
 func (c LinkEmailComposer) EmailChange(to email.Address, token string) email.Message {
-	return c.build(to, EmailChangeSubject, c.EmailChangePath, token,
+	return c.build(to, EmailChangeSubject, c.EmailChangePath, DefaultEmailChangePath, token,
 		emailChangeAction)
 }
 
-func (c LinkEmailComposer) build(to email.Address, subject, path, token, action string) email.Message {
-	param := c.TokenParam
-	if param == "" {
-		param = defaultTokenParam
-	}
-	link := fmt.Sprintf("%s%s?%s=%s", c.BaseURL, path, param, token)
+func (c LinkEmailComposer) build(to email.Address, subject, path, defaultPath, token, action string) email.Message {
+	link := c.link(path, defaultPath, token)
 	msg := email.Message{
 		To:      []email.Address{to},
 		Subject: subject,
 		Text:    fmt.Sprintf("%s:\n\n%s", action, link),
-		HTML:    fmt.Sprintf(`<p>%s:</p><p><a href=%q>%s</a></p>`, action, link, action),
+		HTML: "<p>" + html.EscapeString(action) + ":</p><p><a href=\"" + html.EscapeString(link) + "\">" +
+			html.EscapeString(action) + "</a></p>",
 	}
 	if !c.From.IsZero() {
 		msg.From = c.From
 	}
 	return msg
+}
+
+// link returns BaseURL + path with the token added as a query parameter. A path
+// that already carries a query string keeps it.
+func (c LinkEmailComposer) link(path, defaultPath, token string) string {
+	param := c.TokenParam
+	if param == "" {
+		param = defaultTokenParam
+	}
+	if path == "" {
+		path = defaultPath
+	}
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	raw := strings.TrimRight(c.BaseURL, "/") + path
+	u, err := url.Parse(raw)
+	if err != nil {
+		// Unparseable base or path: still escape the token, never the structure.
+		sep := "?"
+		if strings.Contains(raw, "?") {
+			sep = "&"
+		}
+		return raw + sep + url.QueryEscape(param) + "=" + url.QueryEscape(token)
+	}
+	q := u.Query()
+	q.Set(param, token)
+	u.RawQuery = q.Encode()
+	return u.String()
 }
 
 // VerifyEmail implements EmailComposer.

@@ -17,14 +17,18 @@ const defaultAdminRoleName = "Administrator"
 
 // EnsureAdmin is an idempotent bootstrap operation: it creates an admin user
 // with emailAddr + password and assigns the admin role (cfg.AdminRole) on
-// first boot. Subsequent calls are no-ops when the email already exists.
+// first boot. When the email already exists, the password is left alone but the
+// admin role is still created if missing and assigned if not yet held (and a
+// still-pending account is marked verified), so a boot that crashed half-way is
+// repaired by the next one. Calling it repeatedly is a no-op once everything is
+// in place.
 //
 // Intended for use in a startup routine or a one-off CLI command; not for
 // the request path.
 func (a *App) EnsureAdmin(ctx context.Context, emailAddr, password string) error {
-	_, err := a.users.GetByEmail(ctx, emailAddr)
+	u, err := a.users.GetByEmail(ctx, emailAddr)
 	if err == nil {
-		return nil // admin already exists
+		return a.repairAdmin(ctx, u)
 	}
 	if !errors.Is(err, user.ErrNotFound) {
 		return fmt.Errorf("app: ensure admin: look up user: %w", err)
@@ -44,25 +48,57 @@ func (a *App) EnsureAdmin(ctx context.Context, emailAddr, password string) error
 		return fmt.Errorf("app: ensure admin: invalid email: %w", emailErr)
 	}
 
-	u, createErr := a.users.Create(ctx, em, hash, "Admin")
+	created, createErr := a.users.Create(ctx, em, hash, "Admin")
 	if createErr != nil {
 		return fmt.Errorf("app: ensure admin: create user: %w", createErr)
 	}
 
 	// Bypass email verification: directly mark the admin account as active.
-	if verifyErr := a.users.MarkVerified(ctx, u.ID); verifyErr != nil {
+	if verifyErr := a.users.MarkVerified(ctx, created.ID); verifyErr != nil {
 		return fmt.Errorf("app: ensure admin: mark verified: %w", verifyErr)
 	}
 
+	if err := a.grantAdminRole(ctx, created.ID); err != nil {
+		return fmt.Errorf("app: ensure admin: %w", err)
+	}
+	return nil
+}
+
+// repairAdmin completes the bootstrap for an account that already exists.
+func (a *App) repairAdmin(ctx context.Context, u user.User) error {
+	if u.Status == user.StatusPending {
+		if err := a.users.MarkVerified(ctx, u.ID); err != nil {
+			return fmt.Errorf("app: ensure admin: mark verified: %w", err)
+		}
+	}
+	if err := a.grantAdminRole(ctx, u.ID); err != nil {
+		return fmt.Errorf("app: ensure admin: %w", err)
+	}
+	return nil
+}
+
+// grantAdminRole creates the admin role when absent and assigns it to userID
+// unless the user already holds it, then drops the user's cached permissions.
+func (a *App) grantAdminRole(ctx context.Context, userID string) error {
 	role, err := a.ensureRole(ctx, string(a.cfg.AdminRole), defaultAdminRoleName, nil)
 	if err != nil {
-		return fmt.Errorf("app: ensure admin: resolve role: %w", err)
+		return fmt.Errorf("resolve role: %w", err)
 	}
-
-	if err := a.uroles.AssignRoleToUser(ctx, u.ID, role.ID, u.ID); err != nil {
-		return fmt.Errorf("app: ensure admin: assign role: %w", err)
+	held, err := a.uroles.ListRolesForUser(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("list roles: %w", err)
 	}
-
+	for _, r := range held {
+		if r.ID == role.ID {
+			return nil
+		}
+	}
+	if err := a.uroles.AssignRoleToUser(ctx, userID, role.ID, userID); err != nil {
+		return fmt.Errorf("assign role: %w", err)
+	}
+	if err := a.authn.InvalidatePermCache(ctx, userID); err != nil {
+		return fmt.Errorf("invalidate cache: %w", err)
+	}
 	return nil
 }
 

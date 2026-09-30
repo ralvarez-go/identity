@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/ralvarezdev/identity/auth"
+	"github.com/ralvarezdev/identity/user"
 )
 
 // Login validates credentials and returns either a TokenPair (no 2FA) or an
@@ -31,8 +32,20 @@ func (a *App) rehashPassword(ctx context.Context, emailAddr, password string) {
 	if err != nil || !a.authn.NeedsRehash(u.PasswordHash) {
 		return
 	}
+	// The hash may have changed since Authenticate verified password (a
+	// concurrent ChangePassword/ResetPassword); never replace a newer password
+	// with a hash of the one it superseded.
+	if a.authn.VerifyPassword(password, u.PasswordHash) != nil {
+		return
+	}
 	hash, err := a.authn.HashPassword(password)
 	if err != nil {
+		return
+	}
+	// Compare-and-swap on the hash just read, so a password changed in the
+	// meantime is never overwritten by a hash of the old one.
+	if swapper, ok := a.users.(user.PasswordSwapper); ok {
+		_ = swapper.SwapPasswordHash(ctx, u.ID, u.PasswordHash, hash)
 		return
 	}
 	_ = a.users.SetPasswordHash(ctx, u.ID, hash)

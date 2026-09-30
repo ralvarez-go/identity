@@ -12,6 +12,11 @@ import (
 // RequestPasswordReset issues a password-reset OTT for the account matching
 // emailAddr and sends it by email. Always returns success — even when no
 // account exists — to prevent email enumeration.
+//
+// Timing: with the default inline mail an existing account costs an OTT write
+// plus an SMTP round trip that an unknown address does not, which is a timing
+// oracle. Set Config.AsyncMail to move that work off the request path so both
+// cases cost one user lookup; delivery errors then go to Config.MailErrorHook.
 func (a *App) RequestPasswordReset(ctx context.Context, emailAddr string) error {
 	u, err := a.users.GetByEmail(ctx, emailAddr)
 	if err != nil {
@@ -21,12 +26,13 @@ func (a *App) RequestPasswordReset(ctx context.Context, emailAddr string) error 
 		return fmt.Errorf("app: request password reset: %w", err)
 	}
 
-	rawOTT, err := a.authn.IssueOTT(ctx, u.ID, auth.OTTPasswordReset, a.cfg.PasswordResetTTL)
-	if err != nil {
-		return fmt.Errorf("app: request password reset: issue OTT: %w", err)
-	}
-
-	return a.sendComposed(ctx, emailAddr, rawOTT, a.compose.PasswordReset)
+	return a.deliver(ctx, "request password reset", func(ctx context.Context) error {
+		rawOTT, err := a.authn.IssueOTT(ctx, u.ID, auth.OTTPasswordReset, a.cfg.PasswordResetTTL)
+		if err != nil {
+			return fmt.Errorf("app: request password reset: issue OTT: %w", err)
+		}
+		return a.sendComposed(ctx, emailAddr, rawOTT, a.compose.PasswordReset)
+	})
 }
 
 // ResetPassword validates rawToken, sets newPassword as the account's
