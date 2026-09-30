@@ -16,27 +16,82 @@ import (
 	"github.com/ralvarezdev/identity/auth"
 )
 
+// MinSecretLen is the shortest HS256 signing secret NewChecked accepts: the
+// 256-bit key size RFC 7518 §3.2 requires for HS256.
+const MinSecretLen = 32
+
+// ErrWeakSecret is returned by NewChecked when the secret is shorter than
+// MinSecretLen bytes.
+var ErrWeakSecret = errors.New("jwt: signing secret shorter than 32 bytes")
+
 // jwtClaims is the internal JWT payload.
 type jwtClaims struct {
 	gojwt.RegisteredClaims
 	UserID string `json:"uid"`
 }
 
+// Config configures an Issuer built with NewChecked. The zero value of every
+// field except Secret, AccessTTL and RefreshTTL leaves the matching claim
+// unset, exactly as New behaves.
+type Config struct {
+	// Secret signs and verifies access tokens; it must be at least MinSecretLen
+	// bytes and kept confidential.
+	Secret []byte
+	// Issuer, when non-empty, is written to the "iss" claim and required on
+	// validation.
+	Issuer string
+	// Audience, when non-empty, is written to the "aud" claim and every entry
+	// is required on validation.
+	Audience []string
+	// AccessTTL is the lifetime of access tokens.
+	AccessTTL time.Duration
+	// RefreshTTL is the lifetime of refresh tokens.
+	RefreshTTL time.Duration
+	// Leeway tolerates this much clock skew when checking exp, nbf and iat.
+	Leeway time.Duration
+	// NotBefore writes an "nbf" claim equal to the issue time. A token that has
+	// an nbf is always checked against it, whatever this flag says.
+	NotBefore bool
+}
+
 // Issuer implements auth.TokenIssuer.
 type Issuer struct {
+	issuer     string
+	audience   []string
 	secret     []byte
 	accessTTL  time.Duration
 	refreshTTL time.Duration
+	leeway     time.Duration
+	notBefore  bool
 }
 
-// New constructs an Issuer. secret must be kept confidential; it is used to
-// sign and verify all access tokens.
+// New constructs an Issuer with no iss/aud/nbf claims. secret must be kept
+// confidential; it is used to sign and verify all access tokens. New does not
+// check the secret's strength — prefer NewChecked, which rejects a secret
+// shorter than MinSecretLen bytes.
 func New(secret []byte, accessTTL, refreshTTL time.Duration) *Issuer {
 	return &Issuer{
 		secret:     secret,
 		accessTTL:  accessTTL,
 		refreshTTL: refreshTTL,
 	}
+}
+
+// NewChecked constructs an Issuer from cfg, returning ErrWeakSecret when
+// cfg.Secret is shorter than MinSecretLen bytes.
+func NewChecked(cfg Config) (*Issuer, error) {
+	if len(cfg.Secret) < MinSecretLen {
+		return nil, fmt.Errorf("%w (got %d)", ErrWeakSecret, len(cfg.Secret))
+	}
+	return &Issuer{
+		issuer:     cfg.Issuer,
+		audience:   append([]string(nil), cfg.Audience...),
+		secret:     cfg.Secret,
+		accessTTL:  cfg.AccessTTL,
+		refreshTTL: cfg.RefreshTTL,
+		leeway:     cfg.Leeway,
+		notBefore:  cfg.NotBefore,
+	}, nil
 }
 
 // IssueAccess signs a new HS256 JWT. The returned AccessToken.Raw is the
@@ -77,13 +132,19 @@ func (i *Issuer) generateTokenMetadata() (id uuid.UUID, now, exp time.Time, err 
 
 // buildAccessClaims constructs JWT claims with registered and custom fields.
 func (i *Issuer) buildAccessClaims(id, subject, userID string, now, exp time.Time) jwtClaims {
-	return jwtClaims{
+	jc := jwtClaims{
 		ID:        id,
 		Subject:   subject,
+		Issuer:    i.issuer,
+		Audience:  i.audience,
 		IssuedAt:  gojwt.NewNumericDate(now),
 		ExpiresAt: gojwt.NewNumericDate(exp),
 		UserID:    userID,
 	}
+	if i.notBefore {
+		jc.NotBefore = gojwt.NewNumericDate(now)
+	}
+	return jc
 }
 
 // signAccessClaims signs the JWT claims with the configured secret.
@@ -120,7 +181,7 @@ func (i *Issuer) IssueRefresh(_ context.Context, userID string, device auth.Devi
 	}, nil
 }
 
-// ValidateAccess parses and verifies an HS256 JWT. Returns auth.ErrTokenExpired
+// ValidateAccess parses and verifies an HS256 JWT (and only HS256). Returns auth.ErrTokenExpired
 // or auth.ErrTokenInvalid; does NOT check revocation — that is the caller's job.
 func (i *Issuer) ValidateAccess(_ context.Context, raw string) (auth.Claims, error) {
 	// Parse and validate JWT signature.
@@ -142,15 +203,27 @@ func (i *Issuer) ValidateAccess(_ context.Context, raw string) (auth.Claims, err
 	}, nil
 }
 
-// parseAccessToken parses a JWT with signature verification.
+// parseAccessToken parses a JWT with signature verification. Parsing is pinned
+// to HS256 (so HS384/HS512, "none" and asymmetric algorithms are rejected),
+// requires an exp claim, and enforces the configured issuer and audience.
 // Returns auth.ErrTokenExpired if the token has expired, or auth.ErrTokenInvalid otherwise.
 func (i *Issuer) parseAccessToken(raw string) (*gojwt.Token, error) {
-	token, err := gojwt.ParseWithClaims(raw, &jwtClaims{}, func(t *gojwt.Token) (any, error) {
-		if _, ok := t.Method.(*gojwt.SigningMethodHMAC); !ok {
-			return nil, fmt.Errorf("jwt: unexpected signing method: %v", t.Header["alg"])
-		}
+	opts := []gojwt.ParserOption{
+		gojwt.WithValidMethods([]string{gojwt.SigningMethodHS256.Alg()}),
+		gojwt.WithExpirationRequired(),
+	}
+	if i.issuer != "" {
+		opts = append(opts, gojwt.WithIssuer(i.issuer))
+	}
+	if len(i.audience) > 0 {
+		opts = append(opts, gojwt.WithAllAudiences(i.audience...))
+	}
+	if i.leeway > 0 {
+		opts = append(opts, gojwt.WithLeeway(i.leeway))
+	}
+	token, err := gojwt.ParseWithClaims(raw, &jwtClaims{}, func(*gojwt.Token) (any, error) {
 		return i.secret, nil
-	})
+	}, opts...)
 	if err != nil {
 		if errors.Is(err, gojwt.ErrTokenExpired) {
 			return nil, auth.ErrTokenExpired
