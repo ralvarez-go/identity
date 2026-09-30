@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://golangci-lint.run/jsonschema/golangci.jsonschema.json
 # golangci-lint configuration for github.com/ralvarezdev/identity
-# Based on v2.5.0 best practices + Go 1.26 architecture recommendations
+# Based on v2.5.0 best practices + Go 1.27 architecture recommendations
 # Last updated: 2026-07-06
 
 version: "2"
@@ -10,7 +10,7 @@ run:
   concurrency: 0 # Auto-detect CPU cores
   tests: true
   modules-download-mode: readonly
-  go: "1.26.4" # Match go.mod
+  go: "1.27.1" # Match go.mod
   relative-path-mode: gomod
 
 output:
@@ -301,7 +301,7 @@ linters:
       disable-init-func-first-check: false
 
     interfacebloat:
-      max: 3  # Enforce small interfaces (1-3 methods, Go 1.26 idiom)
+      max: 3  # Enforce small interfaces (1-3 methods, Go 1.27 idiom)
 
     wrapcheck:
       ignore-package-globs:

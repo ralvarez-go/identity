@@ -1,6 +1,6 @@
 module github.com/ralvarezdev/identity
 
-go 1.26.4
+go 1.27.1
 
 require (
 	github.com/Masterminds/squirrel v1.5.4
