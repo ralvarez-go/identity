@@ -10,7 +10,7 @@ run:
   concurrency: 0 # Auto-detect CPU cores
   tests: true
   modules-download-mode: readonly
-  go: "1.26.3" # Match your project's Go version
+  go: "1.26.4" # Match go.mod
   relative-path-mode: gomod
 
 output:
@@ -232,11 +232,6 @@ linters:
       asserts: true
       comparison: true
 
-    intrange:
-      int-aliases:
-        - int
-        - rune
-
     revive:
       rules:
         # Error handling
@@ -311,7 +306,7 @@ linters:
     wrapcheck:
       ignore-package-globs:
         - github.com/ralvarezdev/pgkit*  # pgkit wraps every error with its operation context
-      ignoreSigs:
+      ignore-sigs:
         - .Errorf(
         - errors.New(
         - errors.Unwrap(
@@ -319,14 +314,8 @@ linters:
         - fmt.Sprint(
         - fmt.Sprintf(
 
-    errname:
-      cases:
-        - CamelCase
-        - pascalCase
-
     paralleltest:
-      ignore-missing-t-parallel: false
-      ignore-missing-t-fatal: false
+      ignore-missing: false
 
   exclusions:
     warn-unused: true

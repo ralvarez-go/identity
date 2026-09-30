@@ -9,7 +9,7 @@ run:
   concurrency: 0
   tests: true
   modules-download-mode: readonly
-  go: "1.26.3"
+  go: "1.26.4"
   relative-path-mode: gomod
 
 output:
@@ -195,11 +195,6 @@ linters:
       asserts: true
       comparison: true
 
-    intrange:
-      int-aliases:
-        - int
-        - rune
-
     revive:
       rules:
         - name: error-return
@@ -235,15 +230,6 @@ linters:
         - hugeParam
         - rangeValCopy
 
-    # Testing-specific settings
-    thelper:
-      checks:
-        - begin
-        - error
-        - fatal
-        - log
-        - print
-
     mnd:
       ignored-numbers:
         - "0"
@@ -266,7 +252,6 @@ linters:
       exclude:
         - std
         - internal/testhelper
-      check-unexported: false
 
   exclusions:
     warn-unused: true
