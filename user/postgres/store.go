@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -17,6 +18,9 @@ import (
 	"github.com/ralvarezdev/identity/user"
 	udb "github.com/ralvarezdev/identity/user/postgres/db"
 )
+
+// Compile-time check: Store offers the targeted writes Service prefers.
+var _ user.FieldUpdater = (*Store)(nil)
 
 // Store implements user.UserStore.
 type Store struct {
@@ -179,4 +183,87 @@ func rowToUser(r udb.User) (user.User, error) {
 		UpdatedAt:    r.UpdatedAt.Time,
 		DeletedAt:    pgkit.TimePtr(r.DeletedAt),
 	}, nil
+}
+
+// SetPasswordHash implements user.FieldUpdater.
+func (s *Store) SetPasswordHash(ctx context.Context, id, hash string, now time.Time) error {
+	n, err := s.q.SetUserPasswordHash(ctx, udb.SetUserPasswordHashParams{
+		ID: id, PasswordHash: hash, UpdatedAt: pgkit.Timestamptz(now),
+	})
+	return affected(n, err, user.ErrNotFound, "set password hash")
+}
+
+// SwapPasswordHash implements user.FieldUpdater.
+func (s *Store) SwapPasswordHash(ctx context.Context, id, expected, hash string, now time.Time) error {
+	n, err := s.q.SwapUserPasswordHash(ctx, udb.SwapUserPasswordHashParams{
+		ID: id, ExpectedHash: expected, NewHash: hash, UpdatedAt: pgkit.Timestamptz(now),
+	})
+	return affected(n, err, user.ErrStateConflict, "swap password hash")
+}
+
+// SetName implements user.FieldUpdater.
+func (s *Store) SetName(ctx context.Context, id, name string, now time.Time) error {
+	n, err := s.q.SetUserName(ctx, udb.SetUserNameParams{
+		ID: id, Name: name, UpdatedAt: pgkit.Timestamptz(now),
+	})
+	return affected(n, err, user.ErrNotFound, "set name")
+}
+
+// SetStatus implements user.FieldUpdater.
+func (s *Store) SetStatus(ctx context.Context, id string, from, to user.UserStatus, now time.Time) error {
+	n, err := s.q.SetUserStatus(ctx, udb.SetUserStatusParams{
+		ID: id, ExpectedStatus: from, NextStatus: to, UpdatedAt: pgkit.Timestamptz(now),
+	})
+	return affected(n, err, user.ErrStateConflict, "set status")
+}
+
+// SetTOTPSecret implements user.FieldUpdater.
+func (s *Store) SetTOTPSecret(ctx context.Context, id, secret string, now time.Time) error {
+	n, err := s.q.SetUserTOTPSecret(ctx, udb.SetUserTOTPSecretParams{
+		ID: id, TotpSecret: secret, UpdatedAt: pgkit.Timestamptz(now),
+	})
+	return affected(n, err, user.ErrStateConflict, "set totp secret")
+}
+
+// EnableTOTP implements user.FieldUpdater.
+func (s *Store) EnableTOTP(ctx context.Context, id string, now time.Time) error {
+	n, err := s.q.EnableUserTOTP(ctx, udb.EnableUserTOTPParams{ID: id, UpdatedAt: pgkit.Timestamptz(now)})
+	return affected(n, err, user.ErrStateConflict, "enable totp")
+}
+
+// ClearTOTP implements user.FieldUpdater.
+func (s *Store) ClearTOTP(ctx context.Context, id string, now time.Time) error {
+	n, err := s.q.ClearUserTOTP(ctx, udb.ClearUserTOTPParams{ID: id, UpdatedAt: pgkit.Timestamptz(now)})
+	return affected(n, err, user.ErrNotFound, "clear totp")
+}
+
+// SetPendingEmail implements user.FieldUpdater.
+func (s *Store) SetPendingEmail(ctx context.Context, id, pending string, now time.Time) error {
+	n, err := s.q.SetUserPendingEmail(ctx, udb.SetUserPendingEmailParams{
+		ID: id, PendingEmail: pgkit.OptText(&pending), UpdatedAt: pgkit.Timestamptz(now),
+	})
+	return affected(n, err, user.ErrNotFound, "set pending email")
+}
+
+// ConfirmPendingEmail implements user.FieldUpdater.
+func (s *Store) ConfirmPendingEmail(ctx context.Context, id string, now time.Time) error {
+	n, err := s.q.ConfirmUserPendingEmail(ctx, udb.ConfirmUserPendingEmailParams{
+		ID: id, UpdatedAt: pgkit.Timestamptz(now),
+	})
+	if err != nil && pgerr.IsUniqueViolation(err) {
+		return user.ErrEmailTaken
+	}
+	return affected(n, err, user.ErrStateConflict, "confirm pending email")
+}
+
+// affected maps an :execrows result to an error: a driver error is wrapped,
+// and zero affected rows becomes none.
+func affected(n int64, err, none error, op string) error {
+	if err != nil {
+		return fmt.Errorf("postgres: %s: %w", op, err)
+	}
+	if n == 0 {
+		return none
+	}
+	return nil
 }

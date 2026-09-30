@@ -137,7 +137,13 @@ func (e Email) IsZero() bool {
 }
 
 // Activate transitions the user from pending → active (email verified).
+//
+// Only a pending user can be activated: a suspended account must go through
+// Reactivate so a stale verification link cannot lift a suspension.
 func (u *User) Activate(now time.Time) error {
+	if u.Status != StatusPending {
+		return fmt.Errorf("%w: %s → %s", ErrInvalidTransition, u.Status, StatusActive)
+	}
 	if err := u.transition(StatusActive); err != nil {
 		return err
 	}
@@ -155,7 +161,12 @@ func (u *User) Suspend(now time.Time) error {
 }
 
 // Reactivate transitions the user from suspended → active.
+//
+// Only a suspended user can be reactivated; a pending one must verify its email.
 func (u *User) Reactivate(now time.Time) error {
+	if u.Status != StatusSuspended {
+		return fmt.Errorf("%w: %s → %s", ErrInvalidTransition, u.Status, StatusActive)
+	}
 	if err := u.transition(StatusActive); err != nil {
 		return err
 	}

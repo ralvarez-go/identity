@@ -169,3 +169,108 @@ func TestStore_UpdateEmailCollisionIsErrEmailTaken(t *testing.T) {
 		t.Errorf("Update to a taken email = %v, want user.ErrEmailTaken", err)
 	}
 }
+
+func TestStore_FieldUpdater_TargetedWritesPreserveOtherFields(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, _ := newTestStore(t)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+
+	u := newUser(t, now)
+	if err := store.Save(ctx, u); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	// Suspend via the guarded status write, then a password write that was
+	// computed from the stale (active) row must not revive the account.
+	if err := store.SetStatus(ctx, u.ID, user.StatusActive, user.StatusSuspended, now); err != nil {
+		t.Fatalf("SetStatus: %v", err)
+	}
+	if err := store.SetPasswordHash(ctx, u.ID, "new-hash", now); err != nil {
+		t.Fatalf("SetPasswordHash: %v", err)
+	}
+	got, err := store.FindByID(ctx, u.ID)
+	if err != nil {
+		t.Fatalf("find: %v", err)
+	}
+	if got.Status != user.StatusSuspended || got.PasswordHash != "new-hash" {
+		t.Errorf("status=%s hash=%s, want suspended/new-hash", got.Status, got.PasswordHash)
+	}
+
+	// The status write is compare-and-set on the expected status.
+	if err := store.SetStatus(
+		ctx,
+		u.ID,
+		user.StatusActive,
+		user.StatusDeleted,
+		now,
+	); !errors.Is(
+		err,
+		user.ErrStateConflict,
+	) {
+		t.Errorf("stale SetStatus = %v, want ErrStateConflict", err)
+	}
+}
+
+func TestStore_FieldUpdater_TOTPGuards(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, _ := newTestStore(t)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+
+	u := newUser(t, now)
+	if err := store.Save(ctx, u); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	if err := store.EnableTOTP(ctx, u.ID, now); !errors.Is(err, user.ErrStateConflict) {
+		t.Errorf("EnableTOTP without secret = %v, want ErrStateConflict", err)
+	}
+	if err := store.SetTOTPSecret(ctx, u.ID, "SECRET", now); err != nil {
+		t.Fatalf("SetTOTPSecret: %v", err)
+	}
+	if err := store.EnableTOTP(ctx, u.ID, now); err != nil {
+		t.Fatalf("EnableTOTP: %v", err)
+	}
+	if err := store.SetTOTPSecret(ctx, u.ID, "OTHER", now); !errors.Is(err, user.ErrStateConflict) {
+		t.Errorf("SetTOTPSecret while enabled = %v, want ErrStateConflict", err)
+	}
+	if err := store.ClearTOTP(ctx, u.ID, now); err != nil {
+		t.Fatalf("ClearTOTP: %v", err)
+	}
+	got, _ := store.FindByID(ctx, u.ID)
+	if got.TOTPEnabled || got.TOTPSecret != "" {
+		t.Errorf("after ClearTOTP: enabled=%v secret=%q", got.TOTPEnabled, got.TOTPSecret)
+	}
+	if err := store.ClearTOTP(ctx, uuid.NewString(), now); !errors.Is(err, user.ErrNotFound) {
+		t.Errorf("ClearTOTP unknown = %v, want ErrNotFound", err)
+	}
+}
+
+func TestStore_FieldUpdater_EmailChange(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, _ := newTestStore(t)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+
+	u := newUser(t, now)
+	if err := store.Save(ctx, u); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	if err := store.ConfirmPendingEmail(ctx, u.ID, now); !errors.Is(err, user.ErrStateConflict) {
+		t.Errorf("confirm with nothing pending = %v, want ErrStateConflict", err)
+	}
+	newAddr := "new-" + u.Email.String()
+	if err := store.SetPendingEmail(ctx, u.ID, newAddr, now); err != nil {
+		t.Fatalf("SetPendingEmail: %v", err)
+	}
+	if err := store.ConfirmPendingEmail(ctx, u.ID, now); err != nil {
+		t.Fatalf("ConfirmPendingEmail: %v", err)
+	}
+	got, _ := store.FindByID(ctx, u.ID)
+	if got.Email.String() != newAddr || got.PendingEmail != nil {
+		t.Errorf("email=%s pending=%v, want swapped and cleared", got.Email, got.PendingEmail)
+	}
+	if err := store.SetName(ctx, u.ID, "Renamed", now); err != nil {
+		t.Fatalf("SetName: %v", err)
+	}
+}

@@ -127,14 +127,22 @@ type UserService interface {
 	UserSecurityCredentials
 }
 
-// Service is the concrete implementation of UserService.
+// Service is the concrete implementation of UserService. It also implements
+// PasswordSwapper.
 type Service struct {
-	store UserStore
+	store  UserStore
+	fields FieldUpdater // non-nil when store implements FieldUpdater
 }
 
-// NewService constructs a Service backed by the given UserStore.
+// NewService constructs a Service backed by the given UserStore. When the store
+// also implements FieldUpdater, single-field mutations use its targeted writes
+// instead of a read-modify-write of the whole row.
 func NewService(store UserStore) *Service {
-	return &Service{store: store}
+	s := &Service{store: store}
+	if f, ok := store.(FieldUpdater); ok {
+		s.fields = f
+	}
+	return s
 }
 
 // Create registers a new user in StatusPending.
@@ -225,10 +233,11 @@ func (s *Service) MarkVerified(ctx context.Context, id string) error {
 	if err != nil {
 		return fmt.Errorf("user: mark verified: find user: %w", err)
 	}
+	from := u.Status
 	if err := u.Activate(time.Now()); err != nil {
 		return fmt.Errorf("user: mark verified: activate: %w", err)
 	}
-	if err := s.store.Update(ctx, u); err != nil {
+	if err := s.persistStatus(ctx, u, from); err != nil {
 		return fmt.Errorf("user: mark verified: update: %w", err)
 	}
 	return nil
@@ -237,6 +246,12 @@ func (s *Service) MarkVerified(ctx context.Context, id string) error {
 // SetPasswordHash replaces the stored password hash.
 // Called by auth after a successful password change or reset.
 func (s *Service) SetPasswordHash(ctx context.Context, id, hash string) error {
+	if s.fields != nil {
+		if err := s.fields.SetPasswordHash(ctx, id, hash, time.Now()); err != nil {
+			return fmt.Errorf("user: set password hash: %w", err)
+		}
+		return nil
+	}
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
 		return fmt.Errorf("user: set password hash: find user: %w", err)
@@ -249,9 +264,40 @@ func (s *Service) SetPasswordHash(ctx context.Context, id, hash string) error {
 	return nil
 }
 
+// SwapPasswordHash stores hash only while the stored hash still equals
+// expected, returning ErrStateConflict otherwise. It is atomic when the store
+// implements FieldUpdater and check-then-write otherwise.
+func (s *Service) SwapPasswordHash(ctx context.Context, id, expected, hash string) error {
+	if s.fields != nil {
+		if err := s.fields.SwapPasswordHash(ctx, id, expected, hash, time.Now()); err != nil {
+			return fmt.Errorf("user: swap password hash: %w", err)
+		}
+		return nil
+	}
+	u, err := s.store.FindByID(ctx, id)
+	if err != nil {
+		return fmt.Errorf("user: swap password hash: find user: %w", err)
+	}
+	if u.PasswordHash != expected {
+		return fmt.Errorf("user: swap password hash: %w", ErrStateConflict)
+	}
+	u.PasswordHash = hash
+	u.UpdatedAt = time.Now()
+	if err := s.store.Update(ctx, u); err != nil {
+		return fmt.Errorf("user: swap password hash: update: %w", err)
+	}
+	return nil
+}
+
 // RequestEmailChange records newEmail as a pending change.
 // The caller must send a verification OTT before calling ConfirmEmailChange.
 func (s *Service) RequestEmailChange(ctx context.Context, id, newEmail string) error {
+	if s.fields != nil {
+		if err := s.fields.SetPendingEmail(ctx, id, newEmail, time.Now()); err != nil {
+			return fmt.Errorf("user: request email change: %w", err)
+		}
+		return nil
+	}
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
 		return fmt.Errorf("user: request email change: find user: %w", err)
@@ -277,6 +323,12 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, id string) error {
 		return fmt.Errorf("user: confirm email change: apply: %w", err)
 	}
 
+	if s.fields != nil {
+		if err := s.fields.ConfirmPendingEmail(ctx, id, time.Now()); err != nil {
+			return fmt.Errorf("user: confirm email change: update: %w", err)
+		}
+		return nil
+	}
 	u.UpdatedAt = time.Now()
 	if err := s.store.Update(ctx, u); err != nil {
 		return fmt.Errorf("user: confirm email change: update: %w", err)
@@ -287,7 +339,7 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, id string) error {
 // applyPendingEmailChange validates the pending email exists and swaps it into the live field.
 func (s *Service) applyPendingEmailChange(u *User) error {
 	if u.PendingEmail == nil {
-		return fmt.Errorf("user: no pending email change for %s", u.ID)
+		return fmt.Errorf("%w for %s", ErrNoPendingEmail, u.ID)
 	}
 	em, err := NewEmail(*u.PendingEmail)
 	if err != nil {
@@ -300,6 +352,12 @@ func (s *Service) applyPendingEmailChange(u *User) error {
 
 // UpdateProfile updates non-credential profile fields (name, etc.).
 func (s *Service) UpdateProfile(ctx context.Context, id, name string) error {
+	if s.fields != nil {
+		if err := s.fields.SetName(ctx, id, name, time.Now()); err != nil {
+			return fmt.Errorf("user: update profile: %w", err)
+		}
+		return nil
+	}
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
 		return fmt.Errorf("user: update profile: find user: %w", err)
@@ -315,6 +373,15 @@ func (s *Service) UpdateProfile(ctx context.Context, id, name string) error {
 // SetTOTPSecret stores the TOTP secret. The secret is stored but not
 // activated until EnableTOTP is called with a valid first code.
 func (s *Service) SetTOTPSecret(ctx context.Context, id, secret string) error {
+	if s.fields != nil {
+		if _, err := s.store.FindByID(ctx, id); err != nil {
+			return fmt.Errorf("user: set totp secret: find user: %w", err)
+		}
+		if err := s.fields.SetTOTPSecret(ctx, id, secret, time.Now()); err != nil {
+			return fmt.Errorf("user: set totp secret: %w", err)
+		}
+		return nil
+	}
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
 		return fmt.Errorf("user: set totp secret: find user: %w", err)
@@ -329,6 +396,15 @@ func (s *Service) SetTOTPSecret(ctx context.Context, id, secret string) error {
 
 // EnableTOTP activates TOTP for the user.
 func (s *Service) EnableTOTP(ctx context.Context, id string) error {
+	if s.fields != nil {
+		if _, err := s.store.FindByID(ctx, id); err != nil {
+			return fmt.Errorf("user: enable totp: find user: %w", err)
+		}
+		if err := s.fields.EnableTOTP(ctx, id, time.Now()); err != nil {
+			return fmt.Errorf("user: enable totp: %w", err)
+		}
+		return nil
+	}
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
 		return fmt.Errorf("user: enable totp: find user: %w", err)
@@ -344,6 +420,12 @@ func (s *Service) EnableTOTP(ctx context.Context, id string) error {
 // ClearTOTP removes the TOTP secret and disables 2FA.
 // Called by app/totp.go after password confirmation.
 func (s *Service) ClearTOTP(ctx context.Context, id string) error {
+	if s.fields != nil {
+		if err := s.fields.ClearTOTP(ctx, id, time.Now()); err != nil {
+			return fmt.Errorf("user: clear totp: %w", err)
+		}
+		return nil
+	}
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
 		return fmt.Errorf("user: clear totp: find user: %w", err)
@@ -363,10 +445,11 @@ func (s *Service) Suspend(ctx context.Context, id string) error {
 	if err != nil {
 		return fmt.Errorf("user: suspend: find user: %w", err)
 	}
+	from := u.Status
 	if err := u.Suspend(time.Now()); err != nil {
 		return fmt.Errorf("user: suspend: suspend: %w", err)
 	}
-	if err := s.store.Update(ctx, u); err != nil {
+	if err := s.persistStatus(ctx, u, from); err != nil {
 		return fmt.Errorf("user: suspend: update: %w", err)
 	}
 	return nil
@@ -378,10 +461,11 @@ func (s *Service) Reactivate(ctx context.Context, id string) error {
 	if err != nil {
 		return fmt.Errorf("user: reactivate: find user: %w", err)
 	}
+	from := u.Status
 	if err := u.Reactivate(time.Now()); err != nil {
 		return fmt.Errorf("user: reactivate: reactivate: %w", err)
 	}
-	if err := s.store.Update(ctx, u); err != nil {
+	if err := s.persistStatus(ctx, u, from); err != nil {
 		return fmt.Errorf("user: reactivate: update: %w", err)
 	}
 	return nil
@@ -398,6 +482,23 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	}
 	if err := s.store.Update(ctx, u); err != nil {
 		return fmt.Errorf("user: delete: update: %w", err)
+	}
+	return nil
+}
+
+// persistStatus stores u after a lifecycle transition out of from. With a
+// FieldUpdater it writes only the status, guarded on from, so a concurrent
+// change to any other field is preserved and a concurrent status change yields
+// ErrStateConflict instead of a silent overwrite; otherwise it writes the row.
+func (s *Service) persistStatus(ctx context.Context, u User, from UserStatus) error {
+	if s.fields != nil {
+		if err := s.fields.SetStatus(ctx, u.ID, from, u.Status, u.UpdatedAt); err != nil {
+			return fmt.Errorf("set status: %w", err)
+		}
+		return nil
+	}
+	if err := s.store.Update(ctx, u); err != nil {
+		return fmt.Errorf("update: %w", err)
 	}
 	return nil
 }
