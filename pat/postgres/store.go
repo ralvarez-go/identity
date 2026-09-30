@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ralvarezdev/pgkit"
@@ -38,7 +37,7 @@ func (s *Store) Insert(ctx context.Context, p pat.InsertParams) (pat.PersonalAcc
 		Name:        p.Name,
 		TokenHash:   p.TokenHash,
 		TokenPrefix: p.TokenPrefix,
-		ExpiresAt:   toTimestamptz(p.ExpiresAt),
+		ExpiresAt:   pgkit.OptTimestamptz(p.ExpiresAt),
 	})
 	if err != nil {
 		return pat.PersonalAccessToken{}, fmt.Errorf("postgres: insert pat: %w", err)
@@ -103,21 +102,6 @@ func (s *Store) TouchLastUsed(ctx context.Context, id string) error {
 	return nil
 }
 
-func toTimestamptz(t *time.Time) pgtype.Timestamptz {
-	if t == nil {
-		return pgtype.Timestamptz{}
-	}
-	return pgtype.Timestamptz{Time: *t, Valid: true}
-}
-
-func fromTimestamptz(t pgtype.Timestamptz) *time.Time {
-	if !t.Valid {
-		return nil
-	}
-	v := t.Time
-	return &v
-}
-
 func toPAT(row patdb.PersonalAccessToken) pat.PersonalAccessToken {
 	return pat.PersonalAccessToken{
 		ID:          row.ID,
@@ -125,9 +109,9 @@ func toPAT(row patdb.PersonalAccessToken) pat.PersonalAccessToken {
 		Name:        row.Name,
 		TokenHash:   row.TokenHash,
 		TokenPrefix: row.TokenPrefix,
-		ExpiresAt:   fromTimestamptz(row.ExpiresAt),
-		RevokedAt:   fromTimestamptz(row.RevokedAt),
-		LastUsedAt:  fromTimestamptz(row.LastUsedAt),
+		ExpiresAt:   pgkit.TimePtr(row.ExpiresAt),
+		RevokedAt:   pgkit.TimePtr(row.RevokedAt),
+		LastUsedAt:  pgkit.TimePtr(row.LastUsedAt),
 		CreatedAt:   row.CreatedAt.Time,
 	}
 }

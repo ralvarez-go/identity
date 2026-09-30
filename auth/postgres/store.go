@@ -20,10 +20,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ralvarezdev/pgkit"
+	"github.com/ralvarezdev/pgkit/pgerr"
 
 	"github.com/ralvarezdev/identity/auth"
 	adb "github.com/ralvarezdev/identity/auth/postgres/db"
-	ipg "github.com/ralvarezdev/identity/internal/pg"
 )
 
 // Store implements AccessTokenStore, RefreshTokenStore, OTTStore,
@@ -47,7 +47,7 @@ func (s *Store) SaveAccessToken(ctx context.Context, t auth.AccessToken) error {
 		ID:        t.ID,
 		UserID:    t.UserID,
 		Hash:      t.Hash,
-		ExpiresAt: pgtype.Timestamptz{Time: t.ExpiresAt, Valid: true},
+		ExpiresAt: pgkit.Timestamptz(t.ExpiresAt),
 	}); err != nil {
 		return fmt.Errorf("postgres: save access token: %w", err)
 	}
@@ -88,8 +88,8 @@ func (s *Store) SaveRefreshToken(ctx context.Context, t auth.RefreshToken) error
 		Hash:          t.Hash,
 		UserAgent:     t.UserAgent,
 		Ip:            t.IP,
-		CreatedAt:     pgtype.Timestamptz{Time: t.CreatedAt, Valid: true},
-		ExpiresAt:     pgtype.Timestamptz{Time: t.ExpiresAt, Valid: true},
+		CreatedAt:     pgkit.Timestamptz(t.CreatedAt),
+		ExpiresAt:     pgkit.Timestamptz(t.ExpiresAt),
 	}); err != nil {
 		return fmt.Errorf("postgres: save refresh token: %w", err)
 	}
@@ -163,8 +163,8 @@ func (s *Store) RotateRefreshToken(ctx context.Context, oldHash string, newToken
 		Hash:          newToken.Hash,
 		UserAgent:     newToken.UserAgent,
 		Ip:            newToken.IP,
-		CreatedAt:     pgtype.Timestamptz{Time: newToken.CreatedAt, Valid: true},
-		ExpiresAt:     pgtype.Timestamptz{Time: newToken.ExpiresAt, Valid: true},
+		CreatedAt:     pgkit.Timestamptz(newToken.CreatedAt),
+		ExpiresAt:     pgkit.Timestamptz(newToken.ExpiresAt),
 	})
 	if err != nil {
 		return fmt.Errorf("postgres: rotate refresh token: %w", err)
@@ -182,7 +182,7 @@ func (s *Store) SaveOTT(ctx context.Context, t auth.OneTimeToken) error {
 		UserID:    t.UserID,
 		Kind:      t.Kind,
 		Hash:      t.Hash,
-		ExpiresAt: pgtype.Timestamptz{Time: t.ExpiresAt, Valid: true},
+		ExpiresAt: pgkit.Timestamptz(t.ExpiresAt),
 	}); err != nil {
 		return fmt.Errorf("postgres: save OTT: %w", err)
 	}
@@ -221,31 +221,24 @@ func (s *Store) MarkOTTUsed(ctx context.Context, id string) error {
 // user are deleted and each hash is inserted as a separate row, all within a
 // single transaction; a UUID v7 primary key is generated per row in Go.
 func (s *Store) SaveBackupCodes(ctx context.Context, userID string, hashes []string) error {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("postgres: begin tx for backup codes: %w", err)
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck
-
-	q := s.q.WithTx(tx)
-	if err := q.DeleteBackupCodesForUser(ctx, userID); err != nil {
-		return fmt.Errorf("postgres: clear old backup codes: %w", err)
-	}
-	for _, hash := range hashes {
-		id, err := uuid.NewV7()
-		if err != nil {
-			return fmt.Errorf("postgres: generate backup code id: %w", err)
+	return pgkit.RunInTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		if err := q.DeleteBackupCodesForUser(ctx, userID); err != nil {
+			return fmt.Errorf("postgres: clear old backup codes: %w", err)
 		}
-		if err := q.InsertBackupCode(ctx, adb.InsertBackupCodeParams{
-			ID: id.String(), UserID: userID, Hash: hash,
-		}); err != nil {
-			return fmt.Errorf("postgres: insert backup code: %w", err)
+		for _, hash := range hashes {
+			id, err := uuid.NewV7()
+			if err != nil {
+				return fmt.Errorf("postgres: generate backup code id: %w", err)
+			}
+			if err := q.InsertBackupCode(ctx, adb.InsertBackupCodeParams{
+				ID: id.String(), UserID: userID, Hash: hash,
+			}); err != nil {
+				return fmt.Errorf("postgres: insert backup code: %w", err)
+			}
 		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("postgres: commit backup codes: %w", err)
-	}
-	return nil
+		return nil
+	})
 }
 
 // FindBackupCodeByHash implements auth.BackupCodeStore.
@@ -290,11 +283,11 @@ func (s *Store) CreateRole(ctx context.Context, r auth.Role) (auth.Role, error) 
 		Code:        r.Code,
 		Name:        r.Name,
 		Description: pgkit.OptText(r.Description),
-		CreatedAt:   pgtype.Timestamptz{Time: now, Valid: true},
-		UpdatedAt:   pgtype.Timestamptz{Time: now, Valid: true},
+		CreatedAt:   pgkit.Timestamptz(now),
+		UpdatedAt:   pgkit.Timestamptz(now),
 	})
 	if err != nil {
-		if ipg.IsUniqueViolation(err) {
+		if pgerr.IsUniqueViolation(err) {
 			return auth.Role{}, auth.ErrRoleCodeTaken
 		}
 		return auth.Role{}, fmt.Errorf("postgres: create role: %w", err)
@@ -345,7 +338,7 @@ func (s *Store) UpdateRole(ctx context.Context, r auth.Role) (auth.Role, error) 
 		if errors.Is(err, pgx.ErrNoRows) {
 			return auth.Role{}, auth.ErrRoleNotFound
 		}
-		if ipg.IsUniqueViolation(err) {
+		if pgerr.IsUniqueViolation(err) {
 			return auth.Role{}, auth.ErrRoleCodeTaken
 		}
 		return auth.Role{}, fmt.Errorf("postgres: update role: %w", err)
@@ -361,7 +354,7 @@ func (s *Store) DeleteRole(ctx context.Context, id, deletedBy string) error {
 	}
 	if err := s.q.DeleteRole(ctx, adb.DeleteRoleParams{
 		ID:        id,
-		DeletedBy: pgtype.UUID{Bytes: parsed, Valid: true},
+		DeletedBy: pgkit.UUIDOf(parsed),
 	}); err != nil {
 		return fmt.Errorf("postgres: delete role: %w", err)
 	}
@@ -412,7 +405,7 @@ func (s *Store) CreatePermission(ctx context.Context, p auth.Permission) (auth.P
 		Description: pgkit.OptText(p.Description),
 	})
 	if err != nil {
-		if ipg.IsUniqueViolation(err) {
+		if pgerr.IsUniqueViolation(err) {
 			return auth.Permission{}, auth.ErrPermissionCodeTaken
 		}
 		return auth.Permission{}, fmt.Errorf("postgres: create permission: %w", err)

@@ -12,8 +12,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ralvarezdev/pgkit"
+	"github.com/ralvarezdev/pgkit/pgerr"
 
-	ipg "github.com/ralvarezdev/identity/internal/pg"
 	"github.com/ralvarezdev/identity/user"
 	udb "github.com/ralvarezdev/identity/user/postgres/db"
 )
@@ -38,11 +38,11 @@ func (s *Store) Save(ctx context.Context, u user.User) error {
 		Name:         u.Name,
 		PasswordHash: u.PasswordHash,
 		Status:       u.Status,
-		CreatedAt:    pgtype.Timestamptz{Time: u.CreatedAt, Valid: true},
-		UpdatedAt:    pgtype.Timestamptz{Time: u.UpdatedAt, Valid: true},
+		CreatedAt:    pgkit.Timestamptz(u.CreatedAt),
+		UpdatedAt:    pgkit.Timestamptz(u.UpdatedAt),
 	})
 	if err != nil {
-		if ipg.IsUniqueViolation(err) {
+		if pgerr.IsUniqueViolation(err) {
 			return user.ErrEmailTaken
 		}
 		return fmt.Errorf("postgres: save user: %w", err)
@@ -61,10 +61,10 @@ func (s *Store) Update(ctx context.Context, u user.User) error {
 		TotpEnabled:  u.TOTPEnabled,
 		Status:       u.Status,
 		PendingEmail: pgkit.OptText(u.PendingEmail),
-		UpdatedAt:    pgtype.Timestamptz{Time: u.UpdatedAt, Valid: true},
+		UpdatedAt:    pgkit.Timestamptz(u.UpdatedAt),
 		DeletedAt:    pgkit.OptTimestamptz(u.DeletedAt),
 	}); err != nil {
-		if ipg.IsUniqueViolation(err) {
+		if pgerr.IsUniqueViolation(err) {
 			return user.ErrEmailTaken
 		}
 		return fmt.Errorf("postgres: update user: %w", err)
