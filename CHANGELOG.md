@@ -6,7 +6,32 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-09-30
+
 ### Added
+
+- Sign-in hardening in `auth` (all opt-in unless noted):
+  - `Config.MaxTwoFAAttempts` (default 5) limits `CompleteTwoFA` attempts per
+    user and deletes the pre-auth token when exceeded; optional
+    `TOTPReplayGuard` (`valkey.NewTOTPReplay`) rejects a replayed TOTP code;
+    `Service.VerifyTOTPCode` applies it when enabling TOTP.
+  - `PermCacheInvalidator` and `Service.InvalidateAllPermCache` (epoch-based in
+    the valkey cache) for role and permission edits; best-effort.
+  - `Config.MaxSessionAge` and migration 017 (`session_started_at`) cap a
+    rotating session's lifetime; `RefreshToken` gains `SessionStartedAt` and
+    `Rotated`.
+  - `CeremonyStore` (`valkey.NewCeremonies`, GETDEL) makes WebAuthn ceremonies
+    single-use; `webauthn.Config.RequireUserVerification`; clone warnings fail
+    with `ErrWebAuthnCloneDetected`; `Config.MaxCredentialsPerUser`.
+  - `SecretBox` (`totp.NewSecretBox`, AES-GCM) seals TOTP secrets at rest
+    (`enc:v1:` prefix; legacy plaintext still reads);
+    `Service.RegenerateBackupCodes` regenerates codes without disabling TOTP;
+    backup codes are normalised on validation (stored hashes stay valid).
+  - `auth.Extensions` / `Service.WithExtensions` wire the optional ports.
+  - `DefaultPreAuthTTL` (5m), `DefaultPermCacheTTL` (1m),
+    `DefaultPasswordMinLen` (12), `MaxPasswordBytes` (72), `ErrPasswordTooLong`.
+  - Migration 017: `refresh_tokens.session_started_at` and an index on
+    `rotated_from_id`. Run it through `migrate.Up`.
 
 - `app.NewFromDeps(app.Deps)`: named-field constructor that returns
   `app.ErrMissingDependency` (naming the field) instead of panicking on first
@@ -39,6 +64,20 @@ to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Behaviour changes to note when upgrading:**
+  - `PasswordMinLen: 0` now enforces 12 (it used to disable the check); use a
+    negative value to disable it. Zero-value `PreAuthTTL` and `PermCacheTTL`
+    now default instead of producing `EX 0`.
+  - `BeginWebAuthnLogin` returns `ErrInvalidCredentials` for unknown, inactive
+    and credential-less accounts (no more `ErrUserInactive` /
+    `ErrCredentialNotFound`), to stop account enumeration.
+  - `Authenticate` checks the password before the disabled/unverified state
+    and verifies a dummy hash for unknown emails, so errors and timing no
+    longer reveal account state.
+  - `Refresh` and `FinishWebAuthnLogin` reject disabled, unverified and deleted
+    users. `UserLookup` must return `ErrNotFound` for a missing user.
+  - `app.App` and `app.Config` are no longer comparable (`Config` gained a
+    func field).
 - `EnsureAdmin` on an existing account now still creates the admin role if
   missing, assigns it when not held, and verifies a still-pending account. It
   also invalidates the user's permission cache when it assigns the role.
@@ -52,6 +91,13 @@ to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A refresh token revoked by logout or session revocation no longer revokes
+  every session; only reuse of a token that has a rotated child does
+  (`ErrTokenReuse`). `Refresh` maps only `ErrNotFound` to `ErrTokenInvalid`, so
+  a store outage no longer signs users out. `CompleteTwoFA` no longer reports a
+  backup-code store error as `ErrTOTPInvalid`.
+- The login throttle uses a fixed window (EXPIRE armed only on the first
+  failure), so an attacker can no longer extend a lockout indefinitely.
 - `user.User.Activate` only accepts a pending user and `Reactivate` only a
   suspended one. Previously a verification token could lift a suspension
   (`MarkVerified` on a suspended account succeeded) and `Reactivate` could
