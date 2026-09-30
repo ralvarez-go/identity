@@ -121,10 +121,14 @@ type AttemptIncrementer interface {
 // the state and user from the store rather than trusting the caller.
 //
 // WITHOUT a CeremonyStore the ceremony (challenge state and user) is held by
-// the CALLER between Begin* and Finish*: it is unsigned, replayable within the
-// adapter's timeout, and a client that controls it can downgrade
-// UserVerification. Configure a CeremonyStore in production. A warning is
-// logged once when a WebAuthn ceremony starts without one.
+// the CALLER between Begin* and Finish*: by default it is unsigned,
+// replayable within the adapter's timeout, and a client that controls it can
+// downgrade UserVerification. That legacy caller-held mode is DEPRECATED: it
+// keeps working, but configure a CeremonyStore in production (enforce it with
+// Config.RequireCeremonyStore and Service.Validate), or at least set
+// Config.CeremonySigningKey so the state is HMAC-signed and tampering is
+// rejected. A warning is logged once when a WebAuthn ceremony starts without
+// a store.
 type CeremonyStore interface {
 	// SaveCeremony stores the ceremony under id for ttl.
 	SaveCeremony(ctx context.Context, id, userID string, state []byte, ttl time.Duration) error
@@ -246,9 +250,14 @@ func (s *Service) warnWebAuthnWithoutCeremonies() {
 	if s.ceremonies != nil || s.webauthn == nil || s.warned == nil {
 		return
 	}
+	if s.ceremonySigningActive() {
+		return
+	}
 	s.warned.webauthnNoCeremonies.Do(func() {
 		slog.Warn("auth: WebAuthn configured without a CeremonyStore; ceremonies are caller-held, " +
-			"unsigned and replayable, and UserVerification can be downgraded by the client")
+			"unsigned and replayable, and UserVerification can be downgraded by the client. " +
+			"Wire a CeremonyStore via WithExtensions (and set Config.RequireCeremonyStore), " +
+			"or at least set Config.CeremonySigningKey; this legacy mode is deprecated")
 	})
 }
 

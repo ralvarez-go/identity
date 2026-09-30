@@ -90,6 +90,33 @@ All off by default, so zero-value config behaves as before:
 | `AsyncMail` (+ `MailErrorHook`, `AsyncMailWorkers`, `AsyncMailQueue`, `AsyncMailTimeout`) | password-reset / resend mail runs in the background so latency does not reveal whether an account exists. The queue is bounded and non-blocking: when full the job is dropped, reported to the hook as `ErrMailQueueFull`, and the caller still gets nil; panics in the mailer/hook are contained; call `WaitMail` on shutdown |
 | `PATMaxTTL` | personal access tokens must expire within this duration (`ErrPATTTLExceeded`) |
 
+`auth.Config` (reached through `app.Config.Auth`; optional ports through
+`app.Config.AuthExtensions`) adds opt-in security options, also off by default:
+
+| `auth.Config` field | Effect |
+|---|---|
+| `BackupCodeLength` | length of newly generated backup codes; zero means 16 characters (80 bits, shown as `xxxx-xxxx-xxxx-xxxx`). Old 8-character codes still validate |
+| `BackupCodePepper` (>= 32 bytes) | new backup codes are stored as `h2:` + HMAC-SHA256(pepper, code) instead of unsalted SHA-256; validation tries peppered, then legacy hashes. No migration (the column is text); codes stay valid until regenerated |
+| `RequireCeremonyStore` | WebAuthn `Begin*`/`Finish*` return `ErrCeremonyStoreRequired` unless a `CeremonyStore` is wired; `Service.Validate()` (run by `NewFromDeps`) reports it at startup |
+| `CeremonySigningKey` (>= 32 bytes) | without a store, ceremonies carry an HMAC `Signature` and expiry; `Finish*` rejects tampered or expired state (`ErrCeremonyTampered`) |
+
+`FinishWebAuthnRegistrationFor` and `FinishWebAuthnLoginFor` (on `auth.Service`
+and `app.App`) additionally reject a ceremony that belongs to another user
+(`ErrCeremonyUserMismatch`); the old `FinishWebAuthn*` methods are deprecated.
+
+### Security recommendations
+
+- Configure a `CeremonyStore` (`app.Config.AuthExtensions.CeremonyStore`) and
+  set `RequireCeremonyStore`; if you cannot, set `CeremonySigningKey`. The
+  unsigned caller-held ceremony mode is deprecated: it is replayable and lets
+  the client downgrade `UserVerification`.
+- Set `BackupCodePepper` (keep it in a secret manager, not the database) and
+  have users regenerate their backup codes so old unsalted hashes disappear.
+- Call `FinishWebAuthnRegistrationFor(ctx, authenticatedUserID, ...)` and
+  `FinishWebAuthnLoginFor(ctx, expectedUserID, ...)` instead of the old
+  methods. `expectedUserID` may be empty only for discoverable (usernameless)
+  logins.
+
 `authjwt.NewChecked` also accepts `Issuer`, `Audience`, `NotBefore` and `Leeway`
 (`authjwt.New` is deprecated). `Leeway` applies to `exp`/`nbf` only; `iat` is
 never validated.

@@ -57,6 +57,27 @@ var (
 	// ErrUnsupported is returned by optional Service operations whose backing
 	// port does not implement the required optional interface.
 	ErrUnsupported = errors.New("auth: operation not supported by the configured ports")
+
+	// ErrCeremonyStoreRequired is returned by the WebAuthn Begin*/Finish*
+	// methods (and by Service.Validate) when Config.RequireCeremonyStore is set
+	// but no CeremonyStore was wired through WithExtensions.
+	ErrCeremonyStoreRequired = errors.New("auth: webauthn ceremony store required but not configured")
+
+	// ErrCeremonyTampered is returned when signed ceremony state (see
+	// Config.CeremonySigningKey) is missing its signature, fails verification,
+	// or has expired. It is joined with ErrWebAuthnVerificationFailed, so
+	// callers that already map that sentinel keep working.
+	ErrCeremonyTampered = errors.New("auth: webauthn ceremony state tampered or expired")
+
+	// ErrCeremonyUserMismatch is returned by FinishWebAuthnRegistrationFor and
+	// FinishWebAuthnLoginFor when the ceremony belongs to a different user
+	// than the authenticated one. It is joined with
+	// ErrWebAuthnVerificationFailed.
+	ErrCeremonyUserMismatch = errors.New("auth: webauthn ceremony belongs to another user")
+
+	// ErrKeyTooShort is returned when Config.BackupCodePepper or
+	// Config.CeremonySigningKey is set but shorter than MinSecretKeyBytes.
+	ErrKeyTooShort = errors.New("auth: secret key shorter than the 32-byte minimum")
 )
 
 // UserIdentity is auth's narrow view of a user — NOT user.User.

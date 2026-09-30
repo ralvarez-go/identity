@@ -6,6 +6,51 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `auth`: backup codes are generated at 16 characters (80 bits) over an
+  unambiguous 32-character alphabet, shown as `xxxx-xxxx-xxxx-xxxx`
+  (`Config.BackupCodeLength`, `DefaultBackupCodeLength`, `MinBackupCodeLength`,
+  `MaxBackupCodeLength`). Existing 8-character codes keep validating.
+- `auth.Config.BackupCodePepper` and `MinSecretKeyBytes`: optional keyed
+  (HMAC-SHA256, `h2:` prefix) backup-code hashing; validation falls back to the
+  legacy SHA-256. No migration.
+- `auth.Config.RequireCeremonyStore`, `ErrCeremonyStoreRequired` and
+  `Service.Validate`; `auth.Config.CeremonySigningKey`, `ErrCeremonyTampered`,
+  and `ExpiresAt`/`Signature` on `RegistrationCeremony` and `LoginCeremony`
+  (HMAC-signed caller-held ceremonies).
+- `Service.FinishWebAuthnRegistrationFor`, `FinishWebAuthnLoginFor`,
+  `ErrCeremonyUserMismatch`, and the `WebAuthnEnrollerFor` /
+  `WebAuthnAuthenticatorFor` interfaces; `app.App` mirrors the two methods.
+- `ErrKeyTooShort`; `app.Config.AuthExtensions` (wires `auth.Extensions`);
+  `NewFromDeps` runs `Service.Validate`.
+
+### Changed
+
+- `RegenerateBackupCodes` and `GenerateTOTPSetup` now generate codes
+  themselves (new format) instead of calling `TOTPPort.GenerateBackupCodes`,
+  which remains on the port for compatibility but is no longer used.
+- The "WebAuthn without a CeremonyStore" warning now recommends a store or a
+  signing key.
+
+### Deprecated
+
+- `Service.FinishWebAuthnRegistration` and `FinishWebAuthnLogin` (and the
+  `app.App` equivalents): use the `...For` variants.
+- The unsigned caller-held WebAuthn ceremony mode (no `CeremonyStore`, no
+  `CeremonySigningKey`) still works but is deprecated.
+
+### Security
+
+- Backup codes were about 41 bits and stored as unsalted SHA-256, brute-forceable
+  offline from a leaked table across all users; new codes are 80 bits and can
+  be peppered.
+- Caller-held WebAuthn ceremonies could be tampered with (for example
+  downgrading `UserVerification`); they can now be signed or required to live
+  in a store.
+- A leaked ceremony ID could complete a registration into another account;
+  the `...For` finishers bind the ceremony to the authenticated user.
+
 ## [1.9.0] - 2026-09-30
 
 ### Added

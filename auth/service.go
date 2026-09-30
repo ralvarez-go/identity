@@ -22,6 +22,24 @@ type AuthResult struct {
 
 // Config holds timing and policy parameters for the auth Service.
 type Config struct {
+	// BackupCodePepper, when set (at least MinSecretKeyBytes bytes), makes new
+	// backup codes be stored as "h2:" + hex(HMAC-SHA256(pepper, code)) instead
+	// of an unsalted SHA-256, so a leaked table cannot be brute-forced offline
+	// without the pepper. Validation tries the peppered form first, then the
+	// legacy plain SHA-256, so existing codes keep working until regenerated.
+	// Keep the pepper out of the database (environment or secret manager);
+	// losing or changing it invalidates every peppered code. Zero keeps the
+	// legacy hashing.
+	BackupCodePepper []byte
+
+	// CeremonySigningKey, when set (at least MinSecretKeyBytes bytes) and no
+	// CeremonyStore is configured, makes Begin* sign the ceremony (kind, user,
+	// state and expiry) with HMAC-SHA256 and Finish* reject missing, tampered
+	// or expired state with ErrCeremonyTampered. A signed ceremony is still
+	// caller-held and therefore replayable until it expires; a CeremonyStore
+	// is stronger. Ignored when a CeremonyStore is configured.
+	CeremonySigningKey []byte
+
 	// PreAuthTTL is how long a pre-auth (2FA pending) token lives before it expires.
 	PreAuthTTL time.Duration
 
@@ -53,6 +71,20 @@ type Config struct {
 	// CeremonyTTL is how long a WebAuthn ceremony lives in a CeremonyStore.
 	// Zero selects DefaultCeremonyTTL. Ignored without a CeremonyStore.
 	CeremonyTTL time.Duration
+
+	// BackupCodeLength is the length, in characters (hyphens excluded), of
+	// newly generated backup codes. Zero selects DefaultBackupCodeLength (16
+	// characters, 80 bits); other values are clamped to
+	// [MinBackupCodeLength, MaxBackupCodeLength]. It only affects generation:
+	// validation accepts any length, so previously issued 8-character codes
+	// keep working.
+	BackupCodeLength int
+
+	// RequireCeremonyStore makes every WebAuthn Begin*/Finish* fail with
+	// ErrCeremonyStoreRequired unless a CeremonyStore was wired through
+	// WithExtensions (fail closed). Service.Validate reports the same
+	// misconfiguration at startup. Default false keeps the caller-held mode.
+	RequireCeremonyStore bool
 }
 
 // CredentialAuthenticator exchanges credentials for either a token pair or a
@@ -341,7 +373,9 @@ type Service struct {
 	ceremonies  CeremonyStore
 	box         SecretBox
 	dummy       *dummyVerifier
-	cfg         Config
+	// clock overrides time.Now for ceremony expiry (tests); nil means time.Now.
+	clock func() time.Time
+	cfg   Config
 }
 
 // NewService constructs a Service with all required ports injected. Zero
@@ -967,11 +1001,15 @@ func (s *Service) ConsumeOTT(ctx context.Context, raw string, kind OTTKind) (str
 }
 
 // StoreBackupCodes implements Authenticator. Codes are hashed in their
-// normalized form (see normalizeBackupCode).
+// normalized form (see normalizeBackupCode): with Config.BackupCodePepper as
+// "h2:" + HMAC-SHA256, otherwise as a plain SHA-256 (legacy).
 func (s *Service) StoreBackupCodes(ctx context.Context, userID string, rawCodes []string) error {
+	if err := s.checkBackupPepper(); err != nil {
+		return err
+	}
 	hashes := make([]string, len(rawCodes))
 	for i, code := range rawCodes {
-		hashes[i] = HashToken(normalizeBackupCode(code))
+		hashes[i] = s.hashBackupCode(normalizeBackupCode(code))
 	}
 	if err := s.backup.SaveBackupCodes(ctx, userID, hashes); err != nil {
 		return fmt.Errorf("auth: save backup codes: %w", err)
@@ -997,7 +1035,7 @@ func (s *Service) RegenerateBackupCodes(ctx context.Context, userID string) ([]s
 	if !identity.TOTPEnabled {
 		return nil, ErrTOTPNotEnabled
 	}
-	codes, err := s.totp.GenerateBackupCodes(DefaultBackupCodeCount)
+	codes, err := generateBackupCodes(DefaultBackupCodeCount, s.cfg.BackupCodeLength)
 	if err != nil {
 		return nil, fmt.Errorf("auth: generate backup codes: %w", err)
 	}
@@ -1036,8 +1074,21 @@ func (s *Service) ValidateBackupCode(ctx context.Context, userID, code string) e
 	return nil
 }
 
-// findBackupCode looks up code by its normalized hash, then by its literal one.
+// findBackupCode looks up code by its peppered hash (when a pepper is
+// configured), then its normalized plain hash, then its literal one.
 func (s *Service) findBackupCode(ctx context.Context, userID, code string) (BackupCode, error) {
+	if err := s.checkBackupPepper(); err != nil {
+		return BackupCode{}, err
+	}
+	if len(s.cfg.BackupCodePepper) > 0 {
+		bc, err := s.backup.FindBackupCodeByHash(ctx, userID, s.hashBackupCode(normalizeBackupCode(code)))
+		if err == nil {
+			return bc, nil
+		}
+		if !errors.Is(err, ErrNotFound) {
+			return BackupCode{}, fmt.Errorf("auth: find backup code: %w", err)
+		}
+	}
 	forms := []string{normalizeBackupCode(code)}
 	if forms[0] != code {
 		forms = append(forms, code)
@@ -1152,7 +1203,7 @@ func (s *Service) GenerateTOTPSetup(_ context.Context, accountName string) (TOTP
 	if err != nil {
 		return TOTPSetup{}, fmt.Errorf("auth: generate TOTP key: %w", err)
 	}
-	codes, err := s.totp.GenerateBackupCodes(DefaultBackupCodeCount)
+	codes, err := generateBackupCodes(DefaultBackupCodeCount, s.cfg.BackupCodeLength)
 	if err != nil {
 		return TOTPSetup{}, fmt.Errorf("auth: generate backup codes: %w", err)
 	}
@@ -1260,6 +1311,9 @@ func (s *Service) BeginWebAuthnRegistration(
 	ctx context.Context,
 	userID, userName, userDisplayName string,
 ) ([]byte, RegistrationCeremony, error) {
+	if err := s.checkCeremonyConfig(); err != nil {
+		return nil, RegistrationCeremony{}, err
+	}
 	s.warnWebAuthnWithoutCeremonies()
 	existing, err := s.credentials.FindCredentialsByUserID(ctx, userID)
 	if err != nil {
@@ -1283,6 +1337,9 @@ func (s *Service) BeginWebAuthnRegistration(
 		); err != nil {
 			return nil, RegistrationCeremony{}, fmt.Errorf("auth: save webauthn ceremony: %w", err)
 		}
+	} else if s.ceremonySigningActive() {
+		ceremony.ExpiresAt = s.ceremonyExpiry()
+		ceremony.Signature = s.signCeremony(ceremonyKindRegister, ceremony.UserID, ceremony.State, ceremony.ExpiresAt)
 	}
 	return options, ceremony, nil
 }
@@ -1310,17 +1367,58 @@ func (s *Service) takeCeremony(ctx context.Context, id, prefix string) (userID s
 
 // FinishWebAuthnRegistration implements Authenticator. With a CeremonyStore
 // the ceremony (state and user) is taken from the store and is single-use.
+//
+// Deprecated: use FinishWebAuthnRegistrationFor, which also checks that the
+// ceremony belongs to the authenticated user. This method trusts the ceremony
+// alone, so with a leaked ceremony ID a registration can be completed into
+// another account's credential list.
 func (s *Service) FinishWebAuthnRegistration(
 	ctx context.Context,
 	ceremony RegistrationCeremony,
 	attestationResponse []byte,
 ) error {
+	return s.finishWebAuthnRegistration(ctx, "", false, ceremony, attestationResponse)
+}
+
+// FinishWebAuthnRegistrationFor is FinishWebAuthnRegistration that additionally
+// requires the ceremony to belong to userID, the authenticated user making the
+// request (never a value taken from the request body). A different user, or an
+// empty userID, yields ErrCeremonyUserMismatch (joined with
+// ErrWebAuthnVerificationFailed); the ceremony is consumed either way.
+func (s *Service) FinishWebAuthnRegistrationFor(
+	ctx context.Context,
+	userID string,
+	ceremony RegistrationCeremony,
+	attestationResponse []byte,
+) error {
+	return s.finishWebAuthnRegistration(ctx, userID, true, ceremony, attestationResponse)
+}
+
+func (s *Service) finishWebAuthnRegistration(
+	ctx context.Context,
+	expectedUserID string,
+	bind bool,
+	ceremony RegistrationCeremony,
+	attestationResponse []byte,
+) error {
+	if err := s.checkCeremonyConfig(); err != nil {
+		return err
+	}
 	if s.ceremonies != nil {
 		userID, state, err := s.takeCeremony(ctx, ceremony.ID, ceremonyIDPrefixRegister)
 		if err != nil {
 			return err
 		}
 		ceremony.UserID, ceremony.State = userID, state
+	} else if s.ceremonySigningActive() {
+		if err := s.verifyCeremony(
+			ceremonyKindRegister, ceremony.UserID, ceremony.State, ceremony.ExpiresAt, ceremony.Signature,
+		); err != nil {
+			return err
+		}
+	}
+	if bind && (expectedUserID == "" || ceremony.UserID != expectedUserID) {
+		return errCeremonyUserMismatch()
 	}
 	if s.cfg.MaxCredentialsPerUser > 0 {
 		existing, err := s.credentials.FindCredentialsByUserID(ctx, ceremony.UserID)
@@ -1363,6 +1461,9 @@ func (s *Service) DeleteWebAuthnCredential(ctx context.Context, userID, credenti
 // unknown, disabled/unverified, or credential-less account all yield
 // ErrInvalidCredentials.
 func (s *Service) BeginWebAuthnLogin(ctx context.Context, email string) ([]byte, LoginCeremony, error) {
+	if err := s.checkCeremonyConfig(); err != nil {
+		return nil, LoginCeremony{}, err
+	}
 	s.warnWebAuthnWithoutCeremonies()
 	identity, err := s.lookup.FindByEmail(ctx, email)
 	if err != nil {
@@ -1398,6 +1499,9 @@ func (s *Service) BeginWebAuthnLogin(ctx context.Context, email string) ([]byte,
 		); err != nil {
 			return nil, LoginCeremony{}, fmt.Errorf("auth: save webauthn ceremony: %w", err)
 		}
+	} else if s.ceremonySigningActive() {
+		ceremony.ExpiresAt = s.ceremonyExpiry()
+		ceremony.Signature = s.signCeremony(ceremonyKindLogin, ceremony.UserID, ceremony.State, ceremony.ExpiresAt)
 	}
 	return options, ceremony, nil
 }
@@ -1405,18 +1509,62 @@ func (s *Service) BeginWebAuthnLogin(ctx context.Context, email string) ([]byte,
 // FinishWebAuthnLogin implements Authenticator. The account is re-checked and
 // ErrUserInactive returned when disabled or unverified. With a CeremonyStore
 // the ceremony is taken from the store and is single-use.
+//
+// Deprecated: use FinishWebAuthnLoginFor, which can additionally check that
+// the ceremony belongs to the expected user.
 func (s *Service) FinishWebAuthnLogin(
 	ctx context.Context,
 	ceremony LoginCeremony,
 	assertionResponse []byte,
 	device DeviceInfo,
 ) (AuthResult, error) {
+	return s.finishWebAuthnLogin(ctx, "", ceremony, assertionResponse, device)
+}
+
+// FinishWebAuthnLoginFor is FinishWebAuthnLogin that additionally requires the
+// ceremony to belong to expectedUserID, rejecting a mismatch with
+// ErrCeremonyUserMismatch (joined with ErrWebAuthnVerificationFailed).
+//
+// expectedUserID is whatever the caller already knows about who is logging in
+// (for example the account resolved from the pre-auth step). It MAY be empty
+// for discoverable/usernameless flows where the user is only learned from the
+// ceremony; an empty value skips the comparison, exactly like
+// FinishWebAuthnLogin. The ceremony is consumed either way.
+func (s *Service) FinishWebAuthnLoginFor(
+	ctx context.Context,
+	expectedUserID string,
+	ceremony LoginCeremony,
+	assertionResponse []byte,
+	device DeviceInfo,
+) (AuthResult, error) {
+	return s.finishWebAuthnLogin(ctx, expectedUserID, ceremony, assertionResponse, device)
+}
+
+func (s *Service) finishWebAuthnLogin(
+	ctx context.Context,
+	expectedUserID string,
+	ceremony LoginCeremony,
+	assertionResponse []byte,
+	device DeviceInfo,
+) (AuthResult, error) {
+	if err := s.checkCeremonyConfig(); err != nil {
+		return AuthResult{}, err
+	}
 	if s.ceremonies != nil {
 		userID, state, err := s.takeCeremony(ctx, ceremony.ID, ceremonyIDPrefixLogin)
 		if err != nil {
 			return AuthResult{}, err
 		}
 		ceremony.UserID, ceremony.State = userID, state
+	} else if s.ceremonySigningActive() {
+		if err := s.verifyCeremony(
+			ceremonyKindLogin, ceremony.UserID, ceremony.State, ceremony.ExpiresAt, ceremony.Signature,
+		); err != nil {
+			return AuthResult{}, err
+		}
+	}
+	if expectedUserID != "" && ceremony.UserID != expectedUserID {
+		return AuthResult{}, errCeremonyUserMismatch()
 	}
 
 	identity, err := s.lookup.FindByID(ctx, ceremony.UserID)

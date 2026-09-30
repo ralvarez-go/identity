@@ -63,7 +63,7 @@ func NewFromDeps(d Deps) (*App, error) {
 			return nil, fmt.Errorf("app: Deps.Config.EmailComposer: %w", err)
 		}
 	}
-	return New(
+	app := New(
 		d.Users,
 		d.Store, d.Store, d.Store, d.Store,
 		d.Store, d.Store, d.Store,
@@ -72,7 +72,13 @@ func NewFromDeps(d Deps) (*App, error) {
 		d.Store, d.WebAuthn,
 		d.Mailer,
 		d.Config,
-	), nil
+	)
+	if v, ok := app.authn.(interface{ Validate() error }); ok {
+		if err := v.Validate(); err != nil {
+			return nil, fmt.Errorf("app: Deps.Config.Auth: %w", err)
+		}
+	}
+	return app, nil
 }
 
 // validate reports the first nil required dependency.

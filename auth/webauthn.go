@@ -32,6 +32,13 @@ type RegistrationCeremony struct {
 	ID     string
 	UserID string
 	State  []byte
+
+	// ExpiresAt and Signature are set by BeginWebAuthnRegistration only when
+	// Config.CeremonySigningKey is configured and no CeremonyStore is. The
+	// signature (HMAC-SHA256 over kind, UserID, State and ExpiresAt) must be
+	// passed back unchanged to FinishWebAuthnRegistration[For].
+	ExpiresAt time.Time
+	Signature []byte
 }
 
 // LoginCeremony holds the state for a WebAuthn login ceremony, persisted
@@ -41,6 +48,10 @@ type LoginCeremony struct {
 	ID     string
 	UserID string
 	State  []byte
+
+	// ExpiresAt and Signature: see RegistrationCeremony.
+	ExpiresAt time.Time
+	Signature []byte
 }
 
 // CredentialWriter persists, updates, and removes WebAuthn credentials.

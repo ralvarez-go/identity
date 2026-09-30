@@ -25,6 +25,10 @@ import (
 // Config holds all timing/policy parameters for the application layer and
 // embeds the auth-domain config so a single struct can be passed to New.
 type Config struct {
+	// AuthExtensions wires the optional auth ports (CeremonyStore,
+	// TOTPReplayGuard, SecretBox) into the underlying auth.Service. Set
+	// CeremonyStore here in production; see auth.Config.RequireCeremonyStore.
+	AuthExtensions auth.Extensions
 	// EmailComposer builds the verification, password-reset, and email-change
 	// messages. Supply a LinkEmailComposer (or a custom one) to control the
 	// action link, subject, and body. Defaults to DefaultEmailComposer, which
@@ -169,7 +173,7 @@ func New(
 		issuer, hasher, lookup, limiter, totpPort,
 		credStore, webauthnPort,
 		cfg.Auth,
-	)
+	).WithExtensions(cfg.AuthExtensions)
 	app := &App{
 		users:   userSvc,
 		authn:   authn,
