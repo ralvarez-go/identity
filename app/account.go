@@ -33,6 +33,9 @@ func (a *App) ChangePassword(
 		return err
 	}
 
+	// A reset link mailed before the change must not outlive it.
+	a.revokeOTTs(ctx, userID, auth.OTTPasswordReset)
+
 	// Revoke every other session; the caller's own survives.
 	if err := a.revokeOtherCredentials(ctx, userID, currentRefreshToken); err != nil {
 		return fmt.Errorf("app: change password: logout others: %w", err)
@@ -67,9 +70,10 @@ func (a *App) updatePasswordHash(ctx context.Context, userID, newPassword string
 // verification link to the new address. Returns user.ErrInvalidEmail for a
 // malformed address.
 //
-// Earlier unused email-change tokens are not invalidated when a new one is
-// issued (auth.OTTStore has no revoke-by-user operation); until it does, a
-// token mailed for an abandoned address still confirms the latest pending one.
+// Earlier unused email-change tokens are invalidated when a new one is issued,
+// provided the auth service supports revocation (auth.ErrUnsupported is
+// ignored). Known limitation: a token confirms whichever address is pending at
+// confirmation time, it is not bound to the address it was mailed for.
 func (a *App) RequestEmailChange(ctx context.Context, userID, newEmailAddr string) error {
 	// Reject a malformed address before touching any state.
 	if _, err := user.NewEmail(newEmailAddr); err != nil {
@@ -80,6 +84,9 @@ func (a *App) RequestEmailChange(ctx context.Context, userID, newEmailAddr strin
 	if err := a.users.RequestEmailChange(ctx, userID, newEmailAddr); err != nil {
 		return fmt.Errorf("app: request email change: record pending: %w", err)
 	}
+
+	// Earlier unused email-change tokens must not confirm the new address.
+	a.revokeOTTs(ctx, userID, auth.OTTEmailChange)
 
 	// Issue a one-time token for email verification.
 	rawOTT, err := a.issueEmailChangeToken(ctx, userID)
@@ -118,19 +125,45 @@ func (a *App) completeEmailChange(ctx context.Context, userID string) error {
 	if err := a.users.ConfirmEmailChange(ctx, userID); err != nil {
 		return fmt.Errorf("app: confirm email change: %w", err)
 	}
+	a.revokeOTTs(ctx, userID, auth.OTTEmailChange)
 	if err := a.revokeAllCredentials(ctx, userID); err != nil {
 		return fmt.Errorf("app: confirm email change: logout all: %w", err)
 	}
 	return nil
 }
 
-// SuspendAccount suspends the user and revokes all active sessions.
+// SuspendAccount revokes all of the user's credentials and then suspends the
+// account. Credentials go first so a failed revocation leaves the account
+// active and the call retryable; suspending an already-suspended account is
+// idempotent (it revokes again and returns nil). Returns user.ErrInvalidTransition
+// for a pending account and user.ErrNotFound for a missing or deleted one.
+//
+// With Config.ProtectLastAdmin, suspending the last active admin returns
+// ErrLastAdmin (best-effort, see Config.ProtectLastAdmin).
 func (a *App) SuspendAccount(ctx context.Context, userID string) error {
-	if err := a.users.Suspend(ctx, userID); err != nil {
+	u, err := a.users.GetByID(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("app: suspend account: %w", err)
+	}
+	switch u.Status {
+	case user.StatusSuspended:
+		if err := a.revokeAllCredentials(ctx, userID); err != nil {
+			return fmt.Errorf("app: suspend account: logout all: %w", err)
+		}
+		return nil
+	case user.StatusActive:
+	case user.StatusPending, user.StatusDeleted:
+		return fmt.Errorf("app: suspend account: %w: %s → %s",
+			user.ErrInvalidTransition, u.Status, user.StatusSuspended)
+	}
+	if err := a.guardLastActiveAdmin(ctx, u); err != nil {
 		return fmt.Errorf("app: suspend account: %w", err)
 	}
 	if err := a.revokeAllCredentials(ctx, userID); err != nil {
 		return fmt.Errorf("app: suspend account: logout all: %w", err)
+	}
+	if err := a.users.Suspend(ctx, userID); err != nil {
+		return fmt.Errorf("app: suspend account: %w", err)
 	}
 	return nil
 }
@@ -143,8 +176,13 @@ func (a *App) ReactivateAccount(ctx context.Context, userID string) error {
 	return nil
 }
 
-// DeleteAccount verifies the user's password, soft-deletes the account (which
-// scrubs PII), and revokes all sessions.
+// DeleteAccount verifies the user's password, revokes all sessions and
+// personal access tokens, then soft-deletes the account (which scrubs PII).
+// Credentials are revoked first so a failed revocation leaves the account
+// intact and the call retryable. Pending accounts may be deleted too.
+//
+// With Config.ProtectLastAdmin, deleting the last active admin returns
+// ErrLastAdmin (best-effort, see Config.ProtectLastAdmin).
 func (a *App) DeleteAccount(ctx context.Context, userID, password string) error {
 	u, err := a.users.GetByID(ctx, userID)
 	if err != nil {
@@ -153,11 +191,20 @@ func (a *App) DeleteAccount(ctx context.Context, userID, password string) error 
 	if err := a.authn.VerifyPassword(password, u.PasswordHash); err != nil {
 		return fmt.Errorf("app: delete account: verify password: %w", err)
 	}
-	if err := a.users.Delete(ctx, userID); err != nil {
-		return fmt.Errorf("app: delete account: %w", err)
+	return a.eraseAccount(ctx, u, "app: delete account")
+}
+
+// eraseAccount revokes every credential of u and then soft-deletes it, after
+// the last-admin guard. op prefixes error messages.
+func (a *App) eraseAccount(ctx context.Context, u user.User, op string) error {
+	if err := a.guardLastActiveAdmin(ctx, u); err != nil {
+		return fmt.Errorf("%s: %w", op, err)
 	}
-	if err := a.revokeAllCredentials(ctx, userID); err != nil {
-		return fmt.Errorf("app: delete account: logout all: %w", err)
+	if err := a.revokeAllCredentials(ctx, u.ID); err != nil {
+		return fmt.Errorf("%s: logout all: %w", op, err)
+	}
+	if err := a.users.Delete(ctx, u.ID); err != nil {
+		return fmt.Errorf("%s: %w", op, err)
 	}
 	return nil
 }

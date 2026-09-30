@@ -16,7 +16,8 @@ import (
 // Timing: with the default inline mail an existing account costs an OTT write
 // plus an SMTP round trip that an unknown address does not, which is a timing
 // oracle. Set Config.AsyncMail to move that work off the request path so both
-// cases cost one user lookup; delivery errors then go to Config.MailErrorHook.
+// cases cost one user lookup; delivery errors then go to Config.MailErrorHook. Issuing
+// a new token invalidates earlier unused reset tokens of the account.
 func (a *App) RequestPasswordReset(ctx context.Context, emailAddr string) error {
 	u, err := a.users.GetByEmail(ctx, emailAddr)
 	if err != nil {
@@ -27,6 +28,7 @@ func (a *App) RequestPasswordReset(ctx context.Context, emailAddr string) error 
 	}
 
 	return a.deliver(ctx, "request password reset", func(ctx context.Context) error {
+		a.revokeOTTs(ctx, u.ID, auth.OTTPasswordReset)
 		rawOTT, err := a.authn.IssueOTT(ctx, u.ID, auth.OTTPasswordReset, a.cfg.PasswordResetTTL)
 		if err != nil {
 			return fmt.Errorf("app: request password reset: issue OTT: %w", err)
@@ -55,6 +57,9 @@ func (a *App) ResetPassword(ctx context.Context, rawToken, newPassword string) e
 	if err := a.users.SetPasswordHash(ctx, userID, hash); err != nil {
 		return fmt.Errorf("app: reset password: set hash: %w", err)
 	}
+
+	// Any other reset link mailed for this account is now stale.
+	a.revokeOTTs(ctx, userID, auth.OTTPasswordReset)
 
 	if err := a.revokeAllCredentials(ctx, userID); err != nil {
 		return fmt.Errorf("app: reset password: logout all: %w", err)

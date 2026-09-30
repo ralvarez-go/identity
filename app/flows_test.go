@@ -44,6 +44,8 @@ type flowRoles struct {
 type flowAuthn struct {
 	auth.Authenticator
 	otts          map[string]flowOTT
+	logoutErr     error
+	revokeErr     error
 	loggedOut     []string
 	invalidated   []string
 	issued        []auth.OTTKind
@@ -270,7 +272,26 @@ func (f *flowAuthn) ConsumeOTT(_ context.Context, raw string, kind auth.OTTKind)
 }
 
 func (f *flowAuthn) LogoutAll(_ context.Context, userID string) error {
+	if f.logoutErr != nil {
+		return f.logoutErr
+	}
 	f.loggedOut = append(f.loggedOut, userID)
+	return nil
+}
+
+// RevokeOTTs marks userID's unused tokens of kind as used, like the real store.
+func (f *flowAuthn) RevokeOTTs(_ context.Context, userID string, kind auth.OTTKind) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.revokeErr != nil {
+		return f.revokeErr
+	}
+	for raw, t := range f.otts {
+		if t.userID == userID && t.kind == kind {
+			t.used = true
+			f.otts[raw] = t
+		}
+	}
 	return nil
 }
 
@@ -310,7 +331,7 @@ func newFlowKit(cfg Config) *flowKit {
 		mailer: k.mailer, compose: cfg.EmailComposer, cfg: cfg,
 	}
 	if cfg.AsyncMail {
-		k.app.mailSlots = make(chan struct{}, cfg.AsyncMailWorkers)
+		k.app.initMailQueue()
 	}
 	return k
 }
@@ -322,7 +343,7 @@ func (k *flowKit) seedUser(t *testing.T, addr string, status user.UserStatus) us
 	if err != nil {
 		t.Fatal(err)
 	}
-	u, err := k.users.Create(context.Background(), em, "h:password1", "N")
+	u, err := k.users.Create(t.Context(), em, "h:password1", "N")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -611,7 +632,7 @@ func TestEnsureAdmin_ExistingUserGetsRoleAssigned(t *testing.T) {
 	ctx := context.Background()
 	u := k.seedUser(t, "root@example.com", user.StatusPending) // crashed half-way through a previous boot
 
-	if err := k.app.EnsureAdmin(ctx, "root@example.com", "ignored-pw"); err != nil {
+	if err := k.app.EnsureAdmin(ctx, "root@example.com", "password1"); err != nil {
 		t.Fatalf("EnsureAdmin: %v", err)
 	}
 	if got := k.store.rows[u.ID]; got.Status != user.StatusActive || got.PasswordHash != "h:password1" {
@@ -625,7 +646,7 @@ func TestEnsureAdmin_ExistingUserGetsRoleAssigned(t *testing.T) {
 		t.Errorf("perm cache invalidations = %v, want 1", k.authn.invalidated)
 	}
 	// Third call changes nothing.
-	if err := k.app.EnsureAdmin(ctx, "root@example.com", "x"); err != nil || len(k.authn.invalidated) != 1 {
+	if err := k.app.EnsureAdmin(ctx, "root@example.com", "password1"); err != nil || len(k.authn.invalidated) != 1 {
 		t.Errorf("idempotent re-run: err=%v invalidated=%v", err, k.authn.invalidated)
 	}
 }

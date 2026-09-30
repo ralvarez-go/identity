@@ -6,6 +6,61 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `app.Config.AsyncMailQueue` (default `DefaultAsyncMailQueue` = 64),
+  `app.ErrMailQueueFull`, `app.Config.Logger`.
+- `app.ErrAdminPasswordMismatch`, `app.ErrAdminAccountInactive`.
+- `app.LinkEmailComposer.TokenInFragment`, `LinkEmailComposer.Validate` and
+  `app.ErrInvalidBaseURL`; `NewFromDeps` validates a composer that has a
+  `Validate() error` method.
+- `user.DeleteFieldUpdater` (optional store capability) and
+  `user/postgres.Store.SetDeleted` (new sqlc query `SetUserDeleted`).
+- `ProtectLastAdmin` also covers `SuspendAccount`, `DeleteAccount` and
+  `AdminDeleteUser` (last active admin).
+- Earlier unused one-time tokens are invalidated (best-effort, through an
+  optional `RevokeOTTs` on the authenticator) on password change, reset request
+  and reset, email-change request and confirm, resend-verification and
+  verify-email.
+
+### Changed
+
+- **Behaviour change:** `EnsureAdmin` on an existing account now requires the
+  password to match its credential; a mismatch returns
+  `ErrAdminPasswordMismatch` and a suspended account `ErrAdminAccountInactive`,
+  with nothing changed. Previously any existing account was verified and made
+  admin. A boot with a rotated admin password now gets the error instead of a
+  silent no-op; treat it as non-fatal if that is expected.
+- `user.User.Delete` / `Service.Delete` are now legal from `pending`, so
+  unverified accounts can be deleted and erased.
+- `Service.Delete` uses a targeted `SetDeleted` write (`WHERE deleted_at IS NULL`)
+  when the store supports it instead of rewriting the whole row.
+- Async mail: a full queue no longer blocks the caller; `AsyncMailWorkers` only
+  bounds concurrency, `AsyncMailQueue` bounds waiting jobs.
+- `auth/jwt.New` is deprecated in favour of `NewChecked`; the `Leeway` doc no
+  longer claims `iat` is checked.
+
+### Fixed
+
+- Security: `EnsureAdmin` no longer lets an attacker who pre-registered the
+  admin address obtain a verified admin account.
+- Security: async mail saturation was a timing oracle (known addresses blocked
+  on a full pool, unknown ones did not); the caller now always gets nil.
+- A panic in the composer, mailer or `MailErrorHook` of an async mail job no
+  longer crashes the process.
+- `SuspendAccount`, `DeleteAccount` and `AdminDeleteUser` revoke credentials
+  before writing the status, so a failed revocation can be retried;
+  `SuspendAccount` of a suspended account is idempotent.
+- Security: stale password-reset, email-change and verification links survive
+  password changes, resets and new requests no more.
+
+### Known limitations
+
+- Access tokens are not bound to sessions (valid until expiry plus leeway) and
+  `ValidateAccess` does not check user status.
+- `Register` and `Login` reveal account existence by design.
+- An email-change token confirms whichever address is pending.
+
 ## [1.8.0] - 2026-09-30
 
 ### Added

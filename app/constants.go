@@ -18,6 +18,8 @@ const (
 	DefaultAsyncMailTimeout = 30 * time.Second
 	// DefaultAsyncMailWorkers bounds concurrent asynchronous mail jobs.
 	DefaultAsyncMailWorkers = 8
+	// DefaultAsyncMailQueue bounds asynchronous mail jobs waiting for a worker.
+	DefaultAsyncMailQueue = 64
 
 	// DefaultPATTouchInterval is how stale a PAT's last_used_at may get before
 	// AuthenticatePAT refreshes it.

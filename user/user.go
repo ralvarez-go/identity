@@ -50,8 +50,8 @@ var (
 
 // UserStatus is the account lifecycle state. Legal transitions are:
 //
-//	pending  → active
-//	active   → suspended | deleted
+//	pending   → active    | deleted
+//	active    → suspended | deleted
 //	suspended → active   | deleted
 //
 // Possible values are StatusPending, StatusActive, StatusSuspended, and StatusDeleted.
@@ -103,7 +103,8 @@ func (s UserStatus) canTransitionTo(next UserStatus) bool {
 	// Map defines legal transitions: current status → set of allowed next statuses.
 	legalTransitions := map[UserStatus]map[UserStatus]bool{
 		StatusPending: {
-			StatusActive: true,
+			StatusActive:  true,
+			StatusDeleted: true,
 		},
 		StatusActive: {
 			StatusSuspended: true,
@@ -174,7 +175,9 @@ func (u *User) Reactivate(now time.Time) error {
 	return nil
 }
 
-// Delete soft-deletes the user, scrubs PII fields, and records DeletedAt.
+// Delete soft-deletes the user, scrubs PII fields, and records DeletedAt. It is
+// legal from pending (an unverified account can be erased), active and
+// suspended.
 // This satisfies GDPR erasure while preserving the row for referential integrity.
 func (u *User) Delete(now time.Time) error {
 	if err := u.transition(StatusDeleted); err != nil {

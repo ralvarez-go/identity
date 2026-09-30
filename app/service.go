@@ -10,6 +10,7 @@ package app
 
 import (
 	"context"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -36,6 +37,9 @@ type Config struct {
 	// MailErrorHook receives errors from asynchronous mail work. op names the
 	// flow ("request password reset", "resend verification"). May be nil.
 	MailErrorHook func(ctx context.Context, op string, err error)
+	// Logger receives best-effort diagnostics (for example a failed revoke of
+	// stale one-time tokens). Defaults to slog.Default().
+	Logger *slog.Logger
 	// PATPrefix is prepended to newly issued PATs so they are recognizable as
 	// this app's (e.g. "fpat_"). Defaults to pat.DefaultTokenPrefix. It only
 	// affects new tokens: verification hashes the whole raw string, so tokens
@@ -57,20 +61,26 @@ type Config struct {
 	// AsyncMailTimeout bounds each asynchronous mail job. Defaults to
 	// DefaultAsyncMailTimeout.
 	AsyncMailTimeout time.Duration
-	// AsyncMailWorkers bounds how many asynchronous mail jobs run at once;
-	// further requests wait for a free slot. Defaults to
-	// DefaultAsyncMailWorkers.
+	// AsyncMailWorkers bounds how many asynchronous mail jobs run at once.
+	// Defaults to DefaultAsyncMailWorkers.
 	AsyncMailWorkers int
+	// AsyncMailQueue bounds how many further jobs may wait for a worker. When
+	// workers and queue are both full a new job is dropped and reported to
+	// MailErrorHook with ErrMailQueueFull; the caller still gets nil, so a
+	// saturated queue never makes known and unknown addresses behave
+	// differently. Defaults to DefaultAsyncMailQueue.
+	AsyncMailQueue int
 	// AsyncMail sends password-reset and resend-verification mail (token
 	// issue included) from a background goroutine, so the request's latency no
 	// longer reveals whether the address has an account. Delivery failures go
 	// to MailErrorHook instead of the caller. Off by default: mail is sent
 	// inline and its errors are returned.
 	AsyncMail bool
-	// ProtectLastAdmin makes DeleteRole and RemoveRoleFromUser refuse, with
-	// ErrLastAdmin, to leave the AdminRole with no member. Off by default. The
-	// check is a read before the write, so two concurrent removals can still
-	// race past it; serialize admin changes if that matters.
+	// ProtectLastAdmin makes DeleteRole, RemoveRoleFromUser, SuspendAccount,
+	// DeleteAccount and AdminDeleteUser refuse, with ErrLastAdmin, to leave the
+	// AdminRole with no (active) member. Off by default. The check is
+	// best-effort: it is a read before the write, so two concurrent operations
+	// can still race past it; serialize admin changes if that matters.
 	ProtectLastAdmin bool
 }
 
@@ -85,8 +95,11 @@ type App struct {
 	compose EmailComposer
 	// mailSlots bounds concurrent async mail jobs; nil means unbounded.
 	mailSlots chan struct{}
-	cfg       Config
-	mailWG    sync.WaitGroup
+	// mailPending bounds running plus queued async mail jobs (workers +
+	// queue); acquiring it never blocks.
+	mailPending chan struct{}
+	cfg         Config
+	mailWG      sync.WaitGroup
 }
 
 func (c *Config) setDefaults() {
@@ -113,6 +126,9 @@ func (c *Config) setDefaults() {
 	}
 	if c.AsyncMailWorkers <= 0 {
 		c.AsyncMailWorkers = DefaultAsyncMailWorkers
+	}
+	if c.AsyncMailQueue <= 0 {
+		c.AsyncMailQueue = DefaultAsyncMailQueue
 	}
 	if c.EmailComposer == nil {
 		c.EmailComposer = DefaultEmailComposer{}
@@ -165,7 +181,7 @@ func New(
 		cfg:     cfg,
 	}
 	if cfg.AsyncMail {
-		app.mailSlots = make(chan struct{}, cfg.AsyncMailWorkers)
+		app.initMailQueue()
 	}
 	return app
 }

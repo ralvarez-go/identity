@@ -132,6 +132,8 @@ type UserService interface {
 type Service struct {
 	store  UserStore
 	fields FieldUpdater // non-nil when store implements FieldUpdater
+	// deleter is non-nil when the store implements DeleteFieldUpdater.
+	deleter DeleteFieldUpdater
 }
 
 // NewService constructs a Service backed by the given UserStore. When the store
@@ -141,6 +143,9 @@ func NewService(store UserStore) *Service {
 	s := &Service{store: store}
 	if f, ok := store.(FieldUpdater); ok {
 		s.fields = f
+	}
+	if d, ok := store.(DeleteFieldUpdater); ok {
+		s.deleter = d
 	}
 	return s
 }
@@ -479,6 +484,12 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	}
 	if err := u.Delete(time.Now()); err != nil {
 		return fmt.Errorf("user: delete: delete: %w", err)
+	}
+	if s.deleter != nil {
+		if err := s.deleter.SetDeleted(ctx, id, *u.DeletedAt); err != nil {
+			return fmt.Errorf("user: delete: set deleted: %w", err)
+		}
+		return nil
 	}
 	if err := s.store.Update(ctx, u); err != nil {
 		return fmt.Errorf("user: delete: update: %w", err)

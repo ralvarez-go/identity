@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"html"
 	"net/url"
@@ -14,6 +15,10 @@ const (
 	emailPasswordResetAction = "Reset your password"
 	emailChangeAction        = "Confirm your new email address"
 )
+
+// ErrInvalidBaseURL is returned by LinkEmailComposer.Validate when BaseURL is
+// not an absolute http(s) URL with a host.
+var ErrInvalidBaseURL = errors.New("app: link composer base URL must be http(s) with a host")
 
 // EmailComposer builds the outbound messages for the token-bearing identity
 // flows: email verification, password reset, and email change. A consuming
@@ -64,9 +69,19 @@ type LinkEmailComposer struct {
 	ResetPath       string
 	EmailChangePath string
 
-	// TokenParam is the query-parameter name carrying the token. Defaults to
-	// "token" when empty.
+	// TokenParam is the query-parameter (or fragment-parameter) name carrying
+	// the token. Defaults to "token" when empty.
 	TokenParam string
+
+	// TokenInFragment puts the token in the URL fragment
+	// (`<BaseURL><Path>#<Param>=<token>`) instead of the query string. A
+	// fragment is never sent to the server, written to access logs or included
+	// in a Referer header, which keeps the token out of those places; the
+	// frontend reads it from location.hash. Default false keeps the query
+	// token. Either way serve the frontend pages that receive these links with
+	// `Referrer-Policy: no-referrer` so the token cannot leak to third parties
+	// through the Referer header.
+	TokenInFragment bool
 }
 
 // DefaultEmailComposer reproduces the original behavior: a plain-text message
@@ -74,6 +89,17 @@ type LinkEmailComposer struct {
 // keeps working with zero configuration; production deployments should supply a
 // LinkEmailComposer or a custom EmailComposer instead.
 type DefaultEmailComposer struct{}
+
+// Validate reports ErrInvalidBaseURL unless BaseURL is an absolute http or
+// https URL with a host. NewFromDeps calls it when Config.EmailComposer
+// implements it.
+func (c LinkEmailComposer) Validate() error {
+	u, err := url.Parse(c.BaseURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("%w: %q", ErrInvalidBaseURL, c.BaseURL)
+	}
+	return nil
+}
 
 // VerifyEmail implements EmailComposer.
 func (c LinkEmailComposer) VerifyEmail(to email.Address, token string) email.Message {
@@ -108,8 +134,9 @@ func (c LinkEmailComposer) build(to email.Address, subject, path, defaultPath, t
 	return msg
 }
 
-// link returns BaseURL + path with the token added as a query parameter. A path
-// that already carries a query string keeps it.
+// link returns BaseURL + path with the token added as a query parameter (or as
+// a fragment parameter with TokenInFragment). A path that already carries a
+// query string keeps it.
 func (c LinkEmailComposer) link(path, defaultPath, token string) string {
 	param := c.TokenParam
 	if param == "" {
@@ -126,10 +153,16 @@ func (c LinkEmailComposer) link(path, defaultPath, token string) string {
 	if err != nil {
 		// Unparseable base or path: still escape the token, never the structure.
 		sep := "?"
-		if strings.Contains(raw, "?") {
+		if c.TokenInFragment {
+			sep = "#"
+		} else if strings.Contains(raw, "?") {
 			sep = "&"
 		}
 		return raw + sep + url.QueryEscape(param) + "=" + url.QueryEscape(token)
+	}
+	if c.TokenInFragment {
+		u.Fragment = param + "=" + token
+		return u.String()
 	}
 	q := u.Query()
 	q.Set(param, token)

@@ -47,7 +47,10 @@ type Config struct {
 	AccessTTL time.Duration
 	// RefreshTTL is the lifetime of refresh tokens.
 	RefreshTTL time.Duration
-	// Leeway tolerates this much clock skew when checking exp, nbf and iat.
+	// Leeway tolerates this much clock skew when checking exp and nbf. iat is
+	// written but never validated (the parser does not enable WithIssuedAt), so
+	// Leeway does not affect it. Note that Leeway also extends how long an
+	// expired access token is still accepted.
 	Leeway time.Duration
 	// NotBefore writes an "nbf" claim equal to the issue time. A token that has
 	// an nbf is always checked against it, whatever this flag says.
@@ -69,6 +72,9 @@ type Issuer struct {
 // confidential; it is used to sign and verify all access tokens. New does not
 // check the secret's strength — prefer NewChecked, which rejects a secret
 // shorter than MinSecretLen bytes.
+//
+// Deprecated: use NewChecked, which validates the secret and exposes the
+// iss/aud/nbf/leeway options. New keeps working unchanged.
 func New(secret []byte, accessTTL, refreshTTL time.Duration) *Issuer {
 	return &Issuer{
 		secret:     secret,

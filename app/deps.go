@@ -49,9 +49,19 @@ type Deps struct {
 // fields instead of eighteen positional arguments, and with a nil check: it
 // returns an error wrapping ErrMissingDependency naming the first nil required
 // field instead of panicking on first use.
+//
+// The nil check is an interface-nil check: a typed nil pointer stored in an
+// interface field (for example a nil *postgres.Store assigned to Store) is a
+// non-nil interface and passes validation, then panics on first use. Make sure
+// every constructor succeeded before filling Deps.
 func NewFromDeps(d Deps) (*App, error) {
 	if err := d.validate(); err != nil {
 		return nil, err
+	}
+	if v, ok := d.Config.EmailComposer.(interface{ Validate() error }); ok {
+		if err := v.Validate(); err != nil {
+			return nil, fmt.Errorf("app: Deps.Config.EmailComposer: %w", err)
+		}
 	}
 	return New(
 		d.Users,

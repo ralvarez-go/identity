@@ -86,11 +86,39 @@ All off by default, so zero-value config behaves as before:
 
 | `app.Config` field | Effect |
 |---|---|
-| `ProtectLastAdmin` | `DeleteRole` / `RemoveRoleFromUser` refuse to leave the admin role empty (`ErrLastAdmin`) |
-| `AsyncMail` (+ `MailErrorHook`, `AsyncMailWorkers`, `AsyncMailTimeout`) | password-reset / resend mail runs in the background so latency does not reveal whether an account exists; call `WaitMail` on shutdown |
+| `ProtectLastAdmin` | `DeleteRole`, `RemoveRoleFromUser`, `SuspendAccount`, `DeleteAccount` and `AdminDeleteUser` refuse to leave the admin role without an active member (`ErrLastAdmin`); best-effort, a read before the write can race |
+| `AsyncMail` (+ `MailErrorHook`, `AsyncMailWorkers`, `AsyncMailQueue`, `AsyncMailTimeout`) | password-reset / resend mail runs in the background so latency does not reveal whether an account exists. The queue is bounded and non-blocking: when full the job is dropped, reported to the hook as `ErrMailQueueFull`, and the caller still gets nil; panics in the mailer/hook are contained; call `WaitMail` on shutdown |
 | `PATMaxTTL` | personal access tokens must expire within this duration (`ErrPATTTLExceeded`) |
 
-`authjwt.NewChecked` also accepts `Issuer`, `Audience`, `NotBefore` and `Leeway`.
+`authjwt.NewChecked` also accepts `Issuer`, `Audience`, `NotBefore` and `Leeway`
+(`authjwt.New` is deprecated). `Leeway` applies to `exp`/`nbf` only; `iat` is
+never validated.
+
+Other behaviour worth knowing:
+
+- `EnsureAdmin` repairs an existing account only when the password matches
+  (`ErrAdminPasswordMismatch`) and never touches a suspended one
+  (`ErrAdminAccountInactive`). Call it before serving traffic.
+- `SuspendAccount`, `DeleteAccount` and `AdminDeleteUser` revoke credentials
+  first and write the status second, so a failed revocation is retryable;
+  suspending a suspended account is idempotent.
+- Password change/reset, email-change request/confirm, resend-verification and
+  verify-email invalidate earlier unused one-time tokens (best-effort, needs
+  an OTT store that supports revocation).
+- `LinkEmailComposer.TokenInFragment` puts the token in the URL fragment;
+  `LinkEmailComposer.Validate` (run by `NewFromDeps`) requires an http(s)
+  `BaseURL`. Serve the frontend pages behind those links with
+  `Referrer-Policy: no-referrer`.
+
+Known limitations:
+
+- Access tokens are not bound to sessions: a revoked session's access token
+  stays valid until expiry plus `Leeway`, and `ValidateAccess` does not check
+  the user's status.
+- `Register` and `Login` reveal whether an account exists, by design.
+- An email-change token confirms whichever address is pending at confirmation
+  time, not the one it was mailed for.
+- `NewFromDeps` nil-checks interfaces only; a typed nil pointer passes.
 
 ## Personal Access Tokens (optional)
 

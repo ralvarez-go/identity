@@ -77,6 +77,18 @@ type TOTPFieldUpdater interface {
 	ClearTOTP(ctx context.Context, id string, now time.Time) error
 }
 
+// DeleteFieldUpdater is an optional UserStore capability: a targeted
+// soft-delete that scrubs the PII columns and stamps status/deleted_at without
+// rewriting (and so without overwriting concurrent writes to) the rest of the
+// row. Service uses it for Delete when the store implements it.
+type DeleteFieldUpdater interface {
+	// SetDeleted soft-deletes the user: status deleted, email/name/password
+	// hash/TOTP secret cleared, TOTP disabled, pending email dropped, and
+	// updated_at/deleted_at set to now. It writes only while the user is not
+	// already deleted and returns ErrNotFound otherwise.
+	SetDeleted(ctx context.Context, id string, now time.Time) error
+}
+
 // PasswordSwapper is implemented by UserService values that can replace a
 // password hash conditionally. It lets a caller that hashed a password it just
 // verified (login rehash) avoid overwriting a password changed in the

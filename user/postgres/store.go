@@ -20,7 +20,10 @@ import (
 )
 
 // Compile-time check: Store offers the targeted writes Service prefers.
-var _ user.FieldUpdater = (*Store)(nil)
+var (
+	_ user.FieldUpdater       = (*Store)(nil)
+	_ user.DeleteFieldUpdater = (*Store)(nil)
+)
 
 // Store implements user.UserStore.
 type Store struct {
@@ -215,6 +218,12 @@ func (s *Store) SetStatus(ctx context.Context, id string, from, to user.UserStat
 		ID: id, ExpectedStatus: from, NextStatus: to, UpdatedAt: pgkit.Timestamptz(now),
 	})
 	return affected(n, err, user.ErrStateConflict, "set status")
+}
+
+// SetDeleted implements user.DeleteFieldUpdater.
+func (s *Store) SetDeleted(ctx context.Context, id string, now time.Time) error {
+	n, err := s.q.SetUserDeleted(ctx, udb.SetUserDeletedParams{ID: id, Now: pgkit.Timestamptz(now)})
+	return affected(n, err, user.ErrNotFound, "set deleted")
 }
 
 // SetTOTPSecret implements user.FieldUpdater.

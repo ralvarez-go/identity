@@ -274,3 +274,25 @@ func TestStore_FieldUpdater_EmailChange(t *testing.T) {
 		t.Fatalf("SetName: %v", err)
 	}
 }
+
+func TestStore_SetDeleted_ScrubsAndGuards(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, _ := newTestStore(t)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+
+	u := newUser(t, now)
+	u.Status = user.StatusPending
+	if err := store.Save(ctx, u); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	if err := store.SetDeleted(ctx, u.ID, now); err != nil {
+		t.Fatalf("SetDeleted pending: %v", err)
+	}
+	if _, err := store.FindByID(ctx, u.ID); !errors.Is(err, user.ErrNotFound) {
+		t.Errorf("find after delete = %v, want ErrNotFound", err)
+	}
+	if err := store.SetDeleted(ctx, u.ID, now); !errors.Is(err, user.ErrNotFound) {
+		t.Errorf("second SetDeleted = %v, want ErrNotFound (deleted_at IS NULL guard)", err)
+	}
+}

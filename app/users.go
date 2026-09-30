@@ -113,17 +113,20 @@ func (a *App) UpdateUserName(ctx context.Context, userID, name string) error {
 }
 
 // AdminDeleteUser soft-deletes an account without requiring the user's password,
-// scrubbing PII and revoking all sessions and personal access tokens. This is the administrative
-// counterpart to DeleteAccount (which a user calls on themselves with their
-// password).
+// revoking all sessions and personal access tokens first and then scrubbing PII.
+// A failed revocation leaves the account intact so the call can be retried.
+// This is the administrative counterpart to DeleteAccount (which a user calls on
+// themselves with their password). Returns user.ErrNotFound for a missing or
+// already-deleted account.
+//
+// With Config.ProtectLastAdmin, deleting the last active admin returns
+// ErrLastAdmin (best-effort, see Config.ProtectLastAdmin).
 func (a *App) AdminDeleteUser(ctx context.Context, userID string) error {
-	if err := a.users.Delete(ctx, userID); err != nil {
+	u, err := a.users.GetByID(ctx, userID)
+	if err != nil {
 		return fmt.Errorf("app: admin delete user: %w", err)
 	}
-	if err := a.revokeAllCredentials(ctx, userID); err != nil {
-		return fmt.Errorf("app: admin delete user: logout all: %w", err)
-	}
-	return nil
+	return a.eraseAccount(ctx, u, "app: admin delete user")
 }
 
 // clampLimit returns n bounded to [1, MaxUserPageSize], defaulting to fallback

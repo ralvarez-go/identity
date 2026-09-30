@@ -23,6 +23,12 @@ type fieldStore struct {
 	calls []string
 }
 
+// deleteStore adds user.DeleteFieldUpdater on top of memStore.
+type deleteStore struct {
+	*memStore
+	setDeleted int
+}
+
 // racingStore flips the stored status between the service's read and write.
 type racingStore struct{ *fieldStore }
 
@@ -339,5 +345,43 @@ func TestService_SwapPasswordHash(t *testing.T) {
 				t.Errorf("hash = %q, want new", got)
 			}
 		})
+	}
+}
+
+func (d *deleteStore) SetDeleted(_ context.Context, id string, now time.Time) error {
+	d.setDeleted++
+	u, ok := d.rows[id]
+	if !ok || u.DeletedAt != nil {
+		return user.ErrNotFound
+	}
+	u.Status, u.DeletedAt = user.StatusDeleted, &now
+	d.rows[id] = u
+	return nil
+}
+
+func TestService_Delete_FromPending(t *testing.T) {
+	t.Parallel()
+	st := newMemStore(user.User{ID: "u1", Status: user.StatusPending, Email: mustEmail(t, "a@example.com")})
+	if err := user.NewService(st).Delete(context.Background(), "u1"); err != nil {
+		t.Fatalf("Delete pending: %v", err)
+	}
+	got := st.rows["u1"]
+	if got.Status != user.StatusDeleted || got.DeletedAt == nil || !got.Email.IsZero() {
+		t.Errorf("row = %+v, want deleted and scrubbed", got)
+	}
+}
+
+func TestService_Delete_UsesTargetedWrite(t *testing.T) {
+	t.Parallel()
+	st := &deleteStore{memStore: newMemStore(user.User{ID: "u1", Status: user.StatusActive})}
+	ctx := context.Background()
+	if err := user.NewService(st).Delete(ctx, "u1"); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if st.setDeleted != 1 || st.updates != 0 {
+		t.Errorf("SetDeleted=%d Update=%d, want 1 and 0 (no whole-row write)", st.setDeleted, st.updates)
+	}
+	if err := user.NewService(st).Delete(ctx, "u1"); !errors.Is(err, user.ErrNotFound) {
+		t.Errorf("second Delete = %v, want ErrNotFound", err)
 	}
 }

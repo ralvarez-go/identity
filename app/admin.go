@@ -15,20 +15,39 @@ import (
 // create the admin role because it was not pre-seeded.
 const defaultAdminRoleName = "Administrator"
 
+// ErrAdminPasswordMismatch is returned by EnsureAdmin when an account with the
+// admin address already exists but password does not match its credential.
+// EnsureAdmin then changes nothing: it will not verify the account or grant it
+// the admin role on the word of a caller who cannot prove they own it.
+var ErrAdminPasswordMismatch = errors.New("app: ensure admin: existing account does not match the password")
+
+// ErrAdminAccountInactive is returned by EnsureAdmin when the account with the
+// admin address is suspended. EnsureAdmin never reactivates or promotes it.
+var ErrAdminAccountInactive = errors.New("app: ensure admin: existing account is not usable")
+
 // EnsureAdmin is an idempotent bootstrap operation: it creates an admin user
 // with emailAddr + password and assigns the admin role (cfg.AdminRole) on
-// first boot. When the email already exists, the password is left alone but the
-// admin role is still created if missing and assigned if not yet held (and a
-// still-pending account is marked verified), so a boot that crashed half-way is
-// repaired by the next one. Calling it repeatedly is a no-op once everything is
-// in place.
+// first boot.
 //
-// Intended for use in a startup routine or a one-off CLI command; not for
-// the request path.
+// When the email already exists the account is repaired only if password
+// matches its stored credential (so a boot that crashed half-way, with the
+// operator's own password, is finished by the next one): a still-pending
+// account is marked verified, and the admin role is created if missing and
+// assigned if not yet held. Otherwise nothing is changed and the error wraps
+// ErrAdminPasswordMismatch (wrong password, e.g. an address pre-registered by
+// someone else, or a password rotated since the first boot) or
+// ErrAdminAccountInactive (suspended account). A deleted account no longer owns
+// its address, so a fresh admin is created. Consequently an admin role removed
+// by an operator is re-granted on the next call only when the password still
+// matches. Calling it repeatedly is a no-op once everything is in place.
+//
+// Call it before serving traffic (startup routine or one-off CLI command),
+// never on the request path; it is not safe against a concurrent Register of
+// the same address.
 func (a *App) EnsureAdmin(ctx context.Context, emailAddr, password string) error {
 	u, err := a.users.GetByEmail(ctx, emailAddr)
 	if err == nil {
-		return a.repairAdmin(ctx, u)
+		return a.repairAdmin(ctx, u, password)
 	}
 	if !errors.Is(err, user.ErrNotFound) {
 		return fmt.Errorf("app: ensure admin: look up user: %w", err)
@@ -64,8 +83,15 @@ func (a *App) EnsureAdmin(ctx context.Context, emailAddr, password string) error
 	return nil
 }
 
-// repairAdmin completes the bootstrap for an account that already exists.
-func (a *App) repairAdmin(ctx context.Context, u user.User) error {
+// repairAdmin completes the bootstrap for an account that already exists,
+// after proving the caller owns it with password.
+func (a *App) repairAdmin(ctx context.Context, u user.User, password string) error {
+	if u.Status == user.StatusSuspended || u.Status == user.StatusDeleted {
+		return fmt.Errorf("%w: status %s", ErrAdminAccountInactive, u.Status)
+	}
+	if err := a.authn.VerifyPassword(password, u.PasswordHash); err != nil {
+		return ErrAdminPasswordMismatch
+	}
 	if u.Status == user.StatusPending {
 		if err := a.users.MarkVerified(ctx, u.ID); err != nil {
 			return fmt.Errorf("app: ensure admin: mark verified: %w", err)

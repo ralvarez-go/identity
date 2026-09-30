@@ -208,6 +208,47 @@ func (a *App) userHoldsRole(ctx context.Context, userID, roleID string) (bool, e
 	return false, nil
 }
 
+// guardLastActiveAdmin returns ErrLastAdmin, when Config.ProtectLastAdmin is
+// set, if u is an active holder of the admin role and no other active user
+// holds it. Inactive (pending/suspended) accounts are not protected and do not
+// count as remaining admins. The check is best-effort: another admin may be
+// removed between this read and the caller's write.
+func (a *App) guardLastActiveAdmin(ctx context.Context, u user.User) error {
+	if !a.cfg.ProtectLastAdmin || u.Status != user.StatusActive {
+		return nil
+	}
+	role, err := a.roles.GetRoleByCode(ctx, string(a.cfg.AdminRole))
+	if errors.Is(err, auth.ErrRoleNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("get admin role: %w", err)
+	}
+	holds, err := a.userHoldsRole(ctx, u.ID, role.ID)
+	if err != nil || !holds {
+		return err
+	}
+	// A counter gives a cheap "nobody else holds it" answer; when others exist
+	// they might all be inactive, so confirm with an active-only scan.
+	if counter, ok := a.uroles.(RoleMemberCounter); ok {
+		others, err := a.countMembers(ctx, counter, role.ID, u.ID)
+		if err != nil {
+			return err
+		}
+		if others == 0 {
+			return ErrLastAdmin
+		}
+	}
+	active, err := a.scanMembers(ctx, role.ID, u.ID)
+	if err != nil {
+		return err
+	}
+	if active == 0 {
+		return ErrLastAdmin
+	}
+	return nil
+}
+
 // guardAdminRoleDelete returns ErrLastAdmin when roleID is the admin role and
 // still has members.
 func (a *App) guardAdminRoleDelete(ctx context.Context, roleID string) error {

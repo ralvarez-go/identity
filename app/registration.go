@@ -51,6 +51,7 @@ func (a *App) VerifyEmail(ctx context.Context, rawToken string) error {
 	if err := a.users.MarkVerified(ctx, userID); err != nil {
 		return fmt.Errorf("app: verify email: mark verified: %w", err)
 	}
+	a.revokeOTTs(ctx, userID, auth.OTTEmailVerification)
 	return nil
 }
 
@@ -70,6 +71,7 @@ func (a *App) ResendVerification(ctx context.Context, emailAddr string) error {
 	}
 
 	return a.deliver(ctx, "resend verification", func(ctx context.Context) error {
+		a.revokeOTTs(ctx, u.ID, auth.OTTEmailVerification)
 		rawOTT, err := a.authn.IssueOTT(ctx, u.ID, auth.OTTEmailVerification, a.cfg.EmailVerifyTTL)
 		if err != nil {
 			return fmt.Errorf("app: resend verification: issue OTT: %w", err)
