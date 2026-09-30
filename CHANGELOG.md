@@ -6,7 +6,16 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-09-30
+
 ### Added
+
+- `auth`: `PermCacheEpoch` (valkey implements it), `AttemptIncrementer`
+  (`valkey.Throttle.IncrementAttempts`), `OTTRevoker` and
+  `Service.RevokeOTTs`; `auth/postgres.Store.RevokeOTTsByUser` and
+  `CountUsersWithRole` (active holders only; `app.RoleMemberCounter` uses it).
+- Migration 018 drops the duplicate `refresh_tokens_rotated_from_idx` created by
+  017 (013 already indexes `rotated_from_id`). Run it through `migrate.Up`.
 
 - `app.Config.AsyncMailQueue` (default `DefaultAsyncMailQueue` = 64),
   `app.ErrMailQueueFull`, `app.Config.Logger`.
@@ -43,6 +52,19 @@ to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Security: a TOTP code padded with whitespace (`" 123456"`) no longer
+  bypasses the replay guard; codes are trimmed and must be six ASCII digits.
+- Security: login throttle keys are namespaced (`login:<lowercased, trimmed
+  email>`) so `Authenticate` cannot reach the `2fa:` counters and case variants
+  share one budget. Outstanding lockouts reset once at upgrade.
+- Security: 2FA attempts are counted atomically before validating, so a
+  parallel burst can no longer exceed `MaxTwoFAAttempts`.
+- Security: a permission set read before an invalidation is no longer cached
+  after it (needs a `PermCacheEpoch` cache; the valkey one is).
+- `CompleteTwoFA` rejects disabled or unverified accounts; WebAuthn sign counts
+  only move forward (a zero count never overwrites a non-zero one); WebAuthn
+  ceremony state now expires server-side; the unknown-email dummy hash is
+  retried after a failed derivation.
 - Security: `EnsureAdmin` no longer lets an attacker who pre-registered the
   admin address obtain a verified admin account.
 - Security: async mail saturation was a timing oracle (known addresses blocked
@@ -57,6 +79,12 @@ to [Semantic Versioning](https://semver.org/).
 
 ### Known limitations
 
+- Without a `CeremonyStore`, WebAuthn ceremonies are caller-held, unsigned and
+  replayable, and the client can downgrade `UserVerification`; configure the
+  store. `Finish*` does not take the authenticated user id.
+- Backup codes are about 41 bits and stored as unsalted SHA-256;
+  `RegenerateBackupCodes` and disabling TOTP need the caller to enforce fresh
+  re-authentication. `LogoutOthers` is not atomic with a concurrent refresh.
 - Access tokens are not bound to sessions (valid until expiry plus leeway) and
   `ValidateAccess` does not check user status.
 - `Register` and `Login` reveal account existence by design.
