@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"log/slog"
 	"sync"
 	"time"
 )
@@ -14,8 +15,9 @@ const (
 	// DefaultPermCacheTTL is the lifetime of a cached permission set.
 	DefaultPermCacheTTL = time.Minute
 
-	// DefaultPasswordMinLen is the minimum password length in characters
-	// (bytes) enforced by ValidatePasswordPolicy.
+	// DefaultPasswordMinLen is the minimum password length enforced by
+	// ValidatePasswordPolicy. It is measured in BYTES of the UTF-8 encoding,
+	// not characters: a multi-byte character counts once per byte.
 	DefaultPasswordMinLen = 12
 
 	// DefaultMaxTwoFAAttempts is the number of wrong second-factor codes
@@ -31,8 +33,12 @@ const (
 	MaxPasswordBytes = 72
 )
 
-// twoFAKeyPrefix namespaces the per-user second-factor attempt limiter key.
-const twoFAKeyPrefix = "2fa:"
+// Limiter key namespaces. They keep a password-login counter (keyed by email)
+// from colliding with a per-user second-factor counter (keyed by user ID).
+const (
+	twoFAKeyPrefix = "2fa:"
+	loginKeyPrefix = "login:"
+)
 
 // Ceremony ID prefixes keep a login ceremony from being replayed as a
 // registration one and vice versa.
@@ -48,11 +54,37 @@ const sealedSecretPrefix = "enc:v1:"
 // TOTPReplayGuard is an OPTIONAL port that makes each accepted TOTP code
 // single-use within its validity window. It is type-asserted on the
 // PreAuthStore given to NewService, or supplied via Extensions; when absent, a
-// code can be replayed while its time step is valid (today's behavior).
+// code can be replayed while its time step is valid (today's behavior, and a
+// warning is logged once on first use).
 type TOTPReplayGuard interface {
 	// ClaimTOTPCode atomically records that userID used code. It returns
-	// claimed=false when the same user/code pair was already claimed.
+	// claimed=false when the same user/code pair was already claimed. The
+	// service passes the code already normalized (see normalizeTOTPCode: six
+	// ASCII digits, no padding), so implementations can key on it verbatim.
 	ClaimTOTPCode(ctx context.Context, userID, code string) (claimed bool, err error)
+}
+
+// PermCacheEpoch is an OPTIONAL extension of PermCachePort that closes the
+// stale-set race: a permission set read from the database just before an
+// invalidation must not be written back after it. The service captures the
+// epoch BEFORE the database read (GetWithEpoch) and stores with SetIfEpoch,
+// which only writes while the epoch is unchanged. The epoch is opaque; it must
+// change on Invalidate(userID) and on InvalidateAll. Type-asserted on the
+// PermCachePort given to NewService.
+type PermCacheEpoch interface {
+	// GetWithEpoch is Get plus the current epoch, which is returned even on a
+	// miss.
+	GetWithEpoch(ctx context.Context, userID string) (perms []string, ok bool, epoch string, err error)
+
+	// SetIfEpoch stores perms only when the epoch still equals epoch, and
+	// reports whether it did.
+	SetIfEpoch(
+		ctx context.Context,
+		userID string,
+		perms []string,
+		ttl time.Duration,
+		epoch string,
+	) (stored bool, err error)
 }
 
 // PermCacheInvalidator is an OPTIONAL extension of PermCachePort, implemented
@@ -71,10 +103,28 @@ type AttemptCounter interface {
 	Attempts(ctx context.Context, key string) (int, error)
 }
 
+// AttemptIncrementer is an OPTIONAL extension of AttemptLimiter that
+// atomically increments the failure counter and returns the new count. The
+// service uses it to count second-factor attempts BEFORE validating a code, so
+// parallel guesses cannot exceed Config.MaxTwoFAAttempts. Without it the
+// service falls back to check / validate / RecordFailure, which is racy.
+// Type-asserted on the limiter.
+type AttemptIncrementer interface {
+	// IncrementAttempts atomically records one attempt for key (arming the
+	// window on the first) and returns the resulting count.
+	IncrementAttempts(ctx context.Context, key string) (int, error)
+}
+
 // CeremonyStore is an OPTIONAL port that makes WebAuthn ceremonies
 // single-use and server-held. When configured (via Extensions), Begin*
 // persists the ceremony and stamps its ID; Finish* consumes it by ID, taking
 // the state and user from the store rather than trusting the caller.
+//
+// WITHOUT a CeremonyStore the ceremony (challenge state and user) is held by
+// the CALLER between Begin* and Finish*: it is unsigned, replayable within the
+// adapter's timeout, and a client that controls it can downgrade
+// UserVerification. Configure a CeremonyStore in production. A warning is
+// logged once when a WebAuthn ceremony starts without one.
 type CeremonyStore interface {
 	// SaveCeremony stores the ceremony under id for ttl.
 	SaveCeremony(ctx context.Context, id, userID string, state []byte, ttl time.Duration) error
@@ -140,9 +190,20 @@ type PermCacheAllInvalidator interface {
 
 // dummyVerifier lazily derives a real hash at the configured cost so the
 // unknown-email path can spend the same time as a real verification.
+//
+// The hash is derived at the hasher's CURRENT cost. Accounts whose stored hash
+// was made with a different (legacy) cost verify in a different time, so the
+// unknown-email path equalizes timing only against current-cost accounts.
 type dummyVerifier struct {
 	hash string
-	once sync.Once
+	mu   sync.Mutex
+}
+
+// warnings makes the once-per-Service configuration warnings shared across
+// the copies WithExtensions returns.
+type warnings struct {
+	webauthnNoCeremonies sync.Once
+	totpNoReplayGuard    sync.Once
 }
 
 // WithExtensions returns a copy of s with the non-nil optional ports in ext
@@ -163,11 +224,43 @@ func (s *Service) WithExtensions(ext Extensions) *Service {
 
 // verify spends one hash verification against a throwaway hash and discards
 // the outcome. The hash is derived on first use from the real hasher.
+// A failed derivation is retried on the next call rather than cached.
 func (d *dummyVerifier) verify(h PasswordHasher, password string) {
-	d.once.Do(func() {
+	_ = h.Verify(password, d.dummyHash(h))
+}
+
+// dummyHash returns the throwaway hash, deriving it while it is still empty.
+func (d *dummyVerifier) dummyHash(h PasswordHasher) string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.hash == "" {
 		d.hash, _ = h.Hash(generateToken(TokenLength))
+	}
+	return d.hash
+}
+
+// warnWebAuthnWithoutCeremonies logs once per Service that WebAuthn runs
+// without a CeremonyStore. It fires lazily, on the first ceremony, because the
+// CeremonyStore is wired after NewService via WithExtensions.
+func (s *Service) warnWebAuthnWithoutCeremonies() {
+	if s.ceremonies != nil || s.webauthn == nil || s.warned == nil {
+		return
+	}
+	s.warned.webauthnNoCeremonies.Do(func() {
+		slog.Warn("auth: WebAuthn configured without a CeremonyStore; ceremonies are caller-held, " +
+			"unsigned and replayable, and UserVerification can be downgraded by the client")
 	})
-	_ = h.Verify(password, d.hash)
+}
+
+// warnTOTPWithoutReplayGuard logs once per Service that TOTP codes are
+// replayable because no TOTPReplayGuard is configured.
+func (s *Service) warnTOTPWithoutReplayGuard() {
+	if s.replay != nil || s.warned == nil {
+		return
+	}
+	s.warned.totpNoReplayGuard.Do(func() {
+		slog.Warn("auth: no TOTPReplayGuard configured; a TOTP code can be replayed while its time step is valid")
+	})
 }
 
 // withDefaults returns cfg with zero-valued fields replaced by their defaults.

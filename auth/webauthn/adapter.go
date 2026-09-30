@@ -17,6 +17,13 @@ import (
 // (it owns Viper/env config; identity only accepts plain values — same
 // pattern as auth/jwt.NewIssuer taking a secret string, not a config file).
 //
+// Ceremony security: the ceremony state returned by Begin* is an opaque blob
+// the CALLER holds until Finish*. Without an auth.CeremonyStore on the auth
+// Service that blob is unsigned and replayable until it expires (this adapter
+// enforces the library's default timeouts server-side), and the client can
+// downgrade UserVerification by tampering with it. Configure a CeremonyStore
+// in production.
+//
 // Local dev note: localhost is treated as a secure context by browsers, so
 // RPID: "localhost" works without TLS.
 type Config struct {
@@ -52,6 +59,12 @@ func New(cfg Config) (*Adapter, error) {
 		RPID:          cfg.RPID,
 		RPDisplayName: cfg.RPDisplayName,
 		RPOrigins:     cfg.RPOrigins,
+		// Enforce ceremony expiry server-side: the expiry is stamped into the
+		// ceremony state, so ceremonies lapse even without a CeremonyStore.
+		Timeouts: webauthn.TimeoutsConfig{
+			Login:        webauthn.TimeoutConfig{Enforce: true},
+			Registration: webauthn.TimeoutConfig{Enforce: true},
+		},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("webauthn: configure relying party: %w", err)

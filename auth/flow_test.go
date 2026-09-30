@@ -59,12 +59,12 @@ func TestAuthenticate(t *testing.T) {
 	t.Run("success resets limiter", func(t *testing.T) {
 		t.Parallel()
 		r := newRig(Config{}, activeUser("u1"))
-		r.limiter.counts["u1@x.io"] = 1
+		r.limiter.counts["login:u1@x.io"] = 1
 		res, err := r.svc.Authenticate(ctx, "u1@x.io", "pw", DeviceInfo{})
 		if err != nil || res.Pair == nil || res.NeedsTwoFA || res.User.ID != "u1" {
 			t.Fatalf("res = %+v, err %v", res, err)
 		}
-		if r.limiter.counts["u1@x.io"] != 0 {
+		if r.limiter.counts["login:u1@x.io"] != 0 {
 			t.Error("limiter not reset")
 		}
 	})
@@ -98,7 +98,7 @@ func TestAuthenticate(t *testing.T) {
 		if r.hasher.verifies != 1 {
 			t.Errorf("verifies = %d, want 1 (dummy)", r.hasher.verifies)
 		}
-		if r.limiter.counts["ghost@x.io"] != 1 {
+		if r.limiter.counts["login:ghost@x.io"] != 1 {
 			t.Error("unknown email failure not recorded")
 		}
 	})

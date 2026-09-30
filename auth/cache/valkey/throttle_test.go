@@ -3,6 +3,7 @@ package valkey
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -95,5 +96,38 @@ func TestThrottle_WindowExpiry(t *testing.T) {
 
 	if err := throttle.Check(ctx, key); err != nil {
 		t.Fatalf("expected no error after window expiry, got: %v", err)
+	}
+}
+
+func TestThrottle_IncrementAttempts_IsAtomicAndReturnsNewCount(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	th := NewThrottle(testClient, 100, time.Minute)
+	var _ auth.AttemptIncrementer = th
+	key := uuid.NewString()
+
+	const workers = 50
+	seen := make(chan int, workers)
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Go(func() {
+			n, err := th.IncrementAttempts(ctx, key)
+			if err != nil {
+				t.Errorf("IncrementAttempts: %v", err)
+			}
+			seen <- n
+		})
+	}
+	wg.Wait()
+	close(seen)
+	got := map[int]bool{}
+	for n := range seen {
+		got[n] = true
+	}
+	if len(got) != workers {
+		t.Errorf("got %d distinct counts, want %d (every increment must see a unique value)", len(got), workers)
+	}
+	if n, _ := th.Attempts(ctx, key); n != workers {
+		t.Errorf("Attempts = %d, want %d", n, workers)
 	}
 }

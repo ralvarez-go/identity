@@ -1,4 +1,9 @@
 -- name: UpdateCredentialSignCount :exec
+-- The counter only moves forward: a stale or replayed value never overwrites a
+-- higher one. Authenticators that always report 0 (no counter support) keep
+-- working because 0 over a stored 0 is a harmless no-op.
 UPDATE webauthn_credentials
-   SET sign_count = sqlc.arg(sign_count)
- WHERE id          = sqlc.arg(id);
+   SET sign_count = sqlc.arg(sign_count)::bigint
+ WHERE id          = sqlc.arg(id)
+   AND (sign_count < sqlc.arg(sign_count)::bigint
+        OR (sqlc.arg(sign_count)::bigint = 0 AND sign_count = 0));

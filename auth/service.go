@@ -28,8 +28,9 @@ type Config struct {
 	// PermCacheTTL is how long resolved permission sets are cached in the fast store.
 	PermCacheTTL time.Duration
 
-	// PasswordMinLen is the minimum acceptable password length enforced by
-	// ValidatePasswordPolicy. Zero selects DefaultPasswordMinLen; a negative
+	// PasswordMinLen is the minimum acceptable password length, in BYTES of the
+	// UTF-8 encoding (not characters), enforced by ValidatePasswordPolicy. Zero selects DefaultPasswordMinLen; a
+	// negative
 	// value disables the minimum check.
 	PasswordMinLen int
 
@@ -224,7 +225,9 @@ type BackupCodeManager interface {
 	// replacing any codes previously stored for that user.
 	StoreBackupCodes(ctx context.Context, userID string, rawCodes []string) error
 
-	// DeleteBackupCodes removes all backup codes for userID.
+	// DeleteBackupCodes removes all backup codes for userID. It authenticates
+	// nobody: a caller disabling TOTP (or regenerating codes) must enforce a
+	// fresh re-auth itself before calling.
 	DeleteBackupCodes(ctx context.Context, userID string) error
 
 	// ValidateBackupCode checks and atomically consumes a backup code.
@@ -332,6 +335,9 @@ type Service struct {
 	replay      TOTPReplayGuard
 	invalidator PermCacheInvalidator
 	counter     AttemptCounter
+	incrementer AttemptIncrementer
+	permEpoch   PermCacheEpoch
+	warned      *warnings
 	ceremonies  CeremonyStore
 	box         SecretBox
 	dummy       *dummyVerifier
@@ -341,8 +347,13 @@ type Service struct {
 // NewService constructs a Service with all required ports injected. Zero
 // Config fields take their documented defaults. Optional capabilities are
 // discovered by type assertion: TOTPReplayGuard on preAuth,
-// PermCacheInvalidator on permCache, AttemptCounter on limiter; the rest come
-// from WithExtensions.
+// PermCacheInvalidator and PermCacheEpoch on permCache, AttemptCounter and
+// AttemptIncrementer on limiter; the rest come from WithExtensions.
+//
+// Missing optional ports are reported lazily: a slog warning is logged once
+// per Service on the first WebAuthn ceremony without a CeremonyStore and on
+// the first TOTP verification without a TOTPReplayGuard. (Not at NewService,
+// because both ports are normally wired afterwards with WithExtensions.)
 func NewService(
 	access AccessTokenStore,
 	refresh RefreshTokenStore,
@@ -380,11 +391,14 @@ func NewService(
 		credentials: credentials,
 		webauthn:    webauthn,
 		dummy:       &dummyVerifier{},
+		warned:      &warnings{},
 		cfg:         cfg.withDefaults(),
 	}
 	svc.replay, _ = preAuth.(TOTPReplayGuard)
 	svc.invalidator, _ = permCache.(PermCacheInvalidator)
 	svc.counter, _ = limiter.(AttemptCounter)
+	svc.incrementer, _ = limiter.(AttemptIncrementer)
+	svc.permEpoch, _ = permCache.(PermCacheEpoch)
 	return svc
 }
 
@@ -395,13 +409,14 @@ func NewService(
 // so neither the returned error nor the response time reveals whether an
 // email is registered or what state it is in to a caller without the password.
 func (s *Service) Authenticate(ctx context.Context, email, password string, device DeviceInfo) (AuthResult, error) {
-	if err := s.limiter.Check(ctx, email); err != nil {
+	key := loginKey(email)
+	if err := s.limiter.Check(ctx, key); err != nil {
 		return AuthResult{}, fmt.Errorf("auth: check attempts: %w", err)
 	}
 
 	identity, err := s.lookup.FindByEmail(ctx, email)
 	if err != nil {
-		_ = s.limiter.RecordFailure(ctx, email)
+		_ = s.limiter.RecordFailure(ctx, key)
 		if errors.Is(err, ErrNotFound) {
 			s.dummyVerify(password)
 			return AuthResult{}, ErrInvalidCredentials
@@ -410,7 +425,7 @@ func (s *Service) Authenticate(ctx context.Context, email, password string, devi
 	}
 
 	if verifyErr := s.hasher.Verify(password, identity.PasswordHash); verifyErr != nil {
-		_ = s.limiter.RecordFailure(ctx, email)
+		_ = s.limiter.RecordFailure(ctx, key)
 		return AuthResult{}, ErrInvalidCredentials
 	}
 
@@ -418,7 +433,7 @@ func (s *Service) Authenticate(ctx context.Context, email, password string, devi
 		return AuthResult{}, ErrUserInactive
 	}
 
-	_ = s.limiter.Reset(ctx, email)
+	_ = s.limiter.Reset(ctx, key)
 
 	if identity.TOTPEnabled {
 		preAuthToken, issueErr := s.issuePreAuth(ctx, identity.ID)
@@ -433,6 +448,14 @@ func (s *Service) Authenticate(ctx context.Context, email, password string, devi
 		return AuthResult{}, err
 	}
 	return AuthResult{Pair: &pair, User: userInfoFrom(identity)}, nil
+}
+
+// loginKey is the limiter key for password logins. It is namespaced ("login:")
+// so it can never collide with another limiter user such as the per-user
+// second-factor key ("2fa:<userID>"), and case-folded/trimmed so
+// "Alice@x.io" and " alice@x.io " share one counter.
+func loginKey(email string) string {
+	return loginKeyPrefix + strings.ToLower(strings.TrimSpace(email))
 }
 
 // dummyVerify burns one password verification to equalize timing.
@@ -470,9 +493,52 @@ func (s *Service) maxTwoFAAttempts() int {
 	return s.cfg.MaxTwoFAAttempts
 }
 
-// failTwoFA records a wrong code and destroys the pre-auth token once the
-// user's attempts are exhausted.
-func (s *Service) failTwoFA(ctx context.Context, key, preAuthToken string) {
+// beginTwoFAAttempt gates one second-factor attempt. With an
+// AttemptIncrementer the attempt is counted atomically BEFORE the code is
+// validated (record-first), so parallel guesses cannot exceed the limit: the
+// attempt is rejected when the new count is above the maximum. It returns the
+// new count (0 on the non-atomic fallback). Without one it falls back to the
+// racy check / validate / record sequence.
+func (s *Service) beginTwoFAAttempt(ctx context.Context, key, preAuthToken string) (int, error) {
+	if s.incrementer == nil {
+		return 0, s.lockedTwoFA(ctx, key, preAuthToken)
+	}
+	if err := s.limiter.Check(ctx, key); err != nil {
+		if errors.Is(err, ErrLockedOut) {
+			_ = s.preAuth.Delete(ctx, preAuthToken)
+		}
+		return 0, fmt.Errorf("auth: check 2fa attempts: %w", err)
+	}
+	n, err := s.incrementer.IncrementAttempts(ctx, key)
+	if err != nil {
+		return 0, fmt.Errorf("auth: count 2fa attempt: %w", err)
+	}
+	if n > s.maxTwoFAAttempts() {
+		_ = s.preAuth.Delete(ctx, preAuthToken)
+		return 0, ErrLockedOut
+	}
+	return n, nil
+}
+
+// lockedTwoFA is the non-atomic lock check; it destroys the token on lockout.
+func (s *Service) lockedTwoFA(ctx context.Context, key, preAuthToken string) error {
+	err := s.twoFALocked(ctx, key)
+	if errors.Is(err, ErrLockedOut) {
+		_ = s.preAuth.Delete(ctx, preAuthToken)
+	}
+	return err
+}
+
+// failTwoFA handles a wrong code and destroys the pre-auth token once the
+// user's attempts are exhausted. attempt is beginTwoFAAttempt's count; when it
+// is positive the failure is already recorded.
+func (s *Service) failTwoFA(ctx context.Context, key, preAuthToken string, attempt int) {
+	if attempt > 0 {
+		if attempt >= s.maxTwoFAAttempts() || errors.Is(s.limiter.Check(ctx, key), ErrLockedOut) {
+			_ = s.preAuth.Delete(ctx, preAuthToken)
+		}
+		return
+	}
 	_ = s.limiter.RecordFailure(ctx, key)
 	if errors.Is(s.twoFALocked(ctx, key), ErrLockedOut) {
 		_ = s.preAuth.Delete(ctx, preAuthToken)
@@ -483,7 +549,11 @@ func (s *Service) failTwoFA(ctx context.Context, key, preAuthToken string) {
 //
 // Wrong codes are limited per user (limiter key "2fa:<userID>", see
 // Config.MaxTwoFAAttempts); when the limit is hit the pre-auth token is
-// deleted. With a TOTPReplayGuard a TOTP code is accepted once.
+// deleted. With an AttemptIncrementer on the limiter every attempt is counted
+// atomically before the code is validated, so concurrent guesses cannot exceed
+// the limit. With a TOTPReplayGuard a TOTP code is accepted once. The account
+// is re-checked after the pre-auth token resolves: a user disabled or
+// unverified in the meantime gets ErrUserInactive.
 func (s *Service) CompleteTwoFA(ctx context.Context, preAuthToken, code string, device DeviceInfo) (AuthResult, error) {
 	userID, ok, err := s.preAuth.Get(ctx, preAuthToken)
 	if err != nil {
@@ -494,16 +564,17 @@ func (s *Service) CompleteTwoFA(ctx context.Context, preAuthToken, code string, 
 	}
 
 	limitKey := twoFAKeyPrefix + userID
-	if lockErr := s.twoFALocked(ctx, limitKey); lockErr != nil {
-		if errors.Is(lockErr, ErrLockedOut) {
-			_ = s.preAuth.Delete(ctx, preAuthToken)
-		}
+	attempt, lockErr := s.beginTwoFAAttempt(ctx, limitKey, preAuthToken)
+	if lockErr != nil {
 		return AuthResult{}, lockErr
 	}
 
 	identity, err := s.lookup.FindByID(ctx, userID)
 	if err != nil {
 		return AuthResult{}, fmt.Errorf("auth: find by id: %w", err)
+	}
+	if identity.Disabled || !identity.Verified {
+		return AuthResult{}, ErrUserInactive
 	}
 
 	validTOTP := false
@@ -516,7 +587,7 @@ func (s *Service) CompleteTwoFA(ctx context.Context, preAuthToken, code string, 
 	if !validTOTP {
 		if err = s.ValidateBackupCode(ctx, userID, code); err != nil {
 			if errors.Is(err, ErrBackupCodeInvalid) {
-				s.failTwoFA(ctx, limitKey, preAuthToken)
+				s.failTwoFA(ctx, limitKey, preAuthToken, attempt)
 				return AuthResult{}, ErrTOTPInvalid
 			}
 			return AuthResult{}, err
@@ -670,7 +741,11 @@ func (s *Service) IssueTokenPair(ctx context.Context, userID string, device Devi
 	return TokenPair{Access: access.Raw, Refresh: rt.Raw}, nil
 }
 
-// Logout implements Authenticator.
+// Logout implements Authenticator. It revokes accessTokenID and the refresh
+// token presented. Caveat: a refresh token that was already ROTATED has been
+// replaced by a child, and revoking the stale one does not revoke the access
+// tokens issued from the rotation; those stay valid until they expire (plus
+// the verifier's leeway). Use LogoutAll to cut every token of a user.
 func (s *Service) Logout(ctx context.Context, accessTokenID, rawRefreshToken string) error {
 	if revokeErr := s.access.RevokeAccessToken(ctx, accessTokenID); revokeErr != nil {
 		return fmt.Errorf("auth: revoke access token: %w", revokeErr)
@@ -700,7 +775,11 @@ func (s *Service) LogoutAll(ctx context.Context, userID string) error {
 	return nil
 }
 
-// LogoutOthers implements Authenticator.
+// LogoutOthers implements Authenticator. It is NOT atomic: access tokens are
+// revoked, then the session list is read and each other session revoked one by
+// one. A concurrent Refresh of another session can rotate its token between
+// the listing and the revoke and leave a live child. Callers needing a hard
+// cut should use LogoutAll and re-issue.
 func (s *Service) LogoutOthers(ctx context.Context, userID, currentRefreshToken string) error {
 	keepID, err := s.currentSessionID(ctx, userID, currentRefreshToken)
 	if err != nil {
@@ -770,7 +849,10 @@ func (s *Service) currentSessionID(ctx context.Context, userID, rawRefresh strin
 	return rt.ID, nil
 }
 
-// RevokeSession implements Authenticator.
+// RevokeSession implements Authenticator. It revokes the session's refresh
+// token only: access tokens already issued for that session are not revoked
+// (they are not linked to a session) and stay valid until they expire, plus
+// the verifier's leeway. Keep access-token TTLs short, or use LogoutAll.
 func (s *Service) RevokeSession(ctx context.Context, userID, sessionID string) error {
 	sessions, err := s.refresh.ListSessionsByUser(ctx, userID)
 	if err != nil {
@@ -812,7 +894,9 @@ func (s *Service) NeedsRehash(hash string) bool {
 	return s.hasher.NeedsRehash(hash)
 }
 
-// ValidatePasswordPolicy implements Authenticator.
+// ValidatePasswordPolicy implements Authenticator. Lengths are measured in
+// BYTES of the UTF-8 encoding, not characters, for both the minimum
+// (Config.PasswordMinLen) and MaxPasswordBytes.
 func (s *Service) ValidatePasswordPolicy(plain string) error {
 	if len(plain) < s.cfg.PasswordMinLen {
 		return ErrPasswordTooShort(s.cfg.PasswordMinLen)
@@ -842,6 +926,20 @@ func (s *Service) IssueOTT(ctx context.Context, userID string, kind OTTKind, ttl
 		return "", fmt.Errorf("auth: save OTT: %w", err)
 	}
 	return raw, nil
+}
+
+// RevokeOTTs marks every unused one-time token of userID and kind as used, so
+// an outstanding link (for example a password-reset email) stops working.
+// Returns ErrUnsupported when the OTTStore does not implement OTTRevoker.
+func (s *Service) RevokeOTTs(ctx context.Context, userID string, kind OTTKind) error {
+	revoker, ok := s.otts.(OTTRevoker)
+	if !ok {
+		return ErrUnsupported
+	}
+	if err := revoker.RevokeOTTsByUser(ctx, userID, kind); err != nil {
+		return fmt.Errorf("auth: revoke OTTs: %w", err)
+	}
+	return nil
 }
 
 // ConsumeOTT implements Authenticator.
@@ -887,7 +985,10 @@ func normalizeBackupCode(code string) string {
 	return strings.ToUpper(strings.NewReplacer("-", "", " ", "").Replace(strings.TrimSpace(code)))
 }
 
-// RegenerateBackupCodes implements BackupCodeRegenerator.
+// RegenerateBackupCodes implements BackupCodeRegenerator. It performs NO
+// authentication of the caller: the CALLER must enforce a fresh re-auth
+// (password or TOTP via VerifyTOTPCode) before invoking it, because the new
+// codes invalidate the old set and grant second-factor bypass.
 func (s *Service) RegenerateBackupCodes(ctx context.Context, userID string) ([]string, error) {
 	identity, err := s.lookup.FindByID(ctx, userID)
 	if err != nil {
@@ -953,9 +1054,13 @@ func (s *Service) findBackupCode(ctx context.Context, userID, code string) (Back
 	return BackupCode{}, ErrBackupCodeInvalid
 }
 
-// CheckAttempts implements Authenticator.
+// CheckAttempts implements Authenticator. The throttle methods operate on the
+// LOGIN namespace: key is the email, trimmed and lower-cased, and stored as
+// "login:<email>" (the same counter Authenticate uses). They cannot reach the
+// "2fa:" keys. Signatures are unchanged from earlier versions, but counters
+// written by them before v1.9 under the raw key are no longer consulted.
 func (s *Service) CheckAttempts(ctx context.Context, key string) error {
-	if err := s.limiter.Check(ctx, key); err != nil {
+	if err := s.limiter.Check(ctx, loginKey(key)); err != nil {
 		return fmt.Errorf("auth: check attempts: %w", err)
 	}
 	return nil
@@ -963,7 +1068,7 @@ func (s *Service) CheckAttempts(ctx context.Context, key string) error {
 
 // RecordFailure implements Authenticator.
 func (s *Service) RecordFailure(ctx context.Context, key string) error {
-	if err := s.limiter.RecordFailure(ctx, key); err != nil {
+	if err := s.limiter.RecordFailure(ctx, loginKey(key)); err != nil {
 		return fmt.Errorf("auth: record failure: %w", err)
 	}
 	return nil
@@ -971,14 +1076,21 @@ func (s *Service) RecordFailure(ctx context.Context, key string) error {
 
 // ResetAttempts implements Authenticator.
 func (s *Service) ResetAttempts(ctx context.Context, key string) error {
-	if err := s.limiter.Reset(ctx, key); err != nil {
+	if err := s.limiter.Reset(ctx, loginKey(key)); err != nil {
 		return fmt.Errorf("auth: reset attempts: %w", err)
 	}
 	return nil
 }
 
 // GetPermissionsForUser implements Authenticator.
+//
+// With a PermCacheEpoch cache the epoch is captured before the database read
+// and the result stored with SetIfEpoch, so a permission set read before an
+// Invalidate/InvalidateAll is never cached after it.
 func (s *Service) GetPermissionsForUser(ctx context.Context, userID string) ([]string, error) {
+	if s.permEpoch != nil {
+		return s.permissionsWithEpoch(ctx, userID)
+	}
 	cached, ok, err := s.permCache.Get(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("auth: perm cache get: %w", err)
@@ -993,6 +1105,23 @@ func (s *Service) GetPermissionsForUser(ctx context.Context, userID string) ([]s
 	}
 
 	_ = s.permCache.Set(ctx, userID, perms, s.cfg.PermCacheTTL)
+	return perms, nil
+}
+
+// permissionsWithEpoch is GetPermissionsForUser over a PermCacheEpoch.
+func (s *Service) permissionsWithEpoch(ctx context.Context, userID string) ([]string, error) {
+	cached, ok, epoch, err := s.permEpoch.GetWithEpoch(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("auth: perm cache get: %w", err)
+	}
+	if ok {
+		return cached, nil
+	}
+	perms, err := s.perms.GetPermissionsForUser(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("auth: get permissions: %w", err)
+	}
+	_, _ = s.permEpoch.SetIfEpoch(ctx, userID, perms, s.cfg.PermCacheTTL, epoch)
 	return perms, nil
 }
 
@@ -1067,6 +1196,10 @@ func (s *Service) openTOTPSecret(stored string) (string, error) {
 // protection (no user is known); use VerifyTOTPCode for that. An undecryptable
 // sealed secret validates as false.
 func (s *Service) ValidateTOTPCode(secret, code string) bool {
+	code, ok := normalizeTOTPCode(code)
+	if !ok {
+		return false
+	}
 	plain, err := s.openTOTPSecret(secret)
 	if err != nil {
 		return false
@@ -1074,8 +1207,34 @@ func (s *Service) ValidateTOTPCode(secret, code string) bool {
 	return s.totp.ValidateCode(plain, code)
 }
 
+// normalizeTOTPCode trims surrounding whitespace and requires exactly
+// TOTPCodeDigits ASCII digits. Validation and the replay claim both use the
+// normalized form, so " 123456" and "123456\n" cannot bypass replay protection
+// by differing from the claimed string.
+func normalizeTOTPCode(code string) (string, bool) {
+	code = strings.TrimSpace(code)
+	if len(code) != TOTPCodeDigits {
+		return "", false
+	}
+	for i := range len(code) {
+		if code[i] < '0' || code[i] > '9' {
+			return "", false
+		}
+	}
+	return code, true
+}
+
 // VerifyTOTPCode implements TOTPVerifier.
+//
+// The code is normalized (see normalizeTOTPCode) before validation and before
+// the replay claim; anything but six digits is invalid. Every TOTP check that
+// consumes a code (login second factor, enable, disable, regenerate) must go
+// through this method so a code is single-use.
 func (s *Service) VerifyTOTPCode(ctx context.Context, userID, secret, code string) (bool, error) {
+	code, ok := normalizeTOTPCode(code)
+	if !ok {
+		return false, nil
+	}
 	plain, err := s.openTOTPSecret(secret)
 	if err != nil {
 		return false, err
@@ -1084,6 +1243,7 @@ func (s *Service) VerifyTOTPCode(ctx context.Context, userID, secret, code strin
 		return false, nil
 	}
 	if s.replay == nil {
+		s.warnTOTPWithoutReplayGuard()
 		return true, nil
 	}
 	claimed, err := s.replay.ClaimTOTPCode(ctx, userID, code)
@@ -1100,6 +1260,7 @@ func (s *Service) BeginWebAuthnRegistration(
 	ctx context.Context,
 	userID, userName, userDisplayName string,
 ) ([]byte, RegistrationCeremony, error) {
+	s.warnWebAuthnWithoutCeremonies()
 	existing, err := s.credentials.FindCredentialsByUserID(ctx, userID)
 	if err != nil {
 		return nil, RegistrationCeremony{}, fmt.Errorf("auth: list credentials for registration: %w", err)
@@ -1202,6 +1363,7 @@ func (s *Service) DeleteWebAuthnCredential(ctx context.Context, userID, credenti
 // unknown, disabled/unverified, or credential-less account all yield
 // ErrInvalidCredentials.
 func (s *Service) BeginWebAuthnLogin(ctx context.Context, email string) ([]byte, LoginCeremony, error) {
+	s.warnWebAuthnWithoutCeremonies()
 	identity, err := s.lookup.FindByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {

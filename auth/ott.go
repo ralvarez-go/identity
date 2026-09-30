@@ -35,3 +35,11 @@ type OTTStore interface {
 	// consumers of one token cannot both succeed.
 	MarkOTTUsed(ctx context.Context, id string) error
 }
+
+// OTTRevoker is an OPTIONAL extension of OTTStore, type-asserted by
+// Service.RevokeOTTs. auth/postgres.Store implements it.
+type OTTRevoker interface {
+	// RevokeOTTsByUser marks every unused one-time token of userID and kind as
+	// used, so none of them can be consumed afterwards. Idempotent.
+	RevokeOTTsByUser(ctx context.Context, userID string, kind OTTKind) error
+}

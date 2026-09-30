@@ -230,6 +230,25 @@ func (s *Store) MarkOTTUsed(ctx context.Context, id string) error {
 	return nil
 }
 
+// RevokeOTTsByUser implements auth.OTTRevoker: it marks every unused one-time
+// token of userID and kind as used.
+func (s *Store) RevokeOTTsByUser(ctx context.Context, userID string, kind auth.OTTKind) error {
+	if err := s.q.RevokeOTTsByUser(ctx, adb.RevokeOTTsByUserParams{UserID: userID, Kind: kind}); err != nil {
+		return fmt.Errorf("postgres: revoke OTTs by user: %w", err)
+	}
+	return nil
+}
+
+// CountUsersWithRole returns how many ACTIVE (status active, not soft-deleted)
+// users hold roleID. It satisfies app.RoleMemberCounter.
+func (s *Store) CountUsersWithRole(ctx context.Context, roleID string) (int, error) {
+	n, err := s.q.CountUsersWithRole(ctx, roleID)
+	if err != nil {
+		return 0, fmt.Errorf("postgres: count users with role: %w", err)
+	}
+	return int(n), nil
+}
+
 // SaveBackupCodes implements auth.BackupCodeStore. Any existing codes for the
 // user are deleted and each hash is inserted as a separate row, all within a
 // single transaction; a UUID v7 primary key is generated per row in Go.
@@ -520,7 +539,10 @@ func (s *Store) FindCredentialsByUserID(ctx context.Context, userID string) ([]a
 	return credentials, nil
 }
 
-// UpdateCredentialSignCount implements auth.CredentialStore.
+// UpdateCredentialSignCount implements auth.CredentialStore. The stored
+// counter only moves forward: a lower or equal count is ignored (except that
+// 0 over 0 is a no-op success, so authenticators without a counter keep
+// working).
 func (s *Store) UpdateCredentialSignCount(ctx context.Context, credentialID string, count uint32) error {
 	if err := s.q.UpdateCredentialSignCount(ctx, adb.UpdateCredentialSignCountParams{
 		ID:        credentialID,

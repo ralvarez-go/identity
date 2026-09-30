@@ -29,12 +29,20 @@ type fakeHasher struct {
 type memLimiter struct {
 	counts map[string]int
 	max    int
+	mu     sync.Mutex
 }
+
+// counterOnlyLimiter hides AttemptIncrementer but keeps AttemptCounter, so the
+// non-atomic fallback is exercised.
+type counterOnlyLimiter struct{ l *memLimiter }
 
 // plainLimiter hides AttemptCounter so the no-counter path is exercised.
 type plainLimiter struct{ AttemptLimiter }
 
-type memPreAuth struct{ m map[string]string }
+type memPreAuth struct {
+	m  map[string]string
+	mu sync.Mutex
+}
 
 // memReplay is a map-backed TOTPReplayGuard.
 type memReplay struct{ seen map[string]bool }
@@ -72,6 +80,7 @@ type memBackup struct {
 
 // memPerms counts database reads; memPermCache is a map cache.
 type memPerms struct {
+	onRead func() // optional hook run in the middle of a database read
 	PermissionStore
 	perms []string
 	calls int
@@ -176,6 +185,8 @@ func newLimiter(maxAttempts int) *memLimiter {
 }
 
 func (l *memLimiter) Check(_ context.Context, key string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	if l.counts[key] >= l.max {
 		return ErrLockedOut
 	}
@@ -183,30 +194,61 @@ func (l *memLimiter) Check(_ context.Context, key string) error {
 }
 
 func (l *memLimiter) RecordFailure(_ context.Context, key string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	l.counts[key]++
 	return nil
 }
 
 func (l *memLimiter) Reset(_ context.Context, key string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	delete(l.counts, key)
 	return nil
 }
 
-func (l *memLimiter) Attempts(_ context.Context, key string) (int, error) { return l.counts[key], nil }
+func (l *memLimiter) Attempts(_ context.Context, key string) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.counts[key], nil
+}
+
+// IncrementAttempts makes memLimiter an AttemptIncrementer.
+func (l *memLimiter) IncrementAttempts(_ context.Context, key string) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.counts[key]++
+	return l.counts[key], nil
+}
+
+func (c counterOnlyLimiter) Check(ctx context.Context, k string) error { return c.l.Check(ctx, k) }
+func (c counterOnlyLimiter) RecordFailure(ctx context.Context, k string) error {
+	return c.l.RecordFailure(ctx, k)
+}
+func (c counterOnlyLimiter) Reset(ctx context.Context, k string) error { return c.l.Reset(ctx, k) }
+func (c counterOnlyLimiter) Attempts(ctx context.Context, k string) (int, error) {
+	return c.l.Attempts(ctx, k)
+}
 
 func newPreAuth() *memPreAuth { return &memPreAuth{m: map[string]string{}} }
 
 func (p *memPreAuth) Set(_ context.Context, token, userID string, _ time.Duration) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	p.m[token] = userID
 	return nil
 }
 
 func (p *memPreAuth) Get(_ context.Context, token string) (userID string, ok bool, _ error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	u, ok := p.m[token]
 	return u, ok, nil
 }
 
 func (p *memPreAuth) Delete(_ context.Context, token string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	delete(p.m, token)
 	return nil
 }
@@ -402,6 +444,18 @@ func (o *memOTT) FindOTTByHash(_ context.Context, hash string, kind OTTKind) (On
 	return t, nil
 }
 
+// RevokeOTTsByUser makes memOTT an OTTRevoker.
+func (o *memOTT) RevokeOTTsByUser(_ context.Context, userID string, kind OTTKind) error {
+	now := time.Now()
+	for h, t := range o.m {
+		if t.UserID == userID && t.Kind == kind && t.UsedAt == nil {
+			t.UsedAt = &now
+			o.m[h] = t
+		}
+	}
+	return nil
+}
+
 func (o *memOTT) MarkOTTUsed(_ context.Context, id string) error {
 	for h, t := range o.m {
 		if t.ID != id {
@@ -457,6 +511,9 @@ func (b *memBackup) MarkBackupCodeUsed(_ context.Context, id string) error {
 
 func (p *memPerms) GetPermissionsForUser(context.Context, string) ([]string, error) {
 	p.calls++
+	if p.onRead != nil {
+		p.onRead()
+	}
 	return p.perms, nil
 }
 

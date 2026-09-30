@@ -359,3 +359,121 @@ func TestRefreshToken_RotatedFlagAndSessionStart(t *testing.T) {
 		t.Errorf("session start not carried across rotation: %v, want %v", got.SessionStartedAt, created)
 	}
 }
+
+func TestRevokeOTTsByUser_OnlyUnusedOfKindAndUser(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, tx := newTestStore(t)
+	userID, otherID := insertTestUser(t, tx), insertTestUser(t, tx)
+
+	save := func(user string, kind auth.OTTKind) auth.OneTimeToken {
+		t.Helper()
+		ott := auth.OneTimeToken{
+			ID: uuid.NewString(), UserID: user, Kind: kind,
+			Hash: "hash-" + uuid.NewString(), ExpiresAt: time.Now().Add(time.Hour),
+		}
+		if err := store.SaveOTT(ctx, ott); err != nil {
+			t.Fatalf("save: %v", err)
+		}
+		return ott
+	}
+	target := save(userID, auth.OTTPasswordReset)
+	sameKindOtherUser := save(otherID, auth.OTTPasswordReset)
+	otherKind := save(userID, auth.OTTEmailVerification)
+
+	if err := store.RevokeOTTsByUser(ctx, userID, auth.OTTPasswordReset); err != nil {
+		t.Fatalf("revoke: %v", err)
+	}
+	used := func(o auth.OneTimeToken) bool {
+		got, err := store.FindOTTByHash(ctx, o.Hash, o.Kind)
+		if err != nil {
+			t.Fatalf("find: %v", err)
+		}
+		return got.UsedAt != nil
+	}
+	if !used(target) {
+		t.Error("target OTT still unused")
+	}
+	if used(sameKindOtherUser) {
+		t.Error("another user's OTT was revoked")
+	}
+	if used(otherKind) {
+		t.Error("another kind's OTT was revoked")
+	}
+	if err := store.RevokeOTTsByUser(ctx, userID, auth.OTTPasswordReset); err != nil {
+		t.Errorf("idempotent revoke: %v", err)
+	}
+}
+
+func TestCountUsersWithRole_CountsOnlyActiveUsers(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, tx := newTestStore(t)
+	role, err := store.CreateRole(ctx, auth.Role{ID: uuid.NewString(), Code: "r-" + uuid.NewString(), Name: "R"})
+	if err != nil {
+		t.Fatalf("create role: %v", err)
+	}
+	granter := insertTestUser(t, tx)
+	mk := func(status string, deleted bool) {
+		t.Helper()
+		id := insertTestUser(t, tx) //nolint:contextcheck // test helper seeds with its own context
+		if _, err := tx.Exec(ctx, `UPDATE users SET status = $2::user_status,
+			deleted_at = CASE WHEN $3 THEN now() END WHERE id = $1`, id, status, deleted); err != nil {
+			t.Fatalf("set status: %v", err)
+		}
+		if err := store.AssignRoleToUser(ctx, id, role.ID, granter); err != nil {
+			t.Fatalf("assign: %v", err)
+		}
+	}
+	mk("active", false)
+	mk("active", false)
+	mk("suspended", false)
+	mk("pending", false)
+	mk("active", true)
+
+	n, err := store.CountUsersWithRole(ctx, role.ID)
+	if err != nil {
+		t.Fatalf("count: %v", err)
+	}
+	if n != 2 {
+		t.Errorf("CountUsersWithRole = %d, want 2 (active, not deleted)", n)
+	}
+	if n, _ = store.CountUsersWithRole(ctx, uuid.NewString()); n != 0 {
+		t.Errorf("unknown role count = %d, want 0", n)
+	}
+}
+
+func TestUpdateCredentialSignCount_OnlyMovesForward(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, tx := newTestStore(t)
+	userID := insertTestUser(t, tx)
+	id := "cred-" + uuid.NewString()
+	if err := store.SaveCredential(ctx, auth.Credential{ID: id, UserID: userID, PublicKey: []byte("k")}); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	count := func() uint32 {
+		t.Helper()
+		creds, err := store.FindCredentialsByUserID(ctx, userID)
+		if err != nil || len(creds) != 1 {
+			t.Fatalf("find: %v (%d creds)", err, len(creds))
+		}
+		return creds[0].SignCount
+	}
+	steps := []struct{ set, want uint32 }{
+		{0, 0}, // always-zero authenticator keeps working
+		{5, 5}, // forward
+		{3, 5}, // stale/replayed value must not roll back
+		{5, 5}, // equal is not an advance
+		{0, 5}, // zero must not reset a non-zero counter
+		{9, 9}, // forward again
+	}
+	for _, st := range steps {
+		if err := store.UpdateCredentialSignCount(ctx, id, st.set); err != nil {
+			t.Fatalf("update(%d): %v", st.set, err)
+		}
+		if got := count(); got != st.want {
+			t.Fatalf("after update(%d): sign_count = %d, want %d", st.set, got, st.want)
+		}
+	}
+}

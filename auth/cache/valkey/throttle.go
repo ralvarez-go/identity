@@ -25,7 +25,8 @@ if n == 1 or redis.call('TTL', KEYS[1]) < 0 then
 end
 return n`)
 
-// Throttle implements auth.AttemptLimiter (and auth.AttemptCounter) using a
+// Throttle implements auth.AttemptLimiter (and auth.AttemptCounter and
+// auth.AttemptIncrementer) using a
 // Valkey counter with a fixed expiry window. Each failure increments the counter; on success the
 // key is deleted. A lockout is enforced when the count reaches max.
 type Throttle struct {
@@ -67,6 +68,19 @@ func (t *Throttle) RecordFailure(ctx context.Context, key string) error {
 		return fmt.Errorf("valkey: record failure: %w", err)
 	}
 	return nil
+}
+
+// IncrementAttempts implements auth.AttemptIncrementer: it atomically
+// increments the counter for key (arming the window on the first attempt) and
+// returns the new count.
+func (t *Throttle) IncrementAttempts(ctx context.Context, key string) (int, error) {
+	secs := int64(positiveTTL(t.window, time.Minute) / time.Second)
+	n, err := recordFailureScript.Exec(ctx, t.client,
+		[]string{throttleKeyPrefix + key}, []string{strconv.FormatInt(secs, 10)}).AsInt64()
+	if err != nil {
+		return 0, fmt.Errorf("valkey: increment attempts: %w", err)
+	}
+	return int(n), nil
 }
 
 // Attempts implements auth.AttemptCounter: the failures recorded for key in

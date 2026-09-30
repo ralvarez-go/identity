@@ -143,3 +143,67 @@ func TestStatus_PendingThenApplied(t *testing.T) {
 		}
 	}
 }
+
+// rotatedFromIndexCount counts the indexes on refresh_tokens.rotated_from_id.
+func rotatedFromIndexCount(ctx context.Context, t *testing.T, db *sql.DB) int {
+	t.Helper()
+	var n int
+	err := db.QueryRowContext(ctx, `
+		SELECT count(*) FROM pg_index i
+		  JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey)
+		 WHERE i.indrelid = 'refresh_tokens'::regclass AND a.attname = 'rotated_from_id'`).Scan(&n)
+	if err != nil {
+		t.Fatalf("count indexes: %v", err)
+	}
+	return n
+}
+
+// TestRotatedFromIndex_SingleAfterUp_FromScratchAndFrom016 checks migration 018
+// leaves exactly one index on refresh_tokens.rotated_from_id, both on a fresh
+// database and when upgrading a database that stopped at 016.
+func TestRotatedFromIndex_SingleAfterUp_FromScratchAndFrom016(t *testing.T) {
+	t.Parallel()
+
+	t.Run("from scratch", func(t *testing.T) {
+		t.Parallel()
+		db := setupRawDB(t)
+		ctx, cancel := context.WithTimeout(context.Background(), testhelper.DBOperationTimeout)
+		defer cancel()
+		if err := migrate.Up(ctx, db); err != nil {
+			t.Fatalf("Up: %v", err)
+		}
+		if n := rotatedFromIndexCount(ctx, t, db); n != 1 {
+			t.Errorf("indexes on rotated_from_id = %d, want 1", n)
+		}
+	})
+
+	t.Run("from 016", func(t *testing.T) {
+		t.Parallel()
+		db := setupRawDB(t)
+		ctx, cancel := context.WithTimeout(context.Background(), testhelper.DBOperationTimeout)
+		defer cancel()
+		p, err := migrate.NewProvider(db)
+		if err != nil {
+			t.Fatalf("provider: %v", err)
+		}
+		if _, err = p.UpTo(ctx, 16); err != nil {
+			t.Fatalf("UpTo 16: %v", err)
+		}
+		if n := rotatedFromIndexCount(ctx, t, db); n != 1 {
+			t.Fatalf("indexes at 016 = %d, want 1", n)
+		}
+		if err = migrate.Up(ctx, db); err != nil {
+			t.Fatalf("Up from 016: %v", err)
+		}
+		if n := rotatedFromIndexCount(ctx, t, db); n != 1 {
+			t.Errorf("indexes after 018 = %d, want 1", n)
+		}
+		// Down of 018 restores 017's index; Down of 017 then drops it again.
+		if err = migrate.Down(ctx, db); err != nil {
+			t.Fatalf("Down 018: %v", err)
+		}
+		if n := rotatedFromIndexCount(ctx, t, db); n != 2 {
+			t.Errorf("indexes after Down of 018 = %d, want 2", n)
+		}
+	})
+}

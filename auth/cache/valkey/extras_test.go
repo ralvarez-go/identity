@@ -219,3 +219,63 @@ func TestThrottle_CheckErrorPropagation(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestPermCache_SetIfEpoch_RejectsWriteAfterInvalidate(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	cache := NewPermCache(testClient)
+	var _ auth.PermCacheEpoch = cache
+	id := uuid.NewString()
+
+	_, ok, epoch, err := cache.GetWithEpoch(ctx, id)
+	if err != nil || ok {
+		t.Fatalf("GetWithEpoch on empty = ok %v, err %v", ok, err)
+	}
+	// The stale set: DB was read at epoch, then a role change invalidated.
+	if err = cache.Invalidate(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := cache.SetIfEpoch(ctx, id, []string{"stale"}, time.Minute, epoch)
+	if err != nil || stored {
+		t.Fatalf("SetIfEpoch after Invalidate = stored %v, err %v; want rejected", stored, err)
+	}
+	if _, hit, _ := cache.Get(ctx, id); hit {
+		t.Fatal("stale permission set was cached after Invalidate")
+	}
+
+	// A fresh epoch stores, is readable, and is invalidated again.
+	_, _, epoch, _ = cache.GetWithEpoch(ctx, id)
+	if stored, err = cache.SetIfEpoch(ctx, id, []string{"fresh"}, time.Minute, epoch); err != nil || !stored {
+		t.Fatalf("SetIfEpoch with current epoch = stored %v, err %v", stored, err)
+	}
+	got, hit, _, err := cache.GetWithEpoch(ctx, id)
+	if err != nil || !hit || len(got) != 1 || got[0] != "fresh" {
+		t.Fatalf("GetWithEpoch = %v, %v, %v", got, hit, err)
+	}
+	if err = cache.Invalidate(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, hit, _ = cache.Get(ctx, id); hit {
+		t.Error("entry survived Invalidate")
+	}
+	if stored, _ = cache.SetIfEpoch(ctx, id, nil, time.Minute, "garbage"); stored {
+		t.Error("SetIfEpoch accepted a malformed epoch token")
+	}
+}
+
+// Not parallel: bumps the global epoch (see TestPermCache_InvalidateAll).
+func TestPermCache_SetIfEpoch_RejectsWriteAfterInvalidateAll(t *testing.T) { //nolint:paralleltest // global epoch
+	ctx := context.Background()
+	cache := NewPermCache(testClient)
+	id := uuid.NewString()
+	_, _, epoch, err := cache.GetWithEpoch(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = cache.InvalidateAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if stored, err := cache.SetIfEpoch(ctx, id, []string{"stale"}, time.Minute, epoch); err != nil || stored {
+		t.Fatalf("SetIfEpoch after InvalidateAll = stored %v, err %v; want rejected", stored, err)
+	}
+}

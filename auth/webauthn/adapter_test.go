@@ -3,9 +3,11 @@ package webauthn
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ralvarezdev/identity/auth"
 )
@@ -113,5 +115,33 @@ func TestCredentialIDCodec(t *testing.T) {
 	}
 	if encodeCredentialID([]byte("credential-id")) != goodID {
 		t.Error("encode mismatch")
+	}
+}
+
+// TestBegin_StampsEnforcedExpiry proves ceremony timeouts are enforced
+// server-side: the ceremony state carries a future expiry, so it lapses even
+// when the caller holds it without a CeremonyStore.
+func TestBegin_StampsEnforcedExpiry(t *testing.T) {
+	t.Parallel()
+	a := newAdapter(t, false)
+
+	_, reg, err := a.BeginRegistration("u1", "u1@x.io", "U1", nil)
+	if err != nil {
+		t.Fatalf("BeginRegistration: %v", err)
+	}
+	_, login, err := a.BeginLogin("u1", []auth.Credential{cred(goodID)})
+	if err != nil {
+		t.Fatalf("BeginLogin: %v", err)
+	}
+	for name, state := range map[string][]byte{"registration": reg.State, "login": login.State} {
+		var sd struct {
+			Expires time.Time `json:"expires"`
+		}
+		if err := json.Unmarshal(state, &sd); err != nil {
+			t.Fatalf("%s: decode state: %v", name, err)
+		}
+		if !sd.Expires.After(time.Now()) {
+			t.Errorf("%s ceremony expires = %v, want a future time (Enforce)", name, sd.Expires)
+		}
 	}
 }

@@ -10,6 +10,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/valkey-io/valkey-go"
@@ -24,9 +26,38 @@ const (
 	// records the epoch it was written under and is ignored once the counter
 	// moves on, which drops all entries without scanning the keyspace.
 	permEpochKey = "permepoch"
+
+	// permVersionKeyPrefix holds a per-user counter bumped by Invalidate, so
+	// a compare-and-set started before the invalidation cannot land after it.
+	permVersionKeyPrefix = "permver:"
+
+	// permVersionTTL bounds the version keys. It only has to outlive one
+	// database read between GetWithEpoch and SetIfEpoch.
+	permVersionTTL = 24 * time.Hour
+
+	// permEpochSep joins the global epoch and the user version in the opaque
+	// epoch token handed to callers.
+	permEpochSep = "|"
 )
 
-// PermCache implements auth.PermCachePort backed by Valkey.
+// setIfEpochScript writes KEYS[3] only while the global epoch (KEYS[1]) and
+// the user's version (KEYS[2]) still equal ARGV[1] and ARGV[2]. Returns 1 when
+// it wrote, 0 when an invalidation intervened.
+var setIfEpochScript = valkey.NewLuaScript(`
+if (redis.call('GET', KEYS[1]) or '') ~= ARGV[1] then return 0 end
+if (redis.call('GET', KEYS[2]) or '') ~= ARGV[2] then return 0 end
+redis.call('SET', KEYS[3], ARGV[3], 'EX', ARGV[4])
+return 1`)
+
+// invalidateUserScript bumps the user's version and drops the cached entry in
+// one step, so no Set that captured the old version can land afterwards.
+var invalidateUserScript = valkey.NewLuaScript(`
+redis.call('INCR', KEYS[1])
+redis.call('EXPIRE', KEYS[1], ARGV[1])
+redis.call('DEL', KEYS[2])
+return 1`)
+
+// PermCache implements auth.PermCachePort (and auth.PermCacheEpoch) backed by Valkey.
 // Resolved permission sets are stored as JSON with a configurable TTL. It also
 // implements auth.PermCacheInvalidator.
 type PermCache struct {
@@ -79,6 +110,66 @@ func (c *PermCache) Set(ctx context.Context, userID string, perms []string, ttl 
 	return nil
 }
 
+// GetWithEpoch implements auth.PermCacheEpoch. The returned epoch combines the
+// global epoch (InvalidateAll) and the user's version (Invalidate); it is
+// returned on a miss too, for SetIfEpoch.
+func (c *PermCache) GetWithEpoch(ctx context.Context, userID string) (result []string, ok bool, epoch string, _ error) {
+	res := c.client.DoMulti(ctx,
+		c.client.B().Get().Key(permEpochKey).Build(),
+		c.client.B().Get().Key(permVersionKeyPrefix+userID).Build(),
+		c.client.B().Get().Key(permKeyPrefix+userID).Build(),
+	)
+	global, err := res[0].ToString()
+	if err != nil && !valkey.IsValkeyNil(err) {
+		return nil, false, "", fmt.Errorf("valkey: get perm epoch: %w", err)
+	}
+	version, err := res[1].ToString()
+	if err != nil && !valkey.IsValkeyNil(err) {
+		return nil, false, "", fmt.Errorf("valkey: get perm version: %w", err)
+	}
+	epoch = global + permEpochSep + version
+	data, err := res[2].AsBytes()
+	if err != nil {
+		if valkey.IsValkeyNil(err) {
+			return nil, false, epoch, nil
+		}
+		return nil, false, "", fmt.Errorf("valkey: get perms: %w", err)
+	}
+	var entry permEntry
+	if err := json.Unmarshal(data, &entry); err != nil || entry.Epoch != global {
+		return nil, false, epoch, nil //nolint:nilerr // unreadable or stale entry is a cache miss
+	}
+	return entry.Perms, true, epoch, nil
+}
+
+// SetIfEpoch implements auth.PermCacheEpoch: a Lua compare-and-set that stores
+// perms only while neither InvalidateAll nor Invalidate(userID) has run since
+// epoch was read. It reports whether the value was stored.
+func (c *PermCache) SetIfEpoch(
+	ctx context.Context,
+	userID string,
+	perms []string,
+	ttl time.Duration,
+	epoch string,
+) (bool, error) {
+	global, version, found := strings.Cut(epoch, permEpochSep)
+	if !found {
+		return false, nil // not a token from GetWithEpoch
+	}
+	data, err := json.Marshal(permEntry{Epoch: global, Perms: perms})
+	if err != nil {
+		return false, fmt.Errorf("valkey: marshal perms: %w", err)
+	}
+	secs := int64(positiveTTL(ttl, auth.DefaultPermCacheTTL) / time.Second)
+	n, err := setIfEpochScript.Exec(ctx, c.client,
+		[]string{permEpochKey, permVersionKeyPrefix + userID, permKeyPrefix + userID},
+		[]string{global, version, string(data), strconv.FormatInt(secs, 10)}).AsInt64()
+	if err != nil {
+		return false, fmt.Errorf("valkey: set perms if epoch: %w", err)
+	}
+	return n == 1, nil
+}
+
 // Get retrieves the cached permission codes for userID.
 // Returns ok=false on a cache miss (including an entry written before the
 // latest InvalidateAll); never returns an error on miss.
@@ -111,9 +202,14 @@ func (c *PermCache) Get(ctx context.Context, userID string) (result []string, ok
 
 // Invalidate removes the cached permission set for userID, forcing the next
 // call to GetPermissionsForUser to read from the database.
+//
+// It also bumps the user's version, so a SetIfEpoch that captured its epoch
+// before this call is rejected instead of re-caching a stale set.
 func (c *PermCache) Invalidate(ctx context.Context, userID string) error {
-	cmd := c.client.B().Del().Key(permKeyPrefix + userID).Build()
-	if err := c.client.Do(ctx, cmd).Error(); err != nil {
+	err := invalidateUserScript.Exec(ctx, c.client,
+		[]string{permVersionKeyPrefix + userID, permKeyPrefix + userID},
+		[]string{strconv.FormatInt(int64(permVersionTTL/time.Second), 10)}).Error()
+	if err != nil {
 		return fmt.Errorf("valkey: invalidate perms: %w", err)
 	}
 	return nil
@@ -121,8 +217,9 @@ func (c *PermCache) Invalidate(ctx context.Context, userID string) error {
 
 // InvalidateAll implements auth.PermCacheInvalidator by bumping the epoch:
 // every entry written before the bump is ignored and expires on its own TTL.
-// An entry whose permissions were read from the database just before the bump
-// but stored just after it can survive until its TTL, so this is best-effort.
+// Through the plain Set an entry read from the database just before the bump
+// but stored just after it can survive until its TTL; SetIfEpoch (used by the
+// service) closes that window.
 func (c *PermCache) InvalidateAll(ctx context.Context) error {
 	if err := c.client.Do(ctx, c.client.B().Incr().Key(permEpochKey).Build()).Error(); err != nil {
 		return fmt.Errorf("valkey: invalidate all perms: %w", err)
