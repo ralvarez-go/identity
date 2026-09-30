@@ -6,6 +6,12 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-09-30
+
+Note: `auth.Config`, `auth.Service` and `app.Config` are no longer comparable with
+`==` (they gained slice and interface fields), and `Config` fields were
+reordered, so unkeyed `Config{...}` literals must become keyed.
+
 ### Added
 
 - `auth`: backup codes are generated at 16 characters (80 bits) over an
