@@ -25,12 +25,13 @@ to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- **Behaviour change:** `EnsureAdmin` on an existing account now requires the
-  password to match its credential; a mismatch returns
-  `ErrAdminPasswordMismatch` and a suspended account `ErrAdminAccountInactive`,
-  with nothing changed. Previously any existing account was verified and made
-  admin. A boot with a rotated admin password now gets the error instead of a
-  silent no-op; treat it as non-fatal if that is expected.
+- `EnsureAdmin` on an existing account now proves ownership before repairing:
+  when the account is verified and already holds the admin role it returns nil
+  without checking the password (a suspended holder is left suspended); when a
+  repair is needed (pending account, admin role missing or unassigned) the
+  password must match, else `ErrAdminPasswordMismatch` (or
+  `ErrAdminAccountInactive` for a suspended account) and nothing changes.
+  Previously any existing account was verified and made admin.
 - `user.User.Delete` / `Service.Delete` are now legal from `pending`, so
   unverified accounts can be deleted and erased.
 - `Service.Delete` uses a targeted `SetDeleted` write (`WHERE deleted_at IS NULL`)

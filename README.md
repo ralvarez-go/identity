@@ -96,9 +96,12 @@ never validated.
 
 Other behaviour worth knowing:
 
-- `EnsureAdmin` repairs an existing account only when the password matches
-  (`ErrAdminPasswordMismatch`) and never touches a suspended one
-  (`ErrAdminAccountInactive`). Call it before serving traffic.
+- `EnsureAdmin` is a no-op (nil, password not checked) for a verified account
+  that already holds the admin role, so a password changed since first boot
+  never fails a reboot. A repair (pending account, or admin role missing or
+  unassigned) requires the password to match (`ErrAdminPasswordMismatch`) and
+  never reactivates a suspended account (`ErrAdminAccountInactive`). Call it
+  before serving traffic.
 - `SuspendAccount`, `DeleteAccount` and `AdminDeleteUser` revoke credentials
   first and write the status second, so a failed revocation is retryable;
   suspending a suspended account is idempotent.

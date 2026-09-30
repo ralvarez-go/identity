@@ -29,17 +29,19 @@ var ErrAdminAccountInactive = errors.New("app: ensure admin: existing account is
 // with emailAddr + password and assigns the admin role (cfg.AdminRole) on
 // first boot.
 //
-// When the email already exists the account is repaired only if password
-// matches its stored credential (so a boot that crashed half-way, with the
-// operator's own password, is finished by the next one): a still-pending
-// account is marked verified, and the admin role is created if missing and
-// assigned if not yet held. Otherwise nothing is changed and the error wraps
-// ErrAdminPasswordMismatch (wrong password, e.g. an address pre-registered by
-// someone else, or a password rotated since the first boot) or
-// ErrAdminAccountInactive (suspended account). A deleted account no longer owns
-// its address, so a fresh admin is created. Consequently an admin role removed
-// by an operator is re-granted on the next call only when the password still
-// matches. Calling it repeatedly is a no-op once everything is in place.
+// When the email already exists and the account is verified and already holds
+// the admin role, nothing needs repair and nil is returned without checking the
+// password (so a password the admin has since changed never fails a reboot; a
+// suspended holder is left suspended). Only when a repair is needed (the
+// account is pending, or the admin role is missing or unassigned) must password
+// match the stored credential: then a pending account is marked verified and
+// the role is created if missing and assigned. Otherwise nothing is changed and
+// the error wraps ErrAdminPasswordMismatch (wrong password, e.g. an address
+// pre-registered by someone else) or ErrAdminAccountInactive (suspended account
+// that needs repair; it is never reactivated). A deleted account no longer owns
+// its address, so a fresh admin is created. An admin role removed by an
+// operator is re-granted on the next call only when the password matches.
+// Calling it repeatedly is a no-op once everything is in place.
 //
 // Call it before serving traffic (startup routine or one-off CLI command),
 // never on the request path; it is not safe against a concurrent Register of
@@ -86,6 +88,13 @@ func (a *App) EnsureAdmin(ctx context.Context, emailAddr, password string) error
 // repairAdmin completes the bootstrap for an account that already exists,
 // after proving the caller owns it with password.
 func (a *App) repairAdmin(ctx context.Context, u user.User, password string) error {
+	done, err := a.adminComplete(ctx, u)
+	if err != nil {
+		return fmt.Errorf("app: ensure admin: %w", err)
+	}
+	if done {
+		return nil // nothing to repair, so nothing to prove
+	}
 	if u.Status == user.StatusSuspended || u.Status == user.StatusDeleted {
 		return fmt.Errorf("%w: status %s", ErrAdminAccountInactive, u.Status)
 	}
@@ -101,6 +110,22 @@ func (a *App) repairAdmin(ctx context.Context, u user.User, password string) err
 		return fmt.Errorf("app: ensure admin: %w", err)
 	}
 	return nil
+}
+
+// adminComplete reports whether u needs no repair: it is not pending and
+// already holds the admin role (a suspended holder counts as complete).
+func (a *App) adminComplete(ctx context.Context, u user.User) (bool, error) {
+	if u.Status == user.StatusPending {
+		return false, nil
+	}
+	role, err := a.roles.GetRoleByCode(ctx, string(a.cfg.AdminRole))
+	if errors.Is(err, auth.ErrRoleNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("resolve role: %w", err)
+	}
+	return a.userHoldsRole(ctx, u.ID, role.ID)
 }
 
 // grantAdminRole creates the admin role when absent and assigns it to userID

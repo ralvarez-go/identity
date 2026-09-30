@@ -77,6 +77,48 @@ func TestEnsureAdmin_RefusesSuspendedAccount(t *testing.T) {
 	}
 }
 
+func TestEnsureAdmin_CompleteAdminIgnoresRotatedPassword(t *testing.T) {
+	t.Parallel()
+	k := newFlowKit(Config{})
+	ctx := context.Background()
+	for _, status := range []user.UserStatus{user.StatusActive, user.StatusSuspended} {
+		addr := string(status) + "@example.com"
+		u := k.seedUser(t, addr, status)
+		role, err := k.app.ensureRole(ctx, string(k.app.cfg.AdminRole), defaultAdminRoleName, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := k.roles.AssignRoleToUser(ctx, u.ID, role.ID, u.ID); err != nil {
+			t.Fatal(err)
+		}
+		before := k.store.rows[u.ID]
+		invalidated := len(k.authn.invalidated)
+
+		if err := k.app.EnsureAdmin(ctx, addr, "rotated-since-boot"); err != nil {
+			t.Errorf("%s admin, stale env password: %v, want nil", status, err)
+		}
+		if got := k.store.rows[u.ID]; got.Status != before.Status || got.PasswordHash != before.PasswordHash {
+			t.Errorf("%s admin modified: %+v", status, got)
+		}
+		if len(k.authn.invalidated) != invalidated {
+			t.Errorf("%s admin: permission cache touched", status)
+		}
+	}
+}
+
+func TestEnsureAdmin_ActiveWithoutRoleStillNeedsPassword(t *testing.T) {
+	t.Parallel()
+	k := newFlowKit(Config{})
+	ctx := context.Background()
+	u := k.seedUser(t, "root@example.com", user.StatusActive)
+	if err := k.app.EnsureAdmin(ctx, "root@example.com", "wrong-pw-123"); !errors.Is(err, ErrAdminPasswordMismatch) {
+		t.Fatalf("err = %v, want ErrAdminPasswordMismatch", err)
+	}
+	if roles, _ := k.roles.ListRolesForUser(ctx, u.ID); len(roles) != 0 {
+		t.Error("role granted without proof")
+	}
+}
+
 // --- async mail: panics and saturation --------------------------------------
 
 func TestAsyncMail_PanicsAreContained(t *testing.T) {
