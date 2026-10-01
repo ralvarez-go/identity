@@ -41,9 +41,6 @@ formatters:
 
   exclusions:
     generated: lax
-    paths:
-      - "vendor/"
-      - "third_party/"
 
 linters:
   enable:
@@ -336,25 +333,12 @@ linters:
           - funlen
           - gocyclo
 
-      # Generated code
-      - path: '\.pb\.go$'
-        linters:
-          - all
-
-      - path: 'mock_.+\.go$'
-        linters:
-          - all
 
       # Long lines in go:generate
       - linters:
           - lll
         source: "^//go:generate "
 
-      # SQL linter false positives for repository pattern
-      - text: "Rows/Stmt was not closed"
-        path: _repository\.go$
-        linters:
-          - sqlclosecheck
 
 issues:
   max-issues-per-linter: 0
