@@ -6,6 +6,24 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-10-01
+
+### Fixed
+
+- `app.EnableTOTP` now claims its confirmation code. It validated with
+  `ValidateTOTPCode`, which takes no `ctx` and no `userID` and so cannot claim
+  anything, leaving the enable step replayable: the same code could enable TOTP
+  twice within one time step. It now calls `VerifyTOTPCode`, which the login
+  second factor already used. `auth.TOTPVerifier` had documented this method as
+  the one to use for the enable step; it was never wired up.
+
+### Changed
+
+- `auth.TOTPManager` gains `VerifyTOTPCode(ctx, userID, secret, code)`, so an
+  implementation can no longer satisfy `Authenticator` while leaving a
+  code-consuming step unprotected. Implementations outside this module must add
+  the method; `*auth.Service` already has it.
+
 ## [1.10.0] - 2026-09-30
 
 Note: `auth.Config`, `auth.Service` and `app.Config` are no longer comparable with
