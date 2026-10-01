@@ -41,6 +41,10 @@ func (a *App) GenerateTOTP(ctx context.Context, userID string) (auth.TOTPSetup, 
 // EnableTOTP activates TOTP for userID by validating the first code against
 // the stored secret. The user must have called GenerateTOTP first.
 // Returns auth.ErrTOTPInvalid when code does not match.
+//
+// The code is consumed: VerifyTOTPCode claims it, so the same code cannot
+// enable TOTP twice inside one time step. This step used ValidateTOTPCode,
+// which cannot claim (no userID), leaving the enable step open to replay.
 func (a *App) EnableTOTP(ctx context.Context, userID, code string) error {
 	u, err := a.users.GetByID(ctx, userID)
 	if err != nil {
@@ -52,7 +56,11 @@ func (a *App) EnableTOTP(ctx context.Context, userID, code string) error {
 	if u.TOTPSecret == "" {
 		return auth.ErrTOTPNotEnabled
 	}
-	if !a.authn.ValidateTOTPCode(u.TOTPSecret, code) {
+	valid, err := a.authn.VerifyTOTPCode(ctx, userID, u.TOTPSecret, code)
+	if err != nil {
+		return fmt.Errorf("app: enable TOTP: verify code: %w", err)
+	}
+	if !valid {
 		return auth.ErrTOTPInvalid
 	}
 	if err := a.users.EnableTOTP(ctx, userID); err != nil {

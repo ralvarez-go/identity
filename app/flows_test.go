@@ -41,14 +41,23 @@ type flowRoles struct {
 
 // flowAuthn is an in-memory auth.Authenticator covering the credential,
 // one-time-token, TOTP and cache operations the use cases call.
+// flowAuthn is a test double, not a hot struct: field order here is grouped by
+// what each field is for, and the extra pointer field VerifyTOTPCode needed
+// pushes the pointer-data boundary past govet's optimum. Reordering to satisfy
+// the heuristic would scatter related fields and buy nothing measurable.
+//
+//nolint:govet // fieldalignment on a test double; see above
 type flowAuthn struct {
 	auth.Authenticator
-	otts          map[string]flowOTT
-	logoutErr     error
-	revokeErr     error
+	otts map[string]flowOTT
+	// claimedTOTP records TOTP codes VerifyTOTPCode has spent, so a test can
+	// assert one cannot be replayed.
+	claimedTOTP   map[string]bool
 	loggedOut     []string
 	invalidated   []string
 	issued        []auth.OTTKind
+	logoutErr     error
+	revokeErr     error
 	seq           int
 	mu            sync.Mutex
 	totpOK        bool
@@ -316,6 +325,24 @@ func (f *flowAuthn) DeleteBackupCodes(context.Context, string) error {
 
 func (f *flowAuthn) ValidateTOTPCode(_, code string) bool { return f.totpOK && code == "123456" }
 
+// VerifyTOTPCode mirrors ValidateTOTPCode but claims the code, so a test can
+// assert a spent code is not accepted twice.
+func (f *flowAuthn) VerifyTOTPCode(_ context.Context, userID, _, code string) (bool, error) {
+	if !f.ValidateTOTPCode("", code) {
+		return false, nil
+	}
+	key := userID + ":" + code
+	if f.claimedTOTP == nil {
+		f.claimedTOTP = map[string]bool{}
+	}
+	if f.claimedTOTP[key] {
+		return false, nil
+	}
+	f.claimedTOTP[key] = true
+
+	return true, nil
+}
+
 func newFlowKit(cfg Config) *flowKit {
 	k := &flowKit{
 		store: newFlowStore(), authn: newFlowAuthn(), roles: newFlowRoles(),
@@ -548,6 +575,38 @@ func TestEmailChangeFlow(t *testing.T) {
 	}
 	if len(k.authn.loggedOut) != 1 || len(k.pats.revokeAllCalls) != 1 {
 		t.Errorf("credentials not revoked: sessions=%v pats=%v", k.authn.loggedOut, k.pats.revokeAllCalls)
+	}
+}
+
+// TestTOTPEnable_CodeIsSingleUse pins the replay fix: the enable step must
+// claim its code, so the same code cannot enable TOTP a second time inside one
+// time step. It used ValidateTOTPCode, which takes no userID and cannot claim,
+// leaving the enable step replayable.
+func TestTOTPEnable_CodeIsSingleUse(t *testing.T) {
+	t.Parallel()
+	k := newFlowKit(Config{})
+	ctx := context.Background()
+	u := k.seedUser(t, "replay@example.com", user.StatusActive)
+
+	if _, err := k.app.GenerateTOTP(ctx, u.ID); err != nil {
+		t.Fatalf("GenerateTOTP: %v", err)
+	}
+	k.authn.totpOK = true
+
+	if err := k.app.EnableTOTP(ctx, u.ID, "123456"); err != nil {
+		t.Fatalf("first EnableTOTP: %v", err)
+	}
+
+	// Put the user back into the not-yet-enabled state so a replayed code would
+	// otherwise be rejected only by the ErrTOTPAlreadyEnabled check, and the
+	// claim is what has to reject it.
+	row := k.store.rows[u.ID]
+	row.TOTPEnabled = false
+	k.store.rows[u.ID] = row
+
+	err := k.app.EnableTOTP(ctx, u.ID, "123456")
+	if !errors.Is(err, auth.ErrTOTPInvalid) {
+		t.Errorf("replayed code = %v, want ErrTOTPInvalid (the code was not claimed)", err)
 	}
 }
 

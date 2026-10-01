@@ -247,8 +247,16 @@ type TOTPManager interface {
 	// StoreBackupCodes) before the setup can be activated.
 	GenerateTOTPSetup(ctx context.Context, accountName string) (TOTPSetup, error)
 
-	// ValidateTOTPCode checks a TOTP code against the given base32 secret.
+	// ValidateTOTPCode checks a TOTP code against the given base32 secret
+	// WITHOUT consuming it. Use VerifyTOTPCode wherever a valid code is spent,
+	// so a code cannot be replayed inside its time step.
 	ValidateTOTPCode(secret, code string) bool
+
+	// VerifyTOTPCode checks a TOTP code and, when valid, claims it so the same
+	// code cannot be used twice. Every step that spends a code — the login
+	// second factor, and enabling, disabling or regenerating TOTP — must go
+	// through this rather than ValidateTOTPCode.
+	VerifyTOTPCode(ctx context.Context, userID, secret, code string) (bool, error)
 }
 
 // BackupCodeManager stores, clears, and validates TOTP recovery codes.
