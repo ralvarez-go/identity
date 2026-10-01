@@ -314,6 +314,16 @@ linters:
     paralleltest:
       ignore-missing: false
 
+    nolintlint:
+      # A directive naming a linter that is not enabled suppresses nothing
+      # while still reading as deliberate — the exact failure mode that let a
+      # renamed linter leave a dozen directives inert. allow-unused: false
+      # makes nolintlint report any directive that is not suppressing anything.
+      allow-unused: false
+      allow-no-explanation: []
+      require-explanation: true
+      require-specific: true
+
   exclusions:
     warn-unused: true
 
