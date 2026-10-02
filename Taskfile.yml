@@ -78,6 +78,10 @@ tasks:
     cmds:
       - golangci-lint run --fix ./...
 
+  deadcode:
+    desc: Report functions unreachable from any main or test
+    cmd: deadcode -test ./...
+
   lint:strict:
     desc: Run linters with strict settings (no warnings)
     cmds:
