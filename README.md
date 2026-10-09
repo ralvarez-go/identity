@@ -1,25 +1,26 @@
 # identity
 
-A reusable Go module owning a single bounded context: **who a user is and how they prove it** — user accounts, authentication, sessions, TOTP/2FA, and RBAC.
+A reusable Go module owning a single bounded context: who a user is and how they prove it. It covers user accounts, authentication, sessions, TOTP/2FA, WebAuthn and RBAC. The gin adapter lives in [`identitygin`](https://github.com/ralvarezdev/identitygin).
+
+---
 
 ## Core principles
 
 1. **Code reuse is a packaging problem, not a topology problem.** Shared module, not microservices.
 2. **Ports and adapters (hexagonal).** Each domain exposes narrow Go interfaces. Infrastructure lives in adapter subpackages that implement them. The domain depends on nothing concrete.
-3. **Vertical slices.** Each domain (`user`, `auth`) is self-contained — extracting it to its own repo is a folder move, not a refactor.
-4. **The domain imports no infrastructure.** Domain `.go` files import no driver, no crypto library, no generated proto code. Dependency direction is always `adapter → domain`.
+3. **Vertical slices.** Each domain (`user`, `auth`) is self-contained; extracting it to its own repo is a folder move, not a refactor.
+4. **The domain imports no infrastructure.** Domain `.go` files import no driver, no crypto library, no generated proto code. Dependency direction is always `adapter -> domain`.
 5. **Coarse, serializable boundaries.** Ports speak in plain data and are network-ready for free.
-6. **Apps reach identity data only through identity's interface** — enforced at the Postgres level by separate roles + connection pools (§8 of the spec).
+6. **Apps reach identity data only through identity's interface**, enforced at the Postgres level by separate roles and connection pools (section 8 of the spec).
 
 ## Slices
 
-| Package | Owns |
-|---|---|
-| `user/` | User entity, email VO, account lifecycle (`pending → active → suspended → deleted`) |
-| `auth/` | Token lifecycle, session management, TOTP/2FA, RBAC, all driven ports |
-| `pat/` | Personal Access Tokens: long-lived Bearer credentials that resolve to the same `auth.Claims` as a cookie session |
-| `app/` | Cross-domain use cases (Register, Login, ResetPassword, CreatePAT, AuthenticatePAT, …) |
-| `internal/acl/` | Anti-corruption layer adapting `user.UserService` → `auth.UserLookup` |
+- **`user/`** — user entity, email value object, account lifecycle (`pending -> active -> suspended -> deleted`).
+- **`auth/`** — token lifecycle, session management, TOTP/2FA, RBAC, all driven ports.
+- **`pat/`** — Personal Access Tokens: long-lived Bearer credentials that resolve to the same `auth.Claims` as a cookie session.
+- **`app/`** — cross-domain use cases (Register, Login, ResetPassword, CreatePAT, AuthenticatePAT, ...).
+- **`internal/acl/`** — anti-corruption layer adapting `user.UserService` to `auth.UserLookup`.
+- **`migrate/`** — the schema migrations.
 
 ## Quick start (in-process)
 
@@ -82,46 +83,33 @@ consumers that need to look a token up by hash themselves.
 
 ## Hardening options
 
-All off by default, so zero-value config behaves as before:
+All off by default, so zero-value config behaves as before.
 
-| `app.Config` field | Effect |
-|---|---|
-| `ProtectLastAdmin` | `DeleteRole`, `RemoveRoleFromUser`, `SuspendAccount`, `DeleteAccount` and `AdminDeleteUser` refuse to leave the admin role without an active member (`ErrLastAdmin`); best-effort, a read before the write can race |
-| `AsyncMail` (+ `MailErrorHook`, `AsyncMailWorkers`, `AsyncMailQueue`, `AsyncMailTimeout`) | password-reset / resend mail runs in the background so latency does not reveal whether an account exists. The queue is bounded and non-blocking: when full the job is dropped, reported to the hook as `ErrMailQueueFull`, and the caller still gets nil; panics in the mailer/hook are contained; call `WaitMail` on shutdown |
-| `PATMaxTTL` | personal access tokens must expire within this duration (`ErrPATTTLExceeded`) |
+`app.Config` fields:
 
-`auth.Config` (reached through `app.Config.Auth`; optional ports through
-`app.Config.AuthExtensions`) adds opt-in security options, also off by default:
+- **`ProtectLastAdmin`** — `DeleteRole`, `RemoveRoleFromUser`, `SuspendAccount`, `DeleteAccount` and `AdminDeleteUser` refuse to leave the admin role without an active member (`ErrLastAdmin`); best-effort, a read before the write can race.
+- **`AsyncMail`** (+ `MailErrorHook`, `AsyncMailWorkers`, `AsyncMailQueue`, `AsyncMailTimeout`) — password-reset and resend mail runs in the background so latency does not reveal whether an account exists. The queue is bounded and non-blocking: when full the job is dropped, reported to the hook as `ErrMailQueueFull`, and the caller still gets nil; panics in the mailer or hook are contained; call `WaitMail` on shutdown.
+- **`PATMaxTTL`** — personal access tokens must expire within this duration (`ErrPATTTLExceeded`).
 
-| `auth.Config` field | Effect |
-|---|---|
-| `BackupCodeLength` | length of newly generated backup codes; zero means 16 characters (80 bits, shown as `xxxx-xxxx-xxxx-xxxx`). Old 8-character codes still validate |
-| `BackupCodePepper` (>= 32 bytes) | new backup codes are stored as `h2:` + HMAC-SHA256(pepper, code) instead of unsalted SHA-256; validation tries peppered, then legacy hashes. No migration (the column is text); codes stay valid until regenerated |
-| `RequireCeremonyStore` | WebAuthn `Begin*`/`Finish*` return `ErrCeremonyStoreRequired` unless a `CeremonyStore` is wired; `Service.Validate()` (run by `NewFromDeps`) reports it at startup |
-| `CeremonySigningKey` (>= 32 bytes) | without a store, ceremonies carry an HMAC `Signature` and expiry; `Finish*` rejects tampered or expired state (`ErrCeremonyTampered`) |
+`auth.Config` (reached through `app.Config.Auth`; optional ports through `app.Config.AuthExtensions`) adds opt-in security options:
 
-`FinishWebAuthnRegistrationFor` and `FinishWebAuthnLoginFor` (on `auth.Service`
-and `app.App`) additionally reject a ceremony that belongs to another user
-(`ErrCeremonyUserMismatch`); the old `FinishWebAuthn*` methods are deprecated.
+- **`BackupCodeLength`** — length of newly generated backup codes; zero means 16 characters (80 bits, shown as `xxxx-xxxx-xxxx-xxxx`). Old 8-character codes still validate.
+- **`BackupCodePepper`** (>= 32 bytes) — new backup codes are stored as `h2:` + HMAC-SHA256(pepper, code) instead of unsalted SHA-256; validation tries peppered, then legacy hashes. No migration (the column is text); codes stay valid until regenerated.
+- **`RequireCeremonyStore`** — WebAuthn `Begin*`/`Finish*` return `ErrCeremonyStoreRequired` unless a `CeremonyStore` is wired; `Service.Validate()` (run by `NewFromDeps`) reports it at startup.
+- **`CeremonySigningKey`** (>= 32 bytes) — without a store, ceremonies carry an HMAC `Signature` and expiry; `Finish*` rejects tampered or expired state (`ErrCeremonyTampered`).
+
+`FinishWebAuthnRegistrationFor` and `FinishWebAuthnLoginFor` (on `auth.Service` and `app.App`) additionally reject a ceremony that belongs to another user (`ErrCeremonyUserMismatch`); the old `FinishWebAuthn*` methods are deprecated.
 
 ### Security recommendations
 
-- Configure a `CeremonyStore` (`app.Config.AuthExtensions.CeremonyStore`) and
-  set `RequireCeremonyStore`; if you cannot, set `CeremonySigningKey`. The
-  unsigned caller-held ceremony mode is deprecated: it is replayable and lets
-  the client downgrade `UserVerification`.
-- Set `BackupCodePepper` (keep it in a secret manager, not the database) and
-  have users regenerate their backup codes so old unsalted hashes disappear.
-- Call `FinishWebAuthnRegistrationFor(ctx, authenticatedUserID, ...)` and
-  `FinishWebAuthnLoginFor(ctx, expectedUserID, ...)` instead of the old
-  methods. `expectedUserID` may be empty only for discoverable (usernameless)
-  logins.
+- Configure a `CeremonyStore` (`app.Config.AuthExtensions.CeremonyStore`) and set `RequireCeremonyStore`; if you cannot, set `CeremonySigningKey`. The unsigned caller-held ceremony mode is deprecated: it is replayable and lets the client downgrade `UserVerification`.
+- Set `BackupCodePepper` (keep it in a secret manager, not the database) and have users regenerate their backup codes so old unsalted hashes disappear.
+- Call `FinishWebAuthnRegistrationFor(ctx, authenticatedUserID, ...)` and `FinishWebAuthnLoginFor(ctx, expectedUserID, ...)` instead of the old methods. `expectedUserID` may be empty only for discoverable (usernameless) logins.
 
-`authjwt.NewChecked` also accepts `Issuer`, `Audience`, `NotBefore` and `Leeway`
-(`authjwt.New` is deprecated). `Leeway` applies to `exp`/`nbf` only; `iat` is
-never validated.
+`authjwt.NewChecked` also accepts `Issuer`, `Audience`, `NotBefore` and `Leeway` (`authjwt.New` is deprecated). `Leeway` applies to `exp`/`nbf` only; `iat` is never validated.
 
-Other behaviour worth knowing:
+### Behaviour worth knowing
+
 
 - `EnsureAdmin` is a no-op (nil, password not checked) for a verified account
   that already holds the admin role, so a password changed since first boot
@@ -140,7 +128,8 @@ Other behaviour worth knowing:
   `BaseURL`. Serve the frontend pages behind those links with
   `Referrer-Policy: no-referrer`.
 
-Known limitations:
+### Known limitations
+
 
 - Access tokens are not bound to sessions: a revoked session's access token
   stays valid until expiry plus `Leeway`, and `ValidateAccess` does not check
@@ -149,6 +138,8 @@ Known limitations:
 - An email-change token confirms whichever address is pending at confirmation
   time, not the one it was mailed for.
 - `NewFromDeps` nil-checks interfaces only; a typed nil pointer passes.
+
+---
 
 ## Personal Access Tokens (optional)
 
@@ -166,13 +157,9 @@ claims, err := identityApp.AuthenticatePAT(ctx, rawBearer)  // same auth.Claims 
 
 HTTP handlers and middleware stay in the consuming app. See [docs/2026-09-28-personal-access-tokens.md](docs/2026-09-28-personal-access-tokens.md).
 
-## Local development
+## Development
 
-`email` (`github.com/ralvarezdev/email`) is a published module, so a plain
-`go build` resolves it like any other dependency; set `GOPRIVATE` for the
-`ralvarezdev` modules if they are not public. To develop against a local
-checkout of `email` (or another sibling module), use a `go.work`, which is
-never committed:
+`email` (`github.com/ralvarezdev/email`) is a published module, so a plain `go build` resolves it like any other dependency; set `GOPRIVATE` for the `ralvarezdev` modules if they are not public. To develop against a local checkout of `email` (or another sibling module), use a `go.work`, which is never committed:
 
 ```bash
 cd ~/dev
@@ -180,6 +167,8 @@ go work init
 go work use ./identity ./email ./yourapp
 ```
 
-## Spec
+Tasks (test, lint, migrate, sqlc generate) are defined in `Taskfile.yml`, with tool versions pinned in `mise.toml`. The full architecture specification is in [`docs/2026-07-01-spec.md`](docs/2026-07-01-spec.md).
 
-See [docs/2026-07-01-spec.md](docs/2026-07-01-spec.md) for the full architecture specification.
+## License
+
+MIT.
