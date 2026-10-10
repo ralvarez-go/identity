@@ -169,6 +169,9 @@ go work use ./identity ./email ./yourapp
 
 Tasks (test, lint, migrate, sqlc generate) are defined in `Taskfile.yml`, with tool versions pinned in `mise.toml`. The full architecture specification is in [`docs/2026-07-01-spec.md`](docs/2026-07-01-spec.md).
 
+## Related repositories
+
+- [`identitygin connect-auth`](https://github.com/ralvarezdev/identitygin connect-auth) — related repository.
 ## License
 
 MIT.
