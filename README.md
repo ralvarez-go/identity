@@ -171,7 +171,9 @@ Tasks (test, lint, migrate, sqlc generate) are defined in `Taskfile.yml`, with t
 
 ## Related repositories
 
-- [`identitygin connect-auth`](https://github.com/ralvarezdev/identitygin connect-auth) — related repository.
+- [`identitygin`](https://github.com/ralvarezdev/identitygin) — Gin adapter for identity.
+- [`connect-auth`](https://github.com/ralvarezdev/connect-auth) — Connect (RPC) implementation of the microservice.
+
 ## License
 
 MIT.
