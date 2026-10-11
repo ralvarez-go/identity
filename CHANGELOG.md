@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-10-11
+
 ### Added
 
 - `auth/postgres.Throttle`: an `auth.AttemptLimiter` (plus `AttemptCounter` and
