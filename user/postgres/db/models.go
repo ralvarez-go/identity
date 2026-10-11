@@ -109,6 +109,19 @@ type AccessToken struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type AuditEvent struct {
+	ID         string
+	OccurredAt pgtype.Timestamptz
+	ActorID    string
+	Action     string
+	TargetID   string
+	Outcome    string
+	Ip         string
+	UserAgent  string
+	RequestID  string
+	Detail     []byte
+}
+
 type AuthAttempt struct {
 	KeyHash     []byte
 	Attempts    int32

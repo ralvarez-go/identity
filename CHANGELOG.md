@@ -6,6 +6,21 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `auth/postgres.Throttle`: an `auth.AttemptLimiter` (plus `AttemptCounter` and
+  `AttemptIncrementer`) on a new `auth_attempts` table (migration 019), for
+  deployments that have Postgres but no Valkey. It has the Valkey throttle's
+  semantics: a fixed window from the first failure, a lockout at the threshold,
+  a reset on success. Keys are stored as SHA-256 hashes and the window uses the
+  database clock, so the counters survive a restart and are shared by replicas.
+  `Prune` drops windows that ran out.
+- An audit trail. `auth.AuditEvent`, `AuditOutcome`, `AuditRecorder`,
+  `AuditReader` and `AuditFilter`, implemented by `*auth/postgres.Store`
+  (`RecordAudit`, `ListAudit` newest first with a keyset cursor, `PruneAudit`)
+  on a new `audit_events` table (migration 020). `actor_id` and `target_id` are
+  plain text, not foreign keys, so a deleted account keeps its history.
+
 ## [1.11.0] - 2026-10-01
 
 ### Fixed
