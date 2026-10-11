@@ -108,6 +108,12 @@ type AccessToken struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type AuthAttempt struct {
+	KeyHash     []byte
+	Attempts    int32
+	WindowStart pgtype.Timestamptz
+}
+
 type BackupCode struct {
 	ID        string
 	UserID    string
