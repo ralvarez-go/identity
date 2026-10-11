@@ -4,40 +4,52 @@ version = 1
   name = "ddd-architect"
   version = "1.0.0"
   source = "registry"
-  path = "C:\\Users\\ralva\\.config\\rsk\\cache\\registry\\ddd-architect\\1.0.0"
+  path = "/home/ralvarezdev/.config/rsk/cache/registry/ddd-architect/1.0.0"
 
 [[skills]]
   name = "hexagonal-arch"
   version = "1.1.0"
   source = "registry"
-  path = "C:\\Users\\ralva\\.config\\rsk\\cache\\registry\\hexagonal-arch\\1.1.0"
+  path = "/home/ralvarezdev/.config/rsk/cache/registry/hexagonal-arch/1.1.0"
 
 [[skills]]
   name = "logic-cleaner"
   version = "1.0.0"
   source = "registry"
-  path = "C:\\Users\\ralva\\.config\\rsk\\cache\\registry\\logic-cleaner\\1.0.0"
+  path = "/home/ralvarezdev/.config/rsk/cache/registry/logic-cleaner/1.0.0"
 
 [[skills]]
   name = "go-architect"
-  version = "1.6.2"
+  version = "1.7.1"
   source = "registry"
-  path = "C:\\Users\\ralva\\.config\\rsk\\cache\\registry\\go-architect\\1.6.2"
+  path = "/home/ralvarezdev/.config/rsk/cache/registry/go-architect/1.7.1"
 
 [[skills]]
   name = "sql-architect"
   version = "1.0.1"
   source = "registry"
-  path = "C:\\Users\\ralva\\.config\\rsk\\cache\\registry\\sql-architect\\1.0.1"
+  path = "/home/ralvarezdev/.config/rsk/cache/registry/sql-architect/1.0.1"
 
 [[skills]]
   name = "repo-tooling-architect"
-  version = "1.1.0"
+  version = "1.3.0"
   source = "registry"
-  path = "C:\\Users\\ralva\\.config\\rsk\\cache\\registry\\repo-tooling-architect\\1.1.0"
+  path = "/home/ralvarezdev/.config/rsk/cache/registry/repo-tooling-architect/1.3.0"
 
 [[skills]]
   name = "docker-architect"
-  version = "1.2.0"
+  version = "1.3.0"
   source = "registry"
-  path = "C:\\Users\\ralva\\.config\\rsk\\cache\\registry\\docker-architect\\1.2.0"
+  path = "/home/ralvarezdev/.config/rsk/cache/registry/docker-architect/1.3.0"
+
+[[skills]]
+  name = "secrets-architect"
+  version = "1.1.0"
+  source = "registry"
+  path = "/home/ralvarezdev/.config/rsk/cache/registry/secrets-architect/1.1.0"
+
+[[skills]]
+  name = "ci-cd-architect"
+  version = "1.1.0"
+  source = "registry"
+  path = "/home/ralvarezdev/.config/rsk/cache/registry/ci-cd-architect/1.1.0"
