@@ -198,9 +198,11 @@ func TestRotatedFromIndex_SingleAfterUp_FromScratchAndFrom016(t *testing.T) {
 		if n := rotatedFromIndexCount(ctx, t, db); n != 1 {
 			t.Errorf("indexes after 018 = %d, want 1", n)
 		}
-		// Down of 018 restores 017's index; Down of 017 then drops it again.
-		if err = migrate.Down(ctx, db); err != nil {
-			t.Fatalf("Down 018: %v", err)
+		// Rolling back to 017 undoes 018 and whatever came after it, which
+		// restores 017's index. Down alone undoes only the latest migration,
+		// which stopped being 018 the day a newer one was added.
+		if _, err = p.DownTo(ctx, 17); err != nil {
+			t.Fatalf("DownTo 17: %v", err)
 		}
 		if n := rotatedFromIndexCount(ctx, t, db); n != 2 {
 			t.Errorf("indexes after Down of 018 = %d, want 2", n)
