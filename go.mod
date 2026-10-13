@@ -10,7 +10,7 @@ require (
 	github.com/pquerna/otp v1.5.0
 	github.com/pressly/goose/v3 v3.28.0
 	github.com/ralvarezdev/email v0.4.0
-	github.com/ralvarezdev/pgkit v0.7.2
+	github.com/ralvarezdev/pgkit v0.7.4
 	github.com/ralvarezdev/ratelimit v0.5.2
 	github.com/valkey-io/valkey-go v1.0.76
 	golang.org/x/crypto v0.57.0

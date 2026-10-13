@@ -245,8 +245,8 @@ github.com/prometheus/procfs v0.22.0 h1:6q9+/JL9IKAPbCmBrv9n5O5Ty3NKnciV5X7YGw0o
 github.com/prometheus/procfs v0.22.0/go.mod h1:CvmFr/GVhIjIvWJZW3tgkODBQMRIf0EyWMQLHCHab58=
 github.com/ralvarezdev/email v0.4.0 h1:UdUwfCDwFRcp87LZh+8qSB413+7q7PlDySXogA4vdQY=
 github.com/ralvarezdev/email v0.4.0/go.mod h1:/IakK1KAkS5YXc91PGM63uNM73J+0G+JkYKAaj4hhPg=
-github.com/ralvarezdev/pgkit v0.7.2 h1:40F07RC4jQmv1HwyY8vzMrGYz41Ijzj4v2bXXW9pWf4=
-github.com/ralvarezdev/pgkit v0.7.2/go.mod h1:pTPMhndOddjijWwQtfPj/WPkXaOXkzSxJzJw8tYHvXM=
+github.com/ralvarezdev/pgkit v0.7.4 h1:beEbUCAksJEnvUwScTyYHMtG9rqdidpXtemtcrayotw=
+github.com/ralvarezdev/pgkit v0.7.4/go.mod h1:oa6ibInzPszYvoK2x+fw4n5IJ9EkrhB/qRPifgbem/k=
 github.com/ralvarezdev/ratelimit v0.5.2 h1:HHxEDw74OwQGjX9K2c70xQly6qTb2wjAuo8CagSIUHQ=
 github.com/ralvarezdev/ratelimit v0.5.2/go.mod h1:IjCkEPIJQE2Q4qIk15k02PmqSpK1WpkLbuZ+OrJUxuc=
 github.com/rekby/fixenv v0.6.1 h1:jUFiSPpajT4WY2cYuc++7Y1zWrnCxnovGCIX72PZniM=
