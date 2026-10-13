@@ -6,6 +6,12 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.12.3] - 2026-10-13
+
+### Changed
+
+- Require pgkit v0.7.2 and ratelimit v0.5.2.
+
 ## [1.12.2] - 2026-10-13
 
 ### Changed
