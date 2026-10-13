@@ -13,8 +13,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -259,10 +259,7 @@ func (s *Store) SaveBackupCodes(ctx context.Context, userID string, hashes []str
 			return fmt.Errorf("postgres: clear old backup codes: %w", err)
 		}
 		for _, hash := range hashes {
-			id, err := uuid.NewV7()
-			if err != nil {
-				return fmt.Errorf("postgres: generate backup code id: %w", err)
-			}
+			id := uuid.NewV7()
 			if err := q.InsertBackupCode(ctx, adb.InsertBackupCodeParams{
 				ID: id.String(), UserID: userID, Hash: hash,
 			}); err != nil {

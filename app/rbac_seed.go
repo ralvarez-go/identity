@@ -4,8 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"github.com/ralvarezdev/identity/auth"
 )
@@ -69,10 +68,7 @@ func (a *App) ensurePermission(ctx context.Context, code, description string) (a
 		return auth.Permission{}, fmt.Errorf("app: ensure permission: get by code: %w", err)
 	}
 
-	id, idErr := uuid.NewV7()
-	if idErr != nil {
-		return auth.Permission{}, fmt.Errorf("app: ensure permission: generate id: %w", idErr)
-	}
+	id := uuid.NewV7()
 
 	var desc *string
 	if description != "" {

@@ -4,8 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"github.com/ralvarezdev/identity/auth"
 	"github.com/ralvarezdev/identity/user"
@@ -26,10 +25,7 @@ type RoleMemberCounter interface {
 // CreateRole creates a new role with the given code, name, and optional
 // description. Returns auth.ErrRoleCodeTaken when code is already in use.
 func (a *App) CreateRole(ctx context.Context, code, name string, description *string) (auth.Role, error) {
-	id, err := uuid.NewV7()
-	if err != nil {
-		return auth.Role{}, fmt.Errorf("app: create role: generate id: %w", err)
-	}
+	id := uuid.NewV7()
 	role, err := a.roles.CreateRole(ctx, auth.Role{
 		ID:          id.String(),
 		Code:        code,

@@ -6,8 +6,7 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"github.com/ralvarezdev/identity/auth"
 )
@@ -104,7 +103,7 @@ func TestThrottle_IncrementAttempts_IsAtomicAndReturnsNewCount(t *testing.T) {
 	ctx := context.Background()
 	th := NewThrottle(testClient, 100, time.Minute)
 	var _ auth.AttemptIncrementer = th
-	key := uuid.NewString()
+	key := uuid.New().String()
 
 	const workers = 50
 	seen := make(chan int, workers)

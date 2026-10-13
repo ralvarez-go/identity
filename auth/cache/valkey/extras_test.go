@@ -5,8 +5,7 @@ import (
 	"errors"
 	"testing"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"github.com/ralvarezdev/identity/auth"
 )
@@ -26,7 +25,7 @@ func TestPermCache_InvalidateAll(t *testing.T) { //nolint:paralleltest // bumps 
 	ctx := context.Background()
 	cache := NewPermCache(testClient)
 	var _ auth.PermCacheInvalidator = cache
-	a, b := uuid.NewString(), uuid.NewString()
+	a, b := uuid.New().String(), uuid.New().String()
 	for _, id := range []string{a, b} {
 		if err := cache.Set(ctx, id, []string{"x"}, time.Minute); err != nil {
 			t.Fatal(err)
@@ -52,7 +51,7 @@ func TestPermCache_InvalidateAll(t *testing.T) { //nolint:paralleltest // bumps 
 func TestPermCache_LegacyEntryIsMiss(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	id := uuid.NewString()
+	id := uuid.New().String()
 	if err := testClient.Do(ctx, testClient.B().Set().Key(permKeyPrefix+id).Value(`["a"]`).Build()).
 		Error(); err != nil {
 		t.Fatal(err)
@@ -65,7 +64,7 @@ func TestPermCache_LegacyEntryIsMiss(t *testing.T) {
 func TestZeroTTLsAreSafe(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	id := uuid.NewString()
+	id := uuid.New().String()
 
 	if err := NewPermCache(testClient).Set(ctx, id, []string{"a"}, 0); err != nil {
 		t.Fatalf("perm Set ttl=0: %v", err)
@@ -99,7 +98,7 @@ func TestThrottle_FixedWindowNotExtended(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	th := NewThrottle(testClient, 100, 10*time.Second)
-	key := uuid.NewString()
+	key := uuid.New().String()
 	k := throttleKeyPrefix + key
 
 	if err := th.RecordFailure(ctx, key); err != nil {
@@ -124,7 +123,7 @@ func TestThrottle_HealsKeyWithoutTTL(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	th := NewThrottle(testClient, 100, 30*time.Second)
-	key := uuid.NewString()
+	key := uuid.New().String()
 	k := throttleKeyPrefix + key
 	if err := testClient.Do(ctx, testClient.B().Set().Key(k).Value("5").Build()).Error(); err != nil {
 		t.Fatal(err)
@@ -145,7 +144,7 @@ func TestThrottle_AttemptsAndSubSecondWindow(t *testing.T) {
 	ctx := context.Background()
 	th := NewThrottle(testClient, 3, 0) // zero window must not produce EXPIRE 0
 	var _ auth.AttemptCounter = th
-	key := uuid.NewString()
+	key := uuid.New().String()
 	if n, err := th.Attempts(ctx, key); err != nil || n != 0 {
 		t.Fatalf("Attempts on empty = %d, %v", n, err)
 	}
@@ -162,7 +161,7 @@ func TestTOTPReplay_ClaimOnce(t *testing.T) {
 	ctx := context.Background()
 	g := NewTOTPReplay(testClient, 0)
 	var _ auth.TOTPReplayGuard = g
-	user := uuid.NewString()
+	user := uuid.New().String()
 
 	for i, want := range []bool{true, false, false} {
 		got, err := g.ClaimTOTPCode(ctx, user, "123456")
@@ -173,7 +172,7 @@ func TestTOTPReplay_ClaimOnce(t *testing.T) {
 	if ok, _ := g.ClaimTOTPCode(ctx, user, "654321"); !ok {
 		t.Error("a different code must be claimable")
 	}
-	if ok, _ := g.ClaimTOTPCode(ctx, uuid.NewString(), "123456"); !ok {
+	if ok, _ := g.ClaimTOTPCode(ctx, uuid.New().String(), "123456"); !ok {
 		t.Error("the same code for another user must be claimable")
 	}
 	if n := ttlOf(t, totpUsedKeyPrefix+user+":123456"); n <= 0 || n > 90 {
@@ -186,7 +185,7 @@ func TestCeremonies_SingleUse(t *testing.T) {
 	ctx := context.Background()
 	c := NewCeremonies(testClient)
 	var _ auth.CeremonyStore = c
-	id := uuid.NewString()
+	id := uuid.New().String()
 
 	if _, _, ok, err := c.TakeCeremony(ctx, id); ok || err != nil {
 		t.Fatalf("take missing = ok %v, err %v", ok, err)
@@ -213,7 +212,7 @@ func TestCeremonies_SingleUse(t *testing.T) {
 func TestThrottle_CheckErrorPropagation(t *testing.T) {
 	t.Parallel()
 	th := NewThrottle(testClient, 1, time.Minute)
-	key := uuid.NewString()
+	key := uuid.New().String()
 	_ = th.RecordFailure(context.Background(), key)
 	if err := th.Check(context.Background(), key); !errors.Is(err, auth.ErrLockedOut) {
 		t.Errorf("err = %v", err)
@@ -225,7 +224,7 @@ func TestPermCache_SetIfEpoch_RejectsWriteAfterInvalidate(t *testing.T) {
 	ctx := context.Background()
 	cache := NewPermCache(testClient)
 	var _ auth.PermCacheEpoch = cache
-	id := uuid.NewString()
+	id := uuid.New().String()
 
 	_, ok, epoch, err := cache.GetWithEpoch(ctx, id)
 	if err != nil || ok {
@@ -267,7 +266,7 @@ func TestPermCache_SetIfEpoch_RejectsWriteAfterInvalidate(t *testing.T) {
 func TestPermCache_SetIfEpoch_RejectsWriteAfterInvalidateAll(t *testing.T) { //nolint:paralleltest // global epoch
 	ctx := context.Background()
 	cache := NewPermCache(testClient)
-	id := uuid.NewString()
+	id := uuid.New().String()
 	_, _, epoch, err := cache.GetWithEpoch(ctx, id)
 	if err != nil {
 		t.Fatal(err)

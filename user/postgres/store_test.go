@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ralvarezdev/identity/internal/testhelper"
@@ -24,7 +24,7 @@ func newTestStore(t *testing.T) (store *Store, tx pgx.Tx) { //nolint:ireturn // 
 
 func newUser(t *testing.T, createdAt time.Time) user.User {
 	t.Helper()
-	id := uuid.NewString()
+	id := uuid.New().String()
 	email, err := user.NewEmail(id + "@example.com")
 	if err != nil {
 		t.Fatalf("email: %v", err)
@@ -99,7 +99,7 @@ func TestStore_FindNotFound(t *testing.T) {
 	ctx := context.Background()
 	store, _ := newTestStore(t)
 
-	if _, err := store.FindByID(ctx, uuid.NewString()); !errors.Is(err, user.ErrNotFound) {
+	if _, err := store.FindByID(ctx, uuid.New().String()); !errors.Is(err, user.ErrNotFound) {
 		t.Errorf("FindByID: err = %v, want user.ErrNotFound", err)
 	}
 	if _, err := store.FindByEmail(ctx, "nobody@example.com"); !errors.Is(err, user.ErrNotFound) {
@@ -241,7 +241,7 @@ func TestStore_FieldUpdater_TOTPGuards(t *testing.T) {
 	if got.TOTPEnabled || got.TOTPSecret != "" {
 		t.Errorf("after ClearTOTP: enabled=%v secret=%q", got.TOTPEnabled, got.TOTPSecret)
 	}
-	if err := store.ClearTOTP(ctx, uuid.NewString(), now); !errors.Is(err, user.ErrNotFound) {
+	if err := store.ClearTOTP(ctx, uuid.New().String(), now); !errors.Is(err, user.ErrNotFound) {
 		t.Errorf("ClearTOTP unknown = %v, want ErrNotFound", err)
 	}
 }

@@ -4,8 +4,7 @@ import (
 	"context"
 	"fmt"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 )
 
 // UserGetter retrieves individual users.
@@ -153,10 +152,7 @@ func NewService(store UserStore) *Service {
 // Create registers a new user in StatusPending.
 // Returns ErrEmailTaken when the address is already registered.
 func (s *Service) Create(ctx context.Context, em Email, passwordHash, name string) (User, error) {
-	id, err := uuid.NewV7()
-	if err != nil {
-		return User{}, fmt.Errorf("user: generate id: %w", err)
-	}
+	id := uuid.NewV7()
 	now := time.Now()
 	u := User{
 		ID:           id.String(),

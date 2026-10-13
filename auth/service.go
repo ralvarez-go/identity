@@ -6,8 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 )
 
 // AuthResult is returned by Authenticate. When NeedsTwoFA is true, Pair is
@@ -952,10 +951,7 @@ func (s *Service) ValidatePasswordPolicy(plain string) error {
 // IssueOTT implements Authenticator.
 func (s *Service) IssueOTT(ctx context.Context, userID string, kind OTTKind, ttl time.Duration) (string, error) {
 	raw := generateToken(TokenLength)
-	id, err := uuid.NewV7()
-	if err != nil {
-		return "", fmt.Errorf("auth: generate OTT id: %w", err)
-	}
+	id := uuid.NewV7()
 	t := OneTimeToken{
 		ID:        id.String(),
 		UserID:    userID,

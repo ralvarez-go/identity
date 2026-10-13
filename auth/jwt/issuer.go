@@ -9,9 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	"uuid"
 
 	gojwt "github.com/golang-jwt/jwt/v5"
-	"github.com/google/uuid"
 
 	"github.com/ralvarezdev/identity/auth"
 )
@@ -103,10 +103,7 @@ func NewChecked(cfg Config) (*Issuer, error) {
 // IssueAccess signs a new HS256 JWT. The returned AccessToken.Raw is the
 // signed string; AccessToken.Hash is its SHA-256 hex digest for storage.
 func (i *Issuer) IssueAccess(_ context.Context, subject string, claims auth.Claims) (auth.AccessToken, error) {
-	id, now, exp, err := i.generateTokenMetadata()
-	if err != nil {
-		return auth.AccessToken{}, err
-	}
+	id, now, exp := i.generateTokenMetadata()
 
 	// Build and sign JWT claims.
 	jc := i.buildAccessClaims(id.String(), subject, claims.UserID, now, exp)
@@ -125,12 +122,8 @@ func (i *Issuer) IssueAccess(_ context.Context, subject string, claims auth.Clai
 }
 
 // generateTokenMetadata creates the UUID and expiration time for a new token.
-func (i *Issuer) generateTokenMetadata() (id uuid.UUID, now, exp time.Time, err error) {
-	id, err = uuid.NewV7()
-	if err != nil {
-		err = fmt.Errorf("jwt: generate access token id: %w", err)
-		return
-	}
+func (i *Issuer) generateTokenMetadata() (id uuid.UUID, now, exp time.Time) {
+	id = uuid.NewV7()
 	now = time.Now()
 	exp = now.Add(i.accessTTL)
 	return
@@ -166,10 +159,7 @@ func (i *Issuer) signAccessClaims(jc jwtClaims) (string, error) {
 // IssueRefresh generates a cryptographically random opaque token. The Raw
 // field holds the URL-safe base64 value; Hash is its SHA-256 hex digest.
 func (i *Issuer) IssueRefresh(_ context.Context, userID string, device auth.DeviceInfo) (auth.RefreshToken, error) {
-	id, err := uuid.NewV7()
-	if err != nil {
-		return auth.RefreshToken{}, fmt.Errorf("jwt: generate refresh token id: %w", err)
-	}
+	id := uuid.NewV7()
 	raw, err := randomToken(auth.TokenLength)
 	if err != nil {
 		return auth.RefreshToken{}, fmt.Errorf("jwt: generate refresh token: %w", err)

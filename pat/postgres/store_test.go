@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ralvarezdev/identity/internal/testhelper"
@@ -25,7 +25,7 @@ func newTestStore(t *testing.T) (store *Store, tx pgx.Tx) { //nolint:ireturn // 
 // insertTestUser seeds a bare user row; personal_access_tokens FKs to users(id).
 func insertTestUser(t *testing.T, tx pgx.Tx) string {
 	t.Helper()
-	id := uuid.NewString()
+	id := uuid.New().String()
 	_, err := tx.Exec(context.Background(),
 		`INSERT INTO users (id, email, password_hash) VALUES ($1, $2, 'x')`,
 		id, id+"@example.com")
@@ -48,7 +48,7 @@ func insertPAT(
 		t.Fatalf("generate token: %v", err)
 	}
 	rec, err = s.Insert(context.Background(), pat.InsertParams{
-		ID:          uuid.NewString(),
+		ID:          uuid.New().String(),
 		UserID:      userID,
 		Name:        name,
 		TokenHash:   hash,
@@ -109,7 +109,7 @@ func TestStore_Insert_DuplicateHash_Fails(t *testing.T) {
 	_, hash := insertPAT(t, s, userID, "first", nil)
 
 	_, err := s.Insert(context.Background(), pat.InsertParams{
-		ID: uuid.NewString(), UserID: userID, Name: "second", TokenHash: hash, TokenPrefix: "x",
+		ID: uuid.New().String(), UserID: userID, Name: "second", TokenHash: hash, TokenPrefix: "x",
 	})
 	if err == nil {
 		t.Fatal("inserting a duplicate token_hash succeeded, want unique violation")
@@ -121,7 +121,7 @@ func TestStore_Insert_UnknownUser_Fails(t *testing.T) {
 	s, _ := newTestStore(t)
 
 	_, err := s.Insert(context.Background(), pat.InsertParams{
-		ID: uuid.NewString(), UserID: uuid.NewString(), Name: "orphan", TokenHash: "h", TokenPrefix: "p",
+		ID: uuid.New().String(), UserID: uuid.New().String(), Name: "orphan", TokenHash: "h", TokenPrefix: "p",
 	})
 	if err == nil {
 		t.Fatal("inserting for a nonexistent user succeeded, want FK violation")

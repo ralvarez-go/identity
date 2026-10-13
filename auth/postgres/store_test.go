@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ralvarezdev/identity/auth"
@@ -25,7 +25,7 @@ func newTestStore(t *testing.T) (store *Store, tx pgx.Tx) { //nolint:ireturn // 
 // insertTestUser seeds a bare user row that token tables can reference.
 func insertTestUser(t *testing.T, tx pgx.Tx) string {
 	t.Helper()
-	id := uuid.NewString()
+	id := uuid.New().String()
 	if _, err := tx.Exec(context.Background(),
 		`INSERT INTO users (id, email, password_hash) VALUES ($1, $2, 'x')`,
 		id, id+"@example.com"); err != nil {
@@ -42,7 +42,7 @@ func TestRefreshToken_RoundTripAndNotFound(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 
 	first := auth.RefreshToken{
-		ID: uuid.NewString(), UserID: userID, Hash: "hash-" + uuid.NewString(),
+		ID: uuid.New().String(), UserID: userID, Hash: "hash-" + uuid.New().String(),
 		UserAgent: "ua", IP: "127.0.0.1", CreatedAt: now, ExpiresAt: now.Add(time.Hour),
 	}
 	if err := store.SaveRefreshToken(ctx, first); err != nil {
@@ -57,7 +57,7 @@ func TestRefreshToken_RoundTripAndNotFound(t *testing.T) {
 	}
 
 	second := first
-	second.ID, second.Hash = uuid.NewString(), "hash-"+uuid.NewString()
+	second.ID, second.Hash = uuid.New().String(), "hash-"+uuid.New().String()
 	second.RotatedFromID = &first.ID
 	if err := store.SaveRefreshToken(ctx, second); err != nil {
 		t.Fatalf("save second: %v", err)
@@ -89,8 +89,8 @@ func TestOTT_UsedAtAndNotFound(t *testing.T) {
 	userID := insertTestUser(t, tx)
 
 	ott := auth.OneTimeToken{
-		ID: uuid.NewString(), UserID: userID, Kind: auth.OTTPasswordReset,
-		Hash: "hash-" + uuid.NewString(), ExpiresAt: time.Now().Add(time.Hour),
+		ID: uuid.New().String(), UserID: userID, Kind: auth.OTTPasswordReset,
+		Hash: "hash-" + uuid.New().String(), ExpiresAt: time.Now().Add(time.Hour),
 	}
 	if err := store.SaveOTT(ctx, ott); err != nil {
 		t.Fatalf("save: %v", err)
@@ -125,7 +125,7 @@ func TestRole_DescriptionRoundTripAndNotFound(t *testing.T) {
 	desc := "can do things"
 	withDesc, err := store.CreateRole(
 		ctx,
-		auth.Role{ID: uuid.NewString(), Code: "r-" + uuid.NewString(), Name: "A", Description: &desc},
+		auth.Role{ID: uuid.New().String(), Code: "r-" + uuid.New().String(), Name: "A", Description: &desc},
 	)
 	if err != nil {
 		t.Fatalf("create with description: %v", err)
@@ -133,7 +133,10 @@ func TestRole_DescriptionRoundTripAndNotFound(t *testing.T) {
 	if withDesc.Description == nil || *withDesc.Description != desc {
 		t.Errorf("Description = %v, want %q", withDesc.Description, desc)
 	}
-	noDesc, err := store.CreateRole(ctx, auth.Role{ID: uuid.NewString(), Code: "r-" + uuid.NewString(), Name: "B"})
+	noDesc, err := store.CreateRole(
+		ctx,
+		auth.Role{ID: uuid.New().String(), Code: "r-" + uuid.New().String(), Name: "B"},
+	)
 	if err != nil {
 		t.Fatalf("create without description: %v", err)
 	}
@@ -144,7 +147,7 @@ func TestRole_DescriptionRoundTripAndNotFound(t *testing.T) {
 	if got, err := store.GetRoleByCode(ctx, withDesc.Code); err != nil || got.ID != withDesc.ID {
 		t.Errorf("GetRoleByCode = (%v, %v), want role %s", got, err, withDesc.ID)
 	}
-	if _, err := store.GetRoleByID(ctx, uuid.NewString()); !errors.Is(err, auth.ErrRoleNotFound) {
+	if _, err := store.GetRoleByID(ctx, uuid.New().String()); !errors.Is(err, auth.ErrRoleNotFound) {
 		t.Errorf("GetRoleByID unknown: err = %v, want auth.ErrRoleNotFound", err)
 	}
 	if _, err := store.GetRoleByCode(ctx, "missing"); !errors.Is(err, auth.ErrRoleNotFound) {
@@ -152,7 +155,7 @@ func TestRole_DescriptionRoundTripAndNotFound(t *testing.T) {
 	}
 	if _, err := store.UpdateRole(
 		ctx,
-		auth.Role{ID: uuid.NewString(), Code: "x", Name: "x"},
+		auth.Role{ID: uuid.New().String(), Code: "x", Name: "x"},
 	); !errors.Is(
 		err,
 		auth.ErrRoleNotFound,
@@ -169,7 +172,7 @@ func TestPermission_DescriptionRoundTripAndNotFound(t *testing.T) {
 	desc := "read things"
 	created, err := store.CreatePermission(
 		ctx,
-		auth.Permission{ID: uuid.NewString(), Code: "p:" + uuid.NewString(), Description: &desc},
+		auth.Permission{ID: uuid.New().String(), Code: "p:" + uuid.New().String(), Description: &desc},
 	)
 	if err != nil {
 		t.Fatalf("create: %v", err)
@@ -193,8 +196,8 @@ func TestMarkOTTUsed_SecondCallIsErrTokenUsed(t *testing.T) {
 	userID := insertTestUser(t, tx)
 
 	ott := auth.OneTimeToken{
-		ID: uuid.NewString(), UserID: userID, Kind: auth.OTTPasswordReset,
-		Hash: "hash-" + uuid.NewString(), ExpiresAt: time.Now().Add(time.Hour),
+		ID: uuid.New().String(), UserID: userID, Kind: auth.OTTPasswordReset,
+		Hash: "hash-" + uuid.New().String(), ExpiresAt: time.Now().Add(time.Hour),
 	}
 	if err := store.SaveOTT(ctx, ott); err != nil {
 		t.Fatalf("save: %v", err)
@@ -205,7 +208,7 @@ func TestMarkOTTUsed_SecondCallIsErrTokenUsed(t *testing.T) {
 	if err := store.MarkOTTUsed(ctx, ott.ID); !errors.Is(err, auth.ErrTokenUsed) {
 		t.Errorf("second mark = %v, want auth.ErrTokenUsed", err)
 	}
-	if err := store.MarkOTTUsed(ctx, uuid.NewString()); !errors.Is(err, auth.ErrTokenUsed) {
+	if err := store.MarkOTTUsed(ctx, uuid.New().String()); !errors.Is(err, auth.ErrTokenUsed) {
 		t.Errorf("mark of unknown id = %v, want auth.ErrTokenUsed", err)
 	}
 }
@@ -215,7 +218,7 @@ func TestMarkOTTUsed_SecondCallIsErrTokenUsed(t *testing.T) {
 func committedUser(t *testing.T) string {
 	t.Helper()
 	ctx := context.Background()
-	id := uuid.NewString()
+	id := uuid.New().String()
 	if _, err := testPool.Exec(ctx,
 		`INSERT INTO users (id, email, password_hash) VALUES ($1, $2, 'x')`,
 		id, id+"@example.com"); err != nil {
@@ -273,7 +276,7 @@ func TestSessions_LastUsedAtFallsBackToCreatedAtThenTracksRotation(t *testing.T)
 	created := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
 
 	first := auth.RefreshToken{
-		ID: uuid.NewString(), UserID: userID, Hash: "hash-" + uuid.NewString(),
+		ID: uuid.New().String(), UserID: userID, Hash: "hash-" + uuid.New().String(),
 		CreatedAt: created, ExpiresAt: created.Add(24 * time.Hour),
 	}
 	if err := store.SaveRefreshToken(ctx, first); err != nil {
@@ -288,7 +291,7 @@ func TestSessions_LastUsedAtFallsBackToCreatedAtThenTracksRotation(t *testing.T)
 	}
 
 	second := first
-	second.ID, second.Hash = uuid.NewString(), "hash-"+uuid.NewString()
+	second.ID, second.Hash = uuid.New().String(), "hash-"+uuid.New().String()
 	second.RotatedFromID = &first.ID
 	if err := store.RotateRefreshToken(ctx, first.Hash, second); err != nil {
 		t.Fatalf("rotate: %v", err)
@@ -310,7 +313,7 @@ func TestRefreshToken_RotatedFlagAndSessionStart(t *testing.T) {
 	created := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
 
 	first := auth.RefreshToken{
-		ID: uuid.NewString(), UserID: userID, Hash: "hash-" + uuid.NewString(),
+		ID: uuid.New().String(), UserID: userID, Hash: "hash-" + uuid.New().String(),
 		CreatedAt: created, ExpiresAt: created.Add(24 * time.Hour),
 	}
 	if err := store.SaveRefreshToken(ctx, first); err != nil {
@@ -337,12 +340,12 @@ func TestRefreshToken_RotatedFlagAndSessionStart(t *testing.T) {
 	}
 
 	second := auth.RefreshToken{
-		ID: uuid.NewString(), UserID: userID, Hash: "hash-" + uuid.NewString(),
+		ID: uuid.New().String(), UserID: userID, Hash: "hash-" + uuid.New().String(),
 		CreatedAt: time.Now().UTC(), ExpiresAt: created.Add(48 * time.Hour),
 		RotatedFromID: &first.ID, SessionStartedAt: created,
 	}
 	third := second
-	third.ID, third.Hash = uuid.NewString(), "hash-"+uuid.NewString()
+	third.ID, third.Hash = uuid.New().String(), "hash-"+uuid.New().String()
 	if err = store.SaveRefreshToken(ctx, second); err != nil {
 		t.Fatalf("save second: %v", err)
 	}
@@ -369,8 +372,8 @@ func TestRevokeOTTsByUser_OnlyUnusedOfKindAndUser(t *testing.T) {
 	save := func(user string, kind auth.OTTKind) auth.OneTimeToken {
 		t.Helper()
 		ott := auth.OneTimeToken{
-			ID: uuid.NewString(), UserID: user, Kind: kind,
-			Hash: "hash-" + uuid.NewString(), ExpiresAt: time.Now().Add(time.Hour),
+			ID: uuid.New().String(), UserID: user, Kind: kind,
+			Hash: "hash-" + uuid.New().String(), ExpiresAt: time.Now().Add(time.Hour),
 		}
 		if err := store.SaveOTT(ctx, ott); err != nil {
 			t.Fatalf("save: %v", err)
@@ -409,7 +412,7 @@ func TestCountUsersWithRole_CountsOnlyActiveUsers(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store, tx := newTestStore(t)
-	role, err := store.CreateRole(ctx, auth.Role{ID: uuid.NewString(), Code: "r-" + uuid.NewString(), Name: "R"})
+	role, err := store.CreateRole(ctx, auth.Role{ID: uuid.New().String(), Code: "r-" + uuid.New().String(), Name: "R"})
 	if err != nil {
 		t.Fatalf("create role: %v", err)
 	}
@@ -438,7 +441,7 @@ func TestCountUsersWithRole_CountsOnlyActiveUsers(t *testing.T) {
 	if n != 2 {
 		t.Errorf("CountUsersWithRole = %d, want 2 (active, not deleted)", n)
 	}
-	if n, _ = store.CountUsersWithRole(ctx, uuid.NewString()); n != 0 {
+	if n, _ = store.CountUsersWithRole(ctx, uuid.New().String()); n != 0 {
 		t.Errorf("unknown role count = %d, want 0", n)
 	}
 }
@@ -448,7 +451,7 @@ func TestUpdateCredentialSignCount_OnlyMovesForward(t *testing.T) {
 	ctx := context.Background()
 	store, tx := newTestStore(t)
 	userID := insertTestUser(t, tx)
-	id := "cred-" + uuid.NewString()
+	id := "cred-" + uuid.New().String()
 	if err := store.SaveCredential(ctx, auth.Credential{ID: id, UserID: userID, PublicKey: []byte("k")}); err != nil {
 		t.Fatalf("save: %v", err)
 	}

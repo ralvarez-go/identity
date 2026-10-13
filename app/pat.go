@@ -6,8 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"github.com/ralvarezdev/identity/auth"
 	"github.com/ralvarezdev/identity/pat"
@@ -50,10 +49,7 @@ func (a *App) CreatePAT(ctx context.Context, userID, name string, expiresAt *tim
 		return CreatedPAT{}, ErrPATTTLExceeded
 	}
 
-	id, err := uuid.NewV7()
-	if err != nil {
-		return CreatedPAT{}, fmt.Errorf("app: create pat: generate id: %w", err)
-	}
+	id := uuid.NewV7()
 	raw, hash, err := pat.GenerateToken(a.cfg.PATPrefix)
 	if err != nil {
 		return CreatedPAT{}, fmt.Errorf("app: create pat: %w", err)

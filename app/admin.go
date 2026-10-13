@@ -4,8 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"github.com/ralvarezdev/identity/auth"
 	"github.com/ralvarezdev/identity/user"
@@ -166,10 +165,7 @@ func (a *App) ensureRole(ctx context.Context, code, name string, description *st
 		return auth.Role{}, fmt.Errorf("app: ensure role: get by code: %w", err)
 	}
 
-	id, idErr := uuid.NewV7()
-	if idErr != nil {
-		return auth.Role{}, fmt.Errorf("app: ensure role: generate id: %w", idErr)
-	}
+	id := uuid.NewV7()
 
 	role, err = a.roles.CreateRole(ctx, auth.Role{ID: id.String(), Code: code, Name: name, Description: description})
 	if errors.Is(err, auth.ErrRoleCodeTaken) {
