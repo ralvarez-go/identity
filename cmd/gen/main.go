@@ -16,7 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -58,7 +58,7 @@ func run() error {
 			paths = append(paths, filepath.Join(migrationsDir, e.Name()))
 		}
 	}
-	sort.Strings(paths)
+	slices.Sort(paths)
 
 	var schema bytes.Buffer
 	for _, p := range paths {
