@@ -6,6 +6,12 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.12.4] - 2026-10-13
+
+### Changed
+
+- Require pgkit v0.7.4.
+
 ## [1.12.3] - 2026-10-13
 
 ### Changed
