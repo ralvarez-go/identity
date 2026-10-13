@@ -1,0 +1,42 @@
+# identity — agent guide
+
+A reusable Go module owning a single bounded context: who a user is and how they prove it. User
+accounts, authentication, sessions, TOTP/2FA, WebAuthn and RBAC. The gin adapter lives in
+`identitygin`. Consumers: finance, ralvagym.
+
+## Commands
+
+- `task check` (quality gate); `task quality` / `task prep` for the fuller release gates
+- `task test:unit`, `task test:integration` (needs a database), `task test:coverage`
+- `task lint`, `task lint:all`, `task lint:strict`, `task fmt`, `task vet`, `task staticcheck`,
+  `task deps:check`, `task deps:graph`, `task deps:unused`
+- `task sqlc:generate`, `task generate`, `task migrate:up|status|down`, `task tag VERSION=x.y.z`
+
+## Layout
+
+- `user/` and `auth/` — vertical slices. `auth/` has the adapters in subpackages: `cache`, `jwt`,
+  `password`, `postgres`, `totp`, `webauthn`
+- `pat/` (personal access tokens, with `pat/postgres/`), `app/`, `internal/acl`, `internal/testhelper`
+- `migrate/` and `migrations/` — goose migrations; `sqlc.yaml` + `generate.go` for generated code;
+  `cmd/gen` is the generator
+
+## Core principles
+
+1. **Code reuse is a packaging problem, not a topology problem.** Shared module, not microservices.
+2. **Ports and adapters (hexagonal).** Each domain exposes narrow Go interfaces; infrastructure lives
+   in adapter subpackages that implement them. The domain depends on nothing concrete.
+3. **Vertical slices.** Each domain (`user`, `auth`) is self-contained; extracting it to its own repo
+   is a folder move, not a refactor.
+4. **The domain imports no infrastructure.** Domain `.go` files import no driver, no crypto library,
+   no generated proto code. Dependency direction is always `adapter → domain`.
+
+## House rules
+
+- Additive changes only; run `git diff <prev-tag>` and check the public API before tagging. Tags are
+  cut with `task tag VERSION=x.y.z`.
+- Extend a kit only when a second consumer imports it.
+- Schema changes are forward-only goose migrations, regenerated through sqlc.
+
+## Reference
+
+- `README.md`, `CHANGELOG.md`, and `docs/internal/`
