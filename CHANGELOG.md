@@ -6,6 +6,12 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.12.2] - 2026-10-13
+
+### Changed
+
+- `cmd/gen` orders migration files with `slices.Sort`.
+
 ## [1.12.1] - 2026-10-13
 
 ### Changed
