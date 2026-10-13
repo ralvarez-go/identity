@@ -6,6 +6,14 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.12.1] - 2026-10-13
+
+### Changed
+
+- Use the standard library `uuid` package (Go 1.27) in place of
+  `github.com/google/uuid`. No API change; the dependency is now only
+  indirect, through `auth/webauthn`.
+
 ## [1.12.0] - 2026-10-11
 
 ### Added
