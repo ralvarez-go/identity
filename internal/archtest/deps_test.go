@@ -1,0 +1,206 @@
+// Package archtest holds the import-direction gate for the identity module. It
+// reads each package's direct imports with go/build, so it needs no module
+// resolution and runs as part of the unit tests.
+package archtest
+
+import (
+	"fmt"
+	"go/build"
+	"io/fs"
+	"path/filepath"
+	slices0 "slices"
+	"sort"
+	"strings"
+	"testing"
+)
+
+const (
+	// modulePath is the module's import path.
+	modulePath = "github.com/ralvarezdev/identity/v2"
+	// moduleRoot is the module root relative to this package's directory.
+	moduleRoot = "../.."
+)
+
+// slices are the bounded contexts. Each owns its model, ports and use cases in
+// its root package; adapters are subpackages named for their technology.
+var slices = []string{"user", "auth", "pat"}
+
+// driverPrefixes are imports a slice root or tokenhash must never take: a
+// driver, a cache client, a crypto library or a transport.
+var driverPrefixes = []string{
+	"database/sql", "net/http", "github.com/jackc/", "github.com/valkey-io/", "github.com/redis/",
+	"github.com/go-webauthn/", "github.com/golang-jwt/", "github.com/pressly/goose",
+	"golang.org/x/crypto/",
+}
+
+// knownViolations is the recorded baseline: it may only shrink, and an entry
+// that no longer matches a real edge fails the test.
+var knownViolations = map[edge]string{
+	{"user/postgres/db", "auth"}: "generated sqlc code names auth.OTTKind in its overrides",
+}
+
+// edge is one package-to-import dependency, relative to the module root. The
+// module root package is ".".
+type edge struct {
+	from string
+	to   string
+}
+
+// TestImportDirection enforces, across the whole module:
+//   - a slice root imports no adapter package and no driver;
+//   - slices do not import each other (auth declares the ports it needs; the
+//     root package wires them);
+//   - an adapter imports its own slice and nothing from another adapter;
+//   - tokenhash imports nothing from the module;
+//   - the module root (package identity) imports slice roots, never an adapter.
+func TestImportDirection(t *testing.T) {
+	t.Parallel()
+
+	found := make(map[edge]string)
+	for _, dir := range packageDirs(t) {
+		info, err := build.ImportDir(filepath.Join(moduleRoot, dir), 0)
+		if err != nil {
+			t.Fatalf("import %s: %v", dir, err)
+		}
+		for _, imp := range info.Imports {
+			to, ok := strings.CutPrefix(imp, modulePath)
+			if !ok {
+				if reason := externalViolation(dir, imp); reason != "" {
+					found[edge{dir, imp}] = reason
+				}
+				continue
+			}
+			to = strings.TrimPrefix(to, "/")
+			if to == "" {
+				to = "."
+			}
+			if reason := internalViolation(dir, to); reason != "" {
+				found[edge{dir, to}] = reason
+			}
+		}
+	}
+
+	for _, e := range sortedEdges(found) {
+		if _, known := knownViolations[e]; !known {
+			t.Errorf("%s imports %s: %s", e.from, e.to, found[e])
+		}
+	}
+	for _, e := range sortedEdges(knownViolations) {
+		if _, still := found[e]; !still {
+			t.Errorf("stale baseline entry %s -> %s: remove it from knownViolations", e.from, e.to)
+		}
+	}
+}
+
+// externalViolation reports why a package may not import a third-party path.
+func externalViolation(from, imp string) string {
+	if !isSliceRoot(from) && from != "tokenhash" {
+		return ""
+	}
+	for _, p := range driverPrefixes {
+		if strings.HasPrefix(imp, p) {
+			return "a slice root must not import a driver or transport"
+		}
+	}
+	return ""
+}
+
+// internalViolation reports why from may not import another package of this
+// module, or "" when the edge is allowed.
+func internalViolation(from, to string) string {
+	fromSlice := sliceOf(from)
+	toSlice := sliceOf(to)
+	switch {
+	case from == "tokenhash":
+		return "tokenhash is a leaf and imports nothing from the module"
+	case from == ".":
+		if isAdapter(to) {
+			return "the root package wires slice roots and must not import an adapter"
+		}
+	case isSliceRoot(from):
+		if isAdapter(to) {
+			return "a slice root must not import an adapter"
+		}
+		if toSlice != "" && toSlice != fromSlice {
+			return "slices do not import each other; declare a port"
+		}
+	case fromSlice != "" && isAdapter(from):
+		if toSlice != "" && toSlice != fromSlice {
+			return "an adapter imports its own slice only"
+		}
+		if isAdapter(to) && to != from && !strings.HasPrefix(from, to+"/") && !strings.HasPrefix(to, from+"/") {
+			return "an adapter must not import another adapter"
+		}
+	}
+	return ""
+}
+
+// sliceOf returns the slice a package belongs to, or "".
+func sliceOf(pkg string) string {
+	first, _, _ := strings.Cut(pkg, "/")
+	for _, s := range slices {
+		if first == s {
+			return s
+		}
+	}
+	return ""
+}
+
+// isSliceRoot reports whether pkg is exactly a slice's root package.
+func isSliceRoot(pkg string) bool {
+	return slices0.Contains(slices, pkg)
+}
+
+// isAdapter reports whether pkg is a package below a slice root.
+func isAdapter(pkg string) bool {
+	return sliceOf(pkg) != "" && !isSliceRoot(pkg)
+}
+
+// packageDirs lists every Go package directory of the module, relative to the
+// module root, excluding internal and generated tooling.
+func packageDirs(t *testing.T) []string {
+	t.Helper()
+
+	var dirs []string
+	err := filepath.WalkDir(moduleRoot, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
+			return err
+		}
+		name := d.Name()
+		if path != moduleRoot &&
+			(strings.HasPrefix(name, ".") || name == "internal" || name == "cmd" || name == "docs") {
+			return filepath.SkipDir
+		}
+		if _, berr := build.ImportDir(path, 0); berr != nil {
+			return nil //nolint:nilerr // a directory without Go files is not a package
+		}
+		rel, rerr := filepath.Rel(moduleRoot, path)
+		if rerr != nil {
+			return fmt.Errorf("relative path %s: %w", path, rerr)
+		}
+		dirs = append(dirs, filepath.ToSlash(rel))
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk: %v", err)
+	}
+	if len(dirs) < 10 {
+		t.Fatalf("found %d packages; the check would pass vacuously", len(dirs))
+	}
+	return dirs
+}
+
+// sortedEdges returns the keys of m in a stable order.
+func sortedEdges[V any](m map[edge]V) []edge {
+	out := make([]edge, 0, len(m))
+	for e := range m {
+		out = append(out, e)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].from != out[j].from {
+			return out[i].from < out[j].from
+		}
+		return out[i].to < out[j].to
+	})
+	return out
+}

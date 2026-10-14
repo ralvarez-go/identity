@@ -14,11 +14,20 @@ accounts, authentication, sessions, TOTP/2FA, WebAuthn and RBAC. The gin adapter
 
 ## Layout
 
-- `user/` and `auth/` — vertical slices. `auth/` has the adapters in subpackages: `cache`, `jwt`,
-  `password`, `postgres`, `totp`, `webauthn`
-- `pat/` (personal access tokens, with `pat/postgres/`), `app/`, `internal/acl`, `internal/testhelper`
+Library, feature-first (go-architect 1.10.0, LAYOUTS.md row 1 and 3): the module root is the
+public API and the use-case layer.
+
+- `.` (`package identity`) — the use cases that sequence across slices (`identity.New`,
+  `*identity.Service`, `identity.Config`); `doc.go` is the package overview
+- `user/`, `auth/`, `pat/` — vertical slices: model, ports and use cases in the root package,
+  adapters as sibling packages named for the technology (`auth/{postgres,valkey,jwt,password,
+  totp,webauthn}`, `user/postgres`, `pat/postgres`; generated sqlc code under `db/`)
+- `tokenhash/` — the stored digest of a bearer secret, imported by `auth`, `pat` and consumers
 - `migrate/` and `migrations/` — goose migrations; `sqlc.yaml` + `generate.go` for generated code;
-  `cmd/gen` is the generator
+  `cmd/gen` is the generator; `internal/testhelper` is test-only
+- `internal/archtest` — the import-direction gate (slices do not import each other, a slice root
+  imports no adapter or driver, adapters stay in their own slice, `tokenhash` is a leaf, the
+  root imports no adapter); known exceptions are recorded and may only shrink
 
 ## Core principles
 

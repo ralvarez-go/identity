@@ -18,14 +18,14 @@ A reusable Go module owning a single bounded context: who a user is and how they
 - **`user/`** — user entity, email value object, account lifecycle (`pending -> active -> suspended -> deleted`).
 - **`auth/`** — token lifecycle, session management, TOTP/2FA, RBAC, all driven ports.
 - **`pat/`** — Personal Access Tokens: long-lived Bearer credentials that resolve to the same `auth.Claims` as a cookie session.
-- **`app/`** — cross-domain use cases (Register, Login, ResetPassword, CreatePAT, AuthenticatePAT, ...).
-- **`internal/acl/`** — anti-corruption layer adapting `user.UserService` to `auth.UserLookup`.
+- **the module root (`package identity`)** — cross-domain use cases (Register, Login, ResetPassword, CreatePAT, AuthenticatePAT, ...), built with `identity.New` or `identity.NewFromDeps`.
+- **`tokenhash/`** — the digest persisted for a bearer secret (`tokenhash.Sum`).
 - **`migrate/`** — the schema migrations.
 
 ## Quick start (in-process)
 
-`app.NewFromDeps` builds the auth service itself from the individual ports, so
-you wire adapters once and hand them over in one `app.Deps`. It returns an
+`identity.NewFromDeps` builds the auth service itself from the individual ports, so
+you wire adapters once and hand them over in one `identity.Deps`. It returns an
 error naming the first nil dependency instead of panicking on first use. The
 snippet below assumes `pool` (`*pgxpool.Pool`), `vk` (`valkey.Client`) and
 `mailer` (`email.Mailer`) already exist; error handling is elided.
@@ -55,7 +55,7 @@ issuer, _ := authjwt.NewChecked(authjwt.Config{ // rejects a secret under 32 byt
     Secret: jwtSecret, AccessTTL: 15 * time.Minute, RefreshTTL: 30 * 24 * time.Hour,
 })
 
-identityApp, err := app.NewFromDeps(app.Deps{
+identityApp, err := identity.NewFromDeps(identity.Deps{
     Users:     user.NewService(userpg.NewStore(pool)),
     Store:     authpg.NewStore(pool), // one *Store satisfies all eight auth store ports
     PermCache: authvalkey.NewPermCache(vk),
@@ -66,43 +66,43 @@ identityApp, err := app.NewFromDeps(app.Deps{
     TOTP:      authtotp.New(),
     WebAuthn:  webAuthn,
     Mailer:    mailer,
-    Config: app.Config{
+    Config: identity.Config{
         Auth: auth.Config{PreAuthTTL: 5 * time.Minute, PermCacheTTL: time.Minute, PasswordMinLen: 12},
     },
 })
 ```
 
-`app.New` still takes the same ports as eighteen positional arguments and does
+`identity.New` still takes the same ports as eighteen positional arguments and does
 not nil-check them.
 
 Session endpoints take the caller's **raw refresh token** (the cookie value),
 never a hash: `identityApp.ListSessions(ctx, userID, rawRefresh)` marks the
 caller's own session, and `identityApp.ChangePassword(..., rawRefresh)` keeps
-that session alive while revoking the rest. `auth.HashToken` is exported for
+that session alive while revoking the rest. `tokenhash.Sum` is exported for
 consumers that need to look a token up by hash themselves.
 
 ## Hardening options
 
 All off by default, so zero-value config behaves as before.
 
-`app.Config` fields:
+`identity.Config` fields:
 
 - **`ProtectLastAdmin`** — `DeleteRole`, `RemoveRoleFromUser`, `SuspendAccount`, `DeleteAccount` and `AdminDeleteUser` refuse to leave the admin role without an active member (`ErrLastAdmin`); best-effort, a read before the write can race.
 - **`AsyncMail`** (+ `MailErrorHook`, `AsyncMailWorkers`, `AsyncMailQueue`, `AsyncMailTimeout`) — password-reset and resend mail runs in the background so latency does not reveal whether an account exists. The queue is bounded and non-blocking: when full the job is dropped, reported to the hook as `ErrMailQueueFull`, and the caller still gets nil; panics in the mailer or hook are contained; call `WaitMail` on shutdown.
 - **`PATMaxTTL`** — personal access tokens must expire within this duration (`ErrPATTTLExceeded`).
 
-`auth.Config` (reached through `app.Config.Auth`; optional ports through `app.Config.AuthExtensions`) adds opt-in security options:
+`auth.Config` (reached through `identity.Config.Auth`; optional ports through `identity.Config.AuthExtensions`) adds opt-in security options:
 
 - **`BackupCodeLength`** — length of newly generated backup codes; zero means 16 characters (80 bits, shown as `xxxx-xxxx-xxxx-xxxx`). Old 8-character codes still validate.
 - **`BackupCodePepper`** (>= 32 bytes) — new backup codes are stored as `h2:` + HMAC-SHA256(pepper, code) instead of unsalted SHA-256; validation tries peppered, then legacy hashes. No migration (the column is text); codes stay valid until regenerated.
 - **`RequireCeremonyStore`** — WebAuthn `Begin*`/`Finish*` return `ErrCeremonyStoreRequired` unless a `CeremonyStore` is wired; `Service.Validate()` (run by `NewFromDeps`) reports it at startup.
 - **`CeremonySigningKey`** (>= 32 bytes) — without a store, ceremonies carry an HMAC `Signature` and expiry; `Finish*` rejects tampered or expired state (`ErrCeremonyTampered`).
 
-`FinishWebAuthnRegistrationFor` and `FinishWebAuthnLoginFor` (on `auth.Service` and `app.App`) additionally reject a ceremony that belongs to another user (`ErrCeremonyUserMismatch`); the old `FinishWebAuthn*` methods are deprecated.
+`FinishWebAuthnRegistrationFor` and `FinishWebAuthnLoginFor` (on `auth.Service` and `identity.Service`) additionally reject a ceremony that belongs to another user (`ErrCeremonyUserMismatch`); the old `FinishWebAuthn*` methods are deprecated.
 
 ### Security recommendations
 
-- Configure a `CeremonyStore` (`app.Config.AuthExtensions.CeremonyStore`) and set `RequireCeremonyStore`; if you cannot, set `CeremonySigningKey`. The unsigned caller-held ceremony mode is deprecated: it is replayable and lets the client downgrade `UserVerification`.
+- Configure a `CeremonyStore` (`identity.Config.AuthExtensions.CeremonyStore`) and set `RequireCeremonyStore`; if you cannot, set `CeremonySigningKey`. The unsigned caller-held ceremony mode is deprecated: it is replayable and lets the client downgrade `UserVerification`.
 - Set `BackupCodePepper` (keep it in a secret manager, not the database) and have users regenerate their backup codes so old unsalted hashes disappear.
 - Call `FinishWebAuthnRegistrationFor(ctx, authenticatedUserID, ...)` and `FinishWebAuthnLoginFor(ctx, expectedUserID, ...)` instead of the old methods. `expectedUserID` may be empty only for discoverable (usernameless) logins.
 
@@ -143,10 +143,10 @@ All off by default, so zero-value config behaves as before.
 
 ## Personal Access Tokens (optional)
 
-Wire the Postgres store into `app.Config` and the PAT use cases light up; leave `PATs` nil and they return `app.ErrPATsNotConfigured`.
+Wire the Postgres store into `identity.Config` and the PAT use cases light up; leave `PATs` nil and they return `identity.ErrPATsNotConfigured`.
 
 ```go
-identityApp := identityapp.New(/* … */, identityapp.Config{
+identityApp := identity.New(/* … */, identity.Config{
     PATs:      patpg.NewStore(identityDB), // pat/postgres
     PATPrefix: "myapp_",                   // optional, defaults to "pat_"
 })

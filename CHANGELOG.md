@@ -6,6 +6,26 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Breaking (v2)
+
+The module path is `github.com/ralvarezdev/identity/v2`; every import gains `/v2`. Nothing
+else about behavior, schema or the wire changed.
+
+| v1 | v2 |
+|---|---|
+| `github.com/ralvarezdev/identity/app`, `app.New`, `*app.App`, `app.Config`, `app.Deps` | `github.com/ralvarezdev/identity/v2` (package `identity`), `identity.New`, `*identity.Service`, `identity.Config`, `identity.Deps` |
+| `auth.HashToken`, `pat.HashToken` | `tokenhash.Sum` (`.../v2/tokenhash`) |
+| `auth/cache/valkey` | `auth/valkey` |
+| `user.UserService` | `user.Accounts` (the concrete `*user.Service` keeps its name) |
+| `user.UserStore`, `UserRecordWriter`, `UserRecordReader`, `UserRecordQuery` | `user.Store`, `RecordWriter`, `RecordReader`, `RecordQuery` |
+| `user.UserGetter`, `UserBrowser`, `UserQueries`, `UserProfileWriter`, `UserVerifier`, `UserStatusManager`, `UserMutations`, `UserTOTPManager`, `UserSecurityCredentials`, `UserStatus` | `user.Getter`, `Browser`, `Queries`, `ProfileWriter`, `Verifier`, `StatusManager`, `Mutations`, `TOTPManager`, `SecurityCredentials`, `Status` |
+| `auth.AuthResult` | `auth.Result` |
+| `internal/acl` (not importable) | unexported adapter in the root package |
+
+### Added
+
+- `internal/archtest`: import-direction gate for the module.
+
 ## [1.12.4] - 2026-10-13
 
 ### Changed
