@@ -64,3 +64,23 @@ jobs:
         run: |
           go mod tidy
           git diff --exit-code go.mod go.sum
+
+  # Schema drift: sqlc reads the schema from migrations/ (goose Up only), so a
+  # migration or query edit that is not regenerated fails here. Mirrors the
+  # sqlc:check task and finance-platform's gate.
+  sqlc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Install sqlc
+        run: |
+          go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - run: sqlc compile
+      - run: sqlc diff

@@ -1,7 +1,7 @@
 version: "2"
 sql:
   - engine: "postgresql"
-    schema: "schema.sql"
+    schema: "migrations"
     queries: "user/postgres/queries/"
     gen:
       go:
@@ -23,7 +23,7 @@ sql:
               type: "OTTKind"
 
   - engine: "postgresql"
-    schema: "schema.sql"
+    schema: "migrations"
     queries: "auth/postgres/queries/"
     gen:
       go:
@@ -41,7 +41,7 @@ sql:
               type: "OTTKind"
 
   - engine: "postgresql"
-    schema: "schema.sql"
+    schema: "migrations"
     queries: "pat/postgres/queries/"
     gen:
       go:

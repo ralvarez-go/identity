@@ -216,9 +216,16 @@ tasks:
       - go generate ./...
 
   sqlc:generate:
-    desc: Generate SQL query code with sqlc
-    cmds:
-      - go run ./cmd/gen
+    desc: Generate SQL query code from migrations/ + the queries with sqlc
+    cmd: sqlc generate
+
+  sqlc:vet:
+    desc: Compile every sqlc query against the migrations without writing files
+    cmd: sqlc compile
+
+  sqlc:check:
+    desc: Fail if the committed sqlc code differs from the queries and migrations
+    cmd: sqlc diff
 
   # Development Utilities
   clean:
