@@ -12,7 +12,7 @@ import (
 // memStore is a map-backed user.UserStore. Unused read/query methods are
 // satisfied by the embedded nil interface and never called.
 type memStore struct {
-	user.UserStore
+	user.Store
 	rows    map[string]user.User
 	updates int
 }
@@ -81,7 +81,7 @@ func (f *fieldStore) SetName(_ context.Context, id, name string, _ time.Time) er
 	return nil
 }
 
-func (f *fieldStore) SetStatus(_ context.Context, id string, from, to user.UserStatus, _ time.Time) error {
+func (f *fieldStore) SetStatus(_ context.Context, id string, from, to user.Status, _ time.Time) error {
 	f.calls = append(f.calls, "SetStatus")
 	u := f.rows[id]
 	if u.Status != from {
@@ -145,9 +145,9 @@ func mustEmail(t *testing.T, s string) user.Email {
 func TestService_MarkVerified_StateMachine(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		from    user.UserStatus
+		from    user.Status
 		wantErr error
-		want    user.UserStatus
+		want    user.Status
 	}{
 		{user.StatusPending, nil, user.StatusActive},
 		{user.StatusActive, user.ErrInvalidTransition, user.StatusActive},
@@ -321,12 +321,12 @@ func TestService_Reactivate_RejectsPending(t *testing.T) {
 func TestService_SwapPasswordHash(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	for name, mk := range map[string]func() (user.UserStore, *memStore){
-		"fallback": func() (user.UserStore, *memStore) {
+	for name, mk := range map[string]func() (user.Store, *memStore){
+		"fallback": func() (user.Store, *memStore) {
 			m := newMemStore(user.User{ID: "u1", Status: user.StatusActive, PasswordHash: "old"})
 			return m, m
 		},
-		"field updater": func() (user.UserStore, *memStore) {
+		"field updater": func() (user.Store, *memStore) {
 			f := &fieldStore{memStore: newMemStore(user.User{ID: "u1", Status: user.StatusActive, PasswordHash: "old"})}
 			return f, f.memStore
 		},

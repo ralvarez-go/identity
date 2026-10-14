@@ -13,10 +13,10 @@ import (
 // On success the stored password hash is silently upgraded when it was made at
 // a weaker cost than the current hasher (best effort; a failure never fails
 // the login).
-func (a *App) Login(ctx context.Context, emailAddr, password string, device auth.DeviceInfo) (auth.AuthResult, error) {
+func (a *App) Login(ctx context.Context, emailAddr, password string, device auth.DeviceInfo) (auth.Result, error) {
 	result, err := a.authn.Authenticate(ctx, emailAddr, password, device)
 	if err != nil {
-		return auth.AuthResult{}, fmt.Errorf("app: login: %w", err)
+		return auth.Result{}, fmt.Errorf("app: login: %w", err)
 	}
 	a.rehashPassword(ctx, emailAddr, password)
 	return result, nil
@@ -58,10 +58,10 @@ func (a *App) CompleteTwoFA(
 	ctx context.Context,
 	preAuthToken, code string,
 	device auth.DeviceInfo,
-) (auth.AuthResult, error) {
+) (auth.Result, error) {
 	result, err := a.authn.CompleteTwoFA(ctx, preAuthToken, code, device)
 	if err != nil {
-		return auth.AuthResult{}, fmt.Errorf("app: complete two fa: %w", err)
+		return auth.Result{}, fmt.Errorf("app: complete two fa: %w", err)
 	}
 	return result, nil
 }

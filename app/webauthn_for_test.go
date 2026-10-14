@@ -27,9 +27,9 @@ func (f *forAuthn) FinishWebAuthnRegistrationFor(
 
 func (f *forAuthn) FinishWebAuthnLoginFor(
 	_ context.Context, expectedUserID string, _ auth.LoginCeremony, _ []byte, _ auth.DeviceInfo,
-) (auth.AuthResult, error) {
+) (auth.Result, error) {
 	f.loginUser = expectedUserID
-	return auth.AuthResult{}, f.err
+	return auth.Result{}, f.err
 }
 
 func TestFinishWebAuthnFor_DelegatesAndWrapsErrors(t *testing.T) {

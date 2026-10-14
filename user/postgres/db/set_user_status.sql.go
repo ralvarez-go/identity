@@ -22,10 +22,10 @@ UPDATE users
 `
 
 type SetUserStatusParams struct {
-	NextStatus     user.UserStatus
+	NextStatus     user.Status
 	UpdatedAt      pgtype.Timestamptz
 	ID             string
-	ExpectedStatus user.UserStatus
+	ExpectedStatus user.Status
 }
 
 func (q *Queries) SetUserStatus(ctx context.Context, arg SetUserStatusParams) (int64, error) {

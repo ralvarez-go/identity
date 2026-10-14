@@ -9,10 +9,10 @@ import (
 	"uuid"
 )
 
-// AuthResult is returned by Authenticate. When NeedsTwoFA is true, Pair is
+// Result is returned by Authenticate. When NeedsTwoFA is true, Pair is
 // nil and PreAuthToken must be passed to CompleteTwoFA along with the TOTP
 // or backup code. When NeedsTwoFA is false, Pair holds the issued credentials.
-type AuthResult struct {
+type Result struct {
 	Pair         *TokenPair
 	User         *UserInfo
 	PreAuthToken string
@@ -91,12 +91,12 @@ type Config struct {
 type CredentialAuthenticator interface {
 	// Authenticate validates email + password via UserLookup and either
 	// returns a TokenPair (no 2FA) or a PreAuthToken (TOTP enabled).
-	Authenticate(ctx context.Context, email, password string, device DeviceInfo) (AuthResult, error)
+	Authenticate(ctx context.Context, email, password string, device DeviceInfo) (Result, error)
 
 	// CompleteTwoFA exchanges a PreAuthToken and a TOTP code (or backup code)
 	// for a real TokenPair, consuming the pre-auth token. The returned
 	// AuthResult carries the issued Pair and the authenticated User.
-	CompleteTwoFA(ctx context.Context, preAuthToken, code string, device DeviceInfo) (AuthResult, error)
+	CompleteTwoFA(ctx context.Context, preAuthToken, code string, device DeviceInfo) (Result, error)
 }
 
 // TokenLifecycle validates, refreshes, and issues access/refresh token pairs.
@@ -321,7 +321,7 @@ type WebAuthnAuthenticator interface {
 		ceremony LoginCeremony,
 		assertionResponse []byte,
 		device DeviceInfo,
-	) (AuthResult, error)
+	) (Result, error)
 }
 
 // WebAuthnCeremonies groups WebAuthn enrollment, credential management, and
@@ -449,10 +449,10 @@ func NewService(
 // password check, and the unknown-email path spends a dummy hash verification,
 // so neither the returned error nor the response time reveals whether an
 // email is registered or what state it is in to a caller without the password.
-func (s *Service) Authenticate(ctx context.Context, email, password string, device DeviceInfo) (AuthResult, error) {
+func (s *Service) Authenticate(ctx context.Context, email, password string, device DeviceInfo) (Result, error) {
 	key := loginKey(email)
 	if err := s.limiter.Check(ctx, key); err != nil {
-		return AuthResult{}, fmt.Errorf("auth: check attempts: %w", err)
+		return Result{}, fmt.Errorf("auth: check attempts: %w", err)
 	}
 
 	identity, err := s.lookup.FindByEmail(ctx, email)
@@ -460,18 +460,18 @@ func (s *Service) Authenticate(ctx context.Context, email, password string, devi
 		_ = s.limiter.RecordFailure(ctx, key)
 		if errors.Is(err, ErrNotFound) {
 			s.dummyVerify(password)
-			return AuthResult{}, ErrInvalidCredentials
+			return Result{}, ErrInvalidCredentials
 		}
-		return AuthResult{}, fmt.Errorf("auth: find by email: %w", err)
+		return Result{}, fmt.Errorf("auth: find by email: %w", err)
 	}
 
 	if verifyErr := s.hasher.Verify(password, identity.PasswordHash); verifyErr != nil {
 		_ = s.limiter.RecordFailure(ctx, key)
-		return AuthResult{}, ErrInvalidCredentials
+		return Result{}, ErrInvalidCredentials
 	}
 
 	if identity.Disabled || !identity.Verified {
-		return AuthResult{}, ErrUserInactive
+		return Result{}, ErrUserInactive
 	}
 
 	_ = s.limiter.Reset(ctx, key)
@@ -479,16 +479,16 @@ func (s *Service) Authenticate(ctx context.Context, email, password string, devi
 	if identity.TOTPEnabled {
 		preAuthToken, issueErr := s.issuePreAuth(ctx, identity.ID)
 		if issueErr != nil {
-			return AuthResult{}, issueErr
+			return Result{}, issueErr
 		}
-		return AuthResult{PreAuthToken: preAuthToken, NeedsTwoFA: true}, nil
+		return Result{PreAuthToken: preAuthToken, NeedsTwoFA: true}, nil
 	}
 
 	pair, err := s.IssueTokenPair(ctx, identity.ID, device)
 	if err != nil {
-		return AuthResult{}, err
+		return Result{}, err
 	}
-	return AuthResult{Pair: &pair, User: userInfoFrom(identity)}, nil
+	return Result{Pair: &pair, User: userInfoFrom(identity)}, nil
 }
 
 // loginKey is the limiter key for password logins. It is namespaced ("login:")
@@ -595,56 +595,56 @@ func (s *Service) failTwoFA(ctx context.Context, key, preAuthToken string, attem
 // the limit. With a TOTPReplayGuard a TOTP code is accepted once. The account
 // is re-checked after the pre-auth token resolves: a user disabled or
 // unverified in the meantime gets ErrUserInactive.
-func (s *Service) CompleteTwoFA(ctx context.Context, preAuthToken, code string, device DeviceInfo) (AuthResult, error) {
+func (s *Service) CompleteTwoFA(ctx context.Context, preAuthToken, code string, device DeviceInfo) (Result, error) {
 	userID, ok, err := s.preAuth.Get(ctx, preAuthToken)
 	if err != nil {
-		return AuthResult{}, fmt.Errorf("auth: get pre-auth: %w", err)
+		return Result{}, fmt.Errorf("auth: get pre-auth: %w", err)
 	}
 	if !ok {
-		return AuthResult{}, ErrTokenInvalid
+		return Result{}, ErrTokenInvalid
 	}
 
 	limitKey := twoFAKeyPrefix + userID
 	attempt, lockErr := s.beginTwoFAAttempt(ctx, limitKey, preAuthToken)
 	if lockErr != nil {
-		return AuthResult{}, lockErr
+		return Result{}, lockErr
 	}
 
 	identity, err := s.lookup.FindByID(ctx, userID)
 	if err != nil {
-		return AuthResult{}, fmt.Errorf("auth: find by id: %w", err)
+		return Result{}, fmt.Errorf("auth: find by id: %w", err)
 	}
 	if identity.Disabled || !identity.Verified {
-		return AuthResult{}, ErrUserInactive
+		return Result{}, ErrUserInactive
 	}
 
 	validTOTP := false
 	if identity.TOTPEnabled {
 		validTOTP, err = s.VerifyTOTPCode(ctx, userID, identity.TOTPSecret, code)
 		if err != nil {
-			return AuthResult{}, err
+			return Result{}, err
 		}
 	}
 	if !validTOTP {
 		if err = s.ValidateBackupCode(ctx, userID, code); err != nil {
 			if errors.Is(err, ErrBackupCodeInvalid) {
 				s.failTwoFA(ctx, limitKey, preAuthToken, attempt)
-				return AuthResult{}, ErrTOTPInvalid
+				return Result{}, ErrTOTPInvalid
 			}
-			return AuthResult{}, err
+			return Result{}, err
 		}
 	}
 
 	if err = s.preAuth.Delete(ctx, preAuthToken); err != nil {
-		return AuthResult{}, fmt.Errorf("auth: consume pre-auth: %w", err)
+		return Result{}, fmt.Errorf("auth: consume pre-auth: %w", err)
 	}
 	_ = s.limiter.Reset(ctx, limitKey)
 
 	pair, err := s.IssueTokenPair(ctx, userID, device)
 	if err != nil {
-		return AuthResult{}, err
+		return Result{}, err
 	}
-	return AuthResult{Pair: &pair, User: userInfoFrom(identity)}, nil
+	return Result{Pair: &pair, User: userInfoFrom(identity)}, nil
 }
 
 // userInfoFrom projects auth's internal UserIdentity to the client-safe
@@ -1521,7 +1521,7 @@ func (s *Service) FinishWebAuthnLogin(
 	ceremony LoginCeremony,
 	assertionResponse []byte,
 	device DeviceInfo,
-) (AuthResult, error) {
+) (Result, error) {
 	return s.finishWebAuthnLogin(ctx, "", ceremony, assertionResponse, device)
 }
 
@@ -1540,7 +1540,7 @@ func (s *Service) FinishWebAuthnLoginFor(
 	ceremony LoginCeremony,
 	assertionResponse []byte,
 	device DeviceInfo,
-) (AuthResult, error) {
+) (Result, error) {
 	return s.finishWebAuthnLogin(ctx, expectedUserID, ceremony, assertionResponse, device)
 }
 
@@ -1550,56 +1550,56 @@ func (s *Service) finishWebAuthnLogin(
 	ceremony LoginCeremony,
 	assertionResponse []byte,
 	device DeviceInfo,
-) (AuthResult, error) {
+) (Result, error) {
 	if err := s.checkCeremonyConfig(); err != nil {
-		return AuthResult{}, err
+		return Result{}, err
 	}
 	if s.ceremonies != nil {
 		userID, state, err := s.takeCeremony(ctx, ceremony.ID, ceremonyIDPrefixLogin)
 		if err != nil {
-			return AuthResult{}, err
+			return Result{}, err
 		}
 		ceremony.UserID, ceremony.State = userID, state
 	} else if s.ceremonySigningActive() {
 		if err := s.verifyCeremony(
 			ceremonyKindLogin, ceremony.UserID, ceremony.State, ceremony.ExpiresAt, ceremony.Signature,
 		); err != nil {
-			return AuthResult{}, err
+			return Result{}, err
 		}
 	}
 	if expectedUserID != "" && ceremony.UserID != expectedUserID {
-		return AuthResult{}, errCeremonyUserMismatch()
+		return Result{}, errCeremonyUserMismatch()
 	}
 
 	identity, err := s.lookup.FindByID(ctx, ceremony.UserID)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
-			return AuthResult{}, ErrWebAuthnVerificationFailed
+			return Result{}, ErrWebAuthnVerificationFailed
 		}
-		return AuthResult{}, fmt.Errorf("auth: finish webauthn login: find user: %w", err)
+		return Result{}, fmt.Errorf("auth: finish webauthn login: find user: %w", err)
 	}
 	if identity.Disabled || !identity.Verified {
-		return AuthResult{}, ErrUserInactive
+		return Result{}, ErrUserInactive
 	}
 
 	credentials, err := s.credentials.FindCredentialsByUserID(ctx, ceremony.UserID)
 	if err != nil {
-		return AuthResult{}, fmt.Errorf("auth: list credentials for login: %w", err)
+		return Result{}, fmt.Errorf("auth: list credentials for login: %w", err)
 	}
 
 	credentialID, newSignCount, err := s.webauthn.FinishLogin(ceremony, credentials, assertionResponse)
 	if err != nil {
-		return AuthResult{}, fmt.Errorf("auth: finish webauthn login: %w", err)
+		return Result{}, fmt.Errorf("auth: finish webauthn login: %w", err)
 	}
 	if err = s.credentials.UpdateCredentialSignCount(ctx, credentialID, newSignCount); err != nil {
-		return AuthResult{}, fmt.Errorf("auth: update credential sign count: %w", err)
+		return Result{}, fmt.Errorf("auth: update credential sign count: %w", err)
 	}
 
 	pair, err := s.IssueTokenPair(ctx, ceremony.UserID, device)
 	if err != nil {
-		return AuthResult{}, fmt.Errorf("auth: finish webauthn login: issue token pair: %w", err)
+		return Result{}, fmt.Errorf("auth: finish webauthn login: issue token pair: %w", err)
 	}
-	return AuthResult{Pair: &pair, User: userInfoFrom(identity)}, nil
+	return Result{Pair: &pair, User: userInfoFrom(identity)}, nil
 }
 
 func (s *Service) issuePreAuth(ctx context.Context, userID string) (string, error) {

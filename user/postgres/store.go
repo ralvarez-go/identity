@@ -213,7 +213,7 @@ func (s *Store) SetName(ctx context.Context, id, name string, now time.Time) err
 }
 
 // SetStatus implements user.FieldUpdater.
-func (s *Store) SetStatus(ctx context.Context, id string, from, to user.UserStatus, now time.Time) error {
+func (s *Store) SetStatus(ctx context.Context, id string, from, to user.Status, now time.Time) error {
 	n, err := s.q.SetUserStatus(ctx, udb.SetUserStatusParams{
 		ID: id, ExpectedStatus: from, NextStatus: to, UpdatedAt: pgkit.Timestamptz(now),
 	})

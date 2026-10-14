@@ -81,7 +81,7 @@ func TestEnsureAdmin_CompleteAdminIgnoresRotatedPassword(t *testing.T) {
 	t.Parallel()
 	k := newFlowKit(Config{})
 	ctx := context.Background()
-	for _, status := range []user.UserStatus{user.StatusActive, user.StatusSuspended} {
+	for _, status := range []user.Status{user.StatusActive, user.StatusSuspended} {
 		addr := string(status) + "@example.com"
 		u := k.seedUser(t, addr, status)
 		role, err := k.app.ensureRole(ctx, string(k.app.cfg.AdminRole), defaultAdminRoleName, nil)

@@ -42,7 +42,7 @@ type WebAuthnAuthenticatorFor interface {
 		ceremony LoginCeremony,
 		assertionResponse []byte,
 		device DeviceInfo,
-	) (AuthResult, error)
+	) (Result, error)
 }
 
 // Validate reports configuration problems that would otherwise surface only at

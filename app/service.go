@@ -90,7 +90,7 @@ type Config struct {
 
 // App orchestrates identity use-cases. All methods are safe for concurrent use.
 type App struct {
-	users   user.UserService
+	users   user.Accounts
 	authn   auth.Authenticator
 	roles   auth.RoleStore
 	uroles  auth.UserRoleStore
@@ -145,7 +145,7 @@ func (c *Config) setDefaults() {
 // OTTStore, BackupCodeStore, RoleStore, UserRoleStore, PermissionStore, and
 // CredentialStore — pass the same *auth/postgres.Store pointer for all eight.
 func New(
-	userSvc user.UserService,
+	userSvc user.Accounts,
 	accessTS auth.AccessTokenStore,
 	refreshTS auth.RefreshTokenStore,
 	ottStore auth.OTTStore,

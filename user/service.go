@@ -7,8 +7,8 @@ import (
 	"uuid"
 )
 
-// UserGetter retrieves individual users.
-type UserGetter interface {
+// Getter retrieves individual users.
+type Getter interface {
 	// GetByID retrieves a non-deleted user.
 	// Returns ErrNotFound when absent.
 	GetByID(ctx context.Context, id string) (User, error)
@@ -22,8 +22,8 @@ type UserGetter interface {
 	GetByIDs(ctx context.Context, ids []string) ([]User, error)
 }
 
-// UserBrowser lists, counts, and searches the user collection.
-type UserBrowser interface {
+// Browser lists, counts, and searches the user collection.
+type Browser interface {
 	// List returns up to limit non-deleted users ordered newest-first,
 	// starting after the given cursor. A zero-value cursor starts from the
 	// first page.
@@ -37,17 +37,17 @@ type UserBrowser interface {
 	SearchByEmail(ctx context.Context, prefix string, limit int) ([]User, error)
 }
 
-// UserQueries groups every read-only user operation.
-type UserQueries interface {
-	UserGetter
-	UserBrowser
+// Queries groups every read-only user operation.
+type Queries interface {
+	Getter
+	Browser
 }
 
-// UserProfileWriter creates users and updates non-lifecycle profile fields.
+// ProfileWriter creates users and updates non-lifecycle profile fields.
 //
 // Password hashing belongs to auth.PasswordHasher — this service stores and
 // retrieves the already-computed hash and never calls a crypto library.
-type UserProfileWriter interface {
+type ProfileWriter interface {
 	// Create registers a new user in StatusPending.
 	// Returns ErrEmailTaken when the address is already registered.
 	Create(ctx context.Context, email Email, passwordHash, name string) (User, error)
@@ -60,15 +60,15 @@ type UserProfileWriter interface {
 	SetPasswordHash(ctx context.Context, id, hash string) error
 }
 
-// UserVerifier confirms a user's email address.
-type UserVerifier interface {
+// Verifier confirms a user's email address.
+type Verifier interface {
 	// MarkVerified transitions the user from pending → active (email confirmed).
 	MarkVerified(ctx context.Context, id string) error
 }
 
-// UserStatusManager transitions a user through the account lifecycle
+// StatusManager transitions a user through the account lifecycle
 // (suspend, reactivate, delete).
-type UserStatusManager interface {
+type StatusManager interface {
 	// Suspend transitions the user from active → suspended.
 	Suspend(ctx context.Context, id string) error
 
@@ -79,11 +79,11 @@ type UserStatusManager interface {
 	Delete(ctx context.Context, id string) error
 }
 
-// UserMutations groups every user create/update/lifecycle operation.
-type UserMutations interface {
-	UserProfileWriter
-	UserVerifier
-	UserStatusManager
+// Mutations groups every user create/update/lifecycle operation.
+type Mutations interface {
+	ProfileWriter
+	Verifier
+	StatusManager
 }
 
 // EmailChangeManager drives the email-address change flow.
@@ -97,9 +97,9 @@ type EmailChangeManager interface {
 	ConfirmEmailChange(ctx context.Context, id string) error
 }
 
-// UserTOTPManager stores and clears a user's TOTP secret and enablement flag.
+// TOTPManager stores and clears a user's TOTP secret and enablement flag.
 // TOTP code generation/validation itself is auth.TOTPPort's concern.
-type UserTOTPManager interface {
+type TOTPManager interface {
 	// SetTOTPSecret stores the TOTP secret. The secret is stored but not
 	// activated until EnableTOTP is called with a valid first code.
 	SetTOTPSecret(ctx context.Context, id, secret string) error
@@ -112,24 +112,24 @@ type UserTOTPManager interface {
 	ClearTOTP(ctx context.Context, id string) error
 }
 
-// UserSecurityCredentials groups the email-change and TOTP-credential flows.
-type UserSecurityCredentials interface {
+// SecurityCredentials groups the email-change and TOTP-credential flows.
+type SecurityCredentials interface {
 	EmailChangeManager
-	UserTOTPManager
+	TOTPManager
 }
 
-// UserService is the user account management port. Single-domain operations
+// Accounts is the user account management port. Single-domain operations
 // live here; cross-domain flows (register, reset password) live in app/.
-type UserService interface {
-	UserQueries
-	UserMutations
-	UserSecurityCredentials
+type Accounts interface {
+	Queries
+	Mutations
+	SecurityCredentials
 }
 
 // Service is the concrete implementation of UserService. It also implements
 // PasswordSwapper.
 type Service struct {
-	store  UserStore
+	store  Store
 	fields FieldUpdater // non-nil when store implements FieldUpdater
 	// deleter is non-nil when the store implements DeleteFieldUpdater.
 	deleter DeleteFieldUpdater
@@ -138,7 +138,7 @@ type Service struct {
 // NewService constructs a Service backed by the given UserStore. When the store
 // also implements FieldUpdater, single-field mutations use its targeted writes
 // instead of a read-modify-write of the whole row.
-func NewService(store UserStore) *Service {
+func NewService(store Store) *Service {
 	s := &Service{store: store}
 	if f, ok := store.(FieldUpdater); ok {
 		s.fields = f
@@ -497,7 +497,7 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 // FieldUpdater it writes only the status, guarded on from, so a concurrent
 // change to any other field is preserved and a concurrent status change yields
 // ErrStateConflict instead of a silent overwrite; otherwise it writes the row.
-func (s *Service) persistStatus(ctx context.Context, u User, from UserStatus) error {
+func (s *Service) persistStatus(ctx context.Context, u User, from Status) error {
 	if s.fields != nil {
 		if err := s.fields.SetStatus(ctx, u.ID, from, u.Status, u.UpdatedAt); err != nil {
 			return fmt.Errorf("set status: %w", err)

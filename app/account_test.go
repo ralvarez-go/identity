@@ -11,7 +11,7 @@ import (
 
 // acctUsers is an in-memory user.UserService for the account/login paths.
 type acctUsers struct {
-	user.UserService
+	user.Accounts
 	getErr    error
 	setHashes []string
 	u         user.User
@@ -55,8 +55,8 @@ func (f *acctAuthn) LogoutOthers(_ context.Context, userID, raw string) error {
 	return nil
 }
 
-func (f *acctAuthn) Authenticate(context.Context, string, string, auth.DeviceInfo) (auth.AuthResult, error) {
-	return auth.AuthResult{}, nil
+func (f *acctAuthn) Authenticate(context.Context, string, string, auth.DeviceInfo) (auth.Result, error) {
+	return auth.Result{}, nil
 }
 
 func TestChangePassword_KeepsCurrentSessionAndRevokesPATs(t *testing.T) {

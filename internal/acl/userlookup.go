@@ -13,13 +13,13 @@ import (
 )
 
 type UserLookupAdapter struct {
-	svc user.UserService
+	svc user.Accounts
 }
 
 // UserLookupFrom adapts a user.UserService to the auth.UserLookup port.
 // It translates user domain errors to auth domain errors and projects
 // user.User to the narrower auth.UserIdentity value object.
-func UserLookupFrom(svc user.UserService) *UserLookupAdapter {
+func UserLookupFrom(svc user.Accounts) *UserLookupAdapter {
 	return &UserLookupAdapter{svc: svc}
 }
 

@@ -32,7 +32,7 @@ type AuthStore interface {
 // Deps groups every port App needs, for NewFromDeps. All fields except Config
 // are required.
 type Deps struct {
-	Users     user.UserService
+	Users     user.Accounts
 	Store     AuthStore
 	PermCache auth.PermCachePort
 	PreAuth   auth.PreAuthStore

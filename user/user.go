@@ -14,19 +14,19 @@ import (
 const (
 	// StatusPending is the initial state after registration; the user has not
 	// yet confirmed their email address.
-	StatusPending UserStatus = "pending"
+	StatusPending Status = "pending"
 
 	// StatusActive means the user's email is confirmed and the account is in
 	// good standing.
-	StatusActive UserStatus = "active"
+	StatusActive Status = "active"
 
 	// StatusSuspended means the account has been administratively disabled;
 	// authentication is rejected but the account is recoverable.
-	StatusSuspended UserStatus = "suspended"
+	StatusSuspended Status = "suspended"
 
 	// StatusDeleted means the account has been soft-deleted and PII has been
 	// scrubbed. The row is retained for referential integrity.
-	StatusDeleted UserStatus = "deleted"
+	StatusDeleted Status = "deleted"
 )
 
 var (
@@ -48,14 +48,14 @@ var (
 	emailRE = regexp.MustCompile(`(?i)^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$`)
 )
 
-// UserStatus is the account lifecycle state. Legal transitions are:
+// Status is the account lifecycle state. Legal transitions are:
 //
 //	pending   → active    | deleted
 //	active    → suspended | deleted
 //	suspended → active   | deleted
 //
 // Possible values are StatusPending, StatusActive, StatusSuspended, and StatusDeleted.
-type UserStatus string
+type Status string
 
 // Email is a validated email address value object. The zero value is invalid;
 // always construct with NewEmail.
@@ -83,7 +83,7 @@ type User struct {
 	Name         string
 	PasswordHash string
 	TOTPSecret   string
-	Status       UserStatus
+	Status       Status
 	TOTPEnabled  bool
 }
 
@@ -94,14 +94,14 @@ func (c Cursor) IsZero() bool {
 
 // String returns the string representation of the status, matching the value
 // stored in the database.
-func (s UserStatus) String() string {
+func (s Status) String() string {
 	return string(s)
 }
 
 // canTransitionTo reports whether the move from s to next is legal.
-func (s UserStatus) canTransitionTo(next UserStatus) bool {
+func (s Status) canTransitionTo(next Status) bool {
 	// Map defines legal transitions: current status → set of allowed next statuses.
-	legalTransitions := map[UserStatus]map[UserStatus]bool{
+	legalTransitions := map[Status]map[Status]bool{
 		StatusPending: {
 			StatusActive:  true,
 			StatusDeleted: true,
@@ -200,7 +200,7 @@ func (u *User) scrapePII() {
 	u.PendingEmail = nil
 }
 
-func (u *User) transition(next UserStatus) error {
+func (u *User) transition(next Status) error {
 	if !u.Status.canTransitionTo(next) {
 		return fmt.Errorf("%w: %s → %s", ErrInvalidTransition, u.Status, next)
 	}

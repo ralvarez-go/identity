@@ -100,10 +100,10 @@ func (a *App) FinishWebAuthnLogin(
 	ceremony auth.LoginCeremony,
 	assertionResponse []byte,
 	device auth.DeviceInfo,
-) (auth.AuthResult, error) {
+) (auth.Result, error) {
 	result, err := a.authn.FinishWebAuthnLogin(ctx, ceremony, assertionResponse, device)
 	if err != nil {
-		return auth.AuthResult{}, fmt.Errorf("app: finish webauthn login: %w", err)
+		return auth.Result{}, fmt.Errorf("app: finish webauthn login: %w", err)
 	}
 	return result, nil
 }
@@ -120,14 +120,14 @@ func (a *App) FinishWebAuthnLoginFor(
 	ceremony auth.LoginCeremony,
 	assertionResponse []byte,
 	device auth.DeviceInfo,
-) (auth.AuthResult, error) {
+) (auth.Result, error) {
 	f, ok := a.authn.(auth.WebAuthnAuthenticatorFor)
 	if !ok {
-		return auth.AuthResult{}, auth.ErrUnsupported
+		return auth.Result{}, auth.ErrUnsupported
 	}
 	result, err := f.FinishWebAuthnLoginFor(ctx, expectedUserID, ceremony, assertionResponse, device)
 	if err != nil {
-		return auth.AuthResult{}, fmt.Errorf("app: finish webauthn login: %w", err)
+		return auth.Result{}, fmt.Errorf("app: finish webauthn login: %w", err)
 	}
 	return result, nil
 }

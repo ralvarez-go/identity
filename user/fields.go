@@ -43,7 +43,7 @@ type AccountFieldUpdater interface {
 
 	// SetStatus moves the user from status from to status to only while the
 	// stored status still equals from. Returns ErrStateConflict otherwise.
-	SetStatus(ctx context.Context, id string, from, to UserStatus, now time.Time) error
+	SetStatus(ctx context.Context, id string, from, to Status, now time.Time) error
 }
 
 // ProfileFieldUpdater writes the display name and the pending-email change.

@@ -32,7 +32,7 @@ type UpdateUserParams struct {
 	PasswordHash string
 	TotpSecret   string
 	TotpEnabled  bool
-	Status       user.UserStatus
+	Status       user.Status
 	PendingEmail pgtype.Text
 	UpdatedAt    pgtype.Timestamptz
 	DeletedAt    pgtype.Timestamptz

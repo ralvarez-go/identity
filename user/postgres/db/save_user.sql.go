@@ -22,7 +22,7 @@ type SaveUserParams struct {
 	Email        string
 	Name         string
 	PasswordHash string
-	Status       user.UserStatus
+	Status       user.Status
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
 }

@@ -364,7 +364,7 @@ func newFlowKit(cfg Config) *flowKit {
 }
 
 // seedUser stores a user with the given status and password "password1".
-func (k *flowKit) seedUser(t *testing.T, addr string, status user.UserStatus) user.User {
+func (k *flowKit) seedUser(t *testing.T, addr string, status user.Status) user.User {
 	t.Helper()
 	em, err := user.NewEmail(addr)
 	if err != nil {
@@ -853,8 +853,8 @@ func (s *swapUsers) SetPasswordHash(ctx context.Context, id, hash string) error 
 
 func (rehashAuthn) NeedsRehash(string) bool { return true }
 
-func (rehashAuthn) Authenticate(context.Context, string, string, auth.DeviceInfo) (auth.AuthResult, error) {
-	return auth.AuthResult{}, nil
+func (rehashAuthn) Authenticate(context.Context, string, string, auth.DeviceInfo) (auth.Result, error) {
+	return auth.Result{}, nil
 }
 
 func TestLogin_RehashIsCompareAndSwap(t *testing.T) {

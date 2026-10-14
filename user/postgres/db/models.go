@@ -201,7 +201,7 @@ type User struct {
 	PasswordHash string
 	TotpSecret   string
 	TotpEnabled  bool
-	Status       user.UserStatus
+	Status       user.Status
 	PendingEmail pgtype.Text
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz

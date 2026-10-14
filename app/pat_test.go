@@ -27,7 +27,7 @@ type fakePATs struct {
 
 // fakeUsers embeds the interface so only GetByID needs implementing.
 type fakeUsers struct {
-	user.UserService
+	user.Accounts
 	users map[string]user.User
 	err   error
 }
@@ -127,7 +127,7 @@ func matches(err, want error) bool {
 	return errors.Is(err, want)
 }
 
-func newPATApp(repo *fakePATs, status user.UserStatus) *App {
+func newPATApp(repo *fakePATs, status user.Status) *App {
 	return &App{
 		users: fakeUsers{users: map[string]user.User{ownerID: {ID: ownerID, Status: status}}},
 		cfg:   Config{PATs: repo, PATPrefix: "tpat_"},
@@ -341,7 +341,7 @@ func TestAuthenticatePAT_OwnerStatus(t *testing.T) {
 	tests := []struct {
 		want   error
 		name   string
-		status user.UserStatus
+		status user.Status
 	}{
 		{name: "active", status: user.StatusActive},
 		{name: "suspended", status: user.StatusSuspended, want: auth.ErrUserInactive},
