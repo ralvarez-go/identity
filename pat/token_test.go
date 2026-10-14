@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ralvarezdev/identity/tokenhash"
 )
 
 func TestGenerateToken(t *testing.T) {
@@ -23,8 +25,8 @@ func TestGenerateToken(t *testing.T) {
 	if _, err := hex.DecodeString(strings.TrimPrefix(raw, "fpat_")); err != nil {
 		t.Errorf("token body is not hex: %v", err)
 	}
-	if hash != HashToken(raw) {
-		t.Errorf("returned hash does not match HashToken(raw)")
+	if hash != tokenhash.Sum(raw) {
+		t.Errorf("returned hash does not match tokenhash.Sum(raw)")
 	}
 	if strings.Contains(hash, raw) || hash == raw {
 		t.Error("hash must not contain the raw token")
@@ -56,20 +58,6 @@ func TestGenerateToken_Unique(t *testing.T) {
 			t.Fatalf("duplicate token %q", raw)
 		}
 		seen[raw] = struct{}{}
-	}
-}
-
-func TestHashToken(t *testing.T) {
-	t.Parallel()
-
-	// SHA-256("abc"), so a change of algorithm or encoding is caught: stored
-	// hashes (including finance-platform's existing ones) must stay valid.
-	const want = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-	if got := HashToken("abc"); got != want {
-		t.Errorf("HashToken(abc) = %s, want %s", got, want)
-	}
-	if HashToken("a") == HashToken("b") {
-		t.Error("distinct inputs must hash differently")
 	}
 }
 

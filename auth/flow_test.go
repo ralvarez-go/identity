@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ralvarezdev/identity/tokenhash"
 )
 
 var ctx = context.Background()
@@ -300,10 +302,10 @@ func TestBackupCodes_NormalizationAndLegacy(t *testing.T) {
 		t.Errorf("reuse = %v, want ErrBackupCodeInvalid", err)
 	}
 	// A hash stored before normalization (raw, lower-case) still validates.
-	r.backup.codes["u|"+HashToken("legacy-code")] = BackupCode{
+	r.backup.codes["u|"+tokenhash.Sum("legacy-code")] = BackupCode{
 		ID:     "legacy",
 		UserID: "u",
-		Hash:   HashToken("legacy-code"),
+		Hash:   tokenhash.Sum("legacy-code"),
 	}
 	if err := r.svc.ValidateBackupCode(ctx, "u", "legacy-code"); err != nil {
 		t.Errorf("legacy hash rejected: %v", err)
@@ -435,7 +437,7 @@ func TestRefresh_ErrorMapping(t *testing.T) {
 func TestRefresh_Expiry(t *testing.T) {
 	t.Parallel()
 	r, raw := refreshRig(t, Config{})
-	h := HashToken(raw)
+	h := tokenhash.Sum(raw)
 	tok := r.refresh.tokens[h]
 	tok.ExpiresAt = time.Now().Add(-time.Second)
 	r.refresh.tokens[h] = tok
@@ -447,7 +449,7 @@ func TestRefresh_Expiry(t *testing.T) {
 func TestRefresh_MaxSessionAge(t *testing.T) {
 	t.Parallel()
 	r, raw := refreshRig(t, Config{MaxSessionAge: time.Hour})
-	h := HashToken(raw)
+	h := tokenhash.Sum(raw)
 	tok := r.refresh.tokens[h]
 	tok.SessionStartedAt = time.Now().Add(-2 * time.Hour)
 	r.refresh.tokens[h] = tok
@@ -461,7 +463,7 @@ func TestRefresh_MaxSessionAge(t *testing.T) {
 	// Within the cap the session start is carried to the rotated token.
 	r2, raw2 := refreshRig(t, Config{MaxSessionAge: time.Hour})
 	start := time.Now().Add(-30 * time.Minute)
-	h2 := HashToken(raw2)
+	h2 := tokenhash.Sum(raw2)
 	tok = r2.refresh.tokens[h2]
 	tok.SessionStartedAt = start
 	r2.refresh.tokens[h2] = tok
@@ -469,7 +471,7 @@ func TestRefresh_MaxSessionAge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := r2.refresh.tokens[HashToken(pair.Refresh)].SessionStartedAt; !got.Equal(start) {
+	if got := r2.refresh.tokens[tokenhash.Sum(pair.Refresh)].SessionStartedAt; !got.Equal(start) {
 		t.Errorf("session start = %v, want carried %v", got, start)
 	}
 	// Without a recorded start it falls back to CreatedAt and is then carried.
@@ -478,7 +480,7 @@ func TestRefresh_MaxSessionAge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r3.refresh.tokens[HashToken(pair.Refresh)].SessionStartedAt.IsZero() {
+	if r3.refresh.tokens[tokenhash.Sum(pair.Refresh)].SessionStartedAt.IsZero() {
 		t.Error("session start should fall back to created_at")
 	}
 }
@@ -517,7 +519,7 @@ func TestLogoutAndValidateAccess(t *testing.T) {
 	if _, err = r.svc.ValidateAccess(ctx, res.Pair.Access); !errors.Is(err, ErrTokenRevoked) {
 		t.Errorf("revoked access = %v, want ErrTokenRevoked", err)
 	}
-	if r.refresh.tokens[HashToken(raw)].RevokedAt == nil {
+	if r.refresh.tokens[tokenhash.Sum(raw)].RevokedAt == nil {
 		t.Error("refresh token not revoked by Logout")
 	}
 	// Logging out with an unknown refresh token is fine.

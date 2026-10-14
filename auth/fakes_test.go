@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ralvarezdev/identity/tokenhash"
 )
 
 const validTOTP = "123456"
@@ -294,7 +296,7 @@ func (i *fakeIssuer) IssueAccess(_ context.Context, subject string, c Claims) (A
 		ID:        id,
 		UserID:    subject,
 		Raw:       raw,
-		Hash:      HashToken(raw),
+		Hash:      tokenhash.Sum(raw),
 		ExpiresAt: time.Now().Add(time.Minute),
 	}, nil
 }
@@ -303,7 +305,7 @@ func (i *fakeIssuer) IssueRefresh(_ context.Context, userID string, d DeviceInfo
 	i.n++
 	raw := "refresh" + strconv.Itoa(i.n)
 	return RefreshToken{
-		ID: "rt" + strconv.Itoa(i.n), UserID: userID, Raw: raw, Hash: HashToken(raw),
+		ID: "rt" + strconv.Itoa(i.n), UserID: userID, Raw: raw, Hash: tokenhash.Sum(raw),
 		CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour), UserAgent: d.UserAgent, IP: d.IP,
 	}, nil
 }

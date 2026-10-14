@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/ralvarezdev/identity/tokenhash"
 )
 
 var (
@@ -73,11 +75,11 @@ func TestBackupCodes_NewCodesAre16CharsAndPepperedHashDiffers(t *testing.T) {
 		if len(plain) != 16 || !newBackupCodeRE.MatchString(c) {
 			t.Fatalf("bad code %q", c)
 		}
-		if _, ok := r.backup.codes[userA+"|"+HashToken(plain)]; ok {
+		if _, ok := r.backup.codes[userA+"|"+tokenhash.Sum(plain)]; ok {
 			t.Fatal("peppered config stored a plain SHA-256")
 		}
 		h := r.svc.hashBackupCode(plain)
-		if !strings.HasPrefix(h, "h2:") || h == HashToken(plain) {
+		if !strings.HasPrefix(h, "h2:") || h == tokenhash.Sum(plain) {
 			t.Fatalf("hash %q not peppered", h)
 		}
 		if _, ok := r.backup.codes[userA+"|"+h]; !ok {
@@ -134,7 +136,7 @@ func TestBackupCodes_ShortPepperRejected(t *testing.T) {
 func TestBackupCodes_LegacyStillValidatesWithPepperAndIsSingleUse(t *testing.T) {
 	t.Parallel()
 	r := newRig(Config{BackupCodePepper: testPepper}, totpUser(userA))
-	if err := r.backup.SaveBackupCodes(ctx, userA, []string{HashToken("ABCD2345")}); err != nil {
+	if err := r.backup.SaveBackupCodes(ctx, userA, []string{tokenhash.Sum("ABCD2345")}); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.svc.ValidateBackupCode(ctx, userA, "abcd-2345"); err != nil {

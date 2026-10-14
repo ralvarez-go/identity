@@ -5,7 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 
-	"github.com/ralvarezdev/identity/auth"
+	"github.com/ralvarezdev/identity/tokenhash"
 )
 
 const (
@@ -39,14 +39,7 @@ func GenerateToken(prefix string) (raw, hash string, err error) {
 	}
 	raw = prefix + hex.EncodeToString(buf)
 
-	return raw, HashToken(raw), nil
-}
-
-// HashToken returns the SHA-256 hex digest of a raw token, for storing or
-// looking it up without ever persisting the raw value. It hashes the whole
-// string, so tokens issued under any prefix verify identically.
-func HashToken(raw string) string {
-	return auth.HashToken(raw)
+	return raw, tokenhash.Sum(raw), nil
 }
 
 // DisplayPrefix returns the display-only leading slice of a raw token, stored

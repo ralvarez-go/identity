@@ -14,6 +14,7 @@ import (
 	gojwt "github.com/golang-jwt/jwt/v5"
 
 	"github.com/ralvarezdev/identity/auth"
+	"github.com/ralvarezdev/identity/tokenhash"
 )
 
 // MinSecretLen is the shortest HS256 signing secret NewChecked accepts: the
@@ -116,7 +117,7 @@ func (i *Issuer) IssueAccess(_ context.Context, subject string, claims auth.Clai
 		ID:        id.String(),
 		UserID:    claims.UserID,
 		Raw:       raw,
-		Hash:      auth.HashToken(raw),
+		Hash:      tokenhash.Sum(raw),
 		ExpiresAt: exp,
 	}, nil
 }
@@ -169,7 +170,7 @@ func (i *Issuer) IssueRefresh(_ context.Context, userID string, device auth.Devi
 		ID:        id.String(),
 		UserID:    userID,
 		Raw:       raw,
-		Hash:      auth.HashToken(raw),
+		Hash:      tokenhash.Sum(raw),
 		UserAgent: device.UserAgent,
 		IP:        device.IP,
 		CreatedAt: time.Now(),

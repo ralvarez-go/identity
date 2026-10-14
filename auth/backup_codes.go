@@ -7,6 +7,8 @@ import (
 	"encoding/hex"
 	"fmt"
 	"strings"
+
+	"github.com/ralvarezdev/identity/tokenhash"
 )
 
 // Backup-code generation and hashing parameters.
@@ -80,7 +82,7 @@ func (s *Service) checkBackupPepper() error {
 // pepper with the "h2:" marker when configured, plain SHA-256 otherwise.
 func (s *Service) hashBackupCode(normalized string) string {
 	if len(s.cfg.BackupCodePepper) == 0 {
-		return HashToken(normalized)
+		return tokenhash.Sum(normalized)
 	}
 	mac := hmac.New(sha256.New, s.cfg.BackupCodePepper)
 	mac.Write([]byte(normalized))

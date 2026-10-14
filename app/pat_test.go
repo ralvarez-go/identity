@@ -9,6 +9,7 @@ import (
 
 	"github.com/ralvarezdev/identity/auth"
 	"github.com/ralvarezdev/identity/pat"
+	"github.com/ralvarezdev/identity/tokenhash"
 	"github.com/ralvarezdev/identity/user"
 )
 
@@ -154,7 +155,7 @@ func TestCreatePAT_ReturnsRawOnceAndStoresOnlyHash(t *testing.T) {
 	if !strings.HasPrefix(created.Raw, "tpat_") {
 		t.Errorf("Raw = %q, want tpat_ prefix from Config.PATPrefix", created.Raw)
 	}
-	stored, ok := repo.byHash[pat.HashToken(created.Raw)]
+	stored, ok := repo.byHash[tokenhash.Sum(created.Raw)]
 	if !ok {
 		t.Fatal("token not stored under HashToken(raw)")
 	}
@@ -479,7 +480,7 @@ func TestSuspendAccount_RevokesPATs(t *testing.T) {
 	if err := a.SuspendAccount(context.Background(), ownerID); err != nil {
 		t.Fatalf("SuspendAccount: %v", err)
 	}
-	if got := repo.byHash[pat.HashToken(created.Raw)]; got.RevokedAt == nil {
+	if got := repo.byHash[tokenhash.Sum(created.Raw)]; got.RevokedAt == nil {
 		t.Error("suspending an account left its PAT active")
 	}
 }
@@ -494,7 +495,7 @@ func TestRevokeAllCredentials_OnlyThatUsersPATs(t *testing.T) {
 	if err := a.revokeAllCredentials(context.Background(), ownerID); err != nil {
 		t.Fatalf("revokeAllCredentials: %v", err)
 	}
-	if repo.byHash[pat.HashToken(mine.Raw)].RevokedAt == nil {
+	if repo.byHash[tokenhash.Sum(mine.Raw)].RevokedAt == nil {
 		t.Error("owner's PAT not revoked")
 	}
 	if repo.byHash["other"].RevokedAt != nil {

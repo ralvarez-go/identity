@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/ralvarezdev/identity/tokenhash"
 )
 
 const (
@@ -97,9 +99,9 @@ func (f *fakeBackup) MarkBackupCodeUsed(context.Context, string) error { return 
 func sessionFixture() (*Service, *fakeRefresh, *fakeAccess) {
 	exp := time.Now().Add(time.Hour)
 	rf := &fakeRefresh{tokens: map[string]RefreshToken{
-		HashToken("raw-1"): {ID: "s1", UserID: userA, ExpiresAt: exp},
-		HashToken("raw-2"): {ID: "s2", UserID: userA, ExpiresAt: exp},
-		HashToken("raw-3"): {ID: "s3", UserID: userB, ExpiresAt: exp},
+		tokenhash.Sum("raw-1"): {ID: "s1", UserID: userA, ExpiresAt: exp},
+		tokenhash.Sum("raw-2"): {ID: "s2", UserID: userA, ExpiresAt: exp},
+		tokenhash.Sum("raw-3"): {ID: "s3", UserID: userB, ExpiresAt: exp},
 	}}
 	ac := &fakeAccess{}
 	return &Service{refresh: rf, access: ac}, rf, ac
@@ -113,14 +115,6 @@ func currentIDs(sessions []Session) []string {
 		}
 	}
 	return out
-}
-
-func TestHashToken_KnownVector(t *testing.T) {
-	t.Parallel()
-	const want = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" // SHA-256("abc")
-	if got := HashToken("abc"); got != want {
-		t.Errorf("HashToken(abc) = %s, want %s", got, want)
-	}
 }
 
 func TestListSessions_MarksCurrentFromRawToken(t *testing.T) {
@@ -145,7 +139,7 @@ func TestListSessions_NoCurrentWhenTokenUnusable(t *testing.T) {
 		"empty":                   "",
 		"unknown":                 "nope",
 		"other user":              "raw-3",
-		"a hash, not a raw token": HashToken("raw-1"),
+		"a hash, not a raw token": tokenhash.Sum("raw-1"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -204,7 +198,7 @@ func TestLogoutOthers_IgnoresRevokedOrExpiredCurrent(t *testing.T) {
 	t.Parallel()
 	svc, rf, _ := sessionFixture()
 	now := time.Now()
-	h := HashToken("raw-1")
+	h := tokenhash.Sum("raw-1")
 	tok := rf.tokens[h]
 	tok.RevokedAt = &now
 	rf.tokens[h] = tok

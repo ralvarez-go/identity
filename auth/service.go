@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 	"uuid"
+
+	"github.com/ralvarezdev/identity/tokenhash"
 )
 
 // Result is returned by Authenticate. When NeedsTwoFA is true, Pair is
@@ -679,7 +681,7 @@ func (s *Service) ValidateAccess(ctx context.Context, raw string) (Claims, error
 // ErrTokenRevoked and leaves the user's other sessions alone. The account is
 // re-checked, so disabled or unverified users get ErrUserInactive.
 func (s *Service) Refresh(ctx context.Context, rawRefresh string, device DeviceInfo) (TokenPair, error) {
-	oldHash := HashToken(rawRefresh)
+	oldHash := tokenhash.Sum(rawRefresh)
 
 	old, err := s.refresh.FindRefreshTokenByHash(ctx, oldHash)
 	if err != nil {
@@ -791,7 +793,7 @@ func (s *Service) Logout(ctx context.Context, accessTokenID, rawRefreshToken str
 	if revokeErr := s.access.RevokeAccessToken(ctx, accessTokenID); revokeErr != nil {
 		return fmt.Errorf("auth: revoke access token: %w", revokeErr)
 	}
-	refreshHash := HashToken(rawRefreshToken)
+	refreshHash := tokenhash.Sum(rawRefreshToken)
 	rt, findErr := s.refresh.FindRefreshTokenByHash(ctx, refreshHash)
 	if findErr != nil {
 		if errors.Is(findErr, ErrNotFound) {
@@ -877,7 +879,7 @@ func (s *Service) currentSessionID(ctx context.Context, userID, rawRefresh strin
 	if rawRefresh == "" {
 		return "", nil
 	}
-	rt, err := s.refresh.FindRefreshTokenByHash(ctx, HashToken(rawRefresh))
+	rt, err := s.refresh.FindRefreshTokenByHash(ctx, tokenhash.Sum(rawRefresh))
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			return "", nil
@@ -957,7 +959,7 @@ func (s *Service) IssueOTT(ctx context.Context, userID string, kind OTTKind, ttl
 		UserID:    userID,
 		Kind:      kind,
 		Raw:       raw,
-		Hash:      HashToken(raw),
+		Hash:      tokenhash.Sum(raw),
 		ExpiresAt: time.Now().Add(ttl),
 	}
 	if err := s.otts.SaveOTT(ctx, t); err != nil {
@@ -982,7 +984,7 @@ func (s *Service) RevokeOTTs(ctx context.Context, userID string, kind OTTKind) e
 
 // ConsumeOTT implements Authenticator.
 func (s *Service) ConsumeOTT(ctx context.Context, raw string, kind OTTKind) (string, error) {
-	t, err := s.otts.FindOTTByHash(ctx, HashToken(raw), kind)
+	t, err := s.otts.FindOTTByHash(ctx, tokenhash.Sum(raw), kind)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			return "", ErrTokenInvalid
@@ -1098,7 +1100,7 @@ func (s *Service) findBackupCode(ctx context.Context, userID, code string) (Back
 		forms = append(forms, code)
 	}
 	for _, form := range forms {
-		bc, err := s.backup.FindBackupCodeByHash(ctx, userID, HashToken(form))
+		bc, err := s.backup.FindBackupCodeByHash(ctx, userID, tokenhash.Sum(form))
 		if err == nil {
 			return bc, nil
 		}

@@ -4,6 +4,8 @@ import (
 	"context"
 	"regexp"
 	"testing"
+
+	"github.com/ralvarezdev/identity/tokenhash"
 )
 
 var newBackupCodeRE = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$`)
@@ -29,7 +31,7 @@ func TestValidateBackupCode_LegacyEightCharStillWorks(t *testing.T) {
 	t.Parallel()
 	r := newRig(Config{}, totpUser(userA))
 	ctx := context.Background()
-	if err := r.backup.SaveBackupCodes(ctx, userA, []string{HashToken("ABCD2345")}); err != nil {
+	if err := r.backup.SaveBackupCodes(ctx, userA, []string{tokenhash.Sum("ABCD2345")}); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.svc.ValidateBackupCode(ctx, userA, "abcd-2345"); err != nil {

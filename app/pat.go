@@ -10,6 +10,7 @@ import (
 
 	"github.com/ralvarezdev/identity/auth"
 	"github.com/ralvarezdev/identity/pat"
+	"github.com/ralvarezdev/identity/tokenhash"
 	"github.com/ralvarezdev/identity/user"
 )
 
@@ -163,7 +164,7 @@ func (a *App) AuthenticatePAT(ctx context.Context, raw string) (auth.Claims, err
 		return auth.Claims{}, pat.ErrNotFound
 	}
 
-	rec, err := a.cfg.PATs.GetByHash(ctx, pat.HashToken(raw))
+	rec, err := a.cfg.PATs.GetByHash(ctx, tokenhash.Sum(raw))
 	if err != nil {
 		return auth.Claims{}, fmt.Errorf("app: authenticate pat: %w", err)
 	}
