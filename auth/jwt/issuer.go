@@ -13,8 +13,8 @@ import (
 
 	gojwt "github.com/golang-jwt/jwt/v5"
 
-	"github.com/ralvarezdev/identity/auth"
-	"github.com/ralvarezdev/identity/tokenhash"
+	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/tokenhash"
 )
 
 // MinSecretLen is the shortest HS256 signing secret NewChecked accepts: the

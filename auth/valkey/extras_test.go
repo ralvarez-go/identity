@@ -7,7 +7,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ralvarezdev/identity/auth"
+	"github.com/ralvarezdev/identity/v2/auth"
 )
 
 func ttlOf(t *testing.T, key string) int64 {

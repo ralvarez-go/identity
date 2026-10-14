@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/ralvarezdev/identity/user"
+	"github.com/ralvarezdev/identity/v2/user"
 )
 
 // FindUserByEmail returns the active account matching emailAddr. Returns

@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ralvarezdev/identity/internal/testhelper"
+	"github.com/ralvarezdev/identity/v2/internal/testhelper"
 )
 
 // testPool is shared by every test in this package: TestMain starts one

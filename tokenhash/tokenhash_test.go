@@ -3,7 +3,7 @@ package tokenhash_test
 import (
 	"testing"
 
-	"github.com/ralvarezdev/identity/tokenhash"
+	"github.com/ralvarezdev/identity/v2/tokenhash"
 )
 
 func TestSum_KnownVector(t *testing.T) {

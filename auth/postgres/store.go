@@ -22,8 +22,8 @@ import (
 	"github.com/ralvarezdev/pgkit"
 	"github.com/ralvarezdev/pgkit/pgerr"
 
-	"github.com/ralvarezdev/identity/auth"
-	adb "github.com/ralvarezdev/identity/auth/postgres/db"
+	"github.com/ralvarezdev/identity/v2/auth"
+	adb "github.com/ralvarezdev/identity/v2/auth/postgres/db"
 )
 
 // Store implements AccessTokenStore, RefreshTokenStore, OTTStore,

@@ -1,7 +1,7 @@
 package identity
 
 import (
-	"github.com/ralvarezdev/identity/auth"
+	"github.com/ralvarezdev/identity/v2/auth"
 )
 
 // Compile-time proof that AuthStore is exactly the union of the eight ports.

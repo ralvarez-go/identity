@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ralvarezdev/identity/auth"
-	"github.com/ralvarezdev/identity/internal/testhelper"
+	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/internal/testhelper"
 )
 
 func TestThrottle_LocksOutAtTheThresholdAndResets(t *testing.T) {

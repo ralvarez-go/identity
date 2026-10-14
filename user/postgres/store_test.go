@@ -9,9 +9,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/ralvarezdev/identity/internal/testhelper"
-	"github.com/ralvarezdev/identity/user"
-	udb "github.com/ralvarezdev/identity/user/postgres/db"
+	"github.com/ralvarezdev/identity/v2/internal/testhelper"
+	"github.com/ralvarezdev/identity/v2/user"
+	udb "github.com/ralvarezdev/identity/v2/user/postgres/db"
 )
 
 // newTestStore returns a Store bound to a per-test transaction that is rolled

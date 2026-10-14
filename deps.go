@@ -6,8 +6,8 @@ import (
 
 	"github.com/ralvarezdev/email"
 
-	"github.com/ralvarezdev/identity/auth"
-	"github.com/ralvarezdev/identity/user"
+	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/user"
 )
 
 // ErrMissingDependency is returned by NewFromDeps when a required dependency

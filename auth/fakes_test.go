@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ralvarezdev/identity/tokenhash"
+	"github.com/ralvarezdev/identity/v2/tokenhash"
 )
 
 const validTOTP = "123456"

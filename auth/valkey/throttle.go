@@ -8,7 +8,7 @@ import (
 
 	"github.com/valkey-io/valkey-go"
 
-	"github.com/ralvarezdev/identity/auth"
+	"github.com/ralvarezdev/identity/v2/auth"
 )
 
 const throttleKeyPrefix = "throttle:"

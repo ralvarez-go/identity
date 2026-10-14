@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/ralvarezdev/identity/internal/testhelper"
+	"github.com/ralvarezdev/identity/v2/internal/testhelper"
 )
 
 func setupCredentialTestDB(t *testing.T) pgx.Tx { //nolint:ireturn // pgx exposes no concrete Tx type

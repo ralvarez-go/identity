@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/ralvarezdev/identity/auth"
-	"github.com/ralvarezdev/identity/user"
+	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/user"
 )
 
 // Login validates credentials and returns either a TokenPair (no 2FA) or an

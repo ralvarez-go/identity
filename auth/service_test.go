@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ralvarezdev/identity/tokenhash"
+	"github.com/ralvarezdev/identity/v2/tokenhash"
 )
 
 const (

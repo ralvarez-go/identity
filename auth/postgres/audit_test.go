@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ralvarezdev/identity/auth"
+	"github.com/ralvarezdev/identity/v2/auth"
 )
 
 func TestAudit_RecordsAndListsNewestFirst(t *testing.T) {

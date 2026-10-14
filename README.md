@@ -34,17 +34,17 @@ snippet below assumes `pool` (`*pgxpool.Pool`), `vk` (`valkey.Client`) and
 import (
     "golang.org/x/crypto/bcrypt"
 
-    "github.com/ralvarezdev/identity/app"
-    "github.com/ralvarezdev/identity/auth"
-    authvalkey "github.com/ralvarezdev/identity/auth/valkey"
-    authjwt "github.com/ralvarezdev/identity/auth/jwt"
-    "github.com/ralvarezdev/identity/auth/password"
-    authpg "github.com/ralvarezdev/identity/auth/postgres"
-    authtotp "github.com/ralvarezdev/identity/auth/totp"
-    authwebauthn "github.com/ralvarezdev/identity/auth/webauthn"
-    "github.com/ralvarezdev/identity/migrate"
-    "github.com/ralvarezdev/identity/user"
-    userpg "github.com/ralvarezdev/identity/user/postgres"
+    "github.com/ralvarezdev/identity/v2/app"
+    "github.com/ralvarezdev/identity/v2/auth"
+    authvalkey "github.com/ralvarezdev/identity/v2/auth/valkey"
+    authjwt "github.com/ralvarezdev/identity/v2/auth/jwt"
+    "github.com/ralvarezdev/identity/v2/auth/password"
+    authpg "github.com/ralvarezdev/identity/v2/auth/postgres"
+    authtotp "github.com/ralvarezdev/identity/v2/auth/totp"
+    authwebauthn "github.com/ralvarezdev/identity/v2/auth/webauthn"
+    "github.com/ralvarezdev/identity/v2/migrate"
+    "github.com/ralvarezdev/identity/v2/user"
+    userpg "github.com/ralvarezdev/identity/v2/user/postgres"
 )
 
 // Apply identity's schema first (see identity/migrate), then wire the ports.

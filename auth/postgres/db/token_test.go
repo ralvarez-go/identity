@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/ralvarezdev/identity/internal/testhelper"
+	"github.com/ralvarezdev/identity/v2/internal/testhelper"
 )
 
 func setupTokenTestDB(t *testing.T) pgx.Tx { //nolint:ireturn // pgx exposes no concrete Tx type

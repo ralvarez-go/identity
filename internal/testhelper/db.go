@@ -13,7 +13,7 @@ import (
 
 	"github.com/ralvarezdev/pgkit/pgtest"
 
-	"github.com/ralvarezdev/identity/migrate"
+	"github.com/ralvarezdev/identity/v2/migrate"
 )
 
 const (

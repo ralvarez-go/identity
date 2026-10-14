@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/ralvarezdev/identity/auth"
+	"github.com/ralvarezdev/identity/v2/auth"
 )
 
 // GenerateTOTP generates a new TOTP key and backup codes for userID.

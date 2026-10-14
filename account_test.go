@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ralvarezdev/identity/auth"
-	"github.com/ralvarezdev/identity/user"
+	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/user"
 )
 
 // acctUsers is an in-memory user.UserService for the account/login paths.

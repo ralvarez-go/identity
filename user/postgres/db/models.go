@@ -9,8 +9,8 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/ralvarezdev/identity/auth"
-	"github.com/ralvarezdev/identity/user"
+	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/user"
 )
 
 type OttKind string

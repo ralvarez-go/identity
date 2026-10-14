@@ -7,8 +7,8 @@ import (
 
 	"github.com/pressly/goose/v3"
 
-	"github.com/ralvarezdev/identity/internal/testhelper"
-	"github.com/ralvarezdev/identity/migrate"
+	"github.com/ralvarezdev/identity/v2/internal/testhelper"
+	"github.com/ralvarezdev/identity/v2/migrate"
 )
 
 func setupRawDB(t *testing.T) *sql.DB {

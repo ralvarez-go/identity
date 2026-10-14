@@ -8,7 +8,7 @@ package db
 import (
 	"context"
 
-	"github.com/ralvarezdev/identity/auth"
+	"github.com/ralvarezdev/identity/v2/auth"
 )
 
 const revokeOTTsByUser = `-- name: RevokeOTTsByUser :exec

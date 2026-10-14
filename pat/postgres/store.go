@@ -12,8 +12,8 @@ import (
 
 	"github.com/ralvarezdev/pgkit"
 
-	"github.com/ralvarezdev/identity/pat"
-	patdb "github.com/ralvarezdev/identity/pat/postgres/db"
+	"github.com/ralvarezdev/identity/v2/pat"
+	patdb "github.com/ralvarezdev/identity/v2/pat/postgres/db"
 )
 
 var _ pat.Repository = (*Store)(nil)

@@ -24,7 +24,7 @@ import (
 
 	pgmigrate "github.com/ralvarezdev/pgkit/migrate"
 
-	"github.com/ralvarezdev/identity/migrations"
+	"github.com/ralvarezdev/identity/v2/migrations"
 )
 
 // Dialect is the database dialect identity's migrations target.

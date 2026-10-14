@@ -8,9 +8,9 @@ import (
 
 	"github.com/ralvarezdev/email"
 
-	"github.com/ralvarezdev/identity/auth"
-	"github.com/ralvarezdev/identity/pat"
-	"github.com/ralvarezdev/identity/user"
+	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/pat"
+	"github.com/ralvarezdev/identity/v2/user"
 )
 
 // Config holds all timing/policy parameters for the application layer and

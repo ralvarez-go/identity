@@ -8,7 +8,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ralvarezdev/identity/tokenhash"
+	"github.com/ralvarezdev/identity/v2/tokenhash"
 )
 
 // Result is returned by Authenticate. When NeedsTwoFA is true, Pair is

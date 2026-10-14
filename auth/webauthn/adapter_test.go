@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ralvarezdev/identity/auth"
+	"github.com/ralvarezdev/identity/v2/auth"
 )
 
 var goodID = base64.RawURLEncoding.EncodeToString([]byte("credential-id"))
