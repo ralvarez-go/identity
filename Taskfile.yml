@@ -139,16 +139,12 @@ tasks:
 
   # Code Quality Tasks
   check:
-    desc: Run core checks (fmt, vet, lint) - minimum quality gate
+    aliases: [quality]
+    desc: Comprehensive quality suite (fmt, vet, lint, types, modern, doccheck, align, scan)
     cmds:
       - task: fmt
       - task: vet
       - task: lint
-
-  quality:
-    desc: Comprehensive quality suite (check + type safety + modernization + docs)
-    cmds:
-      - task: check
       - task: lint:types
       - task: lint:modern
       - task: lint:doccheck
@@ -178,7 +174,8 @@ tasks:
       - task: scan:secrets
 
   # Module Management
-  mod:tidy:
+  tidy:
+    aliases: [mod:tidy]
     desc: Tidy Go dependencies
     cmds:
       - go mod tidy
@@ -281,7 +278,7 @@ tasks:
   release:
     desc: Release workflow (full quality suite + coverage + build)
     cmds:
-      - task: quality
+      - task: check
       - task: test:coverage
       - task: build
 
