@@ -36,7 +36,7 @@ import (
 
     "github.com/ralvarezdev/identity/app"
     "github.com/ralvarezdev/identity/auth"
-    authvalkey "github.com/ralvarezdev/identity/auth/cache/valkey"
+    authvalkey "github.com/ralvarezdev/identity/auth/valkey"
     authjwt "github.com/ralvarezdev/identity/auth/jwt"
     "github.com/ralvarezdev/identity/auth/password"
     authpg "github.com/ralvarezdev/identity/auth/postgres"
