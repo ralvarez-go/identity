@@ -1,4 +1,4 @@
-package app
+package identity
 
 import (
 	"context"
@@ -35,7 +35,7 @@ type CreatedPAT struct {
 // Returns pat.ErrInvalidName for a blank name and pat.ErrInvalidExpiry for a
 // non-future expiry. When Config.PATMaxTTL is positive a nil expiry, or one
 // beyond now+PATMaxTTL, yields ErrPATTTLExceeded.
-func (a *App) CreatePAT(ctx context.Context, userID, name string, expiresAt *time.Time) (CreatedPAT, error) {
+func (a *Service) CreatePAT(ctx context.Context, userID, name string, expiresAt *time.Time) (CreatedPAT, error) {
 	if a.cfg.PATs == nil {
 		return CreatedPAT{}, ErrPATsNotConfigured
 	}
@@ -71,7 +71,7 @@ func (a *App) CreatePAT(ctx context.Context, userID, name string, expiresAt *tim
 }
 
 // patTouchDue reports whether rec's last_used_at is stale enough to refresh.
-func (a *App) patTouchDue(rec pat.PersonalAccessToken, now time.Time) bool {
+func (a *Service) patTouchDue(rec pat.PersonalAccessToken, now time.Time) bool {
 	if rec.LastUsedAt == nil || a.cfg.PATTouchInterval < 0 {
 		return true
 	}
@@ -83,7 +83,7 @@ func (a *App) patTouchDue(rec pat.PersonalAccessToken, now time.Time) bool {
 // access tokens. Every "log this user out everywhere" path goes through it, so
 // a password change, reset, suspension or deletion cannot leave a long-lived
 // PAT behind.
-func (a *App) revokeAllCredentials(ctx context.Context, userID string) error {
+func (a *Service) revokeAllCredentials(ctx context.Context, userID string) error {
 	if err := a.authn.LogoutAll(ctx, userID); err != nil {
 		return err //nolint:wrapcheck // callers wrap with their own operation context
 	}
@@ -99,7 +99,7 @@ func (a *App) revokeAllCredentials(ctx context.Context, userID string) error {
 // revokeOtherCredentials is revokeAllCredentials except the session behind
 // currentRefreshToken survives (see auth.OtherSessionTerminator).
 // Personal access tokens are still all revoked: they have no session to keep.
-func (a *App) revokeOtherCredentials(ctx context.Context, userID, currentRefreshToken string) error {
+func (a *Service) revokeOtherCredentials(ctx context.Context, userID, currentRefreshToken string) error {
 	if terminator, ok := a.authn.(auth.OtherSessionTerminator); ok {
 		if err := terminator.LogoutOthers(ctx, userID, currentRefreshToken); err != nil {
 			return err //nolint:wrapcheck // callers wrap with their own operation context
@@ -118,7 +118,7 @@ func (a *App) revokeOtherCredentials(ctx context.Context, userID, currentRefresh
 
 // ListPATs returns userID's non-revoked personal access tokens, newest first.
 // Records carry only the hash and display prefix, never the raw token.
-func (a *App) ListPATs(ctx context.Context, userID string) ([]pat.PersonalAccessToken, error) {
+func (a *Service) ListPATs(ctx context.Context, userID string) ([]pat.PersonalAccessToken, error) {
 	if a.cfg.PATs == nil {
 		return nil, ErrPATsNotConfigured
 	}
@@ -132,7 +132,7 @@ func (a *App) ListPATs(ctx context.Context, userID string) ([]pat.PersonalAccess
 // RevokePAT revokes the PAT with the given id, scoped to userID so a caller can
 // only revoke their own tokens. Returns pat.ErrNotFound when the id is
 // malformed, unknown, owned by someone else, or already revoked.
-func (a *App) RevokePAT(ctx context.Context, id, userID string) error {
+func (a *Service) RevokePAT(ctx context.Context, id, userID string) error {
 	if a.cfg.PATs == nil {
 		return ErrPATsNotConfigured
 	}
@@ -156,7 +156,7 @@ func (a *App) RevokePAT(ctx context.Context, id, userID string) error {
 // relies on SuspendAccount revoking sessions, PATs are not touched by
 // LogoutAll — so the owner's status is checked here on every call and only an
 // active account authenticates.
-func (a *App) AuthenticatePAT(ctx context.Context, raw string) (auth.Claims, error) {
+func (a *Service) AuthenticatePAT(ctx context.Context, raw string) (auth.Claims, error) {
 	if a.cfg.PATs == nil {
 		return auth.Claims{}, ErrPATsNotConfigured
 	}

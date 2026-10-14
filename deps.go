@@ -1,4 +1,4 @@
-package app
+package identity
 
 import (
 	"errors"
@@ -54,7 +54,7 @@ type Deps struct {
 // interface field (for example a nil *postgres.Store assigned to Store) is a
 // non-nil interface and passes validation, then panics on first use. Make sure
 // every constructor succeeded before filling Deps.
-func NewFromDeps(d Deps) (*App, error) {
+func NewFromDeps(d Deps) (*Service, error) {
 	if err := d.validate(); err != nil {
 		return nil, err
 	}

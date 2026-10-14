@@ -1,4 +1,4 @@
-package app
+package identity
 
 import (
 	"context"
@@ -11,7 +11,10 @@ import (
 // BeginWebAuthnRegistration starts an enrollment ceremony for an
 // already-authenticated userID, using the account's email/name to populate
 // the platform authenticator's prompt.
-func (a *App) BeginWebAuthnRegistration(ctx context.Context, userID string) ([]byte, auth.RegistrationCeremony, error) {
+func (a *Service) BeginWebAuthnRegistration(
+	ctx context.Context,
+	userID string,
+) ([]byte, auth.RegistrationCeremony, error) {
 	u, err := a.users.GetByID(ctx, userID)
 	if err != nil {
 		return nil, auth.RegistrationCeremony{}, fmt.Errorf("app: begin webauthn registration: get user: %w", err)
@@ -28,7 +31,7 @@ func (a *App) BeginWebAuthnRegistration(ctx context.Context, userID string) ([]b
 //
 // Deprecated: use FinishWebAuthnRegistrationFor, which also checks that the
 // ceremony belongs to the authenticated user.
-func (a *App) FinishWebAuthnRegistration(
+func (a *Service) FinishWebAuthnRegistration(
 	ctx context.Context,
 	ceremony auth.RegistrationCeremony,
 	attestationResponse []byte,
@@ -44,7 +47,7 @@ func (a *App) FinishWebAuthnRegistration(
 // empty userID) yields auth.ErrCeremonyUserMismatch. It returns
 // auth.ErrUnsupported when the configured authenticator predates the
 // user-bound API.
-func (a *App) FinishWebAuthnRegistrationFor(
+func (a *Service) FinishWebAuthnRegistrationFor(
 	ctx context.Context,
 	userID string,
 	ceremony auth.RegistrationCeremony,
@@ -62,7 +65,7 @@ func (a *App) FinishWebAuthnRegistrationFor(
 
 // ListWebAuthnCredentials returns every credential registered for userID, for
 // account-settings display.
-func (a *App) ListWebAuthnCredentials(ctx context.Context, userID string) ([]auth.Credential, error) {
+func (a *Service) ListWebAuthnCredentials(ctx context.Context, userID string) ([]auth.Credential, error) {
 	creds, err := a.authn.ListWebAuthnCredentials(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("app: list webauthn credentials: %w", err)
@@ -71,7 +74,7 @@ func (a *App) ListWebAuthnCredentials(ctx context.Context, userID string) ([]aut
 }
 
 // DeleteWebAuthnCredential removes one of userID's registered credentials.
-func (a *App) DeleteWebAuthnCredential(ctx context.Context, userID, credentialID string) error {
+func (a *Service) DeleteWebAuthnCredential(ctx context.Context, userID, credentialID string) error {
 	if err := a.authn.DeleteWebAuthnCredential(ctx, userID, credentialID); err != nil {
 		return fmt.Errorf("app: delete webauthn credential: %w", err)
 	}
@@ -81,7 +84,7 @@ func (a *App) DeleteWebAuthnCredential(ctx context.Context, userID, credentialID
 // BeginWebAuthnLogin starts a login ceremony for the account identified by
 // emailAddr. Returns auth.ErrInvalidCredentials when no account matches, and
 // auth.ErrCredentialNotFound when the account has no registered credentials.
-func (a *App) BeginWebAuthnLogin(ctx context.Context, emailAddr string) ([]byte, auth.LoginCeremony, error) {
+func (a *Service) BeginWebAuthnLogin(ctx context.Context, emailAddr string) ([]byte, auth.LoginCeremony, error) {
 	options, ceremony, err := a.authn.BeginWebAuthnLogin(ctx, emailAddr)
 	if err != nil {
 		return nil, auth.LoginCeremony{}, fmt.Errorf("app: begin webauthn login: %w", err)
@@ -95,7 +98,7 @@ func (a *App) BeginWebAuthnLogin(ctx context.Context, emailAddr string) ([]byte,
 //
 // Deprecated: use FinishWebAuthnLoginFor, which can check that the ceremony
 // belongs to the expected user.
-func (a *App) FinishWebAuthnLogin(
+func (a *Service) FinishWebAuthnLogin(
 	ctx context.Context,
 	ceremony auth.LoginCeremony,
 	assertionResponse []byte,
@@ -114,7 +117,7 @@ func (a *App) FinishWebAuthnLogin(
 // (usernameless) flows, which skips the comparison. It returns
 // auth.ErrUnsupported when the configured authenticator predates the
 // user-bound API.
-func (a *App) FinishWebAuthnLoginFor(
+func (a *Service) FinishWebAuthnLoginFor(
 	ctx context.Context,
 	expectedUserID string,
 	ceremony auth.LoginCeremony,

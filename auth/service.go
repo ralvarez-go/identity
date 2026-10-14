@@ -345,7 +345,7 @@ type MultiFactorAuth interface {
 // session management, MFA, credential helpers, and permission resolution.
 //
 // This is a full-surface facade over the auth package's driven ports —
-// app.App is its one in-repo consumer and genuinely needs all of it. Callers
+// identity.Service is its one in-repo consumer and genuinely needs all of it. Callers
 // that only need a slice of this surface (e.g. an HTTP middleware that only
 // validates access tokens) should depend on the narrower interface above
 // that covers exactly what they call, not on Authenticator itself.

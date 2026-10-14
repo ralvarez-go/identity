@@ -1,7 +1,4 @@
-// Package acl provides the anti-corruption layer between the auth and user
-// bounded contexts. auth declares auth.UserLookup; this package adapts
-// user.UserService to satisfy that port without auth importing user.
-package acl
+package identity
 
 import (
 	"context"
@@ -12,35 +9,38 @@ import (
 	"github.com/ralvarezdev/identity/user"
 )
 
-type UserLookupAdapter struct {
+// userLookup is the anti-corruption adapter between the auth and user
+// contexts: auth declares auth.UserLookup, this adapts user.Accounts to it so
+// auth never imports user.
+type userLookup struct {
 	svc user.Accounts
 }
 
-// UserLookupFrom adapts a user.UserService to the auth.UserLookup port.
+// userLookupFrom adapts a user.Accounts to the auth.UserLookup port.
 // It translates user domain errors to auth domain errors and projects
 // user.User to the narrower auth.UserIdentity value object.
-func UserLookupFrom(svc user.Accounts) *UserLookupAdapter {
-	return &UserLookupAdapter{svc: svc}
+func userLookupFrom(svc user.Accounts) *userLookup {
+	return &userLookup{svc: svc}
 }
 
-func (a *UserLookupAdapter) FindByEmail(ctx context.Context, email string) (auth.UserIdentity, error) {
+func (a *userLookup) FindByEmail(ctx context.Context, email string) (auth.UserIdentity, error) {
 	u, err := a.svc.GetByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, user.ErrNotFound) {
 			return auth.UserIdentity{}, auth.ErrNotFound
 		}
-		return auth.UserIdentity{}, fmt.Errorf("acl: find by email: %w", err)
+		return auth.UserIdentity{}, fmt.Errorf("identity: find by email: %w", err)
 	}
 	return toIdentity(u), nil
 }
 
-func (a *UserLookupAdapter) FindByID(ctx context.Context, id string) (auth.UserIdentity, error) {
+func (a *userLookup) FindByID(ctx context.Context, id string) (auth.UserIdentity, error) {
 	u, err := a.svc.GetByID(ctx, id)
 	if err != nil {
 		if errors.Is(err, user.ErrNotFound) {
 			return auth.UserIdentity{}, auth.ErrNotFound
 		}
-		return auth.UserIdentity{}, fmt.Errorf("acl: find by id: %w", err)
+		return auth.UserIdentity{}, fmt.Errorf("identity: find by id: %w", err)
 	}
 	return toIdentity(u), nil
 }

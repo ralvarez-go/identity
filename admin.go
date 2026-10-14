@@ -1,4 +1,4 @@
-package app
+package identity
 
 import (
 	"context"
@@ -45,7 +45,7 @@ var ErrAdminAccountInactive = errors.New("app: ensure admin: existing account is
 // Call it before serving traffic (startup routine or one-off CLI command),
 // never on the request path; it is not safe against a concurrent Register of
 // the same address.
-func (a *App) EnsureAdmin(ctx context.Context, emailAddr, password string) error {
+func (a *Service) EnsureAdmin(ctx context.Context, emailAddr, password string) error {
 	u, err := a.users.GetByEmail(ctx, emailAddr)
 	if err == nil {
 		return a.repairAdmin(ctx, u, password)
@@ -86,7 +86,7 @@ func (a *App) EnsureAdmin(ctx context.Context, emailAddr, password string) error
 
 // repairAdmin completes the bootstrap for an account that already exists,
 // after proving the caller owns it with password.
-func (a *App) repairAdmin(ctx context.Context, u user.User, password string) error {
+func (a *Service) repairAdmin(ctx context.Context, u user.User, password string) error {
 	done, err := a.adminComplete(ctx, u)
 	if err != nil {
 		return fmt.Errorf("app: ensure admin: %w", err)
@@ -113,7 +113,7 @@ func (a *App) repairAdmin(ctx context.Context, u user.User, password string) err
 
 // adminComplete reports whether u needs no repair: it is not pending and
 // already holds the admin role (a suspended holder counts as complete).
-func (a *App) adminComplete(ctx context.Context, u user.User) (bool, error) {
+func (a *Service) adminComplete(ctx context.Context, u user.User) (bool, error) {
 	if u.Status == user.StatusPending {
 		return false, nil
 	}
@@ -129,7 +129,7 @@ func (a *App) adminComplete(ctx context.Context, u user.User) (bool, error) {
 
 // grantAdminRole creates the admin role when absent and assigns it to userID
 // unless the user already holds it, then drops the user's cached permissions.
-func (a *App) grantAdminRole(ctx context.Context, userID string) error {
+func (a *Service) grantAdminRole(ctx context.Context, userID string) error {
 	role, err := a.ensureRole(ctx, string(a.cfg.AdminRole), defaultAdminRoleName, nil)
 	if err != nil {
 		return fmt.Errorf("resolve role: %w", err)
@@ -156,7 +156,7 @@ func (a *App) grantAdminRole(ctx context.Context, userID string) error {
 // it does not yet exist. This makes EnsureAdmin and EnsureRole self-sufficient:
 // they no longer require the role to be pre-seeded, and work for custom codes.
 // A concurrent creation race resolves to the winning row via a re-fetch.
-func (a *App) ensureRole(ctx context.Context, code, name string, description *string) (auth.Role, error) {
+func (a *Service) ensureRole(ctx context.Context, code, name string, description *string) (auth.Role, error) {
 	role, err := a.roles.GetRoleByCode(ctx, code)
 	if err == nil {
 		return role, nil

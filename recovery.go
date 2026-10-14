@@ -1,4 +1,4 @@
-package app
+package identity
 
 import (
 	"context"
@@ -18,7 +18,7 @@ import (
 // oracle. Set Config.AsyncMail to move that work off the request path so both
 // cases cost one user lookup; delivery errors then go to Config.MailErrorHook. Issuing
 // a new token invalidates earlier unused reset tokens of the account.
-func (a *App) RequestPasswordReset(ctx context.Context, emailAddr string) error {
+func (a *Service) RequestPasswordReset(ctx context.Context, emailAddr string) error {
 	u, err := a.users.GetByEmail(ctx, emailAddr)
 	if err != nil {
 		if errors.Is(err, user.ErrNotFound) {
@@ -39,7 +39,7 @@ func (a *App) RequestPasswordReset(ctx context.Context, emailAddr string) error 
 
 // ResetPassword validates rawToken, sets newPassword as the account's
 // credential, and revokes all existing sessions.
-func (a *App) ResetPassword(ctx context.Context, rawToken, newPassword string) error {
+func (a *Service) ResetPassword(ctx context.Context, rawToken, newPassword string) error {
 	if err := a.authn.ValidatePasswordPolicy(newPassword); err != nil {
 		return fmt.Errorf("app: reset password: validate policy: %w", err)
 	}

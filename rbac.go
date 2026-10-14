@@ -1,4 +1,4 @@
-package app
+package identity
 
 import (
 	"context"
@@ -24,7 +24,7 @@ type RoleMemberCounter interface {
 
 // CreateRole creates a new role with the given code, name, and optional
 // description. Returns auth.ErrRoleCodeTaken when code is already in use.
-func (a *App) CreateRole(ctx context.Context, code, name string, description *string) (auth.Role, error) {
+func (a *Service) CreateRole(ctx context.Context, code, name string, description *string) (auth.Role, error) {
 	id := uuid.NewV7()
 	role, err := a.roles.CreateRole(ctx, auth.Role{
 		ID:          id.String(),
@@ -41,7 +41,7 @@ func (a *App) CreateRole(ctx context.Context, code, name string, description *st
 // UpdateRole updates a role's code, name, and description.
 // Returns auth.ErrRoleNotFound when the role does not exist.
 // Returns auth.ErrRoleCodeTaken when the new code conflicts.
-func (a *App) UpdateRole(ctx context.Context, role auth.Role) (auth.Role, error) {
+func (a *Service) UpdateRole(ctx context.Context, role auth.Role) (auth.Role, error) {
 	updated, err := a.roles.UpdateRole(ctx, role)
 	if err != nil {
 		return auth.Role{}, fmt.Errorf("app: update role: %w", err)
@@ -53,7 +53,7 @@ func (a *App) UpdateRole(ctx context.Context, role auth.Role) (auth.Role, error)
 //
 // With Config.ProtectLastAdmin, deleting the admin role while it still has
 // members returns ErrLastAdmin.
-func (a *App) DeleteRole(ctx context.Context, id, deletedBy string) error {
+func (a *Service) DeleteRole(ctx context.Context, id, deletedBy string) error {
 	if a.cfg.ProtectLastAdmin {
 		if err := a.guardAdminRoleDelete(ctx, id); err != nil {
 			return fmt.Errorf("app: delete role: %w", err)
@@ -66,7 +66,7 @@ func (a *App) DeleteRole(ctx context.Context, id, deletedBy string) error {
 }
 
 // GetRole retrieves a role by ID.
-func (a *App) GetRole(ctx context.Context, id string) (auth.Role, error) {
+func (a *Service) GetRole(ctx context.Context, id string) (auth.Role, error) {
 	role, err := a.roles.GetRoleByID(ctx, id)
 	if err != nil {
 		return auth.Role{}, fmt.Errorf("app: get role: %w", err)
@@ -75,7 +75,7 @@ func (a *App) GetRole(ctx context.Context, id string) (auth.Role, error) {
 }
 
 // GetRoleByCode retrieves a role by its human-readable code.
-func (a *App) GetRoleByCode(ctx context.Context, code string) (auth.Role, error) {
+func (a *Service) GetRoleByCode(ctx context.Context, code string) (auth.Role, error) {
 	role, err := a.roles.GetRoleByCode(ctx, code)
 	if err != nil {
 		return auth.Role{}, fmt.Errorf("app: get role by code: %w", err)
@@ -84,7 +84,7 @@ func (a *App) GetRoleByCode(ctx context.Context, code string) (auth.Role, error)
 }
 
 // ListRoles returns all non-deleted roles.
-func (a *App) ListRoles(ctx context.Context) ([]auth.Role, error) {
+func (a *Service) ListRoles(ctx context.Context) ([]auth.Role, error) {
 	roles, err := a.roles.ListRoles(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("app: list roles: %w", err)
@@ -94,7 +94,7 @@ func (a *App) ListRoles(ctx context.Context) ([]auth.Role, error) {
 
 // AssignRoleToUser grants roleID to userID and invalidates the user's
 // permission cache so the new permissions take effect immediately.
-func (a *App) AssignRoleToUser(ctx context.Context, userID, roleID, grantedBy string) error {
+func (a *Service) AssignRoleToUser(ctx context.Context, userID, roleID, grantedBy string) error {
 	if err := a.uroles.AssignRoleToUser(ctx, userID, roleID, grantedBy); err != nil {
 		return fmt.Errorf("app: assign role: %w", err)
 	}
@@ -107,7 +107,7 @@ func (a *App) AssignRoleToUser(ctx context.Context, userID, roleID, grantedBy st
 // RemoveRoleFromUser revokes roleID from userID and invalidates the cache.
 // With Config.ProtectLastAdmin, removing the admin role from its only remaining
 // member returns ErrLastAdmin.
-func (a *App) RemoveRoleFromUser(ctx context.Context, userID, roleID string) error {
+func (a *Service) RemoveRoleFromUser(ctx context.Context, userID, roleID string) error {
 	if a.cfg.ProtectLastAdmin {
 		if err := a.guardLastAdmin(ctx, userID, roleID); err != nil {
 			return fmt.Errorf("app: remove role: %w", err)
@@ -123,7 +123,7 @@ func (a *App) RemoveRoleFromUser(ctx context.Context, userID, roleID string) err
 }
 
 // ListUserRoles returns all roles currently assigned to userID.
-func (a *App) ListUserRoles(ctx context.Context, userID string) ([]auth.Role, error) {
+func (a *Service) ListUserRoles(ctx context.Context, userID string) ([]auth.Role, error) {
 	roles, err := a.uroles.ListRolesForUser(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("app: list user roles: %w", err)
@@ -132,7 +132,7 @@ func (a *App) ListUserRoles(ctx context.Context, userID string) ([]auth.Role, er
 }
 
 // ListPermissions returns every permission record in the system.
-func (a *App) ListPermissions(ctx context.Context) ([]auth.Permission, error) {
+func (a *Service) ListPermissions(ctx context.Context) ([]auth.Permission, error) {
 	perms, err := a.perms.ListPermissions(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("app: list permissions: %w", err)
@@ -141,7 +141,7 @@ func (a *App) ListPermissions(ctx context.Context) ([]auth.Permission, error) {
 }
 
 // ListRolePermissions returns all permissions assigned to roleID.
-func (a *App) ListRolePermissions(ctx context.Context, roleID string) ([]auth.Permission, error) {
+func (a *Service) ListRolePermissions(ctx context.Context, roleID string) ([]auth.Permission, error) {
 	perms, err := a.perms.ListPermissionsForRole(ctx, roleID)
 	if err != nil {
 		return nil, fmt.Errorf("app: list role permissions: %w", err)
@@ -152,7 +152,7 @@ func (a *App) ListRolePermissions(ctx context.Context, roleID string) ([]auth.Pe
 // SetRolePermission grants permID to roleID. Idempotent (ON CONFLICT DO NOTHING).
 // Invalidating the cache for all affected users is not implemented here —
 // callers should pair this with a targeted cache invalidation or a full flush.
-func (a *App) SetRolePermission(ctx context.Context, roleID, permID string) error {
+func (a *Service) SetRolePermission(ctx context.Context, roleID, permID string) error {
 	if err := a.perms.SetRolePermission(ctx, roleID, permID); err != nil {
 		return fmt.Errorf("app: set role permission: %w", err)
 	}
@@ -160,7 +160,7 @@ func (a *App) SetRolePermission(ctx context.Context, roleID, permID string) erro
 }
 
 // RemoveRolePermission revokes permID from roleID.
-func (a *App) RemoveRolePermission(ctx context.Context, roleID, permID string) error {
+func (a *Service) RemoveRolePermission(ctx context.Context, roleID, permID string) error {
 	if err := a.perms.RemoveRolePermission(ctx, roleID, permID); err != nil {
 		return fmt.Errorf("app: remove role permission: %w", err)
 	}
@@ -169,7 +169,7 @@ func (a *App) RemoveRolePermission(ctx context.Context, roleID, permID string) e
 
 // guardLastAdmin returns ErrLastAdmin when roleID is the admin role, userID
 // holds it, and nobody else does.
-func (a *App) guardLastAdmin(ctx context.Context, userID, roleID string) error {
+func (a *Service) guardLastAdmin(ctx context.Context, userID, roleID string) error {
 	role, err := a.roles.GetRoleByID(ctx, roleID)
 	if err != nil {
 		return fmt.Errorf("get role: %w", err)
@@ -191,7 +191,7 @@ func (a *App) guardLastAdmin(ctx context.Context, userID, roleID string) error {
 	return nil
 }
 
-func (a *App) userHoldsRole(ctx context.Context, userID, roleID string) (bool, error) {
+func (a *Service) userHoldsRole(ctx context.Context, userID, roleID string) (bool, error) {
 	roles, err := a.uroles.ListRolesForUser(ctx, userID)
 	if err != nil {
 		return false, fmt.Errorf("list user roles: %w", err)
@@ -209,7 +209,7 @@ func (a *App) userHoldsRole(ctx context.Context, userID, roleID string) (bool, e
 // holds it. Inactive (pending/suspended) accounts are not protected and do not
 // count as remaining admins. The check is best-effort: another admin may be
 // removed between this read and the caller's write.
-func (a *App) guardLastActiveAdmin(ctx context.Context, u user.User) error {
+func (a *Service) guardLastActiveAdmin(ctx context.Context, u user.User) error {
 	if !a.cfg.ProtectLastAdmin || u.Status != user.StatusActive {
 		return nil
 	}
@@ -247,7 +247,7 @@ func (a *App) guardLastActiveAdmin(ctx context.Context, u user.User) error {
 
 // guardAdminRoleDelete returns ErrLastAdmin when roleID is the admin role and
 // still has members.
-func (a *App) guardAdminRoleDelete(ctx context.Context, roleID string) error {
+func (a *Service) guardAdminRoleDelete(ctx context.Context, roleID string) error {
 	role, err := a.roles.GetRoleByID(ctx, roleID)
 	if err != nil {
 		return fmt.Errorf("get role: %w", err)
@@ -268,7 +268,7 @@ func (a *App) guardAdminRoleDelete(ctx context.Context, roleID string) error {
 // roleMembersExcluding counts the users holding roleID other than exclude
 // ("" excludes nobody). With a RoleMemberCounter it is one query; otherwise it
 // pages through the active users and stops at the first member found.
-func (a *App) roleMembersExcluding(ctx context.Context, roleID, exclude string) (int, error) {
+func (a *Service) roleMembersExcluding(ctx context.Context, roleID, exclude string) (int, error) {
 	if counter, ok := a.uroles.(RoleMemberCounter); ok {
 		return a.countMembers(ctx, counter, roleID, exclude)
 	}
@@ -276,7 +276,7 @@ func (a *App) roleMembersExcluding(ctx context.Context, roleID, exclude string) 
 }
 
 // countMembers counts via the store's RoleMemberCounter.
-func (a *App) countMembers(ctx context.Context, counter RoleMemberCounter, roleID, exclude string) (int, error) {
+func (a *Service) countMembers(ctx context.Context, counter RoleMemberCounter, roleID, exclude string) (int, error) {
 	total, err := counter.CountUsersWithRole(ctx, roleID)
 	if err != nil {
 		return 0, fmt.Errorf("count role members: %w", err)
@@ -296,7 +296,7 @@ func (a *App) countMembers(ctx context.Context, counter RoleMemberCounter, roleI
 
 // scanMembers reports 1 when some active user other than exclude holds roleID,
 // else 0, paging through the user list.
-func (a *App) scanMembers(ctx context.Context, roleID, exclude string) (int, error) {
+func (a *Service) scanMembers(ctx context.Context, roleID, exclude string) (int, error) {
 	var cursor user.Cursor
 	for {
 		page, err := a.users.List(ctx, MaxUserPageSize, cursor)

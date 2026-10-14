@@ -1,5 +1,5 @@
 //nolint:contextcheck // seedUser is a test helper that owns its own context
-package app
+package identity
 
 import (
 	"context"

@@ -1,4 +1,4 @@
-package app
+package identity
 
 import (
 	"context"
@@ -15,7 +15,7 @@ import (
 // verification OTT, and sends a verification email.
 // Returns user.ErrEmailTaken when the address is already registered.
 // Returns auth.ErrPasswordTooShort when the password does not meet policy.
-func (a *App) Register(ctx context.Context, emailAddr, password, name string) error {
+func (a *Service) Register(ctx context.Context, emailAddr, password, name string) error {
 	if err := a.authn.ValidatePasswordPolicy(password); err != nil {
 		return fmt.Errorf("app: register: validate password: %w", err)
 	}
@@ -43,7 +43,7 @@ func (a *App) Register(ctx context.Context, emailAddr, password, name string) er
 }
 
 // VerifyEmail validates a verification OTT and marks the account as verified.
-func (a *App) VerifyEmail(ctx context.Context, rawToken string) error {
+func (a *Service) VerifyEmail(ctx context.Context, rawToken string) error {
 	userID, err := a.authn.ConsumeOTT(ctx, rawToken, auth.OTTEmailVerification)
 	if err != nil {
 		return fmt.Errorf("app: verify email: consume token: %w", err)
@@ -58,7 +58,7 @@ func (a *App) VerifyEmail(ctx context.Context, rawToken string) error {
 // ResendVerification re-issues a verification email. Silently succeeds when
 // the email does not match any pending account to avoid user enumeration. See
 // Config.AsyncMail for removing the remaining timing difference.
-func (a *App) ResendVerification(ctx context.Context, emailAddr string) error {
+func (a *Service) ResendVerification(ctx context.Context, emailAddr string) error {
 	u, err := a.users.GetByEmail(ctx, emailAddr)
 	if err != nil {
 		if errors.Is(err, user.ErrNotFound) {
@@ -83,7 +83,7 @@ func (a *App) ResendVerification(ctx context.Context, emailAddr string) error {
 // sendComposed builds a message via the configured EmailComposer and sends it.
 // Email addresses coming from the DB have already been validated by
 // user.NewEmail, so NewAddress errors here are internal.
-func (a *App) sendComposed(
+func (a *Service) sendComposed(
 	ctx context.Context,
 	toAddr, token string,
 	build func(email.Address, string) email.Message,

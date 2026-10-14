@@ -240,7 +240,7 @@ func (s *Store) RevokeOTTsByUser(ctx context.Context, userID string, kind auth.O
 }
 
 // CountUsersWithRole returns how many ACTIVE (status active, not soft-deleted)
-// users hold roleID. It satisfies app.RoleMemberCounter.
+// users hold roleID. It satisfies identity.RoleMemberCounter.
 func (s *Store) CountUsersWithRole(ctx context.Context, roleID string) (int, error) {
 	n, err := s.q.CountUsersWithRole(ctx, roleID)
 	if err != nil {

@@ -1,12 +1,4 @@
-// Package app is the application-service (use-case) layer for the identity
-// module. It sequences across user, auth, and email to fulfill complete
-// cross-domain flows without embedding any business rules — those live in
-// the domain packages.
-//
-// A consuming app creates one *App per process and calls its coarse methods
-// (e.g. Register, Login, ResetPassword) from HTTP handlers. Each method maps
-// to exactly one entry in spec §6.
-package app
+package identity
 
 import (
 	"context"
@@ -17,7 +9,6 @@ import (
 	"github.com/ralvarezdev/email"
 
 	"github.com/ralvarezdev/identity/auth"
-	"github.com/ralvarezdev/identity/internal/acl"
 	"github.com/ralvarezdev/identity/pat"
 	"github.com/ralvarezdev/identity/user"
 )
@@ -88,8 +79,8 @@ type Config struct {
 	ProtectLastAdmin bool
 }
 
-// App orchestrates identity use-cases. All methods are safe for concurrent use.
-type App struct {
+// Service orchestrates identity use-cases. All methods are safe for concurrent use.
+type Service struct {
 	users   user.Accounts
 	authn   auth.Authenticator
 	roles   auth.RoleStore
@@ -163,9 +154,9 @@ func New(
 	webauthnPort auth.WebAuthnPort,
 	mailer email.Mailer,
 	cfg Config,
-) *App {
+) *Service {
 	cfg.setDefaults()
-	lookup := acl.UserLookupFrom(userSvc)
+	lookup := userLookupFrom(userSvc)
 	authn := auth.NewService(
 		accessTS, refreshTS, ottStore, backupCS,
 		roleStore, userRoleS, permStore,
@@ -174,7 +165,7 @@ func New(
 		credStore, webauthnPort,
 		cfg.Auth,
 	).WithExtensions(cfg.AuthExtensions)
-	app := &App{
+	app := &Service{
 		users:   userSvc,
 		authn:   authn,
 		roles:   roleStore,

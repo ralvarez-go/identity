@@ -1,4 +1,4 @@
-package app
+package identity
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 // On success the stored password hash is silently upgraded when it was made at
 // a weaker cost than the current hasher (best effort; a failure never fails
 // the login).
-func (a *App) Login(ctx context.Context, emailAddr, password string, device auth.DeviceInfo) (auth.Result, error) {
+func (a *Service) Login(ctx context.Context, emailAddr, password string, device auth.DeviceInfo) (auth.Result, error) {
 	result, err := a.authn.Authenticate(ctx, emailAddr, password, device)
 	if err != nil {
 		return auth.Result{}, fmt.Errorf("app: login: %w", err)
@@ -27,7 +27,7 @@ func (a *App) Login(ctx context.Context, emailAddr, password string, device auth
 // verified, so this is the only moment the plain text is available. Every
 // failure is swallowed: the login already succeeded and the upgrade is retried
 // on the next one.
-func (a *App) rehashPassword(ctx context.Context, emailAddr, password string) {
+func (a *Service) rehashPassword(ctx context.Context, emailAddr, password string) {
 	u, err := a.users.GetByEmail(ctx, emailAddr)
 	if err != nil || !a.authn.NeedsRehash(u.PasswordHash) {
 		return
@@ -54,7 +54,7 @@ func (a *App) rehashPassword(ctx context.Context, emailAddr, password string) {
 // CompleteTwoFA exchanges a PreAuthToken and TOTP code (or backup code) for a
 // real TokenPair, consuming the pre-auth token. The returned AuthResult carries
 // the issued Pair and the authenticated User.
-func (a *App) CompleteTwoFA(
+func (a *Service) CompleteTwoFA(
 	ctx context.Context,
 	preAuthToken, code string,
 	device auth.DeviceInfo,
@@ -68,7 +68,7 @@ func (a *App) CompleteTwoFA(
 
 // ValidateAccessToken verifies the JWT signature and checks revocation status.
 // Returns Claims (containing UserID and JTI) for middleware use.
-func (a *App) ValidateAccessToken(ctx context.Context, raw string) (auth.Claims, error) {
+func (a *Service) ValidateAccessToken(ctx context.Context, raw string) (auth.Claims, error) {
 	claims, err := a.authn.ValidateAccess(ctx, raw)
 	if err != nil {
 		return auth.Claims{}, fmt.Errorf("app: validate access: %w", err)
@@ -79,7 +79,7 @@ func (a *App) ValidateAccessToken(ctx context.Context, raw string) (auth.Claims,
 // RefreshToken rotates the caller's refresh token and returns a new TokenPair.
 // On ErrTokenReuse the auth domain automatically revokes all sessions for the
 // affected user (token-theft defense).
-func (a *App) RefreshToken(ctx context.Context, rawRefresh string, device auth.DeviceInfo) (auth.TokenPair, error) {
+func (a *Service) RefreshToken(ctx context.Context, rawRefresh string, device auth.DeviceInfo) (auth.TokenPair, error) {
 	pair, err := a.authn.Refresh(ctx, rawRefresh, device)
 	if err != nil {
 		return auth.TokenPair{}, fmt.Errorf("app: refresh token: %w", err)
@@ -88,7 +88,7 @@ func (a *App) RefreshToken(ctx context.Context, rawRefresh string, device auth.D
 }
 
 // Logout revokes the caller's current access token and refresh token.
-func (a *App) Logout(ctx context.Context, accessTokenID, rawRefreshToken string) error {
+func (a *Service) Logout(ctx context.Context, accessTokenID, rawRefreshToken string) error {
 	if err := a.authn.Logout(ctx, accessTokenID, rawRefreshToken); err != nil {
 		return fmt.Errorf("app: logout: %w", err)
 	}
@@ -98,7 +98,7 @@ func (a *App) Logout(ctx context.Context, accessTokenID, rawRefreshToken string)
 // LogoutAll revokes every credential issued for userID — sessions and, when
 // configured, personal access tokens (password change, account take-over
 // response, admin action).
-func (a *App) LogoutAll(ctx context.Context, userID string) error {
+func (a *Service) LogoutAll(ctx context.Context, userID string) error {
 	if err := a.revokeAllCredentials(ctx, userID); err != nil {
 		return fmt.Errorf("app: logout all: %w", err)
 	}
@@ -109,7 +109,7 @@ func (a *App) LogoutAll(ctx context.Context, userID string) error {
 // currentRefreshToken is the caller's raw refresh token (as read from its
 // cookie); it is resolved to the caller's own session so that session is
 // marked Current. Pass "" when it is unavailable.
-func (a *App) ListSessions(ctx context.Context, userID, currentRefreshToken string) ([]auth.Session, error) {
+func (a *Service) ListSessions(ctx context.Context, userID, currentRefreshToken string) ([]auth.Session, error) {
 	sessions, err := a.authn.ListSessions(ctx, userID, currentRefreshToken)
 	if err != nil {
 		return nil, fmt.Errorf("app: list sessions: %w", err)
@@ -119,7 +119,7 @@ func (a *App) ListSessions(ctx context.Context, userID, currentRefreshToken stri
 
 // RevokeSession remotely revokes a specific session belonging to userID.
 // Returns auth.ErrNotFound when the session does not belong to that user.
-func (a *App) RevokeSession(ctx context.Context, userID, sessionID string) error {
+func (a *Service) RevokeSession(ctx context.Context, userID, sessionID string) error {
 	if err := a.authn.RevokeSession(ctx, userID, sessionID); err != nil {
 		return fmt.Errorf("app: revoke session: %w", err)
 	}
@@ -128,7 +128,7 @@ func (a *App) RevokeSession(ctx context.Context, userID, sessionID string) error
 
 // GetUserPermissions returns the resolved set of permission codes for userID,
 // reading from the permission cache before hitting the database.
-func (a *App) GetUserPermissions(ctx context.Context, userID string) ([]string, error) {
+func (a *Service) GetUserPermissions(ctx context.Context, userID string) ([]string, error) {
 	perms, err := a.authn.GetPermissionsForUser(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("app: get permissions: %w", err)

@@ -1,4 +1,4 @@
-package app
+package identity
 
 import (
 	"context"
@@ -128,15 +128,15 @@ func matches(err, want error) bool {
 	return errors.Is(err, want)
 }
 
-func newPATApp(repo *fakePATs, status user.Status) *App {
-	return &App{
+func newPATApp(repo *fakePATs, status user.Status) *Service {
+	return &Service{
 		users: fakeUsers{users: map[string]user.User{ownerID: {ID: ownerID, Status: status}}},
 		cfg:   Config{PATs: repo, PATPrefix: "tpat_"},
 	}
 }
 
 // issue creates a token through the public use case and returns its raw value.
-func issue(t *testing.T, a *App, expiresAt *time.Time) CreatedPAT {
+func issue(t *testing.T, a *Service, expiresAt *time.Time) CreatedPAT {
 	t.Helper()
 	created, err := a.CreatePAT(context.Background(), ownerID, "ci", expiresAt)
 	if err != nil {
@@ -202,7 +202,7 @@ func TestCreatePAT_DefaultPrefix(t *testing.T) {
 	t.Parallel()
 	cfg := Config{PATs: newFakePATs()}
 	cfg.setDefaults()
-	a := &App{cfg: cfg}
+	a := &Service{cfg: cfg}
 
 	created, err := a.CreatePAT(context.Background(), ownerID, "ci", nil)
 	if err != nil {
@@ -215,7 +215,7 @@ func TestCreatePAT_DefaultPrefix(t *testing.T) {
 
 func TestPATUseCases_NotConfigured(t *testing.T) {
 	t.Parallel()
-	a := &App{}
+	a := &Service{}
 	ctx := context.Background()
 
 	if _, err := a.CreatePAT(ctx, ownerID, "x", nil); !errors.Is(err, ErrPATsNotConfigured) {
@@ -275,7 +275,7 @@ func TestAuthenticatePAT_Rejects(t *testing.T) {
 
 	tests := []struct {
 		want  error
-		setup func(*fakePATs, *App, CreatedPAT)
+		setup func(*fakePATs, *Service, CreatedPAT)
 		raw   func(CreatedPAT) string
 		name  string
 	}{
@@ -283,7 +283,7 @@ func TestAuthenticatePAT_Rejects(t *testing.T) {
 		{name: "empty token", raw: func(CreatedPAT) string { return "" }, want: pat.ErrNotFound},
 		{
 			name: "revoked", want: pat.ErrRevoked,
-			setup: func(r *fakePATs, a *App, c CreatedPAT) {
+			setup: func(r *fakePATs, a *Service, c CreatedPAT) {
 				if err := a.RevokePAT(context.Background(), c.Token.ID, ownerID); err != nil {
 					panic(err)
 				}
@@ -293,7 +293,7 @@ func TestAuthenticatePAT_Rejects(t *testing.T) {
 			// The fake returns records unchecked: proves App re-applies the rules
 			// even when a repository forgets them.
 			name: "revoked even if repository forgets to check", want: pat.ErrRevoked,
-			setup: func(r *fakePATs, _ *App, c CreatedPAT) {
+			setup: func(r *fakePATs, _ *Service, c CreatedPAT) {
 				rec := r.byHash[c.Token.TokenHash]
 				rec.RevokedAt = &past
 				r.byHash[c.Token.TokenHash] = rec
@@ -301,7 +301,7 @@ func TestAuthenticatePAT_Rejects(t *testing.T) {
 		},
 		{
 			name: "expired even if repository forgets to check", want: pat.ErrExpired,
-			setup: func(r *fakePATs, _ *App, c CreatedPAT) {
+			setup: func(r *fakePATs, _ *Service, c CreatedPAT) {
 				rec := r.byHash[c.Token.TokenHash]
 				rec.ExpiresAt = &past
 				r.byHash[c.Token.TokenHash] = rec
@@ -445,7 +445,7 @@ func (f *fakeAuthn) LogoutAll(_ context.Context, userID string) error {
 
 func (suspendableUsers) Suspend(context.Context, string) error { return nil }
 
-func newLogoutApp(repo *fakePATs, authn *fakeAuthn) *App {
+func newLogoutApp(repo *fakePATs, authn *fakeAuthn) *Service {
 	a := newPATApp(repo, user.StatusActive)
 	a.authn = authn
 	return a
@@ -531,7 +531,7 @@ func TestRevokeAllCredentials_PATFailure_IsReported(t *testing.T) {
 func TestRevokeAllCredentials_PATsNotConfigured_OnlySessions(t *testing.T) {
 	t.Parallel()
 	authn := &fakeAuthn{}
-	a := &App{authn: authn}
+	a := &Service{authn: authn}
 
 	if err := a.revokeAllCredentials(context.Background(), ownerID); err != nil {
 		t.Fatalf("err = %v, want nil when PATs are not configured", err)

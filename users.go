@@ -1,4 +1,4 @@
-package app
+package identity
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 // user.ErrNotFound when no account has that address. Intended for consumer
 // features that resolve a user from an email — e.g. sharing a resource with
 // another account — so callers need not depend on the user service directly.
-func (a *App) FindUserByEmail(ctx context.Context, emailAddr string) (user.User, error) {
+func (a *Service) FindUserByEmail(ctx context.Context, emailAddr string) (user.User, error) {
 	u, err := a.users.GetByEmail(ctx, emailAddr)
 	if err != nil {
 		return user.User{}, fmt.Errorf("app: find user by email: %w", err)
@@ -21,7 +21,7 @@ func (a *App) FindUserByEmail(ctx context.Context, emailAddr string) (user.User,
 
 // GetUser returns the account with the given id. Returns user.ErrNotFound when
 // the account is absent or soft-deleted.
-func (a *App) GetUser(ctx context.Context, id string) (user.User, error) {
+func (a *Service) GetUser(ctx context.Context, id string) (user.User, error) {
 	u, err := a.users.GetByID(ctx, id)
 	if err != nil {
 		return user.User{}, fmt.Errorf("app: get user: %w", err)
@@ -33,7 +33,7 @@ func (a *App) GetUser(ctx context.Context, id string) (user.User, error) {
 // Missing or deleted IDs are simply absent from the result. Useful for
 // rendering lists that reference users by ID (e.g. who a resource is shared
 // with) without an N+1 lookup.
-func (a *App) GetUsersByIDs(ctx context.Context, ids []string) ([]user.User, error) {
+func (a *Service) GetUsersByIDs(ctx context.Context, ids []string) ([]user.User, error) {
 	users, err := a.users.GetByIDs(ctx, ids)
 	if err != nil {
 		return nil, fmt.Errorf("app: get users by ids: %w", err)
@@ -44,7 +44,7 @@ func (a *App) GetUsersByIDs(ctx context.Context, ids []string) ([]user.User, err
 // ListUsers returns a page of accounts, newest first, starting after cursor.
 // limit is clamped to [1, MaxUserPageSize]. Intended for admin
 // user-management screens using next-page navigation.
-func (a *App) ListUsers(ctx context.Context, limit int, after user.Cursor) ([]user.User, error) {
+func (a *Service) ListUsers(ctx context.Context, limit int, after user.Cursor) ([]user.User, error) {
 	users, err := a.users.List(ctx, clampLimit(limit, DefaultUserPageSize), after)
 	if err != nil {
 		return nil, fmt.Errorf("app: list users: %w", err)
@@ -53,7 +53,7 @@ func (a *App) ListUsers(ctx context.Context, limit int, after user.Cursor) ([]us
 }
 
 // CountUsers returns the total number of non-deleted accounts.
-func (a *App) CountUsers(ctx context.Context) (int, error) {
+func (a *Service) CountUsers(ctx context.Context) (int, error) {
 	count, err := a.users.Count(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("app: count users: %w", err)
@@ -64,7 +64,7 @@ func (a *App) CountUsers(ctx context.Context) (int, error) {
 // SearchUsersByEmail returns accounts whose email starts with prefix
 // (case-insensitive), capped at MaxUserSearchResults. Intended for "share with"
 // autocompletes. An empty prefix returns the first page of users by email.
-func (a *App) SearchUsersByEmail(ctx context.Context, prefix string) ([]user.User, error) {
+func (a *Service) SearchUsersByEmail(ctx context.Context, prefix string) ([]user.User, error) {
 	users, err := a.users.SearchByEmail(ctx, prefix, MaxUserSearchResults)
 	if err != nil {
 		return nil, fmt.Errorf("app: search users by email: %w", err)
@@ -78,7 +78,7 @@ func (a *App) SearchUsersByEmail(ctx context.Context, prefix string) ([]user.Use
 // Returns user.ErrEmailTaken when the address is already in use, or a password
 // policy error when the password is too weak. Assign roles afterward with
 // AssignRoleToUser.
-func (a *App) CreateUser(ctx context.Context, emailAddr, password, name string) (user.User, error) {
+func (a *Service) CreateUser(ctx context.Context, emailAddr, password, name string) (user.User, error) {
 	if err := a.authn.ValidatePasswordPolicy(password); err != nil {
 		return user.User{}, fmt.Errorf("app: create user: validate password: %w", err)
 	}
@@ -105,7 +105,7 @@ func (a *App) CreateUser(ctx context.Context, emailAddr, password, name string) 
 
 // UpdateUserName changes a user's display name. Administrative counterpart to a
 // user's own profile update.
-func (a *App) UpdateUserName(ctx context.Context, userID, name string) error {
+func (a *Service) UpdateUserName(ctx context.Context, userID, name string) error {
 	if err := a.users.UpdateProfile(ctx, userID, name); err != nil {
 		return fmt.Errorf("app: update user name: %w", err)
 	}
@@ -121,7 +121,7 @@ func (a *App) UpdateUserName(ctx context.Context, userID, name string) error {
 //
 // With Config.ProtectLastAdmin, deleting the last active admin returns
 // ErrLastAdmin (best-effort, see Config.ProtectLastAdmin).
-func (a *App) AdminDeleteUser(ctx context.Context, userID string) error {
+func (a *Service) AdminDeleteUser(ctx context.Context, userID string) error {
 	u, err := a.users.GetByID(ctx, userID)
 	if err != nil {
 		return fmt.Errorf("app: admin delete user: %w", err)

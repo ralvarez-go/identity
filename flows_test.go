@@ -1,4 +1,4 @@
-package app
+package identity
 
 import (
 	"context"
@@ -73,7 +73,7 @@ type flowOTT struct {
 
 // flowKit is a fully faked App.
 type flowKit struct {
-	app    *App
+	app    *Service
 	store  *flowStore
 	users  *user.Service
 	authn  *flowAuthn
@@ -353,7 +353,7 @@ func newFlowKit(cfg Config) *flowKit {
 		cfg.PATs = k.pats
 	}
 	cfg.setDefaults()
-	k.app = &App{
+	k.app = &Service{
 		users: k.users, authn: k.authn, roles: k.roles, uroles: k.roles,
 		mailer: k.mailer, compose: cfg.EmailComposer, cfg: cfg,
 	}

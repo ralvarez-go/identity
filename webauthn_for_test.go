@@ -1,4 +1,4 @@
-package app
+package identity
 
 import (
 	"context"
@@ -35,7 +35,7 @@ func (f *forAuthn) FinishWebAuthnLoginFor(
 func TestFinishWebAuthnFor_DelegatesAndWrapsErrors(t *testing.T) {
 	t.Parallel()
 	f := &forAuthn{err: auth.ErrCeremonyUserMismatch}
-	a := &App{authn: f}
+	a := &Service{authn: f}
 	err := a.FinishWebAuthnRegistrationFor(context.Background(), "u1", auth.RegistrationCeremony{}, nil)
 	if !errors.Is(err, auth.ErrCeremonyUserMismatch) || f.regUser != "u1" {
 		t.Fatalf("reg: %v %q", err, f.regUser)
@@ -48,7 +48,7 @@ func TestFinishWebAuthnFor_DelegatesAndWrapsErrors(t *testing.T) {
 
 func TestFinishWebAuthnFor_UnsupportedAuthenticator(t *testing.T) {
 	t.Parallel()
-	a := &App{authn: &fakeAuthn{}}
+	a := &Service{authn: &fakeAuthn{}}
 	if err := a.FinishWebAuthnRegistrationFor(
 		context.Background(),
 		"u",

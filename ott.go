@@ -1,4 +1,4 @@
-package app
+package identity
 
 import (
 	"context"
@@ -20,7 +20,7 @@ type ottRevoker interface {
 // cannot be replayed. It is best-effort: an Authenticator without the
 // capability, a store that reports auth.ErrUnsupported, or a failure (logged)
 // never fails the surrounding operation.
-func (a *App) revokeOTTs(ctx context.Context, userID string, kinds ...auth.OTTKind) {
+func (a *Service) revokeOTTs(ctx context.Context, userID string, kinds ...auth.OTTKind) {
 	revoker, ok := a.authn.(ottRevoker)
 	if !ok {
 		return
@@ -36,7 +36,7 @@ func (a *App) revokeOTTs(ctx context.Context, userID string, kinds ...auth.OTTKi
 }
 
 // logger returns Config.Logger or slog.Default().
-func (a *App) logger() *slog.Logger {
+func (a *Service) logger() *slog.Logger {
 	if a.cfg.Logger != nil {
 		return a.cfg.Logger
 	}

@@ -1,4 +1,4 @@
-package app
+package identity
 
 import (
 	"context"
@@ -20,7 +20,7 @@ type PermissionDef struct {
 // already exist, matched by code. It lets a consuming application declare its
 // RBAC permission catalog through this API instead of inserting into identity's
 // tables directly. Safe to call on every boot.
-func (a *App) EnsurePermissions(ctx context.Context, defs []PermissionDef) error {
+func (a *Service) EnsurePermissions(ctx context.Context, defs []PermissionDef) error {
 	for _, d := range defs {
 		if _, err := a.ensurePermission(ctx, d.Code, d.Description); err != nil {
 			return fmt.Errorf("app: ensure permissions: %q: %w", d.Code, err)
@@ -34,7 +34,7 @@ func (a *App) EnsurePermissions(ctx context.Context, defs []PermissionDef) error
 // exist — seed them first with EnsurePermissions. Re-running is a no-op because
 // role creation and permission grants are both idempotent. Returns the resolved
 // role.
-func (a *App) EnsureRole(
+func (a *Service) EnsureRole(
 	ctx context.Context,
 	code, name string,
 	description *string,
@@ -59,7 +59,7 @@ func (a *App) EnsureRole(
 
 // ensurePermission returns the permission identified by code, creating it on
 // first use. A concurrent creation race resolves to the winning row.
-func (a *App) ensurePermission(ctx context.Context, code, description string) (auth.Permission, error) {
+func (a *Service) ensurePermission(ctx context.Context, code, description string) (auth.Permission, error) {
 	perm, err := a.perms.GetPermissionByCode(ctx, code)
 	if err == nil {
 		return perm, nil

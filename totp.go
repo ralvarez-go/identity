@@ -1,4 +1,4 @@
-package app
+package identity
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 // Calling it again while setup is still pending replaces the secret and the
 // previously stored backup codes.
 // Returns auth.ErrTOTPAlreadyEnabled if 2FA is already active.
-func (a *App) GenerateTOTP(ctx context.Context, userID string) (auth.TOTPSetup, error) {
+func (a *Service) GenerateTOTP(ctx context.Context, userID string) (auth.TOTPSetup, error) {
 	u, err := a.users.GetByID(ctx, userID)
 	if err != nil {
 		return auth.TOTPSetup{}, fmt.Errorf("app: generate TOTP: get user: %w", err)
@@ -45,7 +45,7 @@ func (a *App) GenerateTOTP(ctx context.Context, userID string) (auth.TOTPSetup, 
 // The code is consumed: VerifyTOTPCode claims it, so the same code cannot
 // enable TOTP twice inside one time step. This step used ValidateTOTPCode,
 // which cannot claim (no userID), leaving the enable step open to replay.
-func (a *App) EnableTOTP(ctx context.Context, userID, code string) error {
+func (a *Service) EnableTOTP(ctx context.Context, userID, code string) error {
 	u, err := a.users.GetByID(ctx, userID)
 	if err != nil {
 		return fmt.Errorf("app: enable TOTP: get user: %w", err)
@@ -71,7 +71,7 @@ func (a *App) EnableTOTP(ctx context.Context, userID, code string) error {
 
 // DisableTOTP verifies password, removes the TOTP secret, and deletes all
 // backup codes.
-func (a *App) DisableTOTP(ctx context.Context, userID, password string) error {
+func (a *Service) DisableTOTP(ctx context.Context, userID, password string) error {
 	u, err := a.users.GetByID(ctx, userID)
 	if err != nil {
 		return fmt.Errorf("app: disable TOTP: get user: %w", err)
@@ -92,7 +92,7 @@ func (a *App) DisableTOTP(ctx context.Context, userID, password string) error {
 }
 
 // GetTwoFAStatus reports whether TOTP 2FA is currently enabled for userID.
-func (a *App) GetTwoFAStatus(ctx context.Context, userID string) (bool, error) {
+func (a *Service) GetTwoFAStatus(ctx context.Context, userID string) (bool, error) {
 	u, err := a.users.GetByID(ctx, userID)
 	if err != nil {
 		return false, fmt.Errorf("app: get 2fa status: %w", err)

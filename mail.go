@@ -1,4 +1,4 @@
-package app
+package identity
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 var ErrMailQueueFull = errors.New("app: async mail queue full")
 
 // initMailQueue allocates the bounded worker pool and queue for async mail.
-func (a *App) initMailQueue() {
+func (a *Service) initMailQueue() {
 	a.mailSlots = make(chan struct{}, a.cfg.AsyncMailWorkers)
 	a.mailPending = make(chan struct{}, a.cfg.AsyncMailWorkers+a.cfg.AsyncMailQueue)
 }
@@ -31,7 +31,7 @@ func (a *App) initMailQueue() {
 // ErrMailQueueFull, so saturation cannot be used to tell known addresses
 // (which reach deliver) from unknown ones (which do not). The hook runs on the
 // caller's goroutine in that case and should therefore be cheap (log, count).
-func (a *App) deliver(ctx context.Context, op string, fn func(ctx context.Context) error) error {
+func (a *Service) deliver(ctx context.Context, op string, fn func(ctx context.Context) error) error {
 	if !a.cfg.AsyncMail {
 		return fn(ctx)
 	}
@@ -51,7 +51,7 @@ func (a *App) deliver(ctx context.Context, op string, fn func(ctx context.Contex
 // runMailJob executes one asynchronous mail job and releases its slots. A panic
 // in the composer, the mailer or the hook is contained and reported instead of
 // crashing the process.
-func (a *App) runMailJob(ctx context.Context, op string, fn func(ctx context.Context) error) {
+func (a *Service) runMailJob(ctx context.Context, op string, fn func(ctx context.Context) error) {
 	defer a.mailWG.Done()
 	if a.mailPending != nil {
 		defer func() { <-a.mailPending }()
@@ -78,7 +78,7 @@ func (a *App) runMailJob(ctx context.Context, op string, fn func(ctx context.Con
 
 // reportMailError hands err to Config.MailErrorHook, containing a panic in the
 // hook itself.
-func (a *App) reportMailError(ctx context.Context, op string, err error) {
+func (a *Service) reportMailError(ctx context.Context, op string, err error) {
 	if a.cfg.MailErrorHook == nil {
 		return
 	}
@@ -89,7 +89,7 @@ func (a *App) reportMailError(ctx context.Context, op string, err error) {
 // WaitMail blocks until every in-flight asynchronous mail job has finished or
 // ctx is done, whichever comes first. Call it during graceful shutdown when
 // Config.AsyncMail is on; it returns nil immediately otherwise.
-func (a *App) WaitMail(ctx context.Context) error {
+func (a *Service) WaitMail(ctx context.Context) error {
 	done := make(chan struct{})
 	var once sync.Once
 	go func() {

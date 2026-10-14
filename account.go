@@ -1,4 +1,4 @@
-package app
+package identity
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 // all access tokens are revoked — the caller must Refresh to get a new pair.
 // When currentRefreshToken is empty or does not resolve to one of userID's
 // active sessions, every session is revoked instead.
-func (a *App) ChangePassword(
+func (a *Service) ChangePassword(
 	ctx context.Context,
 	userID, currentPassword, newPassword, currentRefreshToken string,
 ) error {
@@ -44,7 +44,7 @@ func (a *App) ChangePassword(
 }
 
 // verifyAndValidatePassword checks the current password and validates the new one.
-func (a *App) verifyAndValidatePassword(currentPassword, newPassword, storedHash string) error {
+func (a *Service) verifyAndValidatePassword(currentPassword, newPassword, storedHash string) error {
 	if err := a.authn.VerifyPassword(currentPassword, storedHash); err != nil {
 		return fmt.Errorf("app: verify password: %w", err)
 	}
@@ -55,7 +55,7 @@ func (a *App) verifyAndValidatePassword(currentPassword, newPassword, storedHash
 }
 
 // updatePasswordHash hashes the new password and stores it.
-func (a *App) updatePasswordHash(ctx context.Context, userID, newPassword string) error {
+func (a *Service) updatePasswordHash(ctx context.Context, userID, newPassword string) error {
 	hash, err := a.authn.HashPassword(newPassword)
 	if err != nil {
 		return fmt.Errorf("app: change password: hash: %w", err)
@@ -74,7 +74,7 @@ func (a *App) updatePasswordHash(ctx context.Context, userID, newPassword string
 // provided the auth service supports revocation (auth.ErrUnsupported is
 // ignored). Known limitation: a token confirms whichever address is pending at
 // confirmation time, it is not bound to the address it was mailed for.
-func (a *App) RequestEmailChange(ctx context.Context, userID, newEmailAddr string) error {
+func (a *Service) RequestEmailChange(ctx context.Context, userID, newEmailAddr string) error {
 	// Reject a malformed address before touching any state.
 	if _, err := user.NewEmail(newEmailAddr); err != nil {
 		return fmt.Errorf("app: request email change: invalid email: %w", err)
@@ -99,7 +99,7 @@ func (a *App) RequestEmailChange(ctx context.Context, userID, newEmailAddr strin
 }
 
 // issueEmailChangeToken generates a one-time token for email verification.
-func (a *App) issueEmailChangeToken(ctx context.Context, userID string) (string, error) {
+func (a *Service) issueEmailChangeToken(ctx context.Context, userID string) (string, error) {
 	rawOTT, err := a.authn.IssueOTT(ctx, userID, auth.OTTEmailChange, a.cfg.EmailChangeTTL)
 	if err != nil {
 		return "", fmt.Errorf("app: request email change: issue OTT: %w", err)
@@ -109,7 +109,7 @@ func (a *App) issueEmailChangeToken(ctx context.Context, userID string) (string,
 
 // ConfirmEmailChange validates the OTT, swaps the pending email into the live
 // email field, and revokes all sessions (new email = new identity assertion).
-func (a *App) ConfirmEmailChange(ctx context.Context, rawToken string) error {
+func (a *Service) ConfirmEmailChange(ctx context.Context, rawToken string) error {
 	// Validate token and extract the user ID.
 	userID, err := a.authn.ConsumeOTT(ctx, rawToken, auth.OTTEmailChange)
 	if err != nil {
@@ -121,7 +121,7 @@ func (a *App) ConfirmEmailChange(ctx context.Context, rawToken string) error {
 }
 
 // completeEmailChange updates the user's email and revokes all sessions.
-func (a *App) completeEmailChange(ctx context.Context, userID string) error {
+func (a *Service) completeEmailChange(ctx context.Context, userID string) error {
 	if err := a.users.ConfirmEmailChange(ctx, userID); err != nil {
 		return fmt.Errorf("app: confirm email change: %w", err)
 	}
@@ -140,7 +140,7 @@ func (a *App) completeEmailChange(ctx context.Context, userID string) error {
 //
 // With Config.ProtectLastAdmin, suspending the last active admin returns
 // ErrLastAdmin (best-effort, see Config.ProtectLastAdmin).
-func (a *App) SuspendAccount(ctx context.Context, userID string) error {
+func (a *Service) SuspendAccount(ctx context.Context, userID string) error {
 	u, err := a.users.GetByID(ctx, userID)
 	if err != nil {
 		return fmt.Errorf("app: suspend account: %w", err)
@@ -169,7 +169,7 @@ func (a *App) SuspendAccount(ctx context.Context, userID string) error {
 }
 
 // ReactivateAccount lifts a suspension — the user may log in again immediately.
-func (a *App) ReactivateAccount(ctx context.Context, userID string) error {
+func (a *Service) ReactivateAccount(ctx context.Context, userID string) error {
 	if err := a.users.Reactivate(ctx, userID); err != nil {
 		return fmt.Errorf("app: reactivate account: %w", err)
 	}
@@ -183,7 +183,7 @@ func (a *App) ReactivateAccount(ctx context.Context, userID string) error {
 //
 // With Config.ProtectLastAdmin, deleting the last active admin returns
 // ErrLastAdmin (best-effort, see Config.ProtectLastAdmin).
-func (a *App) DeleteAccount(ctx context.Context, userID, password string) error {
+func (a *Service) DeleteAccount(ctx context.Context, userID, password string) error {
 	u, err := a.users.GetByID(ctx, userID)
 	if err != nil {
 		return fmt.Errorf("app: delete account: get user: %w", err)
@@ -196,7 +196,7 @@ func (a *App) DeleteAccount(ctx context.Context, userID, password string) error 
 
 // eraseAccount revokes every credential of u and then soft-deletes it, after
 // the last-admin guard. op prefixes error messages.
-func (a *App) eraseAccount(ctx context.Context, u user.User, op string) error {
+func (a *Service) eraseAccount(ctx context.Context, u user.User, op string) error {
 	if err := a.guardLastActiveAdmin(ctx, u); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}

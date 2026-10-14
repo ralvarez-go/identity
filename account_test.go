@@ -1,4 +1,4 @@
-package app
+package identity
 
 import (
 	"context"
@@ -64,7 +64,7 @@ func TestChangePassword_KeepsCurrentSessionAndRevokesPATs(t *testing.T) {
 	users := &acctUsers{u: user.User{ID: ownerID, PasswordHash: "old"}}
 	authn := &acctAuthn{}
 	pats := newFakePATs()
-	a := &App{users: users, authn: authn, cfg: Config{PATs: pats}}
+	a := &Service{users: users, authn: authn, cfg: Config{PATs: pats}}
 
 	if err := a.ChangePassword(context.Background(), ownerID, "cur", "new", "raw-refresh"); err != nil {
 		t.Fatalf("ChangePassword: %v", err)
@@ -86,7 +86,7 @@ func TestChangePassword_KeepsCurrentSessionAndRevokesPATs(t *testing.T) {
 func TestLogin_RehashesStaleHash(t *testing.T) {
 	t.Parallel()
 	users := &acctUsers{u: user.User{ID: ownerID, PasswordHash: "stale"}}
-	a := &App{users: users, authn: &acctAuthn{needsRehash: true}}
+	a := &Service{users: users, authn: &acctAuthn{needsRehash: true}}
 
 	if _, err := a.Login(context.Background(), "a@example.com", "pw", auth.DeviceInfo{}); err != nil {
 		t.Fatalf("Login: %v", err)
@@ -99,7 +99,7 @@ func TestLogin_RehashesStaleHash(t *testing.T) {
 func TestLogin_SkipsRehashWhenCurrent(t *testing.T) {
 	t.Parallel()
 	users := &acctUsers{u: user.User{ID: ownerID, PasswordHash: "fresh"}}
-	a := &App{users: users, authn: &acctAuthn{}}
+	a := &Service{users: users, authn: &acctAuthn{}}
 
 	if _, err := a.Login(context.Background(), "a@example.com", "pw", auth.DeviceInfo{}); err != nil {
 		t.Fatalf("Login: %v", err)
@@ -112,7 +112,7 @@ func TestLogin_SkipsRehashWhenCurrent(t *testing.T) {
 func TestLogin_RehashFailureDoesNotFailLogin(t *testing.T) {
 	t.Parallel()
 	users := &acctUsers{u: user.User{ID: ownerID, PasswordHash: "stale"}}
-	a := &App{users: users, authn: &acctAuthn{needsRehash: true, hashErr: errors.New("boom")}}
+	a := &Service{users: users, authn: &acctAuthn{needsRehash: true, hashErr: errors.New("boom")}}
 
 	if _, err := a.Login(context.Background(), "a@example.com", "pw", auth.DeviceInfo{}); err != nil {
 		t.Errorf("Login = %v, want success despite rehash failure", err)
