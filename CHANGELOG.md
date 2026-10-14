@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-10-14
+
 ### Breaking (v2)
 
 The module path is `github.com/ralvarezdev/identity/v2`; every import gains `/v2`. Nothing
@@ -25,6 +27,10 @@ else about behavior, schema or the wire changed.
 ### Added
 
 - `internal/archtest`: import-direction gate for the module.
+
+### Changed
+
+- `auth/service.go` and `auth/ext.go` are split by concern (no API change).
 
 ## [1.12.4] - 2026-10-13
 
