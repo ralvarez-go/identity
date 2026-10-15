@@ -14,6 +14,10 @@ import (
 	"github.com/ralvarezdev/identity/v2/tokenhash"
 )
 
+// ServiceSubjectPrefix prefixes the subject of a service-account token, so a
+// verifier can tell a machine caller from a user without a database lookup.
+const ServiceSubjectPrefix = "sa:"
+
 // ErrNoSigningKey is returned when a KeyedConfig has no usable Active key.
 var ErrNoSigningKey = errors.New("jwt: an active signing key is required")
 
@@ -116,6 +120,22 @@ func (i *KeyedIssuer) JWKS() JWKS {
 
 // IssueAccess signs a new EdDSA JWT whose header carries the active key's id.
 func (i *KeyedIssuer) IssueAccess(_ context.Context, subject string, claims auth.Claims) (auth.AccessToken, error) {
+	return i.sign(subject, claims.UserID, i.audience)
+}
+
+// IssueServiceAccess signs an access token for a non-human caller: the subject
+// is the service account's client id, there is no user, and the audience is the
+// application it was requested for rather than the issuer's configured one.
+func (i *KeyedIssuer) IssueServiceAccess(
+	_ context.Context,
+	clientID string,
+	audience []string,
+) (auth.AccessToken, error) {
+	return i.sign(ServiceSubjectPrefix+clientID, "", audience)
+}
+
+// sign mints one EdDSA access token carrying the active key's id.
+func (i *KeyedIssuer) sign(subject, userID string, audience []string) (auth.AccessToken, error) {
 	id := uuid.NewV7()
 	now := time.Now()
 	exp := now.Add(i.accessTTL)
@@ -124,10 +144,10 @@ func (i *KeyedIssuer) IssueAccess(_ context.Context, subject string, claims auth
 		ID:        id.String(),
 		Subject:   subject,
 		Issuer:    i.issuer,
-		Audience:  i.audience,
+		Audience:  audience,
 		IssuedAt:  gojwt.NewNumericDate(now),
 		ExpiresAt: gojwt.NewNumericDate(exp),
-		UserID:    claims.UserID,
+		UserID:    userID,
 	}
 	if i.notBefore {
 		jc.NotBefore = gojwt.NewNumericDate(now)
@@ -142,7 +162,7 @@ func (i *KeyedIssuer) IssueAccess(_ context.Context, subject string, claims auth
 
 	return auth.AccessToken{
 		ID:        id.String(),
-		UserID:    claims.UserID,
+		UserID:    userID,
 		Raw:       raw,
 		Hash:      tokenhash.Sum(raw),
 		ExpiresAt: exp,

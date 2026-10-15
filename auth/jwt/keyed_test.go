@@ -306,3 +306,28 @@ func TestJWKSClient_requiresURL(t *testing.T) {
 	require.Error(t, err)
 	require.True(t, strings.Contains(err.Error(), "JWKS URL"))
 }
+
+func TestKeyedIssuer_serviceAccessCarriesTheRequestedAudience(t *testing.T) {
+	t.Parallel()
+
+	issuer, key := newKeyed(t, func(c *jwt.KeyedConfig) { c.Audience = []string{"ignored-default"} })
+
+	token, err := issuer.IssueServiceAccess(t.Context(), "sa_123", []string{"finance"})
+	require.NoError(t, err)
+
+	finance, err := jwt.NewVerifier(
+		jwt.VerifierConfig{Keys: jwt.NewStaticKeys(key.Public()), Audience: []string{"finance"}},
+	) //nolint:exhaustruct // optional fields default
+	require.NoError(t, err)
+	claims, err := finance.ValidateAccess(t.Context(), token.Raw)
+	require.NoError(t, err)
+	require.Equal(t, jwt.ServiceSubjectPrefix+"sa_123", claims.Subject)
+	require.Empty(t, claims.UserID, "a service account has no user")
+
+	gym, err := jwt.NewVerifier(
+		jwt.VerifierConfig{Keys: jwt.NewStaticKeys(key.Public()), Audience: []string{"gym"}},
+	) //nolint:exhaustruct // optional fields default
+	require.NoError(t, err)
+	_, err = gym.ValidateAccess(t.Context(), token.Raw)
+	require.ErrorIs(t, err, auth.ErrTokenInvalid, "another application rejects it")
+}
