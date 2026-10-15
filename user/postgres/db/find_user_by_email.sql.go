@@ -15,15 +15,19 @@ SELECT id, email, name, password_hash, totp_secret, totp_enabled,
        pool_id
   FROM users
  WHERE email      = $1
-   AND pool_id    = '00000000-0000-7000-8000-000000000001'
+   AND pool_id    = $2::uuid
    AND deleted_at IS NULL
 `
 
-// Unqualified lookup: resolves within the default pool, so a single-pool
-// deployment behaves exactly as before. Pool-aware callers use the tenancy
-// slice to pick the pool first.
-func (q *Queries) FindUserByEmail(ctx context.Context, email string) (User, error) {
-	row := q.db.QueryRow(ctx, findUserByEmail, email)
+type FindUserByEmailParams struct {
+	Email  string
+	PoolID string
+}
+
+// Email is unique within a pool, so the lookup is always for one pool: the
+// scoped one, or the default pool when the context carries none.
+func (q *Queries) FindUserByEmail(ctx context.Context, arg FindUserByEmailParams) (User, error) {
+	row := q.db.QueryRow(ctx, findUserByEmail, arg.Email, arg.PoolID)
 	var i User
 	err := row.Scan(
 		&i.ID,

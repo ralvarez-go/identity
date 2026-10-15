@@ -13,10 +13,11 @@ const countUsers = `-- name: CountUsers :one
 SELECT COUNT(*)
   FROM users
  WHERE deleted_at IS NULL
+   AND pool_id = $1::uuid
 `
 
-func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, countUsers)
+func (q *Queries) CountUsers(ctx context.Context, poolID string) (int64, error) {
+	row := q.db.QueryRow(ctx, countUsers, poolID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err

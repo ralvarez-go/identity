@@ -1,11 +1,10 @@
 -- name: FindUserByEmail :one
--- Unqualified lookup: resolves within the default pool, so a single-pool
--- deployment behaves exactly as before. Pool-aware callers use the tenancy
--- slice to pick the pool first.
+-- Email is unique within a pool, so the lookup is always for one pool: the
+-- scoped one, or the default pool when the context carries none.
 SELECT id, email, name, password_hash, totp_secret, totp_enabled,
        status, pending_email, created_at, updated_at, deleted_at,
        pool_id
   FROM users
  WHERE email      = sqlc.arg(email)
-   AND pool_id    = '00000000-0000-7000-8000-000000000001'
+   AND pool_id    = sqlc.arg(pool_id)::uuid
    AND deleted_at IS NULL;

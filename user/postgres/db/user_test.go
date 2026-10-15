@@ -6,6 +6,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/ralvarezdev/identity/v2/scope"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -27,6 +29,7 @@ func insertTestUser(t *testing.T, queries *Queries, email string) string {
 
 	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
 	err := queries.SaveUser(ctx, SaveUserParams{
+		PoolID:       scope.DefaultPoolID,
 		ID:           userID,
 		Email:        email,
 		Name:         "Test User",
@@ -70,7 +73,10 @@ func TestFindUserByEmail(t *testing.T) {
 
 	userID := insertTestUser(t, queries, "findbyemail@example.com")
 
-	got, err := queries.FindUserByEmail(ctx, "findbyemail@example.com")
+	got, err := queries.FindUserByEmail(
+		ctx,
+		FindUserByEmailParams{Email: "findbyemail@example.com", PoolID: scope.DefaultPoolID},
+	)
 	if err != nil {
 		t.Fatalf("failed to find user by email: %v", err)
 	}
@@ -85,7 +91,10 @@ func TestFindUserByEmail_NotFound(t *testing.T) {
 	queries := New(tx)
 	ctx := context.Background()
 
-	_, err := queries.FindUserByEmail(ctx, "doesnotexist@example.com")
+	_, err := queries.FindUserByEmail(
+		ctx,
+		FindUserByEmailParams{Email: "doesnotexist@example.com", PoolID: scope.DefaultPoolID},
+	)
 	if err == nil {
 		t.Fatal("expected error for missing user, got nil")
 	}
@@ -120,7 +129,7 @@ func TestListUsers(t *testing.T) {
 		insertTestUser(t, queries, uuid.New().String()+"@example.com")
 	}
 
-	got, err := queries.ListUsers(ctx, ListUsersParams{PageLimit: 2})
+	got, err := queries.ListUsers(ctx, ListUsersParams{PageLimit: 2, PoolID: scope.DefaultPoolID})
 	if err != nil {
 		t.Fatalf("failed to list users: %v", err)
 	}
@@ -139,7 +148,7 @@ func TestListUsers_Cursor(t *testing.T) {
 		insertTestUser(t, queries, uuid.New().String()+"@example.com")
 	}
 
-	first, err := queries.ListUsers(ctx, ListUsersParams{PageLimit: 2})
+	first, err := queries.ListUsers(ctx, ListUsersParams{PageLimit: 2, PoolID: scope.DefaultPoolID})
 	if err != nil {
 		t.Fatalf("failed to list first page: %v", err)
 	}
@@ -153,6 +162,7 @@ func TestListUsers_Cursor(t *testing.T) {
 		t.Fatalf("failed to parse cursor id: %v", err)
 	}
 	second, err := queries.ListUsers(ctx, ListUsersParams{
+		PoolID:         scope.DefaultPoolID,
 		PageLimit:      2,
 		AfterCreatedAt: last.CreatedAt,
 		AfterID:        pgtype.UUID{Bytes: parsedID, Valid: true},
@@ -180,6 +190,7 @@ func TestSearchUsersByEmail(t *testing.T) {
 	insertTestUser(t, queries, "unrelated@other.com")
 
 	got, err := queries.SearchUsersByEmail(ctx, SearchUsersByEmailParams{
+		PoolID:       scope.DefaultPoolID,
 		EmailPattern: "search-%",
 		ResultLimit:  10,
 	})
@@ -268,7 +279,7 @@ func TestCountUsers(t *testing.T) {
 	queries := New(tx)
 	ctx := context.Background()
 
-	before, err := queries.CountUsers(ctx)
+	before, err := queries.CountUsers(ctx, scope.DefaultPoolID)
 	if err != nil {
 		t.Fatalf("failed to count users: %v", err)
 	}
@@ -277,7 +288,7 @@ func TestCountUsers(t *testing.T) {
 		insertTestUser(t, queries, uuid.New().String()+"@example.com")
 	}
 
-	after, err := queries.CountUsers(ctx)
+	after, err := queries.CountUsers(ctx, scope.DefaultPoolID)
 	if err != nil {
 		t.Fatalf("failed to count users after insert: %v", err)
 	}

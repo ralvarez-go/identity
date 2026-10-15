@@ -4,6 +4,7 @@ SELECT id, email, name, password_hash, totp_secret, totp_enabled,
        pool_id
   FROM users
  WHERE deleted_at IS NULL
+   AND pool_id = sqlc.arg(pool_id)::uuid
    AND (created_at, id) < (
          COALESCE(sqlc.narg(after_created_at)::timestamptz, 'infinity'::timestamptz),
          COALESCE(sqlc.narg(after_id)::uuid, '00000000-0000-0000-0000-000000000000'::uuid)

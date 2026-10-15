@@ -17,22 +17,29 @@ SELECT id, email, name, password_hash, totp_secret, totp_enabled,
        pool_id
   FROM users
  WHERE deleted_at IS NULL
+   AND pool_id = $1::uuid
    AND (created_at, id) < (
-         COALESCE($1::timestamptz, 'infinity'::timestamptz),
-         COALESCE($2::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+         COALESCE($2::timestamptz, 'infinity'::timestamptz),
+         COALESCE($3::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
        )
  ORDER BY created_at DESC, id DESC
- LIMIT $3
+ LIMIT $4
 `
 
 type ListUsersParams struct {
+	PoolID         string
 	AfterCreatedAt pgtype.Timestamptz
 	AfterID        pgtype.UUID
 	PageLimit      int32
 }
 
 func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, error) {
-	rows, err := q.db.Query(ctx, listUsers, arg.AfterCreatedAt, arg.AfterID, arg.PageLimit)
+	rows, err := q.db.Query(ctx, listUsers,
+		arg.PoolID,
+		arg.AfterCreatedAt,
+		arg.AfterID,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

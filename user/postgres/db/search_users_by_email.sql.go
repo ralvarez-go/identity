@@ -15,18 +15,20 @@ SELECT id, email, name, password_hash, totp_secret, totp_enabled,
        pool_id
   FROM users
  WHERE deleted_at IS NULL
-   AND email ILIKE $1
+   AND pool_id = $1::uuid
+   AND email ILIKE $2
  ORDER BY email
- LIMIT $2
+ LIMIT $3
 `
 
 type SearchUsersByEmailParams struct {
+	PoolID       string
 	EmailPattern string
 	ResultLimit  int32
 }
 
 func (q *Queries) SearchUsersByEmail(ctx context.Context, arg SearchUsersByEmailParams) ([]User, error) {
-	rows, err := q.db.Query(ctx, searchUsersByEmail, arg.EmailPattern, arg.ResultLimit)
+	rows, err := q.db.Query(ctx, searchUsersByEmail, arg.PoolID, arg.EmailPattern, arg.ResultLimit)
 	if err != nil {
 		return nil, err
 	}

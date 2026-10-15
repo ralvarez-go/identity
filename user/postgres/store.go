@@ -15,6 +15,7 @@ import (
 	"github.com/ralvarezdev/pgkit"
 	"github.com/ralvarezdev/pgkit/pgerr"
 
+	"github.com/ralvarezdev/identity/v2/scope"
 	"github.com/ralvarezdev/identity/v2/user"
 	udb "github.com/ralvarezdev/identity/v2/user/postgres/db"
 )
@@ -47,6 +48,7 @@ func (s *Store) Save(ctx context.Context, u user.User) error {
 		Status:       u.Status,
 		CreatedAt:    pgkit.Timestamptz(u.CreatedAt),
 		UpdatedAt:    pgkit.Timestamptz(u.UpdatedAt),
+		PoolID:       scope.Pool(ctx),
 	})
 	if err != nil {
 		if pgerr.IsUniqueViolation(err) {
@@ -90,7 +92,7 @@ func (s *Store) FindByID(ctx context.Context, id string) (user.User, error) {
 
 // FindByEmail implements user.UserStore.
 func (s *Store) FindByEmail(ctx context.Context, email string) (user.User, error) {
-	row, err := s.q.FindUserByEmail(ctx, email)
+	row, err := s.q.FindUserByEmail(ctx, udb.FindUserByEmailParams{Email: email, PoolID: scope.Pool(ctx)})
 	if err != nil {
 		return user.User{}, pgkit.MapNoRows(err, user.ErrNotFound, "postgres: find user by email")
 	}
@@ -115,6 +117,7 @@ func (s *Store) ListUsers(ctx context.Context, limit int, after user.Cursor) ([]
 		AfterCreatedAt: pgtype.Timestamptz{Time: after.CreatedAt, Valid: !after.CreatedAt.IsZero()},
 		AfterID:        pgkit.UUID(after.ID),
 		PageLimit:      int32(limit),
+		PoolID:         scope.Pool(ctx),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list users: %w", err)
@@ -124,7 +127,7 @@ func (s *Store) ListUsers(ctx context.Context, limit int, after user.Cursor) ([]
 
 // CountUsers implements user.UserStore.
 func (s *Store) CountUsers(ctx context.Context) (int, error) {
-	n, err := s.q.CountUsers(ctx)
+	n, err := s.q.CountUsers(ctx, scope.Pool(ctx))
 	if err != nil {
 		return 0, fmt.Errorf("postgres: count users: %w", err)
 	}
@@ -136,6 +139,7 @@ func (s *Store) SearchByEmail(ctx context.Context, prefix string, limit int) ([]
 	rows, err := s.q.SearchUsersByEmail(ctx, udb.SearchUsersByEmailParams{
 		EmailPattern: likePrefix(prefix),
 		ResultLimit:  int32(limit),
+		PoolID:       scope.Pool(ctx),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("postgres: search users by email: %w", err)

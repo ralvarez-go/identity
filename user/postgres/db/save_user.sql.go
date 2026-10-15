@@ -13,8 +13,8 @@ import (
 )
 
 const saveUser = `-- name: SaveUser :exec
-INSERT INTO users (id, email, name, password_hash, status, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO users (id, email, name, password_hash, status, created_at, updated_at, pool_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8::uuid)
 `
 
 type SaveUserParams struct {
@@ -25,6 +25,7 @@ type SaveUserParams struct {
 	Status       user.Status
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
+	PoolID       string
 }
 
 func (q *Queries) SaveUser(ctx context.Context, arg SaveUserParams) error {
@@ -36,6 +37,7 @@ func (q *Queries) SaveUser(ctx context.Context, arg SaveUserParams) error {
 		arg.Status,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.PoolID,
 	)
 	return err
 }
