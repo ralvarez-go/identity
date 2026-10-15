@@ -95,7 +95,7 @@ func (a *Service) RequestEmailChange(ctx context.Context, userID, newEmailAddr s
 	}
 
 	// Send verification email to the new address.
-	return a.sendComposed(ctx, newEmailAddr, rawOTT, a.compose.EmailChange)
+	return a.sendComposed(ctx, newEmailAddr, rawOTT, a.emailChangeBuilder(ctx))
 }
 
 // issueEmailChangeToken generates a one-time token for email verification.

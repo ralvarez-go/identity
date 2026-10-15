@@ -39,7 +39,7 @@ func (a *Service) Register(ctx context.Context, emailAddr, password, name string
 		return fmt.Errorf("app: register: issue OTT: %w", err)
 	}
 
-	return a.sendComposed(ctx, emailAddr, rawOTT, a.compose.VerifyEmail)
+	return a.sendComposed(ctx, emailAddr, rawOTT, a.verifyEmailBuilder(ctx))
 }
 
 // VerifyEmail validates a verification OTT and marks the account as verified.
@@ -76,7 +76,7 @@ func (a *Service) ResendVerification(ctx context.Context, emailAddr string) erro
 		if err != nil {
 			return fmt.Errorf("app: resend verification: issue OTT: %w", err)
 		}
-		return a.sendComposed(ctx, emailAddr, rawOTT, a.compose.VerifyEmail)
+		return a.sendComposed(ctx, emailAddr, rawOTT, a.verifyEmailBuilder(ctx))
 	})
 }
 

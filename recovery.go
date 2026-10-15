@@ -33,7 +33,7 @@ func (a *Service) RequestPasswordReset(ctx context.Context, emailAddr string) er
 		if err != nil {
 			return fmt.Errorf("app: request password reset: issue OTT: %w", err)
 		}
-		return a.sendComposed(ctx, emailAddr, rawOTT, a.compose.PasswordReset)
+		return a.sendComposed(ctx, emailAddr, rawOTT, a.passwordResetBuilder(ctx))
 	})
 }
 

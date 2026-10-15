@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"html"
@@ -44,6 +45,23 @@ type EmailComposer interface {
 	// EmailChange builds the message sent to a user's new address on an
 	// email-change request.
 	EmailChange(to email.Address, token string) email.Message
+}
+
+// ContextEmailComposer is an OPTIONAL extension of EmailComposer for a service
+// that hosts several applications: each method receives the request context, so
+// the composer can read the scope (see package scope) and point the link at the
+// frontend and branding of the application being served. The service
+// type-asserts the configured composer; one that does not implement it keeps
+// the context-free methods.
+type ContextEmailComposer interface {
+	// VerifyEmailFor is VerifyEmail with the request context.
+	VerifyEmailFor(ctx context.Context, to email.Address, token string) email.Message
+
+	// PasswordResetFor is PasswordReset with the request context.
+	PasswordResetFor(ctx context.Context, to email.Address, token string) email.Message
+
+	// EmailChangeFor is EmailChange with the request context.
+	EmailChangeFor(ctx context.Context, to email.Address, token string) email.Message
 }
 
 // LinkEmailComposer is a convenience EmailComposer for the common case where a
