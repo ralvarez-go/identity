@@ -6,6 +6,31 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-10-16
+
+Additive: with no scope on the context every call acts in the default pool and
+the default application, exactly as before.
+
+### Added
+
+- `scope`: the pool and application a call acts within, carried on the context
+  (`WithPool`, `WithApplication`, `Pool`, `ApplicationID`, `ApplicationCode`).
+- User store, pool-scoped: `FindByEmail`, `Save`, `ListUsers`, `CountUsers` and
+  `SearchByEmail` act in the scoped pool, so the same email can exist in two
+  pools and a login resolves within one.
+- Role and permission stores, application-scoped: role and permission lookups,
+  listings and creation, and a user's roles and permissions, act in the scoped
+  application, so authority held in one application grants nothing in another.
+- `KeyedIssuer.IssueAccess` uses the scoped application's code as the token
+  audience, so a token minted while serving one application is valid for it only.
+- The permission cache key carries the scoped application (the default
+  application keeps the bare user id, so existing entries are unchanged).
+
+### Changed
+
+- The sqlc queries behind the user and auth stores take `pool_id` / `app_id`
+  parameters (internal; the store ports are unchanged).
+
 ## [2.3.0] - 2026-10-15
 
 ### Added
