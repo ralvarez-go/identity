@@ -6,6 +6,22 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-10-15
+
+Additive.
+
+### Added
+
+- `serviceaccount` slice (`serviceaccount`, `serviceaccount/postgres`): non-human callers
+  that authenticate with a client id and secret (OAuth2 `client_credentials`). The secret is
+  shown once and only its SHA-256 digest is stored; `Authenticate` answers every failure
+  (unknown id, wrong secret, revoked) with `ErrInvalidCredentials` and compares digests in
+  constant time. `Create`, `Authenticate`, `RotateSecret`, `Revoke`, `List`.
+- `auth/jwt`: `KeyedIssuer.IssueServiceAccess` mints a token for a service account whose
+  audience is the application it was requested for, with the `sa:` subject prefix
+  (`ServiceSubjectPrefix`) so a verifier can tell it from a user.
+- Migration 024: `service_accounts`.
+
 ## [2.1.0] - 2026-10-15
 
 Additive: no existing API changed. Migrations 021-023 backfill every existing row into a
