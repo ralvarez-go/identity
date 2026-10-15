@@ -86,3 +86,22 @@ func (v *Verifier) ValidateAccess(ctx context.Context, raw string) (auth.Claims,
 
 	return auth.Claims{Subject: jc.Subject, UserID: jc.UserID, TokenID: jc.ID}, nil
 }
+
+// ValidateAccessFor verifies an access token and requires audience to be one
+// of its audiences, in place of the verifier's configured Audience. A service
+// that hosts several applications uses it to check a token against the
+// application a request names, so a token minted for one application cannot
+// act for another.
+func (v *Verifier) ValidateAccessFor(ctx context.Context, raw, audience string) (auth.Claims, error) {
+	rules := v.rules
+	rules.audience = []string{audience}
+
+	jc, err := rules.parse(raw, func(kid string) (ed25519.PublicKey, bool) {
+		return v.keys.Key(ctx, kid)
+	}, nil)
+	if err != nil {
+		return auth.Claims{}, err
+	}
+
+	return auth.Claims{Subject: jc.Subject, UserID: jc.UserID, TokenID: jc.ID}, nil
+}

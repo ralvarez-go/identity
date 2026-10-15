@@ -331,3 +331,22 @@ func TestKeyedIssuer_serviceAccessCarriesTheRequestedAudience(t *testing.T) {
 	_, err = gym.ValidateAccess(t.Context(), token.Raw)
 	require.ErrorIs(t, err, auth.ErrTokenInvalid, "another application rejects it")
 }
+
+func TestVerifier_validateAccessForChecksThePerCallAudience(t *testing.T) {
+	t.Parallel()
+
+	issuer, key := newKeyed(t, nil)
+	token, err := issuer.IssueServiceAccess(t.Context(), "sa_1", []string{"finance"})
+	require.NoError(t, err)
+
+	verifier, err := jwt.NewVerifier(
+		jwt.VerifierConfig{Keys: jwt.NewStaticKeys(key.Public())},
+	) //nolint:exhaustruct // optional fields default
+	require.NoError(t, err)
+
+	_, err = verifier.ValidateAccessFor(t.Context(), token.Raw, "finance")
+	require.NoError(t, err)
+
+	_, err = verifier.ValidateAccessFor(t.Context(), token.Raw, "gym")
+	require.ErrorIs(t, err, auth.ErrTokenInvalid, "a token minted for finance cannot act for gym")
+}
