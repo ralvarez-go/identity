@@ -6,6 +6,20 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-10-16
+
+Additive.
+
+### Added
+
+- `ContextEmailComposer`: an optional extension of `EmailComposer` whose methods
+  receive the request context, so a service hosting several applications can
+  point the verification, reset and email-change links at the scoped
+  application's frontend. A composer without it keeps the context-free methods.
+- `auth/memory`: in-process `PreAuth`, `Ceremonies` and `PermCache` (with the
+  epoch and invalidate-all extensions) for a single replica, tests and local
+  development. Use `auth/valkey` when more than one replica serves requests.
+
 ## [2.4.0] - 2026-10-16
 
 Additive: with no scope on the context every call acts in the default pool and
