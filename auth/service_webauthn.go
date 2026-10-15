@@ -25,7 +25,7 @@ func (s *Service) BeginWebAuthnRegistration(
 	if s.atCredentialCap(len(existing)) {
 		return nil, RegistrationCeremony{}, ErrTooManyCredentials
 	}
-	options, ceremony, err := s.webauthn.BeginRegistration(userID, userName, userDisplayName, existing)
+	options, ceremony, err := s.beginRegistration(ctx, userID, userName, userDisplayName, existing)
 	if err != nil {
 		return nil, RegistrationCeremony{}, fmt.Errorf("auth: begin webauthn registration: %w", err)
 	}
@@ -132,7 +132,7 @@ func (s *Service) finishWebAuthnRegistration(
 			return ErrTooManyCredentials
 		}
 	}
-	cred, err := s.webauthn.FinishRegistration(ceremony, attestationResponse)
+	cred, err := s.finishRegistration(ctx, ceremony, attestationResponse)
 	if err != nil {
 		return fmt.Errorf("auth: finish webauthn registration: %w", err)
 	}
@@ -187,7 +187,7 @@ func (s *Service) BeginWebAuthnLogin(ctx context.Context, email string) ([]byte,
 		return nil, LoginCeremony{}, ErrInvalidCredentials
 	}
 
-	options, ceremony, err := s.webauthn.BeginLogin(identity.ID, credentials)
+	options, ceremony, err := s.beginLogin(ctx, identity.ID, credentials)
 	if err != nil {
 		return nil, LoginCeremony{}, fmt.Errorf("auth: begin webauthn login: %w", err)
 	}
@@ -286,7 +286,7 @@ func (s *Service) finishWebAuthnLogin(
 		return Result{}, fmt.Errorf("auth: list credentials for login: %w", err)
 	}
 
-	credentialID, newSignCount, err := s.webauthn.FinishLogin(ceremony, credentials, assertionResponse)
+	credentialID, newSignCount, err := s.finishLogin(ctx, ceremony, credentials, assertionResponse)
 	if err != nil {
 		return Result{}, fmt.Errorf("auth: finish webauthn login: %w", err)
 	}
