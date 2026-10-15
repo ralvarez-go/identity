@@ -14,6 +14,7 @@ import (
 
 	"github.com/ralvarezdev/identity/v2/auth"
 	"github.com/ralvarezdev/identity/v2/auth/jwt"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 const legacySecret = "0123456789abcdef0123456789abcdef"
@@ -349,4 +350,36 @@ func TestVerifier_validateAccessForChecksThePerCallAudience(t *testing.T) {
 
 	_, err = verifier.ValidateAccessFor(t.Context(), token.Raw, "gym")
 	require.ErrorIs(t, err, auth.ErrTokenInvalid, "a token minted for finance cannot act for gym")
+}
+
+func TestKeyedIssuer_userTokenAudienceFollowsTheScopedApplication(t *testing.T) {
+	t.Parallel()
+
+	issuer, key := newKeyed(t, func(c *jwt.KeyedConfig) { c.Audience = []string{"fallback"} })
+	verifier, err := jwt.NewVerifier(
+		jwt.VerifierConfig{Keys: jwt.NewStaticKeys(key.Public())},
+	) //nolint:exhaustruct // the audience is per call
+	require.NoError(t, err)
+
+	scoped := scope.WithApplication(t.Context(), "app-id", "finance")
+	token, err := issuer.IssueAccess(
+		scoped,
+		"user-1",
+		auth.Claims{UserID: "user-1"},
+	) //nolint:exhaustruct // only the user matters
+	require.NoError(t, err)
+
+	_, err = verifier.ValidateAccessFor(t.Context(), token.Raw, "finance")
+	require.NoError(t, err, "a token minted while serving finance is for finance")
+	_, err = verifier.ValidateAccessFor(t.Context(), token.Raw, "fallback")
+	require.ErrorIs(t, err, auth.ErrTokenInvalid)
+
+	unscoped, err := issuer.IssueAccess(
+		t.Context(),
+		"user-1",
+		auth.Claims{UserID: "user-1"},
+	) //nolint:exhaustruct // only the user matters
+	require.NoError(t, err)
+	_, err = verifier.ValidateAccessFor(t.Context(), unscoped.Raw, "fallback")
+	require.NoError(t, err, "no scope keeps the configured audience")
 }

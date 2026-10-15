@@ -11,6 +11,7 @@ import (
 	gojwt "github.com/golang-jwt/jwt/v5"
 
 	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/scope"
 	"github.com/ralvarezdev/identity/v2/tokenhash"
 )
 
@@ -119,8 +120,8 @@ func (i *KeyedIssuer) JWKS() JWKS {
 }
 
 // IssueAccess signs a new EdDSA JWT whose header carries the active key's id.
-func (i *KeyedIssuer) IssueAccess(_ context.Context, subject string, claims auth.Claims) (auth.AccessToken, error) {
-	return i.sign(subject, claims.UserID, i.audience)
+func (i *KeyedIssuer) IssueAccess(ctx context.Context, subject string, claims auth.Claims) (auth.AccessToken, error) {
+	return i.sign(subject, claims.UserID, i.audienceFor(ctx))
 }
 
 // IssueServiceAccess signs an access token for a non-human caller: the subject
@@ -193,4 +194,16 @@ func (i *KeyedIssuer) ValidateAccess(_ context.Context, raw string) (auth.Claims
 	}
 
 	return auth.Claims{Subject: jc.Subject, UserID: jc.UserID, TokenID: jc.ID}, nil
+}
+
+// audienceFor is the audience of a user token: the scoped application's code
+// when the context carries one, so a token minted while serving one application
+// is valid for that application only; the issuer's configured audience
+// otherwise.
+func (i *KeyedIssuer) audienceFor(ctx context.Context) []string {
+	if code := scope.ApplicationCode(ctx); code != "" {
+		return []string{code}
+	}
+
+	return i.audience
 }
