@@ -1,0 +1,308 @@
+package jwt_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	gojwt "github.com/golang-jwt/jwt/v5"
+	"github.com/stretchr/testify/require"
+
+	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/auth/jwt"
+)
+
+const legacySecret = "0123456789abcdef0123456789abcdef"
+
+func newKeyed(t *testing.T, mutate func(*jwt.KeyedConfig)) (*jwt.KeyedIssuer, jwt.SigningKey) {
+	t.Helper()
+
+	key, err := jwt.GenerateKey()
+	require.NoError(t, err)
+
+	cfg := jwt.KeyedConfig{
+		Active:     key,
+		AccessTTL:  time.Minute,
+		RefreshTTL: time.Hour,
+	} //nolint:exhaustruct // optional fields default
+	if mutate != nil {
+		mutate(&cfg)
+	}
+	issuer, err := jwt.NewKeyedIssuer(cfg)
+	require.NoError(t, err)
+
+	return issuer, key
+}
+
+func mintAccess(t *testing.T, issuer auth.TokenIssuer) string {
+	t.Helper()
+
+	token, err := issuer.IssueAccess(
+		t.Context(),
+		"user-1",
+		auth.Claims{UserID: "user-1"},
+	) //nolint:exhaustruct // only the user matters
+	require.NoError(t, err)
+
+	return token.Raw
+}
+
+func TestKeyedIssuer_roundTripCarriesKid(t *testing.T) {
+	t.Parallel()
+
+	issuer, key := newKeyed(t, nil)
+	raw := mintAccess(t, issuer)
+
+	parsed, _, err := gojwt.NewParser().ParseUnverified(raw, gojwt.MapClaims{})
+	require.NoError(t, err)
+	require.Equal(t, jwt.AlgEdDSA, parsed.Method.Alg())
+	require.Equal(t, key.KID, parsed.Header["kid"])
+	require.Equal(t, jwt.KeyID(key.Public().Key), key.KID, "kid is the RFC 7638 thumbprint")
+
+	claims, err := issuer.ValidateAccess(t.Context(), raw)
+	require.NoError(t, err)
+	require.Equal(t, "user-1", claims.UserID)
+}
+
+func TestVerifier_cannotMintAndChecksWithPublicKeysOnly(t *testing.T) {
+	t.Parallel()
+
+	issuer, key := newKeyed(t, nil)
+	raw := mintAccess(t, issuer)
+
+	verifier, err := jwt.NewVerifier(
+		jwt.VerifierConfig{Keys: jwt.NewStaticKeys(key.Public())},
+	) //nolint:exhaustruct // optional fields default
+	require.NoError(t, err)
+
+	claims, err := verifier.ValidateAccess(t.Context(), raw)
+	require.NoError(t, err)
+	require.Equal(t, "user-1", claims.Subject)
+
+	// A Verifier has no IssueAccess: it is not an auth.TokenIssuer.
+	var v any = verifier
+	_, mints := v.(auth.TokenIssuer)
+	require.False(t, mints)
+}
+
+func TestVerifier_rejectsHS256AndNoneAndWrongKeys(t *testing.T) {
+	t.Parallel()
+
+	_, key := newKeyed(t, nil)
+	verifier, err := jwt.NewVerifier(
+		jwt.VerifierConfig{Keys: jwt.NewStaticKeys(key.Public())},
+	) //nolint:exhaustruct // optional fields default
+	require.NoError(t, err)
+
+	claims := gojwt.RegisteredClaims{
+		Subject:   "u",
+		ExpiresAt: gojwt.NewNumericDate(time.Now().Add(time.Minute)),
+	} //nolint:exhaustruct // minimal claims
+
+	hs, err := gojwt.NewWithClaims(gojwt.SigningMethodHS256, claims).SignedString([]byte(legacySecret))
+	require.NoError(t, err)
+	_, err = verifier.ValidateAccess(t.Context(), hs)
+	require.ErrorIs(t, err, auth.ErrTokenInvalid, "a verifier never accepts the shared secret")
+
+	none, err := gojwt.NewWithClaims(gojwt.SigningMethodNone, claims).SignedString(gojwt.UnsafeAllowNoneSignatureType)
+	require.NoError(t, err)
+	_, err = verifier.ValidateAccess(t.Context(), none)
+	require.ErrorIs(t, err, auth.ErrTokenInvalid)
+
+	// Ed25519 token whose public key (by kid) is wrong for the signer.
+	other, otherKey := newKeyed(t, nil)
+	_ = otherKey
+	_, err = verifier.ValidateAccess(t.Context(), mintAccess(t, other))
+	require.ErrorIs(t, err, auth.ErrTokenInvalid, "an unknown kid is rejected")
+}
+
+func TestKeyedIssuer_rotationKeepsRetiredKeysVerifying(t *testing.T) {
+	t.Parallel()
+
+	oldIssuer, oldKey := newKeyed(t, nil)
+	oldToken := mintAccess(t, oldIssuer)
+
+	newKey, err := jwt.GenerateKey()
+	require.NoError(t, err)
+
+	rotated, err := jwt.NewKeyedIssuer(jwt.KeyedConfig{ //nolint:exhaustruct // optional fields default
+		Active: newKey, Retired: []jwt.PublicKey{oldKey.Public()}, AccessTTL: time.Minute, RefreshTTL: time.Hour,
+	})
+	require.NoError(t, err)
+
+	_, err = rotated.ValidateAccess(t.Context(), oldToken)
+	require.NoError(t, err, "a token signed before the rotation still verifies")
+	_, err = rotated.ValidateAccess(t.Context(), mintAccess(t, rotated))
+	require.NoError(t, err)
+
+	require.Len(t, rotated.JWKS().Keys, 2, "the JWKS publishes the active and the retired key")
+
+	dropped, err := jwt.NewKeyedIssuer(
+		jwt.KeyedConfig{Active: newKey, AccessTTL: time.Minute, RefreshTTL: time.Hour},
+	) //nolint:exhaustruct // optional fields default
+	require.NoError(t, err)
+	_, err = dropped.ValidateAccess(t.Context(), oldToken)
+	require.ErrorIs(t, err, auth.ErrTokenInvalid, "once the retired key is dropped its tokens stop verifying")
+}
+
+func TestKeyedIssuer_legacyHS256IsVerifyOnlyAndOptIn(t *testing.T) {
+	t.Parallel()
+
+	legacy, err := jwt.NewChecked(
+		jwt.Config{Secret: []byte(legacySecret), AccessTTL: time.Minute, RefreshTTL: time.Hour},
+	) //nolint:exhaustruct // optional fields default
+	require.NoError(t, err)
+	hsToken := mintAccess(t, legacy)
+
+	withLegacy, _ := newKeyed(t, func(c *jwt.KeyedConfig) { c.LegacySecret = []byte(legacySecret) })
+	_, err = withLegacy.ValidateAccess(t.Context(), hsToken)
+	require.NoError(t, err, "an HS256 token minted before the cutover still verifies")
+
+	// It never signs HS256: new tokens are EdDSA.
+	parsed, _, err := gojwt.NewParser().ParseUnverified(mintAccess(t, withLegacy), gojwt.MapClaims{})
+	require.NoError(t, err)
+	require.Equal(t, jwt.AlgEdDSA, parsed.Method.Alg())
+
+	withoutLegacy, _ := newKeyed(t, nil)
+	_, err = withoutLegacy.ValidateAccess(t.Context(), hsToken)
+	require.ErrorIs(t, err, auth.ErrTokenInvalid, "HS256 is rejected once the legacy secret is removed")
+
+	_, err = jwt.NewKeyedIssuer(jwt.KeyedConfig{ //nolint:exhaustruct // optional fields default
+		Active: mustKey(t), LegacySecret: []byte("short"), AccessTTL: time.Minute, RefreshTTL: time.Hour,
+	})
+	require.ErrorIs(t, err, jwt.ErrWeakSecret)
+}
+
+func mustKey(t *testing.T) jwt.SigningKey {
+	t.Helper()
+
+	key, err := jwt.GenerateKey()
+	require.NoError(t, err)
+
+	return key
+}
+
+func TestKeyedIssuer_audienceIsEnforced(t *testing.T) {
+	t.Parallel()
+
+	issuer, key := newKeyed(t, func(c *jwt.KeyedConfig) { c.Audience = []string{"finance"} })
+	raw := mintAccess(t, issuer)
+
+	finance, err := jwt.NewVerifier(
+		jwt.VerifierConfig{Keys: jwt.NewStaticKeys(key.Public()), Audience: []string{"finance"}},
+	) //nolint:exhaustruct // optional fields default
+	require.NoError(t, err)
+	_, err = finance.ValidateAccess(t.Context(), raw)
+	require.NoError(t, err)
+
+	gym, err := jwt.NewVerifier(
+		jwt.VerifierConfig{Keys: jwt.NewStaticKeys(key.Public()), Audience: []string{"gym"}},
+	) //nolint:exhaustruct // optional fields default
+	require.NoError(t, err)
+	_, err = gym.ValidateAccess(t.Context(), raw)
+	require.ErrorIs(t, err, auth.ErrTokenInvalid, "a token minted for another application is rejected")
+}
+
+func TestKeyedIssuer_expiredTokenIsReported(t *testing.T) {
+	t.Parallel()
+
+	issuer, _ := newKeyed(t, func(c *jwt.KeyedConfig) { c.AccessTTL = -time.Minute })
+	_, err := issuer.ValidateAccess(t.Context(), mintAccess(t, issuer))
+	require.ErrorIs(t, err, auth.ErrTokenExpired)
+}
+
+func TestKeyedIssuer_rejectsMissingKey(t *testing.T) {
+	t.Parallel()
+
+	_, err := jwt.NewKeyedIssuer(
+		jwt.KeyedConfig{AccessTTL: time.Minute},
+	) //nolint:exhaustruct // optional fields default
+	require.ErrorIs(t, err, jwt.ErrNoSigningKey)
+}
+
+func TestJWKS_roundTripHasNoPrivateMaterial(t *testing.T) {
+	t.Parallel()
+
+	key := mustKey(t)
+	data, err := jwt.NewJWKS(key.Public()).JSON()
+	require.NoError(t, err)
+
+	var generic map[string][]map[string]any
+	require.NoError(t, json.Unmarshal(data, &generic))
+	require.NotContains(t, generic["keys"][0], "d", "the private scalar is never published")
+
+	keys, err := jwt.ParseJWKS(data)
+	require.NoError(t, err)
+	require.Len(t, keys, 1)
+	require.Equal(t, key.KID, keys[0].KID)
+	require.True(t, key.Public().Key.Equal(keys[0].Key))
+}
+
+func TestParsePrivateKeyPEM_rejectsGarbage(t *testing.T) {
+	t.Parallel()
+
+	_, err := jwt.ParsePrivateKeyPEM([]byte("not pem"))
+	require.ErrorIs(t, err, jwt.ErrInvalidKey)
+}
+
+func TestJWKSClient_picksUpARotationAndSurvivesAnOutage(t *testing.T) {
+	t.Parallel()
+
+	first := mustKey(t)
+	second := mustKey(t)
+
+	var current atomic.Pointer[jwt.JWKS]
+	set := jwt.NewJWKS(first.Public())
+	current.Store(&set)
+
+	var down atomic.Bool
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		if down.Load() {
+			http.Error(w, "down", http.StatusServiceUnavailable)
+
+			return
+		}
+		_ = json.NewEncoder(w).Encode(current.Load())
+	}))
+	t.Cleanup(srv.Close)
+
+	client, err := jwt.NewJWKSClient(
+		jwt.JWKSClientConfig{URL: srv.URL, TTL: time.Hour, MinRefresh: time.Millisecond},
+	) //nolint:exhaustruct // optional fields default
+	require.NoError(t, err)
+
+	_, ok := client.Key(t.Context(), first.KID)
+	require.True(t, ok)
+	_, ok = client.Key(t.Context(), first.KID)
+	require.True(t, ok)
+	require.Equal(t, int32(1), hits.Load(), "a cached key does not refetch")
+
+	// Rotation: the issuer now publishes a new key; an unknown kid refreshes.
+	rotated := jwt.NewJWKS(second.Public(), first.Public())
+	current.Store(&rotated)
+	time.Sleep(5 * time.Millisecond)
+	_, ok = client.Key(t.Context(), second.KID)
+	require.True(t, ok, "an unknown kid triggers a refresh")
+
+	// Outage: the cached set keeps serving known keys.
+	down.Store(true)
+	time.Sleep(5 * time.Millisecond)
+	_, ok = client.Key(t.Context(), "unknown")
+	require.False(t, ok)
+	_, ok = client.Key(t.Context(), second.KID)
+	require.True(t, ok, "a failed refresh keeps the cached keys")
+}
+
+func TestJWKSClient_requiresURL(t *testing.T) {
+	t.Parallel()
+
+	_, err := jwt.NewJWKSClient(jwt.JWKSClientConfig{}) //nolint:exhaustruct // the zero value is the case under test
+	require.Error(t, err)
+	require.True(t, strings.Contains(err.Error(), "JWKS URL"))
+}

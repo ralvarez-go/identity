@@ -160,12 +160,20 @@ func (i *Issuer) signAccessClaims(jc jwtClaims) (string, error) {
 // IssueRefresh generates a cryptographically random opaque token. The Raw
 // field holds the URL-safe base64 value; Hash is its SHA-256 hex digest.
 func (i *Issuer) IssueRefresh(_ context.Context, userID string, device auth.DeviceInfo) (auth.RefreshToken, error) {
+	return newRefreshToken(userID, device, i.refreshTTL)
+}
+
+// newRefreshToken builds an opaque refresh token valid for ttl. It is shared by
+// every issuer in this package: refresh tokens are not JWTs, so the signing
+// scheme does not affect them.
+func newRefreshToken(userID string, device auth.DeviceInfo, ttl time.Duration) (auth.RefreshToken, error) {
 	id := uuid.NewV7()
 	raw, err := randomToken(auth.TokenLength)
 	if err != nil {
 		return auth.RefreshToken{}, fmt.Errorf("jwt: generate refresh token: %w", err)
 	}
 
+	now := time.Now()
 	return auth.RefreshToken{
 		ID:        id.String(),
 		UserID:    userID,
@@ -173,8 +181,8 @@ func (i *Issuer) IssueRefresh(_ context.Context, userID string, device auth.Devi
 		Hash:      tokenhash.Sum(raw),
 		UserAgent: device.UserAgent,
 		IP:        device.IP,
-		CreatedAt: time.Now(),
-		ExpiresAt: time.Now().Add(i.refreshTTL),
+		CreatedAt: now,
+		ExpiresAt: now.Add(ttl),
 	}, nil
 }
 

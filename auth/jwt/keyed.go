@@ -1,0 +1,176 @@
+package jwt
+
+import (
+	"context"
+	"crypto/ed25519"
+	"errors"
+	"fmt"
+	"time"
+	"uuid"
+
+	gojwt "github.com/golang-jwt/jwt/v5"
+
+	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/tokenhash"
+)
+
+// ErrNoSigningKey is returned when a KeyedConfig has no usable Active key.
+var ErrNoSigningKey = errors.New("jwt: an active signing key is required")
+
+// KeyedIssuer implements auth.TokenIssuer.
+var _ auth.TokenIssuer = (*KeyedIssuer)(nil)
+
+// KeyedConfig configures a KeyedIssuer.
+type KeyedConfig struct {
+	// Active signs every new access token.
+	Active SigningKey
+	// Retired are former signing keys, kept so tokens signed before a rotation
+	// still verify and so the JWKS keeps publishing them until they expire.
+	Retired []PublicKey
+	// LegacySecret, when set, lets this issuer still VERIFY HS256 tokens minted
+	// before the asymmetric cutover. It never signs with it. Remove it once the
+	// longest-lived HS256 access token has expired.
+	LegacySecret []byte
+	// Issuer is written to "iss" and required on validation when non-empty.
+	Issuer string
+	// Audience is written to "aud" and required on validation when non-empty.
+	Audience []string
+	// AccessTTL is the lifetime of access tokens.
+	AccessTTL time.Duration
+	// RefreshTTL is the lifetime of refresh tokens.
+	RefreshTTL time.Duration
+	// Leeway tolerates this much clock skew when checking exp and nbf.
+	Leeway time.Duration
+	// NotBefore writes an "nbf" claim equal to the issue time.
+	NotBefore bool
+}
+
+// KeyedIssuer implements auth.TokenIssuer with EdDSA access tokens carrying a
+// "kid" header. Rotating means constructing a new issuer with the new Active
+// key and the old one moved to Retired.
+type KeyedIssuer struct {
+	keys         map[string]ed25519.PublicKey
+	issuer       string
+	active       SigningKey
+	legacySecret []byte
+	published    []PublicKey
+	audience     []string
+	rules        claimRules
+	accessTTL    time.Duration
+	refreshTTL   time.Duration
+	notBefore    bool
+}
+
+// NewKeyedIssuer validates cfg and returns the issuer.
+func NewKeyedIssuer(cfg KeyedConfig) (*KeyedIssuer, error) {
+	if len(cfg.Active.Private) == 0 {
+		return nil, ErrNoSigningKey
+	}
+	if err := cfg.Active.validate(); err != nil {
+		return nil, err
+	}
+	if len(cfg.LegacySecret) > 0 && len(cfg.LegacySecret) < MinSecretLen {
+		return nil, fmt.Errorf("%w (got %d)", ErrWeakSecret, len(cfg.LegacySecret))
+	}
+
+	active := cfg.Active
+	if active.KID == "" {
+		active.KID = KeyID(active.Public().Key)
+	}
+
+	published := []PublicKey{active.Public()}
+	keys := map[string]ed25519.PublicKey{active.KID: active.Public().Key}
+	for _, retired := range cfg.Retired {
+		if retired.KID == "" || len(retired.Key) != ed25519.PublicKeySize {
+			return nil, fmt.Errorf("%w: a retired key needs a kid and a public key", ErrInvalidKey)
+		}
+		if _, dup := keys[retired.KID]; dup {
+			continue
+		}
+		keys[retired.KID] = retired.Key
+		published = append(published, retired)
+	}
+
+	return &KeyedIssuer{
+		keys:         keys,
+		active:       active,
+		legacySecret: cfg.LegacySecret,
+		published:    published,
+		rules: claimRules{
+			issuer:   cfg.Issuer,
+			audience: append([]string(nil), cfg.Audience...),
+			leeway:   cfg.Leeway,
+		},
+		audience:   append([]string(nil), cfg.Audience...),
+		issuer:     cfg.Issuer,
+		accessTTL:  cfg.AccessTTL,
+		refreshTTL: cfg.RefreshTTL,
+		notBefore:  cfg.NotBefore,
+	}, nil
+}
+
+// JWKS returns the public keys to serve from the issuer's JWKS endpoint.
+func (i *KeyedIssuer) JWKS() JWKS {
+	return NewJWKS(i.published...)
+}
+
+// IssueAccess signs a new EdDSA JWT whose header carries the active key's id.
+func (i *KeyedIssuer) IssueAccess(_ context.Context, subject string, claims auth.Claims) (auth.AccessToken, error) {
+	id := uuid.NewV7()
+	now := time.Now()
+	exp := now.Add(i.accessTTL)
+
+	jc := jwtClaims{
+		ID:        id.String(),
+		Subject:   subject,
+		Issuer:    i.issuer,
+		Audience:  i.audience,
+		IssuedAt:  gojwt.NewNumericDate(now),
+		ExpiresAt: gojwt.NewNumericDate(exp),
+		UserID:    claims.UserID,
+	}
+	if i.notBefore {
+		jc.NotBefore = gojwt.NewNumericDate(now)
+	}
+
+	token := gojwt.NewWithClaims(gojwt.SigningMethodEdDSA, jc)
+	token.Header["kid"] = i.active.KID
+	raw, err := token.SignedString(i.active.Private)
+	if err != nil {
+		return auth.AccessToken{}, fmt.Errorf("jwt: sign access token: %w", err)
+	}
+
+	return auth.AccessToken{
+		ID:        id.String(),
+		UserID:    claims.UserID,
+		Raw:       raw,
+		Hash:      tokenhash.Sum(raw),
+		ExpiresAt: exp,
+	}, nil
+}
+
+// IssueRefresh generates an opaque refresh token; it is independent of the
+// signing scheme.
+func (i *KeyedIssuer) IssueRefresh(
+	_ context.Context,
+	userID string,
+	device auth.DeviceInfo,
+) (auth.RefreshToken, error) {
+	return newRefreshToken(userID, device, i.refreshTTL)
+}
+
+// ValidateAccess verifies an EdDSA token against the active or a retired key,
+// or an HS256 token against LegacySecret when one is configured. It does not
+// check revocation.
+func (i *KeyedIssuer) ValidateAccess(_ context.Context, raw string) (auth.Claims, error) {
+	jc, err := i.rules.parse(raw, func(kid string) (ed25519.PublicKey, bool) {
+		key, ok := i.keys[kid]
+
+		return key, ok
+	}, i.legacySecret)
+	if err != nil {
+		return auth.Claims{}, err
+	}
+
+	return auth.Claims{Subject: jc.Subject, UserID: jc.UserID, TokenID: jc.ID}, nil
+}
