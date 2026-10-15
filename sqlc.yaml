@@ -63,3 +63,15 @@ sql:
         overrides:
           - db_type: "uuid"
             go_type: "string"
+
+  - engine: "postgresql"
+    schema: "migrations"
+    queries: "serviceaccount/postgres/queries/"
+    gen:
+      go:
+        package: "db"
+        out: "serviceaccount/postgres/db"
+        sql_package: "pgx/v5"
+        overrides:
+          - db_type: "uuid"
+            go_type: "string"
