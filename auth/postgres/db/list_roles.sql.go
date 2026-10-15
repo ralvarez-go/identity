@@ -15,6 +15,7 @@ const listRoles = `-- name: ListRoles :many
 SELECT id, code, name, description
   FROM roles
  WHERE deleted_at IS NULL
+   AND app_id = $1::uuid
  ORDER BY name
 `
 
@@ -25,8 +26,8 @@ type ListRolesRow struct {
 	Description pgtype.Text
 }
 
-func (q *Queries) ListRoles(ctx context.Context) ([]ListRolesRow, error) {
-	rows, err := q.db.Query(ctx, listRoles)
+func (q *Queries) ListRoles(ctx context.Context, appID string) ([]ListRolesRow, error) {
+	rows, err := q.db.Query(ctx, listRoles, appID)
 	if err != nil {
 		return nil, err
 	}

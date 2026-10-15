@@ -6,6 +6,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/ralvarezdev/identity/v2/scope"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -28,6 +30,7 @@ func TestCreateRole(t *testing.T) {
 	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
 
 	role, err := queries.CreateRole(ctx, CreateRoleParams{
+		AppID:     scope.DefaultApplicationID,
 		ID:        roleID,
 		Code:      code,
 		Name:      "Administrator",
@@ -58,6 +61,7 @@ func TestGetRoleByCode(t *testing.T) {
 	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
 
 	_, err := queries.CreateRole(ctx, CreateRoleParams{
+		AppID:     scope.DefaultApplicationID,
 		ID:        roleID,
 		Code:      "user",
 		Name:      "User",
@@ -68,7 +72,7 @@ func TestGetRoleByCode(t *testing.T) {
 		t.Fatalf("failed to create role: %v", err)
 	}
 
-	role, err := queries.GetRoleByCode(ctx, "user")
+	role, err := queries.GetRoleByCode(ctx, GetRoleByCodeParams{Code: "user", AppID: scope.DefaultApplicationID})
 	if err != nil {
 		t.Fatalf("failed to get role by code: %v", err)
 	}
@@ -88,6 +92,7 @@ func TestGetRoleByID(t *testing.T) {
 	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
 
 	_, err := queries.CreateRole(ctx, CreateRoleParams{
+		AppID:     scope.DefaultApplicationID,
 		ID:        roleID,
 		Code:      "guest",
 		Name:      "Guest",
@@ -118,8 +123,9 @@ func TestCreatePermission(t *testing.T) {
 	code := "users:read-" + uuid.New().String()
 
 	perm, err := queries.CreatePermission(ctx, CreatePermissionParams{
-		ID:   permID,
-		Code: code,
+		AppID: scope.DefaultApplicationID,
+		ID:    permID,
+		Code:  code,
 	})
 
 	if err != nil {
@@ -140,14 +146,18 @@ func TestGetPermissionByCode(t *testing.T) {
 	permID := uuid.New().String()
 
 	_, err := queries.CreatePermission(ctx, CreatePermissionParams{
-		ID:   permID,
-		Code: "users:write",
+		AppID: scope.DefaultApplicationID,
+		ID:    permID,
+		Code:  "users:write",
 	})
 	if err != nil {
 		t.Fatalf("failed to create permission: %v", err)
 	}
 
-	perm, err := queries.GetPermissionByCode(ctx, "users:write")
+	perm, err := queries.GetPermissionByCode(
+		ctx,
+		GetPermissionByCodeParams{Code: "users:write", AppID: scope.DefaultApplicationID},
+	)
 	if err != nil {
 		t.Fatalf("failed to get permission by code: %v", err)
 	}
@@ -166,15 +176,16 @@ func TestListPermissions(t *testing.T) {
 	codes := []string{"perm:read", "perm:write", "perm:delete"}
 	for _, code := range codes {
 		_, err := queries.CreatePermission(ctx, CreatePermissionParams{
-			ID:   uuid.New().String(),
-			Code: code,
+			AppID: scope.DefaultApplicationID,
+			ID:    uuid.New().String(),
+			Code:  code,
 		})
 		if err != nil {
 			t.Fatalf("failed to create permission %s: %v", code, err)
 		}
 	}
 
-	perms, err := queries.ListPermissions(ctx)
+	perms, err := queries.ListPermissions(ctx, scope.DefaultApplicationID)
 	if err != nil {
 		t.Fatalf("failed to list permissions: %v", err)
 	}
@@ -197,6 +208,7 @@ func TestAssignRoleToUser(t *testing.T) {
 	roleID := uuid.New().String()
 	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
 	_, err := queries.CreateRole(ctx, CreateRoleParams{
+		AppID:     scope.DefaultApplicationID,
 		ID:        roleID,
 		Code:      "admin-" + uuid.New().String(),
 		Name:      "Admin",
@@ -218,7 +230,10 @@ func TestAssignRoleToUser(t *testing.T) {
 	}
 
 	// Verify assignment
-	roles, err := queries.ListRolesForUser(ctx, userID)
+	roles, err := queries.ListRolesForUser(
+		ctx,
+		ListRolesForUserParams{UserID: userID, AppID: scope.DefaultApplicationID},
+	)
 	if err != nil {
 		t.Fatalf("failed to get user roles: %v", err)
 	}
@@ -241,8 +256,9 @@ func TestSetRolePermission(t *testing.T) {
 	// Create permission
 	permID := uuid.New().String()
 	_, err := queries.CreatePermission(ctx, CreatePermissionParams{
-		ID:   permID,
-		Code: "users:read-" + uuid.New().String(),
+		AppID: scope.DefaultApplicationID,
+		ID:    permID,
+		Code:  "users:read-" + uuid.New().String(),
 	})
 	if err != nil {
 		t.Fatalf("failed to create permission: %v", err)
@@ -252,6 +268,7 @@ func TestSetRolePermission(t *testing.T) {
 	roleID := uuid.New().String()
 	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
 	_, err = queries.CreateRole(ctx, CreateRoleParams{
+		AppID:     scope.DefaultApplicationID,
 		ID:        roleID,
 		Code:      "admin-" + uuid.New().String(),
 		Name:      "Admin",
@@ -295,6 +312,7 @@ func TestGetPermissionsForUser(t *testing.T) {
 	roleID := uuid.New().String()
 	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
 	_, err := queries.CreateRole(ctx, CreateRoleParams{
+		AppID:     scope.DefaultApplicationID,
 		ID:        roleID,
 		Code:      "admin-" + uuid.New().String(),
 		Name:      "Admin",
@@ -308,8 +326,9 @@ func TestGetPermissionsForUser(t *testing.T) {
 	// Create permission
 	permID := uuid.New().String()
 	_, err = queries.CreatePermission(ctx, CreatePermissionParams{
-		ID:   permID,
-		Code: "users:read-" + uuid.New().String(),
+		AppID: scope.DefaultApplicationID,
+		ID:    permID,
+		Code:  "users:read-" + uuid.New().String(),
 	})
 	if err != nil {
 		t.Fatalf("failed to create permission: %v", err)
@@ -335,7 +354,10 @@ func TestGetPermissionsForUser(t *testing.T) {
 	}
 
 	// Get permissions for user
-	perms, err := queries.GetPermissionsForUser(ctx, userID)
+	perms, err := queries.GetPermissionsForUser(
+		ctx,
+		GetPermissionsForUserParams{UserID: userID, AppID: scope.DefaultApplicationID},
+	)
 	if err != nil {
 		t.Fatalf("failed to get user permissions: %v", err)
 	}

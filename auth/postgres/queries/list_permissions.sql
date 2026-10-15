@@ -1,7 +1,6 @@
 -- name: ListPermissions :many
--- Unqualified listing: the default application's catalog, so a
--- single-application deployment behaves exactly as before.
+-- The scoped application's catalog, or the default application's.
 SELECT id, code, description, app_id
   FROM permissions
- WHERE app_id = '00000000-0000-7000-8000-000000000002'
+ WHERE app_id = sqlc.arg(app_id)::uuid
  ORDER BY code;

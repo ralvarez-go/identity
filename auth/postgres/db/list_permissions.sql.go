@@ -12,14 +12,13 @@ import (
 const listPermissions = `-- name: ListPermissions :many
 SELECT id, code, description, app_id
   FROM permissions
- WHERE app_id = '00000000-0000-7000-8000-000000000002'
+ WHERE app_id = $1::uuid
  ORDER BY code
 `
 
-// Unqualified listing: the default application's catalog, so a
-// single-application deployment behaves exactly as before.
-func (q *Queries) ListPermissions(ctx context.Context) ([]Permission, error) {
-	rows, err := q.db.Query(ctx, listPermissions)
+// The scoped application's catalog, or the default application's.
+func (q *Queries) ListPermissions(ctx context.Context, appID string) ([]Permission, error) {
+	rows, err := q.db.Query(ctx, listPermissions, appID)
 	if err != nil {
 		return nil, err
 	}

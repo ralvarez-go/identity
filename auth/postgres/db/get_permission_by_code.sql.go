@@ -15,8 +15,13 @@ const getPermissionByCode = `-- name: GetPermissionByCode :one
 SELECT id, code, description
   FROM permissions
  WHERE code   = $1
-   AND app_id = '00000000-0000-7000-8000-000000000002'
+   AND app_id = $2::uuid
 `
+
+type GetPermissionByCodeParams struct {
+	Code  string
+	AppID string
+}
 
 type GetPermissionByCodeRow struct {
 	ID          string
@@ -24,9 +29,9 @@ type GetPermissionByCodeRow struct {
 	Description pgtype.Text
 }
 
-// Unqualified lookup: resolves within the default application.
-func (q *Queries) GetPermissionByCode(ctx context.Context, code string) (GetPermissionByCodeRow, error) {
-	row := q.db.QueryRow(ctx, getPermissionByCode, code)
+// Permission codes are unique per application: the scoped one, or the default.
+func (q *Queries) GetPermissionByCode(ctx context.Context, arg GetPermissionByCodeParams) (GetPermissionByCodeRow, error) {
+	row := q.db.QueryRow(ctx, getPermissionByCode, arg.Code, arg.AppID)
 	var i GetPermissionByCodeRow
 	err := row.Scan(&i.ID, &i.Code, &i.Description)
 	return i, err

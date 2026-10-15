@@ -12,8 +12,8 @@ import (
 )
 
 const createPermission = `-- name: CreatePermission :one
-INSERT INTO permissions (id, code, description)
-VALUES ($1, $2, $3)
+INSERT INTO permissions (id, code, description, app_id)
+VALUES ($1, $2, $3, $4::uuid)
 RETURNING id, code, description
 `
 
@@ -21,6 +21,7 @@ type CreatePermissionParams struct {
 	ID          string
 	Code        string
 	Description pgtype.Text
+	AppID       string
 }
 
 type CreatePermissionRow struct {
@@ -30,7 +31,12 @@ type CreatePermissionRow struct {
 }
 
 func (q *Queries) CreatePermission(ctx context.Context, arg CreatePermissionParams) (CreatePermissionRow, error) {
-	row := q.db.QueryRow(ctx, createPermission, arg.ID, arg.Code, arg.Description)
+	row := q.db.QueryRow(ctx, createPermission,
+		arg.ID,
+		arg.Code,
+		arg.Description,
+		arg.AppID,
+	)
 	var i CreatePermissionRow
 	err := row.Scan(&i.ID, &i.Code, &i.Description)
 	return i, err

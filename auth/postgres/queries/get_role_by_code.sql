@@ -1,8 +1,8 @@
 -- name: GetRoleByCode :one
--- Unqualified lookup: resolves within the default application, so a
--- single-application deployment behaves exactly as before.
+-- Role codes are unique per application: the lookup is for the scoped
+-- application, or the default one when the context carries none.
 SELECT id, code, name, description
   FROM roles
  WHERE code       = sqlc.arg(code)
-   AND app_id     = '00000000-0000-7000-8000-000000000002'
+   AND app_id     = sqlc.arg(app_id)::uuid
    AND deleted_at IS NULL;
