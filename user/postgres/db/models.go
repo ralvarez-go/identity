@@ -218,6 +218,17 @@ type RolePermission struct {
 	PermissionID string
 }
 
+type ServiceAccount struct {
+	ID         string
+	ClientID   string
+	Name       string
+	AppID      string
+	SecretHash string
+	CreatedAt  pgtype.Timestamptz
+	LastUsedAt pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+}
+
 type User struct {
 	ID           string
 	Email        string
