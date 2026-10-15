@@ -6,6 +6,14 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-10-15
+
+### Added
+
+- `auth/jwt`: `Verifier.ValidateAccessFor(ctx, raw, audience)` checks a token against the
+  audience of the request being served rather than a fixed one, for services that host
+  several applications (a token minted for one cannot act for another).
+
 ## [2.2.1] - 2026-10-15
 
 ### Fixed
