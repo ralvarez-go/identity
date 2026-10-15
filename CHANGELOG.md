@@ -6,6 +6,49 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-10-15
+
+Additive: no existing API changed. Migrations 021-023 backfill every existing row into a
+default pool and a default application, and the new columns have defaults, so existing
+inserts and unqualified lookups keep their behavior.
+
+### Added
+
+- `auth/jwt`: asymmetric (Ed25519 / EdDSA) access tokens with a `kid` header.
+  - `GenerateKey`, `ParsePrivateKeyPEM`, `KeyID` (RFC 7638 thumbprint), `SigningKey`,
+    `PublicKey`.
+  - `KeyedIssuer` (`NewKeyedIssuer`): signs only EdDSA; `Retired` keys keep verifying and
+    stay in the JWKS across a rotation; `LegacySecret` makes it still *verify* pre-cutover
+    HS256 tokens (never sign them).
+  - `Verifier` (`NewVerifier`): public keys only, no signing method, so a service that
+    holds one cannot mint; rejects HS256 and `none`; enforces `iss`/`aud`.
+  - `JWKS` / `NewJWKS` / `ParseJWKS` and `JWKSClient` (cached fetch, rate-limited refresh on
+    an unknown `kid`, falls back to the cache on an outage).
+- `tenancy` slice (`tenancy`, `tenancy/postgres`): user pools, applications and application
+  memberships, with `Service.CanEnter` (pool match plus an active membership for
+  invite-only applications) and an explicit `RepointApplication` that drops memberships.
+- `user.User.PoolID`.
+
+### Changed
+
+- Migration 021: `user_pools`, `users.pool_id` (default pool, `NOT NULL`); email is unique
+  per pool instead of globally.
+- Migration 022: `applications` (each selects exactly one pool, `require_membership`,
+  `is_system`) and `app_memberships`.
+- Migration 023: `roles.app_id` and `permissions.app_id`; role and permission codes are
+  unique per application instead of globally.
+- Unqualified lookups (`FindUserByEmail`, `GetRoleByCode`, `GetPermissionByCode`,
+  `ListPermissions`) resolve within the default pool / application. Consumers with one
+  application see no change.
+
+### Notes
+
+- Cutover from HS256: deploy the library first, switch issuers to `KeyedIssuer` with
+  `LegacySecret` set, move verifier-only services to `Verifier` + `JWKSClient`, then drop
+  `LegacySecret`. Refresh tokens are opaque and unaffected, so sessions survive.
+- Not yet pool-aware: login and registration still resolve email in the default pool.
+  Threading the pool through those flows is the next increment.
+
 ## [2.0.0] - 2026-10-14
 
 ### Breaking (v2)
