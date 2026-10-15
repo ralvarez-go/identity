@@ -6,6 +6,13 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-10-15
+
+### Fixed
+
+- Regenerate the sqlc models of the other slices after migration 024 (generated-code
+  drift only; no behavior change).
+
 ## [2.2.0] - 2026-10-15
 
 Additive.
