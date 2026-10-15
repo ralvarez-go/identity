@@ -7,17 +7,27 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const getPermissionByCode = `-- name: GetPermissionByCode :one
 SELECT id, code, description
   FROM permissions
- WHERE code = $1
+ WHERE code   = $1
+   AND app_id = '00000000-0000-7000-8000-000000000002'
 `
 
-func (q *Queries) GetPermissionByCode(ctx context.Context, code string) (Permission, error) {
+type GetPermissionByCodeRow struct {
+	ID          string
+	Code        string
+	Description pgtype.Text
+}
+
+// Unqualified lookup: resolves within the default application.
+func (q *Queries) GetPermissionByCode(ctx context.Context, code string) (GetPermissionByCodeRow, error) {
 	row := q.db.QueryRow(ctx, getPermissionByCode, code)
-	var i Permission
+	var i GetPermissionByCodeRow
 	err := row.Scan(&i.ID, &i.Code, &i.Description)
 	return i, err
 }

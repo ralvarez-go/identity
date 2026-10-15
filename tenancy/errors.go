@@ -1,0 +1,27 @@
+package tenancy
+
+import "errors"
+
+var (
+	// ErrPoolNotFound is returned when no live pool matches.
+	ErrPoolNotFound = errors.New("tenancy: pool not found")
+	// ErrPoolCodeTaken is returned when a live pool already uses the code.
+	ErrPoolCodeTaken = errors.New("tenancy: pool code already in use")
+	// ErrPoolInUse is returned when deleting a pool that live users or
+	// applications still reference.
+	ErrPoolInUse = errors.New("tenancy: pool still has users or applications")
+	// ErrApplicationNotFound is returned when no live application matches.
+	ErrApplicationNotFound = errors.New("tenancy: application not found")
+	// ErrApplicationCodeTaken is returned when a live application already
+	// uses the code.
+	ErrApplicationCodeTaken = errors.New("tenancy: application code already in use")
+	// ErrApplicationProtected is returned when deleting a system application.
+	ErrApplicationProtected = errors.New("tenancy: system application cannot be deleted")
+	// ErrMembershipNotFound is returned when the user has no membership.
+	ErrMembershipNotFound = errors.New("tenancy: membership not found")
+	// ErrInvalidCode is returned for a code that is not lower-case
+	// letters, digits and hyphens.
+	ErrInvalidCode = errors.New("tenancy: code must be 1-63 chars of a-z, 0-9 and '-'")
+	// ErrInvalidName is returned for a blank name.
+	ErrInvalidName = errors.New("tenancy: name is required")
+)

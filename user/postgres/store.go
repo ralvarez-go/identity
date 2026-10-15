@@ -178,6 +178,7 @@ func rowToUser(r udb.User) (user.User, error) {
 		Email:        em,
 		Name:         r.Name,
 		PasswordHash: r.PasswordHash,
+		PoolID:       r.PoolID,
 		TOTPSecret:   r.TotpSecret,
 		TOTPEnabled:  r.TotpEnabled,
 		Status:       r.Status,

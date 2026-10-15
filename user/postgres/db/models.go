@@ -109,6 +109,28 @@ type AccessToken struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type AppMembership struct {
+	UserID    string
+	AppID     string
+	Status    string
+	GrantedBy string
+	GrantedAt pgtype.Timestamptz
+}
+
+type Application struct {
+	ID                string
+	Code              string
+	Name              string
+	Description       pgtype.Text
+	PoolID            string
+	RequireMembership bool
+	IsSystem          bool
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+	DeletedAt         pgtype.Timestamptz
+	DeletedBy         pgtype.UUID
+}
+
 type AuditEvent struct {
 	ID         string
 	OccurredAt pgtype.Timestamptz
@@ -150,6 +172,7 @@ type Permission struct {
 	ID          string
 	Code        string
 	Description pgtype.Text
+	AppID       string
 }
 
 type PersonalAccessToken struct {
@@ -187,6 +210,7 @@ type Role struct {
 	UpdatedAt   pgtype.Timestamptz
 	DeletedAt   pgtype.Timestamptz
 	DeletedBy   pgtype.UUID
+	AppID       string
 }
 
 type RolePermission struct {
@@ -206,6 +230,17 @@ type User struct {
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
 	DeletedAt    pgtype.Timestamptz
+	PoolID       string
+}
+
+type UserPool struct {
+	ID        string
+	Code      string
+	Name      string
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+	DeletedBy pgtype.UUID
 }
 
 type UserRole struct {

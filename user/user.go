@@ -82,9 +82,11 @@ type User struct {
 	ID           string
 	Name         string
 	PasswordHash string
-	TOTPSecret   string
-	Status       Status
-	TOTPEnabled  bool
+	// PoolID is the user pool the user belongs to; email is unique within it.
+	PoolID      string
+	TOTPSecret  string
+	Status      Status
+	TOTPEnabled bool
 }
 
 // IsZero reports whether c is the zero value (i.e. the first page).

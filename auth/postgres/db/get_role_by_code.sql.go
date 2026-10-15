@@ -15,6 +15,7 @@ const getRoleByCode = `-- name: GetRoleByCode :one
 SELECT id, code, name, description
   FROM roles
  WHERE code       = $1
+   AND app_id     = '00000000-0000-7000-8000-000000000002'
    AND deleted_at IS NULL
 `
 
@@ -25,6 +26,8 @@ type GetRoleByCodeRow struct {
 	Description pgtype.Text
 }
 
+// Unqualified lookup: resolves within the default application, so a
+// single-application deployment behaves exactly as before.
 func (q *Queries) GetRoleByCode(ctx context.Context, code string) (GetRoleByCodeRow, error) {
 	row := q.db.QueryRow(ctx, getRoleByCode, code)
 	var i GetRoleByCodeRow

@@ -51,3 +51,15 @@ sql:
         overrides:
           - db_type: "uuid"
             go_type: "string"
+
+  - engine: "postgresql"
+    schema: "migrations"
+    queries: "tenancy/postgres/queries/"
+    gen:
+      go:
+        package: "db"
+        out: "tenancy/postgres/db"
+        sql_package: "pgx/v5"
+        overrides:
+          - db_type: "uuid"
+            go_type: "string"

@@ -23,9 +23,15 @@ type CreatePermissionParams struct {
 	Description pgtype.Text
 }
 
-func (q *Queries) CreatePermission(ctx context.Context, arg CreatePermissionParams) (Permission, error) {
+type CreatePermissionRow struct {
+	ID          string
+	Code        string
+	Description pgtype.Text
+}
+
+func (q *Queries) CreatePermission(ctx context.Context, arg CreatePermissionParams) (CreatePermissionRow, error) {
 	row := q.db.QueryRow(ctx, createPermission, arg.ID, arg.Code, arg.Description)
-	var i Permission
+	var i CreatePermissionRow
 	err := row.Scan(&i.ID, &i.Code, &i.Description)
 	return i, err
 }

@@ -10,7 +10,7 @@ import (
 )
 
 const listPermissionsForRole = `-- name: ListPermissionsForRole :many
-SELECT p.id, p.code, p.description
+SELECT p.id, p.code, p.description, p.app_id
   FROM permissions p
   JOIN role_permissions rp ON rp.permission_id = p.id
  WHERE rp.role_id = $1
@@ -26,7 +26,12 @@ func (q *Queries) ListPermissionsForRole(ctx context.Context, roleID string) ([]
 	var items []Permission
 	for rows.Next() {
 		var i Permission
-		if err := rows.Scan(&i.ID, &i.Code, &i.Description); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.Description,
+			&i.AppID,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

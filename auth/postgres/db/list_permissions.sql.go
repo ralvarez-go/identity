@@ -10,11 +10,14 @@ import (
 )
 
 const listPermissions = `-- name: ListPermissions :many
-SELECT id, code, description
+SELECT id, code, description, app_id
   FROM permissions
+ WHERE app_id = '00000000-0000-7000-8000-000000000002'
  ORDER BY code
 `
 
+// Unqualified listing: the default application's catalog, so a
+// single-application deployment behaves exactly as before.
 func (q *Queries) ListPermissions(ctx context.Context) ([]Permission, error) {
 	rows, err := q.db.Query(ctx, listPermissions)
 	if err != nil {
@@ -24,7 +27,12 @@ func (q *Queries) ListPermissions(ctx context.Context) ([]Permission, error) {
 	var items []Permission
 	for rows.Next() {
 		var i Permission
-		if err := rows.Scan(&i.ID, &i.Code, &i.Description); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.Description,
+			&i.AppID,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

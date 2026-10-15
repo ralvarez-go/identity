@@ -11,7 +11,8 @@ import (
 
 const findUserByID = `-- name: FindUserByID :one
 SELECT id, email, name, password_hash, totp_secret, totp_enabled,
-       status, pending_email, created_at, updated_at, deleted_at
+       status, pending_email, created_at, updated_at, deleted_at,
+       pool_id
   FROM users
  WHERE id         = $1
    AND deleted_at IS NULL
@@ -32,6 +33,7 @@ func (q *Queries) FindUserByID(ctx context.Context, id string) (User, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.PoolID,
 	)
 	return i, err
 }

@@ -13,7 +13,8 @@ import (
 
 const listUsers = `-- name: ListUsers :many
 SELECT id, email, name, password_hash, totp_secret, totp_enabled,
-       status, pending_email, created_at, updated_at, deleted_at
+       status, pending_email, created_at, updated_at, deleted_at,
+       pool_id
   FROM users
  WHERE deleted_at IS NULL
    AND (created_at, id) < (
@@ -51,6 +52,7 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, e
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.PoolID,
 		); err != nil {
 			return nil, err
 		}
