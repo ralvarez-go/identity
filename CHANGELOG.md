@@ -6,6 +6,16 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-10-16
+
+### Added
+
+- `auth.ContextWebAuthnPort`: an optional extension of `WebAuthnPort` whose
+  begin and finish methods receive the request context, so a service hosting
+  several relying parties (one RP ID and origin set per application) can pick
+  the relying party from the scope on the context. An adapter without it keeps
+  the context-free methods.
+
 ## [2.5.0] - 2026-10-16
 
 Additive.
