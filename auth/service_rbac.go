@@ -7,13 +7,15 @@ import (
 	"github.com/ralvarezdev/identity/v2/scope"
 )
 
+const appScopeSeparator = "@"
+
 // permKey is the cache key of a user's permission set. Permissions are
 // resolved per application, so the key carries the scoped application; the
 // default application keeps the bare user id, so a single-application
 // deployment's cache entries are unchanged.
 func permKey(ctx context.Context, userID string) string {
 	if id := scope.ApplicationID(ctx); id != scope.DefaultApplicationID {
-		return userID + "@" + id
+		return userID + appScopeSeparator + id
 	}
 
 	return userID

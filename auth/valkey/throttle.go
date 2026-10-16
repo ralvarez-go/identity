@@ -11,8 +11,6 @@ import (
 	"github.com/ralvarezdev/identity/v2/auth"
 )
 
-const throttleKeyPrefix = "throttle:"
-
 // recordFailureScript increments the counter and arms the expiry only when
 // the window starts (INCR returned 1) or when a key somehow has no TTL, so the
 // window is fixed from the first failure and repeated failures cannot extend
@@ -44,7 +42,7 @@ func NewThrottle(client valkey.Client, maxAttempts int, window time.Duration) *T
 // Check returns auth.ErrLockedOut when the failure count for key has reached
 // the configured threshold. Returns nil when attempts are within limit.
 func (t *Throttle) Check(ctx context.Context, key string) error {
-	cmd := t.client.B().Get().Key(throttleKeyPrefix + key).Build()
+	cmd := t.client.B().Get().Key(throttleKey(key)).Build()
 	val, err := t.client.Do(ctx, cmd).AsInt64()
 	if err != nil {
 		if valkey.IsValkeyNil(err) {
@@ -63,7 +61,7 @@ func (t *Throttle) Check(ctx context.Context, key string) error {
 func (t *Throttle) RecordFailure(ctx context.Context, key string) error {
 	secs := int64(positiveTTL(t.window, time.Minute) / time.Second)
 	err := recordFailureScript.Exec(ctx, t.client,
-		[]string{throttleKeyPrefix + key}, []string{strconv.FormatInt(secs, 10)}).Error()
+		[]string{throttleKey(key)}, []string{strconv.FormatInt(secs, 10)}).Error()
 	if err != nil {
 		return fmt.Errorf("valkey: record failure: %w", err)
 	}
@@ -76,7 +74,7 @@ func (t *Throttle) RecordFailure(ctx context.Context, key string) error {
 func (t *Throttle) IncrementAttempts(ctx context.Context, key string) (int, error) {
 	secs := int64(positiveTTL(t.window, time.Minute) / time.Second)
 	n, err := recordFailureScript.Exec(ctx, t.client,
-		[]string{throttleKeyPrefix + key}, []string{strconv.FormatInt(secs, 10)}).AsInt64()
+		[]string{throttleKey(key)}, []string{strconv.FormatInt(secs, 10)}).AsInt64()
 	if err != nil {
 		return 0, fmt.Errorf("valkey: increment attempts: %w", err)
 	}
@@ -86,7 +84,7 @@ func (t *Throttle) IncrementAttempts(ctx context.Context, key string) (int, erro
 // Attempts implements auth.AttemptCounter: the failures recorded for key in
 // the current window (0 when none).
 func (t *Throttle) Attempts(ctx context.Context, key string) (int, error) {
-	val, err := t.client.Do(ctx, t.client.B().Get().Key(throttleKeyPrefix+key).Build()).AsInt64()
+	val, err := t.client.Do(ctx, t.client.B().Get().Key(throttleKey(key)).Build()).AsInt64()
 	if err != nil {
 		if valkey.IsValkeyNil(err) {
 			return 0, nil
@@ -98,7 +96,7 @@ func (t *Throttle) Attempts(ctx context.Context, key string) (int, error) {
 
 // Reset clears the failure counter for key on a successful authentication.
 func (t *Throttle) Reset(ctx context.Context, key string) error {
-	cmd := t.client.B().Del().Key(throttleKeyPrefix + key).Build()
+	cmd := t.client.B().Del().Key(throttleKey(key)).Build()
 	if err := t.client.Do(ctx, cmd).Error(); err != nil {
 		return fmt.Errorf("valkey: reset throttle: %w", err)
 	}

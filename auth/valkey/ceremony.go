@@ -11,8 +11,6 @@ import (
 	"github.com/ralvarezdev/identity/v2/auth"
 )
 
-const ceremonyKeyPrefix = "ceremony:"
-
 // Ceremonies implements auth.CeremonyStore: ceremonies are stored with a TTL
 // and consumed atomically with GETDEL, making each usable exactly once.
 type Ceremonies struct {
@@ -37,7 +35,7 @@ func (c *Ceremonies) SaveCeremony(ctx context.Context, id, userID string, state 
 		return fmt.Errorf("valkey: marshal ceremony: %w", err)
 	}
 	cmd := c.client.B().Set().
-		Key(ceremonyKeyPrefix + id).
+		Key(ceremonyKey(id)).
 		Value(string(data)).
 		Ex(positiveTTL(ttl, auth.DefaultCeremonyTTL)).
 		Build()
@@ -49,7 +47,7 @@ func (c *Ceremonies) SaveCeremony(ctx context.Context, id, userID string, state 
 
 // TakeCeremony implements auth.CeremonyStore.
 func (c *Ceremonies) TakeCeremony(ctx context.Context, id string) (userID string, state []byte, ok bool, _ error) {
-	data, err := c.client.Do(ctx, c.client.B().Getdel().Key(ceremonyKeyPrefix+id).Build()).AsBytes()
+	data, err := c.client.Do(ctx, c.client.B().Getdel().Key(ceremonyKey(id)).Build()).AsBytes()
 	if err != nil {
 		if valkey.IsValkeyNil(err) {
 			return "", nil, false, nil

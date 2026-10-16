@@ -52,7 +52,7 @@ func TestPermCache_LegacyEntryIsMiss(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	id := uuid.New().String()
-	if err := testClient.Do(ctx, testClient.B().Set().Key(permKeyPrefix+id).Value(`["a"]`).Build()).
+	if err := testClient.Do(ctx, testClient.B().Set().Key(permKey(id)).Value(`["a"]`).Build()).
 		Error(); err != nil {
 		t.Fatal(err)
 	}
@@ -69,27 +69,27 @@ func TestZeroTTLsAreSafe(t *testing.T) {
 	if err := NewPermCache(testClient).Set(ctx, id, []string{"a"}, 0); err != nil {
 		t.Fatalf("perm Set ttl=0: %v", err)
 	}
-	if n := ttlOf(t, permKeyPrefix+id); n <= 0 || n > int64(auth.DefaultPermCacheTTL.Seconds()) {
+	if n := ttlOf(t, permKey(id)); n <= 0 || n > int64(auth.DefaultPermCacheTTL.Seconds()) {
 		t.Errorf("perm ttl = %d", n)
 	}
 	if err := NewPermCache(testClient).Set(ctx, id, []string{"a"}, 300*time.Millisecond); err != nil {
 		t.Fatalf("perm Set sub-second: %v", err)
 	}
-	if n := ttlOf(t, permKeyPrefix+id); n != 1 {
+	if n := ttlOf(t, permKey(id)); n != 1 {
 		t.Errorf("sub-second ttl rounded to %d, want 1", n)
 	}
 
 	if err := NewPreAuth(testClient).Set(ctx, id, "u", -time.Second); err != nil {
 		t.Fatalf("preauth Set ttl<0: %v", err)
 	}
-	if n := ttlOf(t, preAuthKeyPrefix+id); n <= 0 {
+	if n := ttlOf(t, preAuthKey(id)); n <= 0 {
 		t.Errorf("preauth ttl = %d", n)
 	}
 
 	if err := NewCeremonies(testClient).SaveCeremony(ctx, id, "u", []byte("s"), 0); err != nil {
 		t.Fatalf("ceremony ttl=0: %v", err)
 	}
-	if n := ttlOf(t, ceremonyKeyPrefix+id); n <= 0 {
+	if n := ttlOf(t, ceremonyKey(id)); n <= 0 {
 		t.Errorf("ceremony ttl = %d", n)
 	}
 }
@@ -99,7 +99,7 @@ func TestThrottle_FixedWindowNotExtended(t *testing.T) {
 	ctx := context.Background()
 	th := NewThrottle(testClient, 100, 10*time.Second)
 	key := uuid.New().String()
-	k := throttleKeyPrefix + key
+	k := throttleKey(key)
 
 	if err := th.RecordFailure(ctx, key); err != nil {
 		t.Fatal(err)
@@ -124,7 +124,7 @@ func TestThrottle_HealsKeyWithoutTTL(t *testing.T) {
 	ctx := context.Background()
 	th := NewThrottle(testClient, 100, 30*time.Second)
 	key := uuid.New().String()
-	k := throttleKeyPrefix + key
+	k := throttleKey(key)
 	if err := testClient.Do(ctx, testClient.B().Set().Key(k).Value("5").Build()).Error(); err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestThrottle_AttemptsAndSubSecondWindow(t *testing.T) {
 	if err := th.RecordFailure(ctx, key); err != nil {
 		t.Fatalf("RecordFailure zero window: %v", err)
 	}
-	if n := ttlOf(t, throttleKeyPrefix+key); n <= 0 {
+	if n := ttlOf(t, throttleKey(key)); n <= 0 {
 		t.Errorf("ttl = %d", n)
 	}
 }
@@ -175,7 +175,7 @@ func TestTOTPReplay_ClaimOnce(t *testing.T) {
 	if ok, _ := g.ClaimTOTPCode(ctx, uuid.New().String(), "123456"); !ok {
 		t.Error("the same code for another user must be claimable")
 	}
-	if n := ttlOf(t, totpUsedKeyPrefix+user+":123456"); n <= 0 || n > 90 {
+	if n := ttlOf(t, totpReplayKey(user, "123456")); n <= 0 || n > 90 {
 		t.Errorf("ttl = %d, want (0, 90]", n)
 	}
 }

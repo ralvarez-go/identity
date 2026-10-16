@@ -32,13 +32,6 @@ const (
 	MaxPasswordBytes = 72
 )
 
-// Limiter key namespaces. They keep a password-login counter (keyed by email)
-// from colliding with a per-user second-factor counter (keyed by user ID).
-const (
-	twoFAKeyPrefix = "2fa:"
-	loginKeyPrefix = "login:"
-)
-
 // Ceremony ID prefixes keep a login ceremony from being replayed as a
 // registration one and vice versa.
 const (

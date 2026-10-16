@@ -117,9 +117,9 @@ func TestAuthenticate_LoginKeyDoesNotCollideWithTwoFA(t *testing.T) {
 
 	// Attack: use the victim's 2FA limiter key as the "email".
 	for range 10 {
-		_, _ = r.svc.Authenticate(ctx, twoFAKeyPrefix+"victim", "x", DeviceInfo{})
+		_, _ = r.svc.Authenticate(ctx, twoFAKey("victim"), "x", DeviceInfo{})
 	}
-	if n := r.limiter.counts[twoFAKeyPrefix+"victim"]; n != 0 {
+	if n := r.limiter.counts[twoFAKey("victim")]; n != 0 {
 		t.Fatalf("2fa counter of the victim = %d, want 0", n)
 	}
 	if _, ok := r.preAuth.m[tok]; !ok {

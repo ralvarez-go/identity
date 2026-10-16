@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 )
 
 // Authenticate implements Authenticator.
@@ -53,14 +52,6 @@ func (s *Service) Authenticate(ctx context.Context, email, password string, devi
 		return Result{}, err
 	}
 	return Result{Pair: &pair, User: userInfoFrom(identity)}, nil
-}
-
-// loginKey is the limiter key for password logins. It is namespaced ("login:")
-// so it can never collide with another limiter user such as the per-user
-// second-factor key ("2fa:<userID>"), and case-folded/trimmed so
-// "Alice@x.io" and " alice@x.io " share one counter.
-func loginKey(email string) string {
-	return loginKeyPrefix + strings.ToLower(strings.TrimSpace(email))
 }
 
 // dummyVerify burns one password verification to equalize timing.
@@ -168,7 +159,7 @@ func (s *Service) CompleteTwoFA(ctx context.Context, preAuthToken, code string, 
 		return Result{}, ErrTokenInvalid
 	}
 
-	limitKey := twoFAKeyPrefix + userID
+	limitKey := twoFAKey(userID)
 	attempt, lockErr := s.beginTwoFAAttempt(ctx, limitKey, preAuthToken)
 	if lockErr != nil {
 		return Result{}, lockErr

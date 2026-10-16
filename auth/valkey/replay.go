@@ -9,8 +9,6 @@ import (
 )
 
 const (
-	totpUsedKeyPrefix = "totpused:"
-
 	// DefaultTOTPReplayTTL outlives a TOTP code's validity: one 30 s step plus
 	// the +/-1 step skew window the adapter accepts.
 	DefaultTOTPReplayTTL = 90 * time.Second
@@ -32,7 +30,7 @@ func NewTOTPReplay(client valkey.Client, ttl time.Duration) *TOTPReplay {
 // within the TTL and false afterwards.
 func (r *TOTPReplay) ClaimTOTPCode(ctx context.Context, userID, code string) (bool, error) {
 	cmd := r.client.B().Set().
-		Key(totpUsedKeyPrefix + userID + ":" + code).
+		Key(totpReplayKey(userID, code)).
 		Value("1").
 		Nx().
 		Ex(r.ttl).

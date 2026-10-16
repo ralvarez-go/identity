@@ -10,8 +10,6 @@ import (
 	"github.com/ralvarezdev/identity/v2/auth"
 )
 
-const preAuthKeyPrefix = "preauth:"
-
 // PreAuth implements auth.PreAuthStore backed by Valkey.
 // Tokens are stored raw (not hashed) because they are short-lived and
 // consumed exactly once via Delete after a successful CompleteTwoFA.
@@ -28,7 +26,7 @@ func NewPreAuth(client valkey.Client) *PreAuth {
 // ttl <= 0; never below one second).
 func (p *PreAuth) Set(ctx context.Context, token, userID string, ttl time.Duration) error {
 	cmd := p.client.B().Set().
-		Key(preAuthKeyPrefix + token).
+		Key(preAuthKey(token)).
 		Value(userID).
 		Ex(positiveTTL(ttl, auth.DefaultPreAuthTTL)).
 		Build()
@@ -41,7 +39,7 @@ func (p *PreAuth) Set(ctx context.Context, token, userID string, ttl time.Durati
 // Get retrieves the userID mapped to token. Returns ok=false on a miss or
 // expiry; never returns an error for a missing key.
 func (p *PreAuth) Get(ctx context.Context, token string) (userID string, ok bool, _ error) {
-	cmd := p.client.B().Get().Key(preAuthKeyPrefix + token).Build()
+	cmd := p.client.B().Get().Key(preAuthKey(token)).Build()
 	id, err := p.client.Do(ctx, cmd).ToString()
 	if err != nil {
 		if valkey.IsValkeyNil(err) {
@@ -55,7 +53,7 @@ func (p *PreAuth) Get(ctx context.Context, token string) (userID string, ok bool
 // Delete removes token from the store, consuming it. Must be called after a
 // successful CompleteTwoFA to prevent replay within the TTL window.
 func (p *PreAuth) Delete(ctx context.Context, token string) error {
-	cmd := p.client.B().Del().Key(preAuthKeyPrefix + token).Build()
+	cmd := p.client.B().Del().Key(preAuthKey(token)).Build()
 	if err := p.client.Do(ctx, cmd).Error(); err != nil {
 		return fmt.Errorf("valkey: delete pre-auth: %w", err)
 	}

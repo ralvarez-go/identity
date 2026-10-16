@@ -1,9 +1,8 @@
 // Package valkey provides Valkey-backed implementations of the auth cache
 // ports using the github.com/valkey-io/valkey-go client.
 //
-// The three types in this package — PermCache, PreAuth, and Throttle —
-// are drop-in replacements for the go-redis-based equivalents in the
-// parent cache/ package. Wire exactly one set per deployment.
+// The types in this package are the Valkey-backed implementations of the
+// auth cache ports. Wire exactly one cache set per deployment.
 package valkey
 
 import (
@@ -20,17 +19,6 @@ import (
 )
 
 const (
-	permKeyPrefix = "perm:"
-
-	// permEpochKey holds a counter bumped by InvalidateAll. Every cached entry
-	// records the epoch it was written under and is ignored once the counter
-	// moves on, which drops all entries without scanning the keyspace.
-	permEpochKey = "permepoch"
-
-	// permVersionKeyPrefix holds a per-user counter bumped by Invalidate, so
-	// a compare-and-set started before the invalidation cannot land after it.
-	permVersionKeyPrefix = "permver:"
-
 	// permVersionTTL bounds the version keys. It only has to outlive one
 	// database read between GetWithEpoch and SetIfEpoch.
 	permVersionTTL = 24 * time.Hour
@@ -100,7 +88,7 @@ func (c *PermCache) Set(ctx context.Context, userID string, perms []string, ttl 
 		return fmt.Errorf("valkey: marshal perms: %w", err)
 	}
 	cmd := c.client.B().Set().
-		Key(permKeyPrefix + userID).
+		Key(permKey(userID)).
 		Value(string(data)).
 		Ex(positiveTTL(ttl, auth.DefaultPermCacheTTL)).
 		Build()
@@ -116,8 +104,8 @@ func (c *PermCache) Set(ctx context.Context, userID string, perms []string, ttl 
 func (c *PermCache) GetWithEpoch(ctx context.Context, userID string) (result []string, ok bool, epoch string, _ error) {
 	res := c.client.DoMulti(ctx,
 		c.client.B().Get().Key(permEpochKey).Build(),
-		c.client.B().Get().Key(permVersionKeyPrefix+userID).Build(),
-		c.client.B().Get().Key(permKeyPrefix+userID).Build(),
+		c.client.B().Get().Key(permVersionKey(userID)).Build(),
+		c.client.B().Get().Key(permKey(userID)).Build(),
 	)
 	global, err := res[0].ToString()
 	if err != nil && !valkey.IsValkeyNil(err) {
@@ -162,7 +150,7 @@ func (c *PermCache) SetIfEpoch(
 	}
 	secs := int64(positiveTTL(ttl, auth.DefaultPermCacheTTL) / time.Second)
 	n, err := setIfEpochScript.Exec(ctx, c.client,
-		[]string{permEpochKey, permVersionKeyPrefix + userID, permKeyPrefix + userID},
+		[]string{permEpochKey, permVersionKey(userID), permKey(userID)},
 		[]string{global, version, string(data), strconv.FormatInt(secs, 10)}).AsInt64()
 	if err != nil {
 		return false, fmt.Errorf("valkey: set perms if epoch: %w", err)
@@ -176,7 +164,7 @@ func (c *PermCache) SetIfEpoch(
 func (c *PermCache) Get(ctx context.Context, userID string) (result []string, ok bool, _ error) {
 	res := c.client.DoMulti(ctx,
 		c.client.B().Get().Key(permEpochKey).Build(),
-		c.client.B().Get().Key(permKeyPrefix+userID).Build(),
+		c.client.B().Get().Key(permKey(userID)).Build(),
 	)
 	epoch, err := res[0].ToString()
 	if err != nil && !valkey.IsValkeyNil(err) {
@@ -207,7 +195,7 @@ func (c *PermCache) Get(ctx context.Context, userID string) (result []string, ok
 // before this call is rejected instead of re-caching a stale set.
 func (c *PermCache) Invalidate(ctx context.Context, userID string) error {
 	err := invalidateUserScript.Exec(ctx, c.client,
-		[]string{permVersionKeyPrefix + userID, permKeyPrefix + userID},
+		[]string{permVersionKey(userID), permKey(userID)},
 		[]string{strconv.FormatInt(int64(permVersionTTL/time.Second), 10)}).Error()
 	if err != nil {
 		return fmt.Errorf("valkey: invalidate perms: %w", err)
