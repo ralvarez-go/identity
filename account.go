@@ -66,6 +66,25 @@ func (a *Service) updatePasswordHash(ctx context.Context, userID, newPassword st
 	return nil
 }
 
+// SetPassword replaces a user's password without the current one (an
+// administrator's action). It enforces the password policy and ends every
+// session and personal access token of the user, so a change cannot leave a
+// live credential behind.
+func (a *Service) SetPassword(ctx context.Context, userID, newPassword string) error {
+	if err := a.authn.ValidatePasswordPolicy(newPassword); err != nil {
+		return fmt.Errorf("app: set password: %w", err)
+	}
+	if err := a.updatePasswordHash(ctx, userID, newPassword); err != nil {
+		return err
+	}
+	a.revokeOTTs(ctx, userID, auth.OTTPasswordReset)
+	if err := a.revokeAllCredentials(ctx, userID); err != nil {
+		return fmt.Errorf("app: set password: revoke credentials: %w", err)
+	}
+
+	return nil
+}
+
 // RequestEmailChange records newEmailAddr as a pending change and sends a
 // verification link to the new address. Returns user.ErrInvalidEmail for a
 // malformed address.

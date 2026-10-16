@@ -6,6 +6,14 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.7.2] - 2026-10-16
+
+### Added
+
+- `Service.SetPassword`: replace a user's password without the current one
+  (an administrator's action). It enforces the password policy and ends
+  every session and personal access token of the user.
+
 ## [2.7.1] - 2026-10-16
 
 ### Added
