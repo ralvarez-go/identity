@@ -19,20 +19,3 @@ const (
 	TOTPPeriodSeconds      = 30
 	TOTPCodeDigits         = 6
 )
-
-// Error message prefixes for wrapping domain errors.
-const (
-	ErrPrefixGenerate = "auth: generate"
-	ErrPrefixSign     = "auth: sign"
-	ErrPrefixFind     = "auth: find"
-	ErrPrefixSave     = "auth: save"
-	ErrPrefixCheck    = "auth: check"
-	ErrPrefixList     = "auth: list"
-	ErrPrefixMark     = "auth: mark"
-	ErrPrefixRevoke   = "auth: revoke"
-	ErrPrefixConsume  = "auth: consume"
-	ErrPrefixIssue    = "auth: issue"
-	ErrPrefixSet      = "auth: set"
-	ErrPrefixGet      = "auth: get"
-	ErrPrefixRotate   = "auth: rotate"
-)
