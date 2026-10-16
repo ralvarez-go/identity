@@ -6,6 +6,14 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.7.1] - 2026-10-16
+
+### Added
+
+- `auth.ErrUnavailable`: a backing store or dependency could not be
+  reached, so a verifier answers retry (5xx) rather than a credential
+  failure (401).
+
 ## [2.7.0] - 2026-10-16
 
 ### Added

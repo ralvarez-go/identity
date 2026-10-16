@@ -22,9 +22,13 @@ var (
 	// ErrTokenReuse signals that a refresh token was presented after already
 	// being rotated — a strong signal of token theft. On receipt, the caller
 	// must revoke every token in the user's rotation lineage.
-	ErrTokenReuse          = errors.New("auth: refresh token reuse detected")
-	ErrLockedOut           = errors.New("auth: too many failed attempts")
-	ErrUserInactive        = errors.New("auth: account inactive or unverified")
+	ErrTokenReuse   = errors.New("auth: refresh token reuse detected")
+	ErrLockedOut    = errors.New("auth: too many failed attempts")
+	ErrUserInactive = errors.New("auth: account inactive or unverified")
+	// ErrUnavailable signals that a backing store or dependency could not be
+	// reached, so a verifier answers retry (5xx), never a credential failure
+	// (401).
+	ErrUnavailable         = errors.New("auth: unavailable")
 	ErrNotFound            = errors.New("auth: not found")
 	ErrEmailTaken          = errors.New("auth: email already taken")
 	ErrRoleNotFound        = errors.New("auth: role not found")
