@@ -16,7 +16,10 @@ A reusable Go module owning a single bounded context: who a user is and how they
 ## Slices
 
 - **`user/`** — user entity, email value object, account lifecycle (`pending -> active -> suspended -> deleted`).
-- **`auth/`** — token lifecycle, session management, TOTP/2FA, RBAC, all driven ports.
+- **`auth/`** — token lifecycle, session management, TOTP/2FA, RBAC, all driven ports. `auth/jwt` holds the HS256 `Issuer`, the EdDSA `KeyedIssuer` with its JWKS, and the verify-only `Verifier` and `JWKSClient`.
+- **`tenancy/`** — user pools, applications (the OIDC clients and token audiences) and invite-only memberships.
+- **`serviceaccount/`** — an application backend's machine credentials (client id and secret, rotation, revocation).
+- **`scope/`** — the pool and application a call acts in, carried on the context.
 - **`pat/`** — Personal Access Tokens: long-lived Bearer credentials that resolve to the same `auth.Claims` as a cookie session.
 - **the module root (`package identity`)** — cross-domain use cases (Register, Login, ResetPassword, CreatePAT, AuthenticatePAT, ...), built with `identity.New` or `identity.NewFromDeps`.
 - **`tokenhash/`** — the digest persisted for a bearer secret (`tokenhash.Sum`).
@@ -34,7 +37,7 @@ snippet below assumes `pool` (`*pgxpool.Pool`), `vk` (`valkey.Client`) and
 import (
     "golang.org/x/crypto/bcrypt"
 
-    "github.com/ralvarezdev/identity/v2/app"
+    "github.com/ralvarezdev/identity/v2"
     "github.com/ralvarezdev/identity/v2/auth"
     authvalkey "github.com/ralvarezdev/identity/v2/auth/valkey"
     authjwt "github.com/ralvarezdev/identity/v2/auth/jwt"

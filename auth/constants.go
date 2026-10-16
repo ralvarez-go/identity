@@ -5,6 +5,8 @@ const TokenLength = 32
 
 // Cryptographic algorithms.
 const (
+	// JWTAlgorithm is the symmetric method of the in-process Issuer. The
+	// KeyedIssuer signs EdDSA instead (see auth/jwt).
 	JWTAlgorithm  = "HS256" // HMAC-SHA256 signing method
 	HashAlgorithm = "SHA-256"
 )

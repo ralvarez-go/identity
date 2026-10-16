@@ -6,8 +6,12 @@ import "context"
 // The signing algorithm, format, and internal storage strategy are entirely
 // adapter concerns — the domain is agnostic to JWT vs opaque tokens.
 //
-// The adapter in auth/jwt/ implements this interface using HS256 JWTs for
-// access tokens and cryptographically random opaque strings for refresh tokens.
+// The adapters in auth/jwt/ implement this interface with JWT access tokens and
+// cryptographically random opaque strings for refresh tokens: Issuer signs
+// HS256 with a shared secret (in-process use), KeyedIssuer signs EdDSA and
+// publishes a JWKS so verify-only services need no secret. KeyedIssuer can also
+// accept HS256 tokens through KeyedConfig.LegacySecret during a migration; the
+// verify-only Verifier never does.
 type TokenIssuer interface {
 	// IssueAccess creates a new signed access token for the given subject.
 	// The returned AccessToken carries both the raw JWT (Raw) and its
