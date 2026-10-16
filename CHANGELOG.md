@@ -6,6 +6,32 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-10-16
+
+### Added
+
+- `auth.Claims.IssuedAt` (the JWT `iat`), so a verifier can enforce a
+  per-user invalidation epoch.
+- `auth.RevocationChecker` (`IsTokenRevoked`, `InvalidBefore`) and
+  `auth.Claims.RevokedByEpoch` — the read side of access-token revocation
+  for stateless verifiers.
+- `auth/valkey`: `Revocation` (the `revoked:jti:` deny-list and the
+  `revoked:user:<id>:invalid_before` epoch, read and write) and
+  `AccessTokenProjector`, which wraps an `AccessTokenStore` so
+  `Logout`/`LogoutAll` also write the projection. Identity stays the only
+  writer.
+
+### Changed
+
+- `auth.Result.User` is now populated on the two-factor branch too, so a
+  caller can authorize the account before the second factor is
+  presented. The pre-auth step still issues no credentials.
+
+### Removed
+
+- The unused `auth.ErrPrefix*` constants (exported, never referenced).
+  Error strings keep the `"auth: <verb> <object>: %w"` shape.
+
 ## [2.6.0] - 2026-10-16
 
 ### Added
