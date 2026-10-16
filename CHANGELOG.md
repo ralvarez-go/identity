@@ -6,6 +6,14 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.7.3] - 2026-10-16
+
+### Removed
+
+- `Service.SetPassword`. A password change goes through a reset token
+  (`RequestPasswordReset` then `ResetPassword`); a direct set is not part
+  of the API. Nothing consumed v2.7.2.
+
 ## [2.7.2] - 2026-10-16
 
 ### Added
