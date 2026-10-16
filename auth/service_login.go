@@ -44,7 +44,7 @@ func (s *Service) Authenticate(ctx context.Context, email, password string, devi
 		if issueErr != nil {
 			return Result{}, issueErr
 		}
-		return Result{PreAuthToken: preAuthToken, NeedsTwoFA: true}, nil
+		return Result{PreAuthToken: preAuthToken, NeedsTwoFA: true, User: userInfoFrom(identity)}, nil
 	}
 
 	pair, err := s.IssueTokenPair(ctx, identity.ID, device)

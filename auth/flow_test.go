@@ -120,7 +120,8 @@ func TestAuthenticate(t *testing.T) {
 		t.Parallel()
 		r := newRig(Config{}, totpUser("u2"))
 		res, err := r.svc.Authenticate(ctx, "u2@x.io", "pw", DeviceInfo{})
-		if err != nil || !res.NeedsTwoFA || res.Pair != nil || res.PreAuthToken == "" {
+		if err != nil || !res.NeedsTwoFA || res.Pair != nil || res.PreAuthToken == "" ||
+			res.User == nil || res.User.ID != "u2" {
 			t.Fatalf("res = %+v, err %v", res, err)
 		}
 		if r.preAuth.m[res.PreAuthToken] != "u2" {

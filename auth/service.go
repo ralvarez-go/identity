@@ -7,6 +7,8 @@ import (
 // Result is returned by Authenticate. When NeedsTwoFA is true, Pair is
 // nil and PreAuthToken must be passed to CompleteTwoFA along with the TOTP
 // or backup code. When NeedsTwoFA is false, Pair holds the issued credentials.
+// User is set whenever it is known — including when NeedsTwoFA is true — so a
+// caller can authorize the account before the second factor is presented.
 type Result struct {
 	Pair         *TokenPair
 	User         *UserInfo
