@@ -84,7 +84,7 @@ func (v *Verifier) ValidateAccess(ctx context.Context, raw string) (auth.Claims,
 		return auth.Claims{}, err
 	}
 
-	return auth.Claims{Subject: jc.Subject, UserID: jc.UserID, TokenID: jc.ID}, nil
+	return auth.Claims{Subject: jc.Subject, UserID: jc.UserID, TokenID: jc.ID, IssuedAt: claimTime(jc.IssuedAt)}, nil
 }
 
 // ValidateAccessFor verifies an access token and requires audience to be one
@@ -103,5 +103,5 @@ func (v *Verifier) ValidateAccessFor(ctx context.Context, raw, audience string) 
 		return auth.Claims{}, err
 	}
 
-	return auth.Claims{Subject: jc.Subject, UserID: jc.UserID, TokenID: jc.ID}, nil
+	return auth.Claims{Subject: jc.Subject, UserID: jc.UserID, TokenID: jc.ID, IssuedAt: claimTime(jc.IssuedAt)}, nil
 }

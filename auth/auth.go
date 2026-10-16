@@ -105,11 +105,13 @@ type UserInfo struct {
 }
 
 // Claims carries verified assertions extracted from a valid access token.
-// TokenID is the JWT jti claim used for per-token revocation lookups.
+// TokenID is the JWT jti claim used for per-token revocation lookups;
+// IssuedAt is the iat claim, compared against a user's invalidation epoch.
 type Claims struct {
-	Subject string
-	UserID  string
-	TokenID string // jti — passed to AccessTokenStore.IsActive
+	Subject  string
+	UserID   string
+	TokenID  string    // jti — passed to AccessTokenStore.IsActive
+	IssuedAt time.Time // iat — compared to RevocationChecker.InvalidBefore
 }
 
 // AccessToken represents one issued access credential.

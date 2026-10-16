@@ -193,7 +193,7 @@ func (i *KeyedIssuer) ValidateAccess(_ context.Context, raw string) (auth.Claims
 		return auth.Claims{}, err
 	}
 
-	return auth.Claims{Subject: jc.Subject, UserID: jc.UserID, TokenID: jc.ID}, nil
+	return auth.Claims{Subject: jc.Subject, UserID: jc.UserID, TokenID: jc.ID, IssuedAt: claimTime(jc.IssuedAt)}, nil
 }
 
 // audienceFor is the audience of a user token: the scoped application's code

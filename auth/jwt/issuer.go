@@ -202,9 +202,10 @@ func (i *Issuer) ValidateAccess(_ context.Context, raw string) (auth.Claims, err
 	}
 
 	return auth.Claims{
-		Subject: jc.Subject,
-		UserID:  jc.UserID,
-		TokenID: jc.ID,
+		Subject:  jc.Subject,
+		UserID:   jc.UserID,
+		TokenID:  jc.ID,
+		IssuedAt: claimTime(jc.IssuedAt),
 	}, nil
 }
 

@@ -25,6 +25,10 @@ const (
 	permVersionKeyPrefix = "permver:"
 
 	throttleKeyPrefix = "throttle:"
+
+	revokedTokenPrefix = "revoked:jti:"
+	revokedUserPrefix  = "revoked:user:"
+	revokedUserSuffix  = ":invalid_before"
 )
 
 // ceremonyKey is a WebAuthn ceremony record keyed by its one-time id.
@@ -46,3 +50,11 @@ func permVersionKey(userID string) string { return permVersionKeyPrefix + userID
 
 // throttleKey is a failure counter keyed by the throttle subject.
 func throttleKey(key string) string { return throttleKeyPrefix + key }
+
+// revokedTokenKey marks one access token, by jti, revoked.
+func revokedTokenKey(tokenID string) string { return revokedTokenPrefix + tokenID }
+
+// revokedUserEpochKey is a user's invalidation epoch ("sign out everywhere").
+func revokedUserEpochKey(userID string) string {
+	return revokedUserPrefix + userID + revokedUserSuffix
+}

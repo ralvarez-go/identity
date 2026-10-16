@@ -74,3 +74,12 @@ func (r claimRules) parse(
 
 	return claims, nil
 }
+
+// claimTime converts an optional NumericDate to a time.Time; zero when unset.
+func claimTime(t *gojwt.NumericDate) time.Time {
+	if t == nil {
+		return time.Time{}
+	}
+
+	return t.Time
+}
