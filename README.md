@@ -81,6 +81,472 @@ caller's own session, and `identityApp.ChangePassword(..., rawRefresh)` keeps
 that session alive while revoking the rest. `tokenhash.Sum` is exported for
 consumers that need to look a token up by hash themselves.
 
+## Architecture
+
+The diagrams below are derived from the exported API. Package paths are relative to `github.com/ralvarezdev/identity/v2`.
+
+### Package and dependency flow
+
+Dependencies point inward: adapters implement ports declared by the domain packages, and the root `identity` package sequences them.
+
+```mermaid
+flowchart TD
+    consumer["Consuming app / identitygin"] --> root
+
+    subgraph root_layer["Use-case layer"]
+        root["identity (root)<br/>Service, Deps, Config"]
+    end
+
+    subgraph domain["Domain packages and the ports they declare"]
+        user["user<br/>User, Email, Accounts, Store"]
+        auth["auth<br/>Service, TokenIssuer, AuthStore ports,<br/>PermCachePort, PreAuthStore, CeremonyStore,<br/>AttemptLimiter, PasswordHasher, TOTPPort, WebAuthnPort"]
+        pat["pat<br/>PersonalAccessToken, Repository"]
+        tenancy["tenancy<br/>Pool, Application, Membership, Repository"]
+        serviceaccount["serviceaccount<br/>Account, Repository"]
+        scope["scope<br/>pool / application in context"]
+        tokenhash["tokenhash<br/>Sum"]
+    end
+
+    subgraph adapters["Adapters"]
+        pg["Postgres stores<br/>user/postgres, auth/postgres, pat/postgres,<br/>tenancy/postgres, serviceaccount/postgres"]
+        pgthrottle["auth/postgres Throttle"]
+        valkey["auth/valkey<br/>PermCache, PreAuth, Ceremonies,<br/>TOTPReplay, Throttle"]
+        mem["auth/memory<br/>PermCache, PreAuth, Ceremonies"]
+        jwt["auth/jwt<br/>Issuer (HS256), KeyedIssuer (EdDSA),<br/>Verifier, JWKSClient, StaticKeys"]
+        pw["auth/password Hasher"]
+        totp["auth/totp Adapter, SecretBox"]
+        wa["auth/webauthn Adapter"]
+        mail["email.Mailer + EmailComposer<br/>(external email module)"]
+    end
+
+    migrate["migrate / migrations"] -.-> pg
+
+    root --> user
+    root --> auth
+    root --> pat
+    root --> mail
+    auth --> tokenhash
+    pat --> tokenhash
+    serviceaccount --> tokenhash
+
+    pg -->|implements| user
+    pg -->|implements| auth
+    pg -->|implements| pat
+    pg -->|implements| tenancy
+    pg -->|implements| serviceaccount
+    pg --> scope
+    pgthrottle -->|implements| auth
+    valkey -->|implements| auth
+    mem -->|implements| auth
+    jwt -->|implements| auth
+    pw -->|implements| auth
+    totp -->|implements| auth
+    wa -->|implements| auth
+```
+
+### Domain model
+
+The entities and value objects of the user, auth, tenancy, serviceaccount and pat packages.
+
+```mermaid
+classDiagram
+    direction LR
+
+    class Pool {
+        +string ID
+        +string Code
+        +string Name
+    }
+    class Application {
+        +string ID
+        +string Code
+        +string PoolID
+        +bool RequireMembership
+        +bool IsSystem
+    }
+    class Membership {
+        +string UserID
+        +string AppID
+        +MembershipStatus Status
+        +string GrantedBy
+    }
+    class User {
+        +string ID
+        +string PoolID
+        +Email Email
+        +Status Status
+        +bool TOTPEnabled
+        +Activate()
+        +Suspend()
+        +Reactivate()
+        +Delete()
+    }
+    class RefreshToken {
+        +string ID
+        +string UserID
+        +string Hash
+        +bool Rotated
+        +string RotatedFromID
+    }
+    class AccessToken {
+        +string ID
+        +string UserID
+        +string Hash
+    }
+    class Session {
+        +string ID
+        +string UserAgent
+        +string IP
+        +bool Current
+    }
+    class Role {
+        +string ID
+        +string Code
+    }
+    class Permission {
+        +string ID
+        +string Code
+    }
+    class Credential {
+        +string ID
+        +string UserID
+        +uint32 SignCount
+    }
+    class PersonalAccessToken {
+        +string ID
+        +string UserID
+        +string TokenHash
+        +Check()
+    }
+    class ServiceAccount {
+        +string ID
+        +string ClientID
+        +string AppID
+    }
+    class Claims {
+        +string Subject
+        +string UserID
+        +string TokenID
+    }
+
+    Pool "1" o-- "*" User : contains
+    Pool "1" o-- "*" Application : serves
+    User "1" --> "*" Membership
+    Application "1" --> "*" Membership
+    User "1" --> "*" RefreshToken
+    User "1" --> "*" AccessToken
+    RefreshToken ..> Session : projected as
+    User "*" --> "*" Role : UserRoleStore
+    Role "*" --> "*" Permission
+    User "1" --> "*" Credential : WebAuthn
+    User "1" --> "*" PersonalAccessToken
+    Application "1" --> "*" ServiceAccount
+    AccessToken ..> Claims : validated into
+```
+
+### Ports and adapters
+
+Each port is declared in a domain package; the adapters on the right implement it.
+
+```mermaid
+classDiagram
+    direction LR
+
+    class AuthStore {
+        <<interface>>
+        AccessTokenStore
+        RefreshTokenStore
+        OTTStore
+        BackupCodeStore
+        RoleStore
+        UserRoleStore
+        PermissionStore
+        CredentialStore
+    }
+    class UserStore {
+        <<interface>>
+        user.Store
+    }
+    class PATRepository {
+        <<interface>>
+        pat.Repository
+    }
+    class TenancyRepository {
+        <<interface>>
+        tenancy.Repository
+    }
+    class SARepository {
+        <<interface>>
+        serviceaccount.Repository
+    }
+    class TokenIssuer {
+        <<interface>>
+        +IssueAccess()
+        +IssueRefresh()
+        +ValidateAccess()
+    }
+    class KeySource {
+        <<interface>>
+        +Key()
+    }
+    class PermCachePort {
+        <<interface>>
+    }
+    class PreAuthStore {
+        <<interface>>
+    }
+    class CeremonyStore {
+        <<interface>>
+    }
+    class AttemptLimiter {
+        <<interface>>
+    }
+    class TOTPReplayGuard {
+        <<interface>>
+    }
+    class PasswordHasher {
+        <<interface>>
+    }
+    class TOTPPort {
+        <<interface>>
+    }
+    class SecretBox {
+        <<interface>>
+    }
+    class WebAuthnPort {
+        <<interface>>
+    }
+
+    class authpg_Store["auth/postgres.Store"]
+    class userpg_Store["user/postgres.Store"]
+    class patpg_Store["pat/postgres.Store"]
+    class tenancypg_Store["tenancy/postgres.Store"]
+    class sapg_Store["serviceaccount/postgres.Store"]
+    class jwt_Issuer["jwt.Issuer"]
+    class jwt_KeyedIssuer["jwt.KeyedIssuer"]
+    class jwt_StaticKeys["jwt.StaticKeys"]
+    class jwt_JWKSClient["jwt.JWKSClient"]
+    class valkey_PermCache["valkey.PermCache"]
+    class memory_PermCache["memory.PermCache"]
+    class valkey_PreAuth["valkey.PreAuth"]
+    class memory_PreAuth["memory.PreAuth"]
+    class valkey_Ceremonies["valkey.Ceremonies"]
+    class memory_Ceremonies["memory.Ceremonies"]
+    class valkey_Throttle["valkey.Throttle"]
+    class authpg_Throttle["auth/postgres.Throttle"]
+    class valkey_TOTPReplay["valkey.TOTPReplay"]
+    class password_Hasher["password.Hasher"]
+    class totp_Adapter["totp.Adapter"]
+    class totp_SecretBox["totp.SecretBox"]
+    class webauthn_Adapter["webauthn.Adapter"]
+
+    AuthStore <|.. authpg_Store
+    UserStore <|.. userpg_Store
+    PATRepository <|.. patpg_Store
+    TenancyRepository <|.. tenancypg_Store
+    SARepository <|.. sapg_Store
+    TokenIssuer <|.. jwt_Issuer
+    TokenIssuer <|.. jwt_KeyedIssuer
+    KeySource <|.. jwt_StaticKeys
+    KeySource <|.. jwt_JWKSClient
+    PermCachePort <|.. valkey_PermCache
+    PermCachePort <|.. memory_PermCache
+    PreAuthStore <|.. valkey_PreAuth
+    PreAuthStore <|.. memory_PreAuth
+    CeremonyStore <|.. valkey_Ceremonies
+    CeremonyStore <|.. memory_Ceremonies
+    AttemptLimiter <|.. valkey_Throttle
+    AttemptLimiter <|.. authpg_Throttle
+    TOTPReplayGuard <|.. valkey_TOTPReplay
+    PasswordHasher <|.. password_Hasher
+    TOTPPort <|.. totp_Adapter
+    SecretBox <|.. totp_SecretBox
+    WebAuthnPort <|.. webauthn_Adapter
+```
+
+### Services and token types
+
+The facade types a consuming application holds, with their main methods and collaborators.
+
+```mermaid
+classDiagram
+    direction TB
+
+    class IdentityService["identity.Service"] {
+        +Register()
+        +Login()
+        +RefreshToken()
+        +Logout()
+        +ResetPassword()
+        +CreatePAT()
+        +AuthenticatePAT()
+        +WaitMail()
+    }
+    class AuthService["auth.Service"] {
+        +Authenticate()
+        +CompleteTwoFA()
+        +IssueTokenPair()
+        +Refresh()
+        +ValidateAccess()
+        +GetPermissionsForUser()
+        +WithExtensions()
+    }
+    class UserService["user.Service"]
+    class TenancyService["tenancy.Service"] {
+        +CreatePool()
+        +CreateApplication()
+        +GrantMembership()
+        +CanEnter()
+    }
+    class SAService["serviceaccount.Service"] {
+        +Create()
+        +Authenticate()
+        +RotateSecret()
+        +Revoke()
+    }
+    class TokenIssuer {
+        <<interface>>
+    }
+    class Issuer["jwt.Issuer (HS256)"] {
+        +IssueAccess()
+        +IssueRefresh()
+        +ValidateAccess()
+    }
+    class KeyedIssuer["jwt.KeyedIssuer (EdDSA)"] {
+        +IssueAccess()
+        +IssueRefresh()
+        +IssueServiceAccess()
+        +ValidateAccess()
+        +JWKS()
+    }
+    class Verifier["jwt.Verifier"] {
+        +ValidateAccess()
+        +ValidateAccessFor()
+    }
+    class KeySource {
+        <<interface>>
+        +Key()
+    }
+    class JWKSClient["jwt.JWKSClient"] {
+        +Key()
+    }
+    class SigningKey["jwt.SigningKey"]
+    class PublicKey["jwt.PublicKey"]
+    class JWKS["jwt.JWKS"] {
+        +JSON()
+    }
+
+    IdentityService --> AuthService
+    IdentityService --> UserService
+    AuthService --> TokenIssuer
+    TokenIssuer <|.. Issuer
+    TokenIssuer <|.. KeyedIssuer
+    KeyedIssuer --> SigningKey : Active
+    KeyedIssuer --> PublicKey : Retired
+    KeyedIssuer --> JWKS : publishes
+    JWKS ..> JWKSClient : served over HTTP
+    Verifier --> KeySource
+    KeySource <|.. JWKSClient
+    SAService ..> KeyedIssuer : consumer wires Authenticate then IssueServiceAccess
+```
+
+### Login, token issue and refresh
+
+Password login (with the optional TOTP step) issues a token pair; refresh rotates the refresh token and revokes the user's sessions on reuse.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as identity.Service
+    participant A as auth.Service
+    participant L as AttemptLimiter
+    participant U as UserLookup / user store
+    participant I as TokenIssuer
+    participant P as PreAuthStore
+    participant DB as AuthStore (Postgres)
+
+    C->>S: Login(email, password, device)
+    S->>A: Authenticate(email, password, device)
+    A->>L: Check(key)
+    A->>U: FindByEmail(email)
+    A->>A: PasswordHasher.Verify(password, hash)
+    alt wrong password or unknown user
+        A->>L: RecordFailure(key)
+        A-->>C: ErrInvalidCredentials
+    else TOTP enabled
+        A->>P: store pre-auth token
+        A-->>C: Result{NeedsTwoFA, PreAuthToken}
+        C->>S: CompleteTwoFA(preAuthToken, code, device)
+        S->>A: CompleteTwoFA(...)
+        A->>P: consume pre-auth token
+    end
+    A->>L: Reset(key)
+    A->>I: IssueAccess(userID, Claims)
+    I-->>A: AccessToken (Raw JWT, Hash)
+    A->>DB: SaveAccessToken(access)
+    A->>I: IssueRefresh(userID, device)
+    I-->>A: RefreshToken (Raw opaque, Hash)
+    A->>DB: SaveRefreshToken(refresh)
+    A-->>C: Result{Pair: TokenPair{Access, Refresh}}
+
+    Note over C,DB: Later, the access token has expired
+    C->>S: RefreshToken(rawRefresh, device)
+    S->>A: Refresh(rawRefresh, device)
+    A->>DB: FindRefreshTokenByHash(tokenhash.Sum(raw))
+    A->>U: FindByID(userID) must be active
+    A->>I: IssueAccess + IssueRefresh
+    A->>DB: RotateRefreshToken(oldHash, newRT)
+    alt old token already rotated (reuse)
+        A->>DB: RevokeAllRefreshTokens + RevokeAllAccessTokens
+        A-->>C: ErrTokenReuse
+    else rotated
+        A->>DB: SaveAccessToken(newAccess)
+        A-->>C: TokenPair{Access, Refresh}
+    end
+```
+
+### Verify-only service via JWKS, with the HS256 cutover
+
+A service holding only a `Verifier` checks EdDSA tokens against the issuer's published keys; HS256 tokens are accepted solely by the issuing side while `KeyedConfig.LegacySecret` is set.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant R as Resource service
+    participant V as jwt.Verifier
+    participant J as jwt.JWKSClient
+    participant K as Issuer: KeyedIssuer.JWKS()
+    participant KI as Issuer: KeyedIssuer.ValidateAccess
+
+    C->>R: request with Bearer access token
+    R->>V: ValidateAccessFor(ctx, raw, audience)
+    V->>V: parse header, allow only EdDSA
+    V->>J: Key(ctx, kid)
+    alt kid cached and within TTL
+        J-->>V: ed25519.PublicKey
+    else unknown kid (key rotation)
+        J->>K: GET JWKS URL (rate-limited by MinRefresh)
+        K-->>J: JWKS JSON
+        J-->>V: ed25519.PublicKey, or false
+    end
+    V->>V: verify signature, exp, nbf, iss, aud
+    alt valid
+        V-->>R: auth.Claims
+        R-->>C: 200
+    else expired / bad signature / unknown kid / HS256 token
+        V-->>R: ErrTokenExpired or ErrTokenInvalid
+        R-->>C: 401
+    end
+
+    Note over C,KI: Cutover window: tokens minted before the switch are still HS256
+    C->>KI: legacy HS256 token (presented to the issuing service)
+    KI->>KI: methods = EdDSA + HS256 when LegacySecret is set
+    KI-->>C: auth.Claims (verify only, never signs HS256)
+    Note over KI: Remove LegacySecret once the longest-lived HS256 access token has expired
+```
+
 ## Hardening options
 
 All off by default, so zero-value config behaves as before.
