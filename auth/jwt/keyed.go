@@ -183,8 +183,18 @@ func (i *KeyedIssuer) IssueRefresh(
 // ValidateAccess verifies an EdDSA token against the active or a retired key,
 // or an HS256 token against LegacySecret when one is configured. It does not
 // check revocation.
-func (i *KeyedIssuer) ValidateAccess(_ context.Context, raw string) (auth.Claims, error) {
-	jc, err := i.rules.parse(raw, func(kid string) (ed25519.PublicKey, bool) {
+//
+// When the context is scoped to an application, the token's audience must be
+// that application's code, the same audience IssueAccess writes there: a token
+// minted for one application is not accepted while acting for another. With no
+// scope the issuer's configured audience applies, as before.
+func (i *KeyedIssuer) ValidateAccess(ctx context.Context, raw string) (auth.Claims, error) {
+	rules := i.rules
+	if code := scope.ApplicationCode(ctx); code != "" {
+		rules.audience = []string{code}
+	}
+
+	jc, err := rules.parse(raw, func(kid string) (ed25519.PublicKey, bool) {
 		key, ok := i.keys[kid]
 
 		return key, ok

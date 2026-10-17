@@ -383,3 +383,34 @@ func TestKeyedIssuer_userTokenAudienceFollowsTheScopedApplication(t *testing.T) 
 	_, err = verifier.ValidateAccessFor(t.Context(), unscoped.Raw, "fallback")
 	require.NoError(t, err, "no scope keeps the configured audience")
 }
+
+func TestKeyedIssuer_validationRequiresTheScopedApplicationsAudience(t *testing.T) {
+	t.Parallel()
+
+	issuer, _ := newKeyed(t, func(c *jwt.KeyedConfig) { c.Audience = []string{"fallback"} })
+	finance := scope.WithApplication(t.Context(), "finance-id", "finance")
+	other := scope.WithApplication(t.Context(), "other-id", "other")
+
+	token, err := issuer.IssueAccess(
+		finance,
+		"user-1",
+		auth.Claims{UserID: "user-1"},
+	) //nolint:exhaustruct // only the user matters
+	require.NoError(t, err)
+
+	_, err = issuer.ValidateAccess(finance, token.Raw)
+	require.NoError(t, err, "a token is valid for the application it was minted for")
+	_, err = issuer.ValidateAccess(other, token.Raw)
+	require.ErrorIs(t, err, auth.ErrTokenInvalid, "and for no other")
+	_, err = issuer.ValidateAccess(t.Context(), token.Raw)
+	require.ErrorIs(t, err, auth.ErrTokenInvalid, "an unscoped call still requires the configured audience")
+
+	unscoped, err := issuer.IssueAccess(
+		t.Context(),
+		"user-1",
+		auth.Claims{UserID: "user-1"},
+	) //nolint:exhaustruct // only the user matters
+	require.NoError(t, err)
+	_, err = issuer.ValidateAccess(t.Context(), unscoped.Raw)
+	require.NoError(t, err, "no scope keeps the configured audience")
+}
