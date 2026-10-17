@@ -18,6 +18,11 @@ const (
 	DefaultRevocationTTL = 15 * time.Minute
 )
 
+var (
+	_ auth.RevocationChecker = (*Revocation)(nil)           // the verifier-facing port
+	_ auth.AccessTokenStore  = (*AccessTokenProjector)(nil) // the projector is itself a store
+)
+
 // Revocation is the Valkey projection stateless verifiers read: a per-token
 // deny-list plus a per-user invalidation epoch. identity is the only writer
 // (RevokeToken / RevokeUserInvalidBefore, normally through
@@ -25,6 +30,14 @@ const (
 type Revocation struct {
 	client valkey.Client
 	ttl    time.Duration
+}
+
+// AccessTokenProjector wraps an auth.AccessTokenStore so that every revocation
+// is also written to the Valkey projection verifiers read. Reads and saves pass
+// through to the inner store, which stays authoritative.
+type AccessTokenProjector struct {
+	inner auth.AccessTokenStore
+	rev   *Revocation
 }
 
 // NewRevocation constructs a Revocation. ttl <= 0 selects DefaultRevocationTTL.
@@ -86,17 +99,6 @@ func (r *Revocation) InvalidBefore(ctx context.Context, userID string) (time.Tim
 	return time.Unix(sec, 0).UTC(), nil
 }
 
-// compile-time check that Revocation satisfies the verifier-facing port.
-var _ auth.RevocationChecker = (*Revocation)(nil)
-
-// AccessTokenProjector wraps an auth.AccessTokenStore so that every revocation
-// is also written to the Valkey projection verifiers read. Reads and saves pass
-// through to the inner store, which stays authoritative.
-type AccessTokenProjector struct {
-	inner auth.AccessTokenStore
-	rev   *Revocation
-}
-
 // NewAccessTokenProjector wraps inner; rev receives the projection writes.
 func NewAccessTokenProjector(inner auth.AccessTokenStore, rev *Revocation) *AccessTokenProjector {
 	return &AccessTokenProjector{inner: inner, rev: rev}
@@ -104,18 +106,27 @@ func NewAccessTokenProjector(inner auth.AccessTokenStore, rev *Revocation) *Acce
 
 // SaveAccessToken implements auth.AccessTokenStore.
 func (p *AccessTokenProjector) SaveAccessToken(ctx context.Context, t auth.AccessToken) error {
-	return p.inner.SaveAccessToken(ctx, t)
+	if err := p.inner.SaveAccessToken(ctx, t); err != nil {
+		return fmt.Errorf("valkey: save access token: %w", err)
+	}
+
+	return nil
 }
 
 // IsAccessTokenActive implements auth.AccessTokenStore.
 func (p *AccessTokenProjector) IsAccessTokenActive(ctx context.Context, id string) (bool, error) {
-	return p.inner.IsAccessTokenActive(ctx, id)
+	active, err := p.inner.IsAccessTokenActive(ctx, id)
+	if err != nil {
+		return false, fmt.Errorf("valkey: check access token: %w", err)
+	}
+
+	return active, nil
 }
 
 // RevokeAccessToken revokes in the store, then in the projection.
 func (p *AccessTokenProjector) RevokeAccessToken(ctx context.Context, id string) error {
 	if err := p.inner.RevokeAccessToken(ctx, id); err != nil {
-		return err
+		return fmt.Errorf("valkey: revoke access token: %w", err)
 	}
 
 	return p.rev.RevokeToken(ctx, id)
@@ -124,11 +135,8 @@ func (p *AccessTokenProjector) RevokeAccessToken(ctx context.Context, id string)
 // RevokeAllAccessTokens revokes in the store, then sets the user's epoch.
 func (p *AccessTokenProjector) RevokeAllAccessTokens(ctx context.Context, userID string) error {
 	if err := p.inner.RevokeAllAccessTokens(ctx, userID); err != nil {
-		return err
+		return fmt.Errorf("valkey: revoke all access tokens: %w", err)
 	}
 
 	return p.rev.RevokeUserInvalidBefore(ctx, userID, time.Now().UTC())
 }
-
-// compile-time check that the projector is itself a store.
-var _ auth.AccessTokenStore = (*AccessTokenProjector)(nil)

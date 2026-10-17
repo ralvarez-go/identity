@@ -9,11 +9,22 @@ import (
 	"github.com/ralvarezdev/identity/v2/auth"
 )
 
+// countingStore records what the projector delegates, and reports every token
+// active.
+type countingStore struct {
+	revokedID  string
+	revokedAll string
+}
+
 func uniqueKey(t *testing.T) string {
+	t.Helper()
+
 	return fmt.Sprintf("%s-%d", t.Name(), time.Now().UnixNano())
 }
 
 func TestRevocationTokenAndEpoch(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	rev := NewRevocation(testClient, time.Minute)
 
@@ -41,13 +52,6 @@ func TestRevocationTokenAndEpoch(t *testing.T) {
 	}
 }
 
-// countingStore records what the projector delegates, and reports every token
-// active.
-type countingStore struct {
-	revokedID  string
-	revokedAll string
-}
-
 func (s *countingStore) SaveAccessToken(context.Context, auth.AccessToken) error { return nil }
 
 func (s *countingStore) IsAccessTokenActive(context.Context, string) (bool, error) { return true, nil }
@@ -65,6 +69,8 @@ func (s *countingStore) RevokeAllAccessTokens(_ context.Context, userID string) 
 }
 
 func TestAccessTokenProjectorWritesProjection(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	rev := NewRevocation(testClient, time.Minute)
 	inner := &countingStore{}

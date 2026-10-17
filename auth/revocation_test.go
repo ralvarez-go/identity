@@ -6,6 +6,8 @@ import (
 )
 
 func TestRevokedByEpoch(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	claims := Claims{IssuedAt: now}
 

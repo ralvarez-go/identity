@@ -138,6 +138,8 @@ func (a *Service) GetUserPermissions(ctx context.Context, userID string) ([]stri
 
 // poolSessions returns the pool-wide session surface, or auth.ErrUnsupported when the configured
 // authenticator does not offer it.
+//
+//nolint:ireturn // probes an optional port; the interface is the point
 func (a *Service) poolSessions() (auth.PoolSessionManager, error) {
 	m, ok := a.authn.(auth.PoolSessionManager)
 	if !ok {
