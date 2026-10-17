@@ -480,3 +480,92 @@ func TestUpdateCredentialSignCount_OnlyMovesForward(t *testing.T) {
 		}
 	}
 }
+
+// seedPoolUser seeds a user in the pool, creating the pool row when it is new.
+func seedPoolUser(t *testing.T, tx pgx.Tx, poolID, email string) string {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO user_pools (id, code, name) VALUES ($1, $2, 'p') ON CONFLICT (id) DO NOTHING`,
+		poolID, "pool-"+poolID); err != nil {
+		t.Fatalf("seed pool: %v", err)
+	}
+	id := uuid.New().String()
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO users (id, email, password_hash, pool_id) VALUES ($1, $2, 'x', $3)`,
+		id, email, poolID); err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+	return id
+}
+
+func seedSession(t *testing.T, store *Store, userID string) string {
+	t.Helper()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	id := uuid.New().String()
+	if err := store.SaveRefreshToken(context.Background(), auth.RefreshToken{
+		ID: id, UserID: userID, Hash: "hash-" + id, UserAgent: "agent", IP: "203.0.113.1",
+		CreatedAt: now, ExpiresAt: now.Add(time.Hour),
+	}); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	return id
+}
+
+func TestPoolSessions_ListCountRevokeStayInsideThePool(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, tx := newTestStore(t)
+	poolA, poolB := uuid.New().String(), uuid.New().String()
+	ann := seedPoolUser(t, tx, poolA, "ann@example.com")
+	bob := seedPoolUser(t, tx, poolA, "bob@example.com")
+	eve := seedPoolUser(t, tx, poolB, "eve@example.com")
+	annOne, annTwo := seedSession(t, store, ann), seedSession(t, store, ann)
+	bobOne := seedSession(t, store, bob)
+	eveOne := seedSession(t, store, eve)
+
+	if n, err := store.CountSessionsByPool(ctx, poolA); err != nil || n != 3 {
+		t.Fatalf("count A = %d, %v; want 3", n, err)
+	}
+
+	first, err := store.ListSessionsByPool(ctx, poolA, "", 2)
+	if err != nil || len(first) != 2 {
+		t.Fatalf("first page = %v, %v; want 2", first, err)
+	}
+	rest, err := store.ListSessionsByPool(ctx, poolA, first[1].ID, 10)
+	if err != nil || len(rest) != 1 {
+		t.Fatalf("second page = %v, %v; want 1", rest, err)
+	}
+	seen := map[string]string{}
+	for _, s := range append(first, rest...) {
+		seen[s.ID] = s.Email
+	}
+	if len(seen) != 3 || seen[annOne] != "ann@example.com" || seen[annTwo] != "ann@example.com" ||
+		seen[bobOne] != "bob@example.com" {
+		t.Errorf("sessions = %v, want ann x2 and bob, no gaps or repeats", seen)
+	}
+	if _, leaked := seen[eveOne]; leaked {
+		t.Error("a session of another pool was listed")
+	}
+
+	if _, err := store.RevokeSessionInPool(ctx, poolA, eveOne); !errors.Is(err, auth.ErrNotFound) {
+		t.Errorf("revoking another pool's session = %v, want ErrNotFound", err)
+	}
+	if userID, err := store.RevokeSessionInPool(ctx, poolA, bobOne); err != nil || userID != bob {
+		t.Errorf("revoke = %q, %v; want bob", userID, err)
+	}
+	if _, err := store.RevokeSessionInPool(ctx, poolA, bobOne); !errors.Is(err, auth.ErrNotFound) {
+		t.Errorf("revoking twice = %v, want ErrNotFound", err)
+	}
+
+	users, err := store.RevokeSessionsByPool(ctx, poolA)
+	if err != nil || len(users) != 2 {
+		t.Fatalf("revoke pool = %v, %v; want ann's two sessions", users, err)
+	}
+	if n, _ := store.CountSessionsByPool(ctx, poolA); n != 0 {
+		t.Errorf("count A after = %d, want 0", n)
+	}
+	if n, _ := store.CountSessionsByPool(ctx, poolB); n != 1 {
+		t.Errorf("count B after = %d, want 1 (untouched)", n)
+	}
+}

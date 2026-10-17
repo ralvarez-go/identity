@@ -135,3 +135,71 @@ func (a *Service) GetUserPermissions(ctx context.Context, userID string) ([]stri
 	}
 	return perms, nil
 }
+
+// poolSessions returns the pool-wide session surface, or auth.ErrUnsupported when the configured
+// authenticator does not offer it.
+func (a *Service) poolSessions() (auth.PoolSessionManager, error) {
+	m, ok := a.authn.(auth.PoolSessionManager)
+	if !ok {
+		return nil, auth.ErrUnsupported
+	}
+	return m, nil
+}
+
+// ListPoolSessions returns one page of the pool's active sessions across all its users and the
+// cursor of the next page ("" on the last). It returns auth.ErrUnsupported over a store that
+// cannot list them (the Postgres store can).
+func (a *Service) ListPoolSessions(
+	ctx context.Context, poolID, after string, limit int,
+) ([]auth.PoolSession, string, error) {
+	m, err := a.poolSessions()
+	if err != nil {
+		return nil, "", err
+	}
+	sessions, next, err := m.ListPoolSessions(ctx, poolID, after, limit)
+	if err != nil {
+		return nil, "", fmt.Errorf("app: list pool sessions: %w", err)
+	}
+	return sessions, next, nil
+}
+
+// CountPoolSessions counts the pool's active sessions.
+func (a *Service) CountPoolSessions(ctx context.Context, poolID string) (int, error) {
+	m, err := a.poolSessions()
+	if err != nil {
+		return 0, err
+	}
+	n, err := m.CountPoolSessions(ctx, poolID)
+	if err != nil {
+		return 0, fmt.Errorf("app: count pool sessions: %w", err)
+	}
+	return n, nil
+}
+
+// RevokePoolSession revokes one session of the pool (its refresh token; access tokens already
+// issued stay valid until they expire, as with RevokeSession). It returns auth.ErrNotFound when
+// the session is not an active one of the pool.
+func (a *Service) RevokePoolSession(ctx context.Context, poolID, sessionID string) error {
+	m, err := a.poolSessions()
+	if err != nil {
+		return err
+	}
+	if err := m.RevokePoolSession(ctx, poolID, sessionID); err != nil {
+		return fmt.Errorf("app: revoke pool session: %w", err)
+	}
+	return nil
+}
+
+// RevokePoolSessions ends every session of the pool and revokes the access tokens of the users who
+// had one. It reports how many sessions ended.
+func (a *Service) RevokePoolSessions(ctx context.Context, poolID string) (int, error) {
+	m, err := a.poolSessions()
+	if err != nil {
+		return 0, err
+	}
+	n, err := m.RevokePoolSessions(ctx, poolID)
+	if err != nil {
+		return n, fmt.Errorf("app: revoke pool sessions: %w", err)
+	}
+	return n, nil
+}

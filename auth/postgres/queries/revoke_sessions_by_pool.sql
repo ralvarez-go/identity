@@ -1,0 +1,10 @@
+-- name: RevokeSessionsByPool :many
+-- Revokes every active session of the pool's users, returning the user of each.
+UPDATE refresh_tokens rt
+   SET revoked_at = now()
+  FROM users u
+ WHERE u.id           = rt.user_id
+   AND u.pool_id      = sqlc.arg(pool_id)
+   AND rt.revoked_at IS NULL
+   AND rt.expires_at > now()
+RETURNING rt.user_id;

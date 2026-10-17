@@ -6,6 +6,17 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-10-17
+
+### Added
+
+- `auth.PoolSessionStore` (optional refresh-token-store capability) and `auth.PoolSessionManager`, implemented
+  by `auth.Service`: list (keyset pages, newest first) and count a pool's active sessions with the user's id and
+  email, revoke one session of the pool, and revoke all of them together with the access tokens of the users
+  who had one. The root `Service` exposes `ListPoolSessions`, `CountPoolSessions`, `RevokePoolSession` and
+  `RevokePoolSessions`. The Postgres store implements it; other stores make the methods return
+  `auth.ErrUnsupported`, so existing stores keep working unchanged.
+
 ## [2.8.0] - 2026-10-17
 
 ### Added
