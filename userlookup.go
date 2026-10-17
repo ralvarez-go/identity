@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/scope"
 	"github.com/ralvarezdev/identity/v2/user"
 )
 
@@ -34,6 +35,10 @@ func (a *userLookup) FindByEmail(ctx context.Context, email string) (auth.UserId
 	return toIdentity(u), nil
 }
 
+// FindByID finds a user of the scoped pool: an id that belongs to another pool
+// is as good as unknown, so a refresh token or session of one application's
+// user is unusable while acting for another. A user with no pool is in the
+// default pool, which is also what an unscoped call acts in.
 func (a *userLookup) FindByID(ctx context.Context, id string) (auth.UserIdentity, error) {
 	u, err := a.svc.GetByID(ctx, id)
 	if err != nil {
@@ -41,6 +46,13 @@ func (a *userLookup) FindByID(ctx context.Context, id string) (auth.UserIdentity
 			return auth.UserIdentity{}, auth.ErrNotFound
 		}
 		return auth.UserIdentity{}, fmt.Errorf("identity: find by id: %w", err)
+	}
+	pool := u.PoolID
+	if pool == "" {
+		pool = scope.DefaultPoolID
+	}
+	if pool != scope.Pool(ctx) {
+		return auth.UserIdentity{}, auth.ErrNotFound
 	}
 	return toIdentity(u), nil
 }
