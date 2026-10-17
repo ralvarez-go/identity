@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 )
@@ -30,27 +29,12 @@ func (s *Service) SealTOTPSecret(secret string) (string, error) {
 	if s.box == nil {
 		return secret, nil
 	}
-	sealed, err := s.box.Seal(secret)
-	if err != nil {
-		return "", fmt.Errorf("auth: seal TOTP secret: %w", err)
-	}
-	return sealedSecretPrefix + sealed, nil
+	return NewTOTPSealer(s.box).Seal(secret)
 }
 
 // openTOTPSecret reverses SealTOTPSecret; unprefixed secrets are plaintext.
 func (s *Service) openTOTPSecret(stored string) (string, error) {
-	rest, sealed := strings.CutPrefix(stored, sealedSecretPrefix)
-	if !sealed {
-		return stored, nil
-	}
-	if s.box == nil {
-		return "", errors.New("auth: TOTP secret is sealed but no SecretBox is configured")
-	}
-	plain, err := s.box.Open(rest)
-	if err != nil {
-		return "", fmt.Errorf("auth: open TOTP secret: %w", err)
-	}
-	return plain, nil
+	return NewTOTPSealer(s.box).Open(stored)
 }
 
 // ValidateTOTPCode implements Authenticator. It does not apply replay

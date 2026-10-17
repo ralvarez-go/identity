@@ -6,6 +6,15 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-10-17
+
+### Added
+
+- `auth.TOTPSealer` (`NewTOTPSealer(box)`, `Seal`, `Open`) and `auth.IsSealedTOTPSecret`: seal and open stored TOTP
+  secrets with a `SecretBox` without a `Service`, for tools that import or re-encrypt them. `Seal` leaves an empty or
+  already sealed value unchanged. `Service.SealTOTPSecret` and the Service's own verification now use it, so the stored form
+  is one definition.
+
 ## [2.9.0] - 2026-10-17
 
 ### Added
