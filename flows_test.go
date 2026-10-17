@@ -52,7 +52,9 @@ type flowAuthn struct {
 	otts map[string]flowOTT
 	// claimedTOTP records TOTP codes VerifyTOTPCode has spent, so a test can
 	// assert one cannot be replayed.
-	claimedTOTP   map[string]bool
+	claimedTOTP map[string]bool
+	// sealedSecret is the stored form GenerateTOTPSetup reports; empty means the secret itself.
+	sealedSecret  string
 	loggedOut     []string
 	invalidated   []string
 	issued        []auth.OTTKind
@@ -310,7 +312,11 @@ func (f *flowAuthn) InvalidatePermCache(_ context.Context, userID string) error 
 }
 
 func (f *flowAuthn) GenerateTOTPSetup(context.Context, string) (auth.TOTPSetup, error) {
-	return auth.TOTPSetup{Secret: "SECRET", BackupCodes: []string{"b1"}}, nil
+	sealed := f.sealedSecret
+	if sealed == "" {
+		sealed = "SECRET" // no SecretBox: the stored form is the secret itself
+	}
+	return auth.TOTPSetup{Secret: "SECRET", SealedSecret: sealed, BackupCodes: []string{"b1"}}, nil
 }
 
 func (f *flowAuthn) StoreBackupCodes(context.Context, string, []string) error {
@@ -974,5 +980,25 @@ func TestNewFromDeps_RequiresEveryDependency(t *testing.T) {
 		if got != nil || !errors.Is(err, ErrMissingDependency) || !strings.Contains(err.Error(), "Deps."+name) {
 			t.Errorf("%s nil: app=%v err=%v", name, got, err)
 		}
+	}
+}
+
+func TestGenerateTOTPStoresTheSealedFormNotThePlainSecret(t *testing.T) {
+	t.Parallel()
+	k := newFlowKit(Config{})
+	k.authn.sealedSecret = "enc:v1:ciphertext"
+	ctx := context.Background()
+	u := k.seedUser(t, "sealed@example.com", user.StatusActive)
+
+	setup, err := k.app.GenerateTOTP(ctx, u.ID)
+	if err != nil || setup.Secret != "SECRET" {
+		t.Fatalf("GenerateTOTP = %+v, %v; the caller still gets the plain secret for the QR code", setup, err)
+	}
+	stored, err := k.app.GetUser(ctx, u.ID)
+	if err != nil {
+		t.Fatalf("GetUser: %v", err)
+	}
+	if stored.TOTPSecret != "enc:v1:ciphertext" {
+		t.Errorf("stored secret = %q, want the sealed form", stored.TOTPSecret)
 	}
 }

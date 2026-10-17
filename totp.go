@@ -28,7 +28,8 @@ func (a *Service) GenerateTOTP(ctx context.Context, userID string) (auth.TOTPSet
 		return auth.TOTPSetup{}, fmt.Errorf("app: generate TOTP: %w", err)
 	}
 
-	if err := a.users.SetTOTPSecret(ctx, userID, setup.Secret); err != nil {
+	// Persist the sealed form: it equals Secret unless a SecretBox is configured.
+	if err := a.users.SetTOTPSecret(ctx, userID, setup.SealedSecret); err != nil {
 		return auth.TOTPSetup{}, fmt.Errorf("app: generate TOTP: set secret: %w", err)
 	}
 	if err := a.authn.StoreBackupCodes(ctx, userID, setup.BackupCodes); err != nil {

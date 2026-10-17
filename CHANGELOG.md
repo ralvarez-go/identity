@@ -6,6 +6,15 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.10.1] - 2026-10-17
+
+### Fixed
+
+- `Service.GenerateTOTP` stored the plain secret even when a `SecretBox` was configured. It now stores
+  `TOTPSetup.SealedSecret`, the value the type documents as the one to persist (it equals `Secret` without a
+  box). The caller still receives the plain secret for the QR code. Rows already stored in plain text keep
+  verifying; seal them with `TOTPSealer` (v2.10.0).
+
 ## [2.10.0] - 2026-10-17
 
 ### Added
