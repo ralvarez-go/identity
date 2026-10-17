@@ -3,6 +3,7 @@ package tenancy_test
 import (
 	"context"
 	"errors"
+	"sort"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -18,6 +19,14 @@ type fakeRepo struct {
 	apps    map[string]tenancy.Application
 	members map[string]tenancy.Membership
 	pools   []tenancy.Pool
+}
+
+// capableRepo adds the optional capabilities to the fake repository.
+type capableRepo struct {
+	*fakeRepo
+
+	renamed map[string]string
+	edited  map[string][2]string
 }
 
 func (f *fakeRepo) GetApplication(_ context.Context, id string) (tenancy.Application, error) {
@@ -136,4 +145,121 @@ func TestListPoolsReturnsTheNextCursorOnlyWhenMoreRemain(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, last, 1)
 	require.Empty(t, next)
+}
+
+func (c *capableRepo) ListMemberships(
+	_ context.Context,
+	appID string,
+	page tenancy.Page,
+) ([]tenancy.Membership, error) {
+	var out []tenancy.Membership
+	for _, m := range c.members {
+		if m.AppID == appID && m.UserID > page.After {
+			out = append(out, m)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].UserID < out[j].UserID })
+	if len(out) > page.Limit {
+		out = out[:page.Limit]
+	}
+
+	return out, nil
+}
+
+func (c *capableRepo) CountMemberships(_ context.Context, appID string) (int, error) {
+	n := 0
+	for _, m := range c.members {
+		if m.AppID == appID {
+			n++
+		}
+	}
+
+	return n, nil
+}
+
+func (c *capableRepo) RenamePool(_ context.Context, id, name string) error {
+	c.renamed[id] = name
+
+	return nil
+}
+
+func (c *capableRepo) UpdateApplication(_ context.Context, id, name, description string) error {
+	c.edited[id] = [2]string{name, description}
+
+	return nil
+}
+
+func TestOptionalCapabilitiesReportNotSupportedOverAPlainRepository(t *testing.T) {
+	t.Parallel()
+
+	svc := tenancy.NewService(&fakeRepo{})
+	ctx := context.Background()
+
+	if _, _, err := svc.ListMemberships(ctx, "app", tenancy.Page{}); !errors.Is(err, tenancy.ErrNotSupported) {
+		t.Fatalf("list: want ErrNotSupported, got %v", err)
+	}
+	if _, err := svc.CountMemberships(ctx, "app"); !errors.Is(err, tenancy.ErrNotSupported) {
+		t.Fatalf("count: want ErrNotSupported, got %v", err)
+	}
+	if err := svc.RenamePool(ctx, "p", "name"); !errors.Is(err, tenancy.ErrNotSupported) {
+		t.Fatalf("rename: want ErrNotSupported, got %v", err)
+	}
+	if err := svc.UpdateApplication(ctx, "a", "name", ""); !errors.Is(err, tenancy.ErrNotSupported) {
+		t.Fatalf("update: want ErrNotSupported, got %v", err)
+	}
+}
+
+func TestMembershipsPageWithACursorAndCount(t *testing.T) {
+	t.Parallel()
+
+	repo := &capableRepo{
+		fakeRepo: &fakeRepo{members: map[string]tenancy.Membership{}},
+		renamed:  map[string]string{},
+		edited:   map[string][2]string{},
+	}
+	for _, id := range []string{"u1", "u2", "u3"} {
+		repo.members[id] = tenancy.Membership{UserID: id, AppID: "app"}
+	}
+	repo.members["x"] = tenancy.Membership{UserID: "x", AppID: "elsewhere"}
+	svc := tenancy.NewService(repo)
+	ctx := context.Background()
+
+	page, next, err := svc.ListMemberships(ctx, "app", tenancy.Page{Limit: 2})
+	if err != nil || len(page) != 2 || next != "u2" {
+		t.Fatalf("first page: %v next=%q err=%v", page, next, err)
+	}
+	page, next, err = svc.ListMemberships(ctx, "app", tenancy.Page{After: next, Limit: 2})
+	if err != nil || len(page) != 1 || next != "" {
+		t.Fatalf("last page: %v next=%q err=%v", page, next, err)
+	}
+	if n, err := svc.CountMemberships(ctx, "app"); err != nil || n != 3 {
+		t.Fatalf("count = %d, %v", n, err)
+	}
+}
+
+func TestRenameAndUpdateTrimAndRefuseABlankName(t *testing.T) {
+	t.Parallel()
+
+	repo := &capableRepo{fakeRepo: &fakeRepo{}, renamed: map[string]string{}, edited: map[string][2]string{}}
+	svc := tenancy.NewService(repo)
+	ctx := context.Background()
+
+	if err := svc.RenamePool(ctx, "p1", "  The Shop  "); err != nil || repo.renamed["p1"] != "The Shop" {
+		t.Fatalf("rename: %v, stored %q", err, repo.renamed["p1"])
+	}
+	if err := svc.UpdateApplication(
+		ctx,
+		"a1",
+		" Shop ",
+		" Orders ",
+	); err != nil ||
+		repo.edited["a1"] != [2]string{"Shop", "Orders"} {
+		t.Fatalf("update: %v, stored %v", err, repo.edited["a1"])
+	}
+	if err := svc.RenamePool(ctx, "p1", "   "); !errors.Is(err, tenancy.ErrInvalidName) {
+		t.Fatalf("blank pool name: want ErrInvalidName, got %v", err)
+	}
+	if err := svc.UpdateApplication(ctx, "a1", "", "x"); !errors.Is(err, tenancy.ErrInvalidName) {
+		t.Fatalf("blank application name: want ErrInvalidName, got %v", err)
+	}
 }

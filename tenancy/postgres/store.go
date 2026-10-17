@@ -20,7 +20,12 @@ import (
 	tdb "github.com/ralvarezdev/identity/v2/tenancy/postgres/db"
 )
 
-var _ tenancy.Repository = (*Store)(nil)
+var (
+	_ tenancy.Repository        = (*Store)(nil)
+	_ tenancy.MembershipLister  = (*Store)(nil)
+	_ tenancy.PoolRenamer       = (*Store)(nil)
+	_ tenancy.ApplicationEditor = (*Store)(nil)
+)
 
 // Store implements tenancy.Repository.
 type Store struct {
@@ -297,6 +302,62 @@ func (s *Store) GetMembership(ctx context.Context, userID, appID string) (tenanc
 	}
 
 	return toMembership(row), nil
+}
+
+// ListMemberships implements tenancy.MembershipLister.
+func (s *Store) ListMemberships(ctx context.Context, appID string, page tenancy.Page) ([]tenancy.Membership, error) {
+	rows, err := s.q.ListMemberships(ctx, tdb.ListMembershipsParams{
+		AppID: appID, AfterID: page.After, PageLimit: int32(page.Limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("postgres: list memberships: %w", err)
+	}
+
+	members := make([]tenancy.Membership, 0, len(rows))
+	for _, row := range rows {
+		members = append(members, toMembership(row))
+	}
+
+	return members, nil
+}
+
+// CountMemberships implements tenancy.MembershipLister.
+func (s *Store) CountMemberships(ctx context.Context, appID string) (int, error) {
+	n, err := s.q.CountMemberships(ctx, appID)
+	if err != nil {
+		return 0, fmt.Errorf("postgres: count memberships: %w", err)
+	}
+
+	return int(n), nil
+}
+
+// RenamePool implements tenancy.PoolRenamer.
+func (s *Store) RenamePool(ctx context.Context, id, name string) error {
+	n, err := s.q.RenamePool(ctx, tdb.RenamePoolParams{ID: id, Name: name})
+	if err != nil {
+		return fmt.Errorf("postgres: rename pool: %w", err)
+	}
+	if n == 0 {
+		return tenancy.ErrPoolNotFound
+	}
+
+	return nil
+}
+
+// UpdateApplication implements tenancy.ApplicationEditor.
+func (s *Store) UpdateApplication(ctx context.Context, id, name, description string) error {
+	n, err := s.q.UpdateApplication(
+		ctx,
+		tdb.UpdateApplicationParams{ID: id, Name: name, Description: pgkit.Text(description)},
+	)
+	if err != nil {
+		return fmt.Errorf("postgres: update application: %w", err)
+	}
+	if n == 0 {
+		return tenancy.ErrApplicationNotFound
+	}
+
+	return nil
 }
 
 // Revoke implements tenancy.MembershipStore.

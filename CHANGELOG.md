@@ -6,6 +6,18 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-10-17
+
+### Added
+
+- `tenancy.MembershipLister` (optional repository capability) with `Service.ListMemberships` (keyset pages
+  by user id) and `Service.CountMemberships`; the Postgres store implements it.
+- `tenancy.PoolRenamer` and `Service.RenamePool`: change a pool's name; its code stays.
+- `tenancy.ApplicationEditor` and `Service.UpdateApplication`: change an application's name and
+  description; its code (the token audience) stays.
+- `tenancy.ErrNotSupported`: returned by these methods over a repository that does not implement the
+  capability, so existing repositories keep working unchanged.
+
 ## [2.7.3] - 2026-10-16
 
 ### Removed

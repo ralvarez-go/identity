@@ -361,3 +361,90 @@ func TestRepointApplicationDropsItsMemberships(t *testing.T) {
 		t.Fatalf("memberships must not carry over a repoint: got %v", err)
 	}
 }
+
+func TestMembershipsListInKeysetPagesAndCount(t *testing.T) {
+	t.Parallel()
+
+	s, tx := newTestStore(t)
+	ctx := context.Background()
+
+	pool := mustPool(t, s, "club")
+	app := mustApp(t, s, "club-app", pool.ID, true)
+	other := mustApp(t, s, "other-app", pool.ID, true)
+	const members = 5
+	for range members {
+		if _, err := s.Grant(ctx, seedUser(t, tx, pool.ID), app.ID, tenancy.DefaultPoolID); err != nil {
+			t.Fatalf("grant: %v", err)
+		}
+	}
+	if _, err := s.Grant(ctx, seedUser(t, tx, pool.ID), other.ID, tenancy.DefaultPoolID); err != nil {
+		t.Fatalf("grant elsewhere: %v", err)
+	}
+
+	n, err := s.CountMemberships(ctx, app.ID)
+	if err != nil || n != members {
+		t.Fatalf("count = %d, %v; want %d", n, err, members)
+	}
+
+	first, err := s.ListMemberships(ctx, app.ID, tenancy.Page{Limit: 3})
+	if err != nil || len(first) != 3 {
+		t.Fatalf("first page: %d rows, %v", len(first), err)
+	}
+	rest, err := s.ListMemberships(ctx, app.ID, tenancy.Page{After: first[2].UserID, Limit: 3})
+	if err != nil || len(rest) != members-3 {
+		t.Fatalf("second page: %d rows, %v", len(rest), err)
+	}
+	for _, m := range append(first, rest...) {
+		if m.AppID != app.ID {
+			t.Fatalf("a membership of another application leaked into the list: %+v", m)
+		}
+	}
+	if first[0].UserID >= first[1].UserID || first[2].UserID >= rest[0].UserID {
+		t.Fatal("memberships are not ordered by user id across pages")
+	}
+}
+
+func TestAPoolIsRenamedAndItsCodeStays(t *testing.T) {
+	t.Parallel()
+
+	s, _ := newTestStore(t)
+	ctx := context.Background()
+	pool := mustPool(t, s, "shop")
+
+	if err := s.RenamePool(ctx, pool.ID, "The Shop"); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	got, err := s.GetPool(ctx, pool.ID)
+	if err != nil || got.Name != "The Shop" || got.Code != "shop" {
+		t.Fatalf("after rename: %+v, %v", got, err)
+	}
+	if err := s.RenamePool(ctx, uuid.New().String(), "x"); !errors.Is(err, tenancy.ErrPoolNotFound) {
+		t.Fatalf("unknown pool: want ErrPoolNotFound, got %v", err)
+	}
+}
+
+func TestAnApplicationKeepsItsCodeWhenItsNameAndDescriptionChange(t *testing.T) {
+	t.Parallel()
+
+	s, _ := newTestStore(t)
+	ctx := context.Background()
+	pool := mustPool(t, s, "shop")
+	app := mustApp(t, s, "shop-app", pool.ID, false)
+
+	if err := s.UpdateApplication(ctx, app.ID, "Shop", "Orders and carts"); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	got, err := s.GetApplication(ctx, app.ID)
+	if err != nil || got.Name != "Shop" || got.Description != "Orders and carts" || got.Code != "shop-app" {
+		t.Fatalf("after update: %+v, %v", got, err)
+	}
+	if err := s.UpdateApplication(ctx, app.ID, "Shop", ""); err != nil {
+		t.Fatalf("clear the description: %v", err)
+	}
+	if got, _ = s.GetApplication(ctx, app.ID); got.Description != "" {
+		t.Fatalf("description not cleared: %+v", got)
+	}
+	if err := s.UpdateApplication(ctx, uuid.New().String(), "x", ""); !errors.Is(err, tenancy.ErrApplicationNotFound) {
+		t.Fatalf("unknown application: want ErrApplicationNotFound, got %v", err)
+	}
+}

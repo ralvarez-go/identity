@@ -147,6 +147,84 @@ func (s *Service) SetRequireMembership(ctx context.Context, id string, require b
 	return nil
 }
 
+// ListMemberships returns one page of an application's memberships and the cursor for the next one
+// (empty on the last page). It reports ErrNotSupported over a repository that cannot list them.
+func (s *Service) ListMemberships(
+	ctx context.Context,
+	appID string,
+	page Page,
+) (members []Membership, next string, err error) {
+	lister, ok := s.repo.(MembershipLister)
+	if !ok {
+		return nil, "", ErrNotSupported
+	}
+	limit := clamp(page.Limit)
+
+	rows, err := lister.ListMemberships(ctx, appID, Page{After: page.After, Limit: limit + 1})
+	if err != nil {
+		return nil, "", fmt.Errorf("tenancy: list memberships: %w", err)
+	}
+	if len(rows) > limit {
+		rows = rows[:limit]
+		next = rows[len(rows)-1].UserID
+	}
+
+	return rows, next, nil
+}
+
+// CountMemberships counts an application's memberships. It reports ErrNotSupported over a
+// repository that cannot.
+func (s *Service) CountMemberships(ctx context.Context, appID string) (int, error) {
+	lister, ok := s.repo.(MembershipLister)
+	if !ok {
+		return 0, ErrNotSupported
+	}
+
+	n, err := lister.CountMemberships(ctx, appID)
+	if err != nil {
+		return 0, fmt.Errorf("tenancy: count memberships: %w", err)
+	}
+
+	return n, nil
+}
+
+// RenamePool changes a pool's name; its code stays. It reports ErrInvalidName for a blank name and
+// ErrNotSupported over a repository that cannot rename.
+func (s *Service) RenamePool(ctx context.Context, id, name string) error {
+	renamer, ok := s.repo.(PoolRenamer)
+	if !ok {
+		return ErrNotSupported
+	}
+	if strings.TrimSpace(name) == "" {
+		return ErrInvalidName
+	}
+
+	if err := renamer.RenamePool(ctx, id, strings.TrimSpace(name)); err != nil {
+		return fmt.Errorf("tenancy: rename pool: %w", err)
+	}
+
+	return nil
+}
+
+// UpdateApplication changes an application's name and description; its code (the token audience)
+// stays. It reports ErrInvalidName for a blank name and ErrNotSupported over a repository that
+// cannot edit.
+func (s *Service) UpdateApplication(ctx context.Context, id, name, description string) error {
+	editor, ok := s.repo.(ApplicationEditor)
+	if !ok {
+		return ErrNotSupported
+	}
+	if strings.TrimSpace(name) == "" {
+		return ErrInvalidName
+	}
+
+	if err := editor.UpdateApplication(ctx, id, strings.TrimSpace(name), strings.TrimSpace(description)); err != nil {
+		return fmt.Errorf("tenancy: update application: %w", err)
+	}
+
+	return nil
+}
+
 // RepointApplication moves an application to another pool. It is an explicit
 // admin operation: the application's memberships are dropped because the old
 // pool's users do not carry over, and sessions issued for the old pool's users

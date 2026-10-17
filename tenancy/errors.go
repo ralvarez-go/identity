@@ -17,6 +17,9 @@ var (
 	ErrApplicationCodeTaken = errors.New("tenancy: application code already in use")
 	// ErrApplicationProtected is returned when deleting a system application.
 	ErrApplicationProtected = errors.New("tenancy: system application cannot be deleted")
+	// ErrNotSupported is returned when the repository does not implement an optional capability
+	// (listing memberships, renaming a pool, editing an application).
+	ErrNotSupported = errors.New("tenancy: the repository does not support this operation")
 	// ErrMembershipNotFound is returned when the user has no membership.
 	ErrMembershipNotFound = errors.New("tenancy: membership not found")
 	// ErrInvalidCode is returned for a code that is not lower-case

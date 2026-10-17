@@ -83,3 +83,29 @@ type Repository interface {
 	MembershipReader
 	MembershipWriter
 }
+
+// MembershipLister is an optional capability of a repository: reading an application's
+// memberships in bulk. Service.ListMemberships and CountMemberships report ErrNotSupported over a
+// repository that does not implement it, so existing repositories keep working.
+type MembershipLister interface {
+	// ListMemberships returns one keyset page of the application's memberships ordered by user
+	// id; page.After is the last user id of the previous page.
+	ListMemberships(ctx context.Context, appID string, page Page) ([]Membership, error)
+	// CountMemberships counts the application's memberships.
+	CountMemberships(ctx context.Context, appID string) (int, error)
+}
+
+// PoolRenamer is an optional capability of a repository: changing a pool's name. The code, which
+// users sign in under and applications point at, never changes.
+type PoolRenamer interface {
+	// RenamePool sets the live pool's name, or returns ErrPoolNotFound.
+	RenamePool(ctx context.Context, id, name string) error
+}
+
+// ApplicationEditor is an optional capability of a repository: changing an application's name and
+// description. The code, which is the token audience, never changes.
+type ApplicationEditor interface {
+	// UpdateApplication sets the live application's name and description, or returns
+	// ErrApplicationNotFound.
+	UpdateApplication(ctx context.Context, id, name, description string) error
+}
