@@ -6,6 +6,14 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.10.2] - 2026-10-17
+
+### Fixed
+
+- `Logout` with an empty `accessTokenID` returned an error from the access-token store (an empty string is not a
+  UUID) before it revoked the refresh token, so a session whose access token had expired could not be signed out.
+  An empty id now skips the access-token revoke and still revokes the refresh token.
+
 ## [2.10.1] - 2026-10-17
 
 ### Fixed

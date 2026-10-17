@@ -9,14 +9,18 @@ import (
 	"github.com/ralvarezdev/identity/v2/tokenhash"
 )
 
-// Logout implements Authenticator. It revokes accessTokenID and the refresh
-// token presented. Caveat: a refresh token that was already ROTATED has been
+// Logout implements Authenticator. It revokes accessTokenID (when one is given)
+// and the refresh token presented. Caveat: a refresh token that was already ROTATED has been
 // replaced by a child, and revoking the stale one does not revoke the access
 // tokens issued from the rotation; those stay valid until they expire (plus
 // the verifier's leeway). Use LogoutAll to cut every token of a user.
 func (s *Service) Logout(ctx context.Context, accessTokenID, rawRefreshToken string) error {
-	if revokeErr := s.access.RevokeAccessToken(ctx, accessTokenID); revokeErr != nil {
-		return fmt.Errorf("auth: revoke access token: %w", revokeErr)
+	// An empty id means the caller has no access token to retire (it expired, or was never presented):
+	// the session is still ended through its refresh token.
+	if accessTokenID != "" {
+		if revokeErr := s.access.RevokeAccessToken(ctx, accessTokenID); revokeErr != nil {
+			return fmt.Errorf("auth: revoke access token: %w", revokeErr)
+		}
 	}
 	refreshHash := tokenhash.Sum(rawRefreshToken)
 	rt, findErr := s.refresh.FindRefreshTokenByHash(ctx, refreshHash)
