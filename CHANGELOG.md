@@ -6,6 +6,19 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.10.3] - 2026-10-18
+
+### Fixed
+
+- The auth side's user lookup found a user by id in any pool, so while acting for one application a refresh token
+  (and a pre-auth token, a backup code or a passkey ceremony) of another application's user was still honoured:
+  `Refresh` minted a pair whose audience was the caller's. `FindByID` now acts in the scoped pool and answers
+  `auth.ErrNotFound` for a user of another pool. A user with no pool counts as the default pool, which is also what an
+  unscoped call acts in, so a single-application consumer is unchanged.
+- `KeyedIssuer.ValidateAccess` ignored the scoped application: a token minted for one application validated while
+  acting for another. When the context carries an application, the token's audience must be that application's code,
+  the audience `IssueAccess` writes. With no scope the configured audience applies, as before.
+
 ## [2.10.2] - 2026-10-17
 
 ### Fixed
