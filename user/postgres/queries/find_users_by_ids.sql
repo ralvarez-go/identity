@@ -4,4 +4,4 @@ SELECT id, email, name, password_hash, totp_secret, totp_enabled,
        pool_id
   FROM users
  WHERE deleted_at IS NULL
-   AND id::text = ANY(sqlc.arg(ids)::text[]);
+   AND id = ANY(sqlc.arg(ids)::uuid[]);

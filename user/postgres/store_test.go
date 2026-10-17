@@ -296,3 +296,30 @@ func TestStore_SetDeleted_ScrubsAndGuards(t *testing.T) {
 		t.Errorf("second SetDeleted = %v, want ErrNotFound (deleted_at IS NULL guard)", err)
 	}
 }
+
+func TestStore_FindByIDsMatchesByUUIDAndIgnoresWhatIsNotOne(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, _ := newTestStore(t)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+
+	first, second := newUser(t, now), newUser(t, now.Add(time.Second))
+	for _, u := range []user.User{first, second} {
+		if err := store.Save(ctx, u); err != nil {
+			t.Fatalf("save: %v", err)
+		}
+	}
+
+	got, err := store.FindByIDs(ctx, []string{first.ID, "not-a-uuid", uuid.New().String(), second.ID})
+	if err != nil {
+		t.Fatalf("find by ids: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("found %d users, want the 2 that exist", len(got))
+	}
+
+	none, err := store.FindByIDs(ctx, []string{"not-a-uuid", ""})
+	if err != nil || len(none) != 0 {
+		t.Fatalf("malformed ids: users=%d err=%v, want none and no error", len(none), err)
+	}
+}

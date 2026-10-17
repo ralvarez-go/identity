@@ -101,10 +101,19 @@ func (s *Store) FindByEmail(ctx context.Context, email string) (user.User, error
 
 // FindByIDs implements user.UserStore.
 func (s *Store) FindByIDs(ctx context.Context, ids []string) ([]user.User, error) {
-	if len(ids) == 0 {
+	// The query compares uuids (so the primary key index serves it); an id that
+	// is not a uuid can match no user and would fail the whole cast, so it is
+	// dropped here.
+	valid := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if pgkit.UUID(id).Valid {
+			valid = append(valid, id)
+		}
+	}
+	if len(valid) == 0 {
 		return []user.User{}, nil
 	}
-	rows, err := s.q.FindUsersByIDs(ctx, ids)
+	rows, err := s.q.FindUsersByIDs(ctx, valid)
 	if err != nil {
 		return nil, fmt.Errorf("postgres: find users by ids: %w", err)
 	}

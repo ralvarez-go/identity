@@ -15,7 +15,7 @@ SELECT id, email, name, password_hash, totp_secret, totp_enabled,
        pool_id
   FROM users
  WHERE deleted_at IS NULL
-   AND id::text = ANY($1::text[])
+   AND id = ANY($1::uuid[])
 `
 
 func (q *Queries) FindUsersByIDs(ctx context.Context, ids []string) ([]User, error) {
