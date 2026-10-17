@@ -3,6 +3,7 @@ package migrate_test
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 
 	"github.com/pressly/goose/v3"
@@ -208,4 +209,83 @@ func TestRotatedFromIndex_SingleAfterUp_FromScratchAndFrom016(t *testing.T) {
 			t.Errorf("indexes after Down of 018 = %d, want 2", n)
 		}
 	})
+}
+
+// TestUsersPoolCreatedIndex_ServesTheListUsersOrder checks migration 025 on a
+// database that stopped at 024: the paging query ListUsers runs (one pool, live
+// rows, newest first) is planned on users_pool_created_idx with no sort node,
+// and rolling the migration back drops the index.
+func TestUsersPoolCreatedIndex_ServesTheListUsersOrder(t *testing.T) {
+	t.Parallel()
+	db := setupRawDB(t)
+	ctx, cancel := context.WithTimeout(context.Background(), testhelper.DBOperationTimeout)
+	defer cancel()
+	p, err := migrate.NewProvider(db)
+	if err != nil {
+		t.Fatalf("provider: %v", err)
+	}
+	if _, err = p.UpTo(ctx, 24); err != nil {
+		t.Fatalf("UpTo 24: %v", err)
+	}
+	if err = migrate.Up(ctx, db); err != nil {
+		t.Fatalf("Up from 024: %v", err)
+	}
+
+	plan := planWithoutSeqScan(ctx, t, db, `EXPLAIN SELECT id FROM users
+		WHERE deleted_at IS NULL AND pool_id = '00000000-0000-7000-8000-000000000001'::uuid
+		  AND (created_at, id) < ('infinity'::timestamptz, '00000000-0000-0000-0000-000000000000'::uuid)
+		ORDER BY created_at DESC, id DESC LIMIT 50`)
+	if !strings.Contains(plan, "users_pool_created_idx") {
+		t.Errorf("ListUsers order is not served by users_pool_created_idx:\n%s", plan)
+	}
+	if strings.Contains(plan, "Sort") {
+		t.Errorf("ListUsers plan still sorts:\n%s", plan)
+	}
+
+	if _, err = p.DownTo(ctx, 24); err != nil {
+		t.Fatalf("DownTo 24: %v", err)
+	}
+	var n int
+	if err = db.QueryRowContext(ctx,
+		`SELECT count(*) FROM pg_indexes WHERE indexname = 'users_pool_created_idx'`).Scan(&n); err != nil {
+		t.Fatalf("count index: %v", err)
+	}
+	if n != 0 {
+		t.Errorf("users_pool_created_idx survives Down: %d", n)
+	}
+}
+
+// planWithoutSeqScan returns the plan of an EXPLAIN query with sequential scans
+// disabled, so the planner uses an index whenever one can serve the query. The
+// transaction is rolled back before it returns, releasing its table locks.
+func planWithoutSeqScan(ctx context.Context, t *testing.T, db *sql.DB, explain string) string {
+	t.Helper()
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err = tx.ExecContext(ctx, `SET LOCAL enable_seqscan = off`); err != nil {
+		t.Fatalf("disable seqscan: %v", err)
+	}
+	rows, err := tx.QueryContext(ctx, explain)
+	if err != nil {
+		t.Fatalf("explain: %v", err)
+	}
+	defer rows.Close()
+
+	var plan strings.Builder
+	for rows.Next() {
+		var line string
+		if err = rows.Scan(&line); err != nil {
+			t.Fatalf("scan plan: %v", err)
+		}
+		plan.WriteString(line + "\n")
+	}
+	if err = rows.Err(); err != nil {
+		t.Fatalf("plan rows: %v", err)
+	}
+
+	return plan.String()
 }
