@@ -19,6 +19,15 @@ import (
 
 const legacySecret = "0123456789abcdef0123456789abcdef"
 
+// jwksOutageRig serves one key and can be taken down; the client runs on a
+// clock the test moves.
+type jwksOutageRig struct {
+	client *jwt.JWKSClient
+	down   *atomic.Bool
+	clock  *atomic.Int64 // nanoseconds since the base time
+	kid    string
+}
+
 func newKeyed(t *testing.T, mutate func(*jwt.KeyedConfig)) (*jwt.KeyedIssuer, jwt.SigningKey) {
 	t.Helper()
 
@@ -298,6 +307,112 @@ func TestJWKSClient_picksUpARotationAndSurvivesAnOutage(t *testing.T) {
 	require.False(t, ok)
 	_, ok = client.Key(t.Context(), second.KID)
 	require.True(t, ok, "a failed refresh keeps the cached keys")
+}
+
+func newJWKSOutageRig(t *testing.T, cfg jwt.JWKSClientConfig) *jwksOutageRig {
+	t.Helper()
+
+	key := mustKey(t)
+	set := jwt.NewJWKS(key.Public())
+	rig := &jwksOutageRig{kid: key.KID, down: new(atomic.Bool), clock: new(atomic.Int64)}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if rig.down.Load() {
+			http.Error(w, "down", http.StatusServiceUnavailable)
+
+			return
+		}
+		_ = json.NewEncoder(w).Encode(set)
+	}))
+	t.Cleanup(srv.Close)
+
+	cfg.URL = srv.URL
+	client, err := jwt.NewJWKSClient(cfg)
+	require.NoError(t, err)
+	base := time.Now()
+	client.SetClock(func() time.Time { return base.Add(time.Duration(rig.clock.Load())) })
+	rig.client = client
+
+	return rig
+}
+
+func (r *jwksOutageRig) advance(d time.Duration) { r.clock.Add(int64(d)) }
+
+func (r *jwksOutageRig) has(t *testing.T, kid string) bool {
+	t.Helper()
+	_, ok := r.client.Key(t.Context(), kid)
+
+	return ok
+}
+
+func TestJWKSClient_failsClosedOnceTheCacheIsTooStale(t *testing.T) {
+	t.Parallel()
+
+	rig := newJWKSOutageRig(
+		t,
+		jwt.JWKSClientConfig{TTL: time.Minute, MinRefresh: time.Second, MaxStale: time.Hour},
+	) //nolint:exhaustruct // URL is set by the rig
+	require.True(t, rig.has(t, rig.kid))
+
+	rig.down.Store(true)
+	rig.advance(10 * time.Minute)
+	require.True(t, rig.has(t, rig.kid), "a short outage keeps verifying from the cache")
+	rig.advance(49 * time.Minute) // 59 minutes since the last good fetch
+	require.True(t, rig.has(t, rig.kid), "still inside MaxStale")
+	rig.advance(2 * time.Minute) // 61 minutes
+	require.False(t, rig.has(t, rig.kid), "past MaxStale the cache is not trusted")
+
+	rig.down.Store(false)
+	rig.advance(time.Minute)
+	require.True(t, rig.has(t, rig.kid), "the issuer is back: the set refreshes and verifies again")
+}
+
+func TestJWKSClient_failsClosedEvenWhileTheCachedSetLooksFresh(t *testing.T) {
+	t.Parallel()
+
+	// A TTL longer than MaxStale: only a failed refresh (an unknown kid forces
+	// one) marks the cache as living on borrowed time.
+	rig := newJWKSOutageRig(
+		t,
+		jwt.JWKSClientConfig{TTL: 1000 * time.Hour, MinRefresh: time.Second, MaxStale: time.Hour},
+	) //nolint:exhaustruct // URL is set by the rig
+	require.True(t, rig.has(t, rig.kid))
+
+	rig.down.Store(true)
+	rig.advance(30 * time.Minute)
+	require.False(t, rig.has(t, "unknown"))
+	require.True(t, rig.has(t, rig.kid))
+	rig.advance(2 * time.Hour)
+	require.False(t, rig.has(t, rig.kid), "a failing refresh older than MaxStale closes the cache")
+}
+
+func TestJWKSClient_negativeMaxStaleKeepsServingTheCache(t *testing.T) {
+	t.Parallel()
+
+	rig := newJWKSOutageRig(
+		t,
+		jwt.JWKSClientConfig{TTL: time.Minute, MinRefresh: time.Second, MaxStale: -1},
+	) //nolint:exhaustruct // URL is set by the rig
+	require.True(t, rig.has(t, rig.kid))
+
+	rig.down.Store(true)
+	rig.advance(1000 * time.Hour)
+	require.True(t, rig.has(t, rig.kid), "a negative MaxStale disables the limit")
+}
+
+func TestJWKSClient_defaultMaxStaleIsADay(t *testing.T) {
+	t.Parallel()
+
+	rig := newJWKSOutageRig(
+		t,
+		jwt.JWKSClientConfig{TTL: time.Minute, MinRefresh: time.Second},
+	) //nolint:exhaustruct // URL is set by the rig
+	require.True(t, rig.has(t, rig.kid))
+
+	rig.down.Store(true)
+	rig.advance(23 * time.Hour)
+	require.True(t, rig.has(t, rig.kid))
+	rig.advance(2 * time.Hour)
+	require.False(t, rig.has(t, rig.kid))
 }
 
 func TestJWKSClient_requiresURL(t *testing.T) {

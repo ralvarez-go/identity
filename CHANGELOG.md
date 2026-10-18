@@ -6,6 +6,14 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `JWKSClient` served its cached key set forever once the issuer stopped answering: a failed refresh still stamped the
+  fetch time, so `Key` kept falling back to the cache. `JWKSClientConfig.MaxStale` (default 24 hours, negative disables
+  the limit) now bounds that: while refreshes fail and the last successful fetch is older than `MaxStale`, `Key`
+  reports no key (fail closed). A short outage keeps verifying from the cache, and an unknown kid still triggers a
+  rate-limited refresh. Callers that build the config with named fields get the default with no code change.
+
 ### Deprecated
 
 - `tenancy.Service.SuspendMembership`, `DeletePool`, `RepointApplication` and `DeleteApplication`: no consumer in the

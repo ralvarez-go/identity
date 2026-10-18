@@ -16,6 +16,10 @@ const maxJWKSBytes = 1 << 20
 // defaultJWKSTimeout bounds one JWKS fetch when no HTTP client is supplied.
 const defaultJWKSTimeout = 5 * time.Second
 
+// defaultJWKSMaxStale is how long a cached set keeps verifying tokens while the
+// issuer cannot be reached, when JWKSClientConfig.MaxStale is zero.
+const defaultJWKSMaxStale = 24 * time.Hour
+
 // JWKSClient implements KeySource.
 var _ KeySource = (*JWKSClient)(nil)
 
@@ -31,6 +35,13 @@ type JWKSClientConfig struct {
 	// MinRefresh is the shortest gap between two fetches, so a stream of
 	// tokens with unknown key ids cannot hammer the issuer. Zero means 30s.
 	MinRefresh time.Duration
+	// MaxStale is how long the cached set may keep verifying tokens after the
+	// last successful fetch while refreshes are failing. Past it Key fails
+	// closed (reports no key), so a revoked or rotated-out signing key cannot
+	// be honored forever by a verifier that lost its issuer. A short outage
+	// is unaffected: the cache keeps serving until MaxStale. Zero means 24
+	// hours; a negative value disables the limit (cache served indefinitely).
+	MaxStale time.Duration
 }
 
 // JWKSClient is a KeySource that fetches and caches an issuer's JWKS. A token
@@ -38,12 +49,16 @@ type JWKSClientConfig struct {
 // rotation reaches a verifier without a restart.
 type JWKSClient struct {
 	fetchedAt  time.Time
+	lastOK     time.Time
+	now        func() time.Time
 	keys       map[string]ed25519.PublicKey
 	client     *http.Client
 	url        string
 	ttl        time.Duration
 	minRefresh time.Duration
+	maxStale   time.Duration
 	mu         sync.Mutex
+	failing    bool
 }
 
 // NewJWKSClient returns a client for cfg.URL.
@@ -64,40 +79,63 @@ func NewJWKSClient(cfg JWKSClientConfig) (*JWKSClient, error) {
 		minRefresh = 30 * time.Second
 	}
 
-	return &JWKSClient{client: client, url: cfg.URL, ttl: ttl, minRefresh: minRefresh}, nil
+	maxStale := cfg.MaxStale
+	if maxStale == 0 {
+		maxStale = defaultJWKSMaxStale
+	}
+
+	return &JWKSClient{
+		client: client, url: cfg.URL, ttl: ttl, minRefresh: minRefresh, maxStale: maxStale, now: time.Now,
+	}, nil
 }
 
 // Key returns the public key for kid, refreshing the cached set when it is
 // stale or does not contain kid (subject to MinRefresh). A fetch failure with a
 // cached set falls back to the cache, so a brief issuer outage does not log
-// everyone out.
+// everyone out, but only until MaxStale has passed since the last successful
+// fetch: after that the cache is no longer trusted and Key reports no key.
 func (c *JWKSClient) Key(ctx context.Context, kid string) (ed25519.PublicKey, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
+	now := c.now()
 	key, ok := c.keys[kid]
-	fresh := time.Since(c.fetchedAt) < c.ttl
-	if ok && fresh {
+	fresh := now.Sub(c.fetchedAt) < c.ttl
+	if ok && fresh && !c.tooStale(now) {
 		return key, true
 	}
-	if time.Since(c.fetchedAt) >= c.minRefresh {
+	if now.Sub(c.fetchedAt) >= c.minRefresh {
 		c.refresh(ctx)
 		key, ok = c.keys[kid]
+	}
+	if ok && c.tooStale(c.now()) {
+		return nil, false
 	}
 
 	return key, ok
 }
 
+// tooStale reports whether refreshes are failing and the last successful fetch
+// is older than MaxStale. A cache that was never refreshed unsuccessfully is
+// never too stale: it is either fresh or about to be refreshed.
+func (c *JWKSClient) tooStale(now time.Time) bool {
+	return c.failing && c.maxStale > 0 && now.Sub(c.lastOK) > c.maxStale
+}
+
 // refresh replaces the cached set; on failure the previous set stays. It
-// records the attempt time either way so failures are rate-limited too.
+// records the attempt time either way so failures are rate-limited too, and the
+// time of the last success so a long outage can fail closed.
 func (c *JWKSClient) refresh(ctx context.Context) {
-	c.fetchedAt = time.Now()
+	c.fetchedAt = c.now()
 
 	keys, err := c.fetch(ctx)
 	if err != nil {
+		c.failing = true
 		return
 	}
 	c.keys = keys
+	c.lastOK = c.fetchedAt
+	c.failing = false
 }
 
 // fetch downloads and parses the JWKS.
