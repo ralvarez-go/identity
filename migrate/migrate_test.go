@@ -289,3 +289,54 @@ func planWithoutSeqScan(ctx context.Context, t *testing.T, db *sql.DB, explain s
 
 	return plan.String()
 }
+
+// TestTokenExpiryIndexes_ExistAfter026AndGoOnRollback checks migration 026 on a
+// database that stopped at 025 with token rows in it: the expiry indexes exist
+// afterwards, serve the prune probe (expired rows below a cutoff) without a
+// sequential scan, and rolling back drops them.
+func TestTokenExpiryIndexes_ExistAfter026AndGoOnRollback(t *testing.T) {
+	t.Parallel()
+	db := setupRawDB(t)
+	ctx, cancel := context.WithTimeout(context.Background(), testhelper.DBOperationTimeout)
+	defer cancel()
+	p, err := migrate.NewProvider(db)
+	if err != nil {
+		t.Fatalf("provider: %v", err)
+	}
+	if _, err = p.UpTo(ctx, 25); err != nil {
+		t.Fatalf("UpTo 25: %v", err)
+	}
+	if err = migrate.Up(ctx, db); err != nil {
+		t.Fatalf("Up from 025: %v", err)
+	}
+
+	countIndexes := func() int {
+		var n int
+		if err = db.QueryRowContext(ctx, `SELECT count(*) FROM pg_indexes WHERE indexname IN
+			('access_tokens_expires_idx', 'refresh_tokens_expires_idx', 'one_time_tokens_expires_idx')`).Scan(&n); err != nil {
+			t.Fatalf("count indexes: %v", err)
+		}
+		return n
+	}
+	if n := countIndexes(); n != 3 {
+		t.Errorf("expiry indexes after 026 = %d, want 3", n)
+	}
+	for table, index := range map[string]string{
+		"access_tokens":   "access_tokens_expires_idx",
+		"refresh_tokens":  "refresh_tokens_expires_idx",
+		"one_time_tokens": "one_time_tokens_expires_idx",
+	} {
+		plan := planWithoutSeqScan(ctx, t, db,
+			`EXPLAIN SELECT id FROM `+table+` WHERE expires_at < now() - interval '30 days' LIMIT 1000`)
+		if !strings.Contains(plan, index) {
+			t.Errorf("the prune probe on %s does not use %s:\n%s", table, index, plan)
+		}
+	}
+
+	if _, err = p.DownTo(ctx, 25); err != nil {
+		t.Fatalf("DownTo 25: %v", err)
+	}
+	if n := countIndexes(); n != 0 {
+		t.Errorf("expiry indexes survive Down: %d", n)
+	}
+}

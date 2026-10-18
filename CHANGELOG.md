@@ -6,6 +6,13 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Migration 026: `expires_at` indexes on `access_tokens`, `refresh_tokens` and `one_time_tokens`, which `PruneTokens`
+  needs: on 400k access tokens the closing empty probe drops from 102 ms to 0.7 ms and a batch from 64 ms to 4.4 ms
+  (the 2.12.0 note "no new index needed" held only for a large backlog). `CREATE INDEX IF NOT EXISTS`, so a very large
+  deployment can pre-build them `CONCURRENTLY`. Plans in `docs/2026-10-18-token-purge-review.md`.
+
 ### Fixed
 
 - `JWKSClient` served its cached key set forever once the issuer stopped answering: a failed refresh still stamped the
