@@ -6,6 +6,12 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Deprecated
+
+- `tenancy.Service.SuspendMembership`, `DeletePool`, `RepointApplication` and `DeleteApplication`: no consumer in the
+  workspace calls them (the store port methods behind them stay). `SuspendMembership` is replaced by `SetStatus` on the
+  `MembershipWriter` port; the others have no replacement. Removed in the next major.
+
 ## [2.12.0] - 2026-10-18
 
 ### Added

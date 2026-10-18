@@ -77,6 +77,10 @@ func (s *Service) ListPools(ctx context.Context, page Page) (pools []Pool, next 
 }
 
 // DeletePool soft-deletes a pool nothing references.
+//
+// Deprecated: no consumer calls it and a pool has no delete workflow yet. There
+// is no replacement; removed in the next major. The PoolWriter.DeletePool port
+// method stays.
 func (s *Service) DeletePool(ctx context.Context, id, deletedBy string) error {
 	if err := s.repo.DeletePool(ctx, id, deletedBy); err != nil {
 		return fmt.Errorf("tenancy: delete pool: %w", err)
@@ -230,6 +234,10 @@ func (s *Service) UpdateApplication(ctx context.Context, id, name, description s
 // pool's users do not carry over, and sessions issued for the old pool's users
 // stop being valid for the application's audience once their access tokens
 // expire.
+//
+// Deprecated: no consumer calls it and moving an application between pools
+// has no safe workflow yet. There is no replacement; removed in the next major.
+// The ApplicationConfigurer.RepointApplication port method stays.
 func (s *Service) RepointApplication(ctx context.Context, id, poolID string) error {
 	if _, err := s.repo.GetPool(ctx, poolID); err != nil {
 		return fmt.Errorf("tenancy: repoint application: %w", err)
@@ -242,6 +250,11 @@ func (s *Service) RepointApplication(ctx context.Context, id, poolID string) err
 }
 
 // DeleteApplication soft-deletes a non-system application.
+//
+// Deprecated: no consumer calls it; deleting an application is out of scope
+// for the console until it has a safe semantic. There is no replacement;
+// removed in the next major. The ApplicationWriter.DeleteApplication port
+// method stays.
 func (s *Service) DeleteApplication(ctx context.Context, id, deletedBy string) error {
 	if err := s.repo.DeleteApplication(ctx, id, deletedBy); err != nil {
 		return fmt.Errorf("tenancy: delete application: %w", err)
@@ -261,6 +274,10 @@ func (s *Service) GrantMembership(ctx context.Context, userID, appID, grantedBy 
 }
 
 // SuspendMembership denies the member entry without removing the membership.
+//
+// Deprecated: nothing calls it; the console suspends a member through the
+// MembershipWriter port (SetStatus with MembershipSuspended). Use that. Removed
+// in the next major.
 func (s *Service) SuspendMembership(ctx context.Context, userID, appID string) error {
 	if err := s.repo.SetStatus(ctx, userID, appID, MembershipSuspended); err != nil {
 		return fmt.Errorf("tenancy: suspend membership: %w", err)
