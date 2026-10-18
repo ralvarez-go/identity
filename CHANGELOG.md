@@ -6,6 +6,24 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `auth.AttemptGate`: an optional limiter extension whose `BeginAttempt` counts a password attempt and applies the
+  lockout in one atomic step. The Postgres and Valkey throttles implement it.
+
+### Fixed
+
+- Password lockout was not atomic: `Authenticate` checked the lockout, verified the hash, and only then recorded the
+  failure, so parallel guesses all passed the check before the first failure was counted and more than the configured
+  number reached the hasher. With an `AttemptGate` on the limiter the attempt is counted before the hash is verified,
+  as the second-factor path already was; exactly the configured number of attempts are allowed per window. A limiter
+  without a gate keeps the old check, verify, record sequence.
+
+### Changed
+
+- `FindByIDs` compares the key as a uuid, so the primary key index serves it, and `ListUsers` has an index in its own
+  order (migration 025).
+
 ## [2.10.3] - 2026-10-18
 
 ### Fixed
