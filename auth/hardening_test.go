@@ -408,13 +408,11 @@ func TestAuthenticate_ParallelWrongPasswordsStopAtTheLimit(t *testing.T) {
 	var locked atomic.Int32
 	const guesses = 40
 	for range guesses {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			if _, err := r.svc.Authenticate(ctx, "u1@x.io", "nope", DeviceInfo{}); errors.Is(err, ErrLockedOut) {
 				locked.Add(1)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	if r.hasher.verifies != r.limiter.max {

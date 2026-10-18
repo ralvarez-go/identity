@@ -15,7 +15,7 @@ import (
 func (s *Service) Authenticate(ctx context.Context, email, password string, device DeviceInfo) (Result, error) {
 	key := loginKey(email)
 	if err := s.beginLoginAttempt(ctx, key); err != nil {
-		return Result{}, fmt.Errorf("auth: check attempts: %w", err)
+		return Result{}, err
 	}
 
 	identity, err := s.lookup.FindByEmail(ctx, email)
@@ -64,9 +64,15 @@ func (s *Service) Authenticate(ctx context.Context, email, password string, devi
 // lockout, and failLoginAttempt records the failure afterwards.
 func (s *Service) beginLoginAttempt(ctx context.Context, key string) error {
 	if s.gate != nil {
-		return s.gate.BeginAttempt(ctx, key)
+		if err := s.gate.BeginAttempt(ctx, key); err != nil {
+			return fmt.Errorf("auth: begin attempt: %w", err)
+		}
+		return nil
 	}
-	return s.limiter.Check(ctx, key)
+	if err := s.limiter.Check(ctx, key); err != nil {
+		return fmt.Errorf("auth: check attempts: %w", err)
+	}
+	return nil
 }
 
 // failLoginAttempt records a failed password attempt unless beginLoginAttempt
