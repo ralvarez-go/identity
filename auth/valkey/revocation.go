@@ -19,8 +19,9 @@ const (
 )
 
 var (
-	_ auth.RevocationChecker = (*Revocation)(nil)           // the verifier-facing port
-	_ auth.AccessTokenStore  = (*AccessTokenProjector)(nil) // the projector is itself a store
+	_ auth.RevocationChecker      = (*Revocation)(nil)           // the verifier-facing port
+	_ auth.AccessTokenStore       = (*AccessTokenProjector)(nil) // the projector is itself a store
+	_ auth.AccessTokenOwnerFinder = (*AccessTokenProjector)(nil)
 )
 
 // Revocation is the Valkey projection stateless verifiers read: a per-token
@@ -121,6 +122,21 @@ func (p *AccessTokenProjector) IsAccessTokenActive(ctx context.Context, id strin
 	}
 
 	return active, nil
+}
+
+// FindAccessTokenOwner implements auth.AccessTokenOwnerFinder by asking the wrapped store, or reports
+// auth.ErrUnsupported when it cannot say, which makes Logout revoke without a pool check as before.
+func (p *AccessTokenProjector) FindAccessTokenOwner(ctx context.Context, id string) (string, error) {
+	finder, ok := p.inner.(auth.AccessTokenOwnerFinder)
+	if !ok {
+		return "", auth.ErrUnsupported
+	}
+	owner, err := finder.FindAccessTokenOwner(ctx, id)
+	if err != nil {
+		return "", fmt.Errorf("valkey: find access token owner: %w", err)
+	}
+
+	return owner, nil
 }
 
 // RevokeAccessToken revokes in the store, then in the projection.

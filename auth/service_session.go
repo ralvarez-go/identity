@@ -14,21 +14,32 @@ import (
 // replaced by a child, and revoking the stale one does not revoke the access
 // tokens issued from the rotation; those stay valid until they expire (plus
 // the verifier's leeway). Use LogoutAll to cut every token of a user.
+//
+// Both tokens are resolved in the pool the call is scoped to (package scope): one that belongs to a user of
+// another pool is answered like an unknown one, with nil and nothing revoked. A single-pool deployment never
+// scopes a call, so every user is in the default pool and nothing changes for it. The access token id is only
+// checked when the access store implements AccessTokenOwnerFinder.
 func (s *Service) Logout(ctx context.Context, accessTokenID, rawRefreshToken string) error {
 	// An empty id means the caller has no access token to retire (it expired, or was never presented):
 	// the session is still ended through its refresh token.
 	if accessTokenID != "" {
-		if revokeErr := s.access.RevokeAccessToken(ctx, accessTokenID); revokeErr != nil {
-			return fmt.Errorf("auth: revoke access token: %w", revokeErr)
+		if revokeErr := s.revokeAccessTokenInScope(ctx, accessTokenID); revokeErr != nil {
+			return revokeErr
 		}
 	}
 	refreshHash := tokenhash.Sum(rawRefreshToken)
 	rt, findErr := s.refresh.FindRefreshTokenByHash(ctx, refreshHash)
 	if findErr != nil {
 		if errors.Is(findErr, ErrNotFound) {
+			s.missInScope(ctx)
+
 			return nil // already gone — that's fine
 		}
 		return fmt.Errorf("auth: find refresh token: %w", findErr)
+	}
+	// A session of another pool is as good as gone: only its own pool can end it.
+	if inScope, err := s.userInScope(ctx, rt.UserID); err != nil || !inScope {
+		return err
 	}
 	if err := s.refresh.RevokeRefreshToken(ctx, rt.ID); err != nil {
 		return fmt.Errorf("auth: revoke refresh token: %w", err)

@@ -535,7 +535,7 @@ func TestLogoutAndValidateAccess(t *testing.T) {
 
 func TestConsumeOTT(t *testing.T) {
 	t.Parallel()
-	r := newRig(Config{})
+	r := newRig(Config{}, activeUser("u"))
 	raw, err := r.svc.IssueOTT(ctx, "u", OTTPasswordReset, time.Hour)
 	if err != nil {
 		t.Fatal(err)

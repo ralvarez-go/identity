@@ -340,7 +340,7 @@ func (h *failFirstHash) Hash(plain string) (string, error) {
 
 func TestRevokeOTTs(t *testing.T) {
 	t.Parallel()
-	r := newRig(Config{}, activeUser("u"))
+	r := newRig(Config{}, activeUser("u"), activeUser("v"))
 	otts := &memOTT{}
 	svc := r.svc.WithExtensions(Extensions{})
 	svc.otts = otts

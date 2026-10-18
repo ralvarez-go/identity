@@ -102,6 +102,7 @@ type Service struct {
 	credentials CredentialStore
 	webauthn    WebAuthnPort
 	replay      TOTPReplayGuard
+	owners      AccessTokenOwnerFinder
 	invalidator PermCacheInvalidator
 	counter     AttemptCounter
 	incrementer AttemptIncrementer
@@ -119,6 +120,7 @@ type Service struct {
 // NewService constructs a Service with all required ports injected. Zero
 // Config fields take their documented defaults. Optional capabilities are
 // discovered by type assertion: TOTPReplayGuard on preAuth,
+// AccessTokenOwnerFinder on access,
 // PermCacheInvalidator and PermCacheEpoch on permCache, AttemptCounter,
 // AttemptIncrementer and AttemptGate on limiter; the rest come from WithExtensions.
 //
@@ -167,6 +169,7 @@ func NewService(
 		cfg:         cfg.withDefaults(),
 	}
 	svc.replay, _ = preAuth.(TOTPReplayGuard)
+	svc.owners, _ = access.(AccessTokenOwnerFinder)
 	svc.invalidator, _ = permCache.(PermCacheInvalidator)
 	svc.counter, _ = limiter.(AttemptCounter)
 	svc.incrementer, _ = limiter.(AttemptIncrementer)

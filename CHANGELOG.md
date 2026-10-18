@@ -13,6 +13,20 @@ to [Semantic Versioning](https://semver.org/).
   (the 2.12.0 note "no new index needed" held only for a large backlog). `CREATE INDEX IF NOT EXISTS`, so a very large
   deployment can pre-build them `CONCURRENTLY`. Plans in `docs/2026-10-18-token-purge-review.md`.
 
+### Security
+
+- `Logout`, `VerifyEmail`, `ResetPassword` and `ConfirmEmailChange` acted on a token or user of another pool when the
+  call was scoped to a different one (package `scope`): a caller of one pool holding a refresh token, an access token
+  id or a one-time mail token of another pool could revoke that session or spend that token. They now resolve the
+  token's owner in the scoped pool and answer a cross-pool token exactly like an unknown one (`Logout` returns nil
+  and revokes nothing; `ConsumeOTT`, and so the three mail flows, return `ErrTokenInvalid` and leave the token
+  unspent, also for a token that is spent or expired, which would otherwise reveal it exists). A miss spends the
+  same lookup a hit does. The access-token id is checked through the new optional `auth.AccessTokenOwnerFinder`
+  (implemented by the Postgres `Store`, forwarded by the Valkey `AccessTokenProjector`); a custom access store
+  without it keeps the previous unscoped revoke. Single-pool callers never scope a call, so every user is in the
+  default pool and nothing changes for them. One edge: a token whose owner the `UserLookup` cannot find (a deleted
+  user) now reads as unknown instead of being consumed.
+
 ### Fixed
 
 - `JWKSClient` served its cached key set forever once the issuer stopped answering: a failed refresh still stamped the

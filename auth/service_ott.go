@@ -42,14 +42,24 @@ func (s *Service) RevokeOTTs(ctx context.Context, userID string, kind OTTKind) e
 	return nil
 }
 
-// ConsumeOTT implements Authenticator.
+// ConsumeOTT implements Authenticator. The token must belong to a user of the pool the call is scoped to (package
+// scope); another pool's token is answered with ErrTokenInvalid and stays unspent.
 func (s *Service) ConsumeOTT(ctx context.Context, raw string, kind OTTKind) (string, error) {
 	t, err := s.otts.FindOTTByHash(ctx, tokenhash.Sum(raw), kind)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
+			s.missInScope(ctx)
+
 			return "", ErrTokenInvalid
 		}
 		return "", fmt.Errorf("auth: find OTT: %w", err)
+	}
+	// A token of a user of another pool is unknown here, whatever its state: the pool is checked before the used and
+	// expired answers, which would tell the caller the token exists.
+	if inScope, scopeErr := s.userInScope(ctx, t.UserID); scopeErr != nil {
+		return "", scopeErr
+	} else if !inScope {
+		return "", ErrTokenInvalid
 	}
 	if t.UsedAt != nil {
 		return "", ErrTokenUsed

@@ -30,6 +30,9 @@ import (
 // Store also implements the optional pool-wide session surface.
 var _ auth.PoolSessionStore = (*Store)(nil)
 
+// Store also implements the optional access-token owner lookup Logout scopes by pool with.
+var _ auth.AccessTokenOwnerFinder = (*Store)(nil)
+
 // Store implements AccessTokenStore, RefreshTokenStore, OTTStore,
 // BackupCodeStore, RoleStore, UserRoleStore, PermissionStore, and
 // CredentialStore backed by PostgreSQL. A single *Store pointer satisfies all
@@ -65,6 +68,15 @@ func (s *Store) IsAccessTokenActive(ctx context.Context, id string) (bool, error
 		return false, fmt.Errorf("postgres: is active access token: %w", err)
 	}
 	return active, nil
+}
+
+// FindAccessTokenOwner implements auth.AccessTokenOwnerFinder.
+func (s *Store) FindAccessTokenOwner(ctx context.Context, id string) (string, error) {
+	owner, err := s.q.FindAccessTokenOwner(ctx, id)
+	if err != nil {
+		return "", pgkit.MapNoRows(err, auth.ErrNotFound, "postgres: find access token owner")
+	}
+	return owner, nil
 }
 
 // RevokeAccessToken implements auth.AccessTokenStore.

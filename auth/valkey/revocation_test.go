@@ -2,6 +2,7 @@ package valkey
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -14,6 +15,11 @@ import (
 type countingStore struct {
 	revokedID  string
 	revokedAll string
+}
+
+// ownedStore adds the optional owner lookup to countingStore.
+type ownedStore struct {
+	*countingStore
 }
 
 func uniqueKey(t *testing.T) string {
@@ -98,5 +104,34 @@ func TestAccessTokenProjectorWritesProjection(t *testing.T) {
 	epoch, err := rev.InvalidBefore(ctx, userID)
 	if err != nil || epoch.Before(before) {
 		t.Fatalf("epoch=%v err=%v", epoch, err)
+	}
+}
+
+func (ownedStore) FindAccessTokenOwner(_ context.Context, id string) (string, error) {
+	if id == "known" {
+		return "user-1", nil
+	}
+
+	return "", auth.ErrNotFound
+}
+
+func TestAccessTokenProjectorForwardsTheOwnerLookup(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	rev := NewRevocation(testClient, time.Minute)
+
+	withOwners := NewAccessTokenProjector(ownedStore{&countingStore{}}, rev)
+	if owner, err := withOwners.FindAccessTokenOwner(ctx, "known"); err != nil || owner != "user-1" {
+		t.Fatalf("known = %q, %v", owner, err)
+	}
+	if _, err := withOwners.FindAccessTokenOwner(ctx, "other"); !errors.Is(err, auth.ErrNotFound) {
+		t.Fatalf("unknown = %v, want ErrNotFound", err)
+	}
+
+	// A wrapped store that cannot name the owner makes the service fall back to revoking unscoped.
+	without := NewAccessTokenProjector(&countingStore{}, rev)
+	if _, err := without.FindAccessTokenOwner(ctx, "known"); !errors.Is(err, auth.ErrUnsupported) {
+		t.Fatalf("store without lookup = %v, want ErrUnsupported", err)
 	}
 }

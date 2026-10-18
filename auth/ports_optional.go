@@ -82,6 +82,17 @@ type AttemptGate interface {
 	BeginAttempt(ctx context.Context, key string) error
 }
 
+// AccessTokenOwnerFinder is an OPTIONAL capability of an AccessTokenStore: naming the user an access token was
+// issued to. Logout uses it to act only on a token whose owner belongs to the pool the call is scoped to (see
+// package scope), so another pool's caller holding a token id gets the answer for an unknown one. It is
+// type-asserted on the access store given to NewService; a store without it, or one that answers ErrUnsupported,
+// keeps the previous behavior of revoking by id with no pool check, which is only correct for a deployment with a
+// single pool. The Postgres Store implements it, and the Valkey AccessTokenProjector forwards it.
+type AccessTokenOwnerFinder interface {
+	// FindAccessTokenOwner returns the id of the user the access token id was issued to, or ErrNotFound.
+	FindAccessTokenOwner(ctx context.Context, id string) (userID string, err error)
+}
+
 // TokenPruner is an OPTIONAL capability of a token store: it deletes the tokens
 // that expired a while ago. Access, refresh and one-time token rows are never
 // removed otherwise, so a deployment runs it from a periodic retention job (the
