@@ -12,6 +12,7 @@ require (
 	github.com/ralvarezdev/email v0.4.0
 	github.com/ralvarezdev/pgkit v0.7.4
 	github.com/ralvarezdev/ratelimit v0.5.2
+	github.com/stretchr/testify v1.12.1
 	github.com/valkey-io/valkey-go v1.0.76
 	golang.org/x/crypto v0.57.0
 )
@@ -100,7 +101,6 @@ require (
 	github.com/shirou/gopsutil/v4 v4.26.6 // indirect
 	github.com/shopspring/decimal v1.4.0 // indirect
 	github.com/sirupsen/logrus v1.9.4 // indirect
-	github.com/stretchr/testify v1.12.1 // indirect
 	github.com/testcontainers/testcontainers-go v0.44.0 // indirect
 	github.com/testcontainers/testcontainers-go/modules/postgres v0.44.0 // indirect
 	github.com/testcontainers/testcontainers-go/modules/valkey v0.43.0 // indirect
