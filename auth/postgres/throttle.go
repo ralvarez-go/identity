@@ -22,10 +22,11 @@ var (
 	_ auth.AttemptLimiter     = (*Throttle)(nil)
 	_ auth.AttemptCounter     = (*Throttle)(nil)
 	_ auth.AttemptIncrementer = (*Throttle)(nil)
+	_ auth.AttemptGate        = (*Throttle)(nil)
 )
 
-// Throttle implements auth.AttemptLimiter (and auth.AttemptCounter and
-// auth.AttemptIncrementer) on the auth_attempts table, for deployments that
+// Throttle implements auth.AttemptLimiter (and auth.AttemptCounter,
+// auth.AttemptIncrementer and auth.AttemptGate) on the auth_attempts table, for deployments that
 // have Postgres but no Valkey. It has the Valkey throttle's semantics: a fixed
 // window from the first failure, a lockout once the count reaches max, and a
 // reset on success. Unlike an in-memory limiter its counters survive a restart
@@ -90,6 +91,20 @@ func (t *Throttle) IncrementAttempts(ctx context.Context, key string) (int, erro
 	}
 
 	return int(n), nil
+}
+
+// BeginAttempt implements auth.AttemptGate: it atomically counts one attempt
+// for key and returns auth.ErrLockedOut when the count is above the maximum.
+func (t *Throttle) BeginAttempt(ctx context.Context, key string) error {
+	n, err := t.IncrementAttempts(ctx, key)
+	if err != nil {
+		return err
+	}
+	if n > t.max {
+		return auth.ErrLockedOut
+	}
+
+	return nil
 }
 
 // Attempts implements auth.AttemptCounter: the failures counted for key in the

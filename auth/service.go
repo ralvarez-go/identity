@@ -105,6 +105,7 @@ type Service struct {
 	invalidator PermCacheInvalidator
 	counter     AttemptCounter
 	incrementer AttemptIncrementer
+	gate        AttemptGate
 	permEpoch   PermCacheEpoch
 	warned      *warnings
 	ceremonies  CeremonyStore
@@ -118,8 +119,8 @@ type Service struct {
 // NewService constructs a Service with all required ports injected. Zero
 // Config fields take their documented defaults. Optional capabilities are
 // discovered by type assertion: TOTPReplayGuard on preAuth,
-// PermCacheInvalidator and PermCacheEpoch on permCache, AttemptCounter and
-// AttemptIncrementer on limiter; the rest come from WithExtensions.
+// PermCacheInvalidator and PermCacheEpoch on permCache, AttemptCounter,
+// AttemptIncrementer and AttemptGate on limiter; the rest come from WithExtensions.
 //
 // Missing optional ports are reported lazily: a slog warning is logged once
 // per Service on the first WebAuthn ceremony without a CeremonyStore and on
@@ -169,6 +170,7 @@ func NewService(
 	svc.invalidator, _ = permCache.(PermCacheInvalidator)
 	svc.counter, _ = limiter.(AttemptCounter)
 	svc.incrementer, _ = limiter.(AttemptIncrementer)
+	svc.gate, _ = limiter.(AttemptGate)
 	svc.permEpoch, _ = permCache.(PermCacheEpoch)
 	return svc
 }

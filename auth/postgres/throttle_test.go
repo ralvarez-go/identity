@@ -165,3 +165,24 @@ func TestThrottle_PruneDropsOnlyExpiredWindows(t *testing.T) {
 		t.Errorf("a live window was pruned: Attempts = %d, %v", n, err)
 	}
 }
+
+func TestThrottle_BeginAttemptAllowsExactlyTheLimit(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	th := newThrottle(testhelper.BeginTx(t, testPool), 3, time.Hour)
+
+	for i := range 3 {
+		if err := th.BeginAttempt(ctx, "a@example.com"); err != nil {
+			t.Fatalf("attempt %d refused, want it within the limit: %v", i+1, err)
+		}
+	}
+	if err := th.BeginAttempt(ctx, "a@example.com"); !errors.Is(err, auth.ErrLockedOut) {
+		t.Fatalf("attempt 4 = %v, want ErrLockedOut", err)
+	}
+	if err := th.Reset(ctx, "a@example.com"); err != nil {
+		t.Fatalf("Reset: %v", err)
+	}
+	if err := th.BeginAttempt(ctx, "a@example.com"); err != nil {
+		t.Errorf("attempt after a reset refused: %v", err)
+	}
+}

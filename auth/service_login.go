@@ -14,13 +14,13 @@ import (
 // email is registered or what state it is in to a caller without the password.
 func (s *Service) Authenticate(ctx context.Context, email, password string, device DeviceInfo) (Result, error) {
 	key := loginKey(email)
-	if err := s.limiter.Check(ctx, key); err != nil {
+	if err := s.beginLoginAttempt(ctx, key); err != nil {
 		return Result{}, fmt.Errorf("auth: check attempts: %w", err)
 	}
 
 	identity, err := s.lookup.FindByEmail(ctx, email)
 	if err != nil {
-		_ = s.limiter.RecordFailure(ctx, key)
+		s.failLoginAttempt(ctx, key)
 		if errors.Is(err, ErrNotFound) {
 			s.dummyVerify(password)
 			return Result{}, ErrInvalidCredentials
@@ -29,11 +29,15 @@ func (s *Service) Authenticate(ctx context.Context, email, password string, devi
 	}
 
 	if verifyErr := s.hasher.Verify(password, identity.PasswordHash); verifyErr != nil {
-		_ = s.limiter.RecordFailure(ctx, key)
+		s.failLoginAttempt(ctx, key)
 		return Result{}, ErrInvalidCredentials
 	}
 
 	if identity.Disabled || !identity.Verified {
+		// The password was right, so the attempt the gate counted is not a failure.
+		if s.gate != nil {
+			_ = s.limiter.Reset(ctx, key)
+		}
 		return Result{}, ErrUserInactive
 	}
 
@@ -52,6 +56,25 @@ func (s *Service) Authenticate(ctx context.Context, email, password string, devi
 		return Result{}, err
 	}
 	return Result{Pair: &pair, User: userInfoFrom(identity)}, nil
+}
+
+// beginLoginAttempt gates one password attempt. With an AttemptGate the
+// attempt is counted atomically BEFORE the password is verified (record-first),
+// so parallel guesses cannot exceed the limit. Without one it only checks the
+// lockout, and failLoginAttempt records the failure afterwards.
+func (s *Service) beginLoginAttempt(ctx context.Context, key string) error {
+	if s.gate != nil {
+		return s.gate.BeginAttempt(ctx, key)
+	}
+	return s.limiter.Check(ctx, key)
+}
+
+// failLoginAttempt records a failed password attempt unless beginLoginAttempt
+// already counted it.
+func (s *Service) failLoginAttempt(ctx context.Context, key string) {
+	if s.gate == nil {
+		_ = s.limiter.RecordFailure(ctx, key)
+	}
 }
 
 // dummyVerify burns one password verification to equalize timing.

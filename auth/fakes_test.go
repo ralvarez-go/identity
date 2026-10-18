@@ -23,6 +23,7 @@ type memLookup struct {
 
 // fakeHasher "hashes" to "h:"+plain and counts Verify calls.
 type fakeHasher struct {
+	delay    time.Duration // simulates a slow hash so parallel callers overlap
 	verifies int
 	mu       sync.Mutex
 }
@@ -174,6 +175,7 @@ func (h *fakeHasher) Verify(plain, hash string) error {
 	h.mu.Lock()
 	h.verifies++
 	h.mu.Unlock()
+	time.Sleep(h.delay)
 	if hash != "h:"+plain {
 		return ErrInvalidCredentials
 	}
@@ -221,6 +223,17 @@ func (l *memLimiter) IncrementAttempts(_ context.Context, key string) (int, erro
 	defer l.mu.Unlock()
 	l.counts[key]++
 	return l.counts[key], nil
+}
+
+// BeginAttempt makes memLimiter an AttemptGate: count first, then lock above max.
+func (l *memLimiter) BeginAttempt(_ context.Context, key string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.counts[key]++
+	if l.counts[key] > l.max {
+		return ErrLockedOut
+	}
+	return nil
 }
 
 func (c counterOnlyLimiter) Check(ctx context.Context, k string) error { return c.l.Check(ctx, k) }

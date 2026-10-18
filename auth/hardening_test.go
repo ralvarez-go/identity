@@ -399,3 +399,53 @@ func TestConfigWarnings_LoggedOncePerService(t *testing.T) { //nolint:parallelte
 		t.Errorf("warnings logged despite wired extensions: %s", buf.String())
 	}
 }
+
+func TestAuthenticate_ParallelWrongPasswordsStopAtTheLimit(t *testing.T) {
+	t.Parallel()
+	r := newRig(Config{}, activeUser("u1"))
+	r.hasher.delay = 20 * time.Millisecond
+	var wg sync.WaitGroup
+	var locked atomic.Int32
+	const guesses = 40
+	for range guesses {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := r.svc.Authenticate(ctx, "u1@x.io", "nope", DeviceInfo{}); errors.Is(err, ErrLockedOut) {
+				locked.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if r.hasher.verifies != r.limiter.max {
+		t.Errorf("%d guesses reached the hasher, want exactly the limit of %d", r.hasher.verifies, r.limiter.max)
+	}
+	if got := int(locked.Load()); got != guesses-r.limiter.max {
+		t.Errorf("locked out = %d, want %d", got, guesses-r.limiter.max)
+	}
+}
+
+func TestAuthenticate_InactiveAccountWithTheRightPasswordIsNotAFailure(t *testing.T) {
+	t.Parallel()
+	u := activeUser("dis")
+	u.Disabled = true
+	r := newRig(Config{}, u)
+	for range 5 {
+		if _, err := r.svc.Authenticate(ctx, "dis@x.io", "pw", DeviceInfo{}); !errors.Is(err, ErrUserInactive) {
+			t.Fatalf("err = %v, want ErrUserInactive on every attempt", err)
+		}
+	}
+}
+
+func TestAuthenticate_WithoutAGateStillRecordsFailuresAfterTheCheck(t *testing.T) {
+	t.Parallel()
+	r := newRig(Config{}, activeUser("u1"))
+	svc := r.svc
+	svc.gate = nil
+	for range 3 {
+		_, _ = svc.Authenticate(ctx, "u1@x.io", "nope", DeviceInfo{})
+	}
+	if _, err := svc.Authenticate(ctx, "u1@x.io", "pw", DeviceInfo{}); !errors.Is(err, ErrLockedOut) {
+		t.Errorf("fallback path did not lock out: %v", err)
+	}
+}

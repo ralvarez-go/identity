@@ -130,3 +130,25 @@ func TestThrottle_IncrementAttempts_IsAtomicAndReturnsNewCount(t *testing.T) {
 		t.Errorf("Attempts = %d, want %d", n, workers)
 	}
 }
+
+func TestThrottle_BeginAttemptAllowsExactlyTheLimit(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	throttle := NewThrottle(testClient, 3, time.Minute)
+	key := uuid.New().String()
+
+	for i := range 3 {
+		if err := throttle.BeginAttempt(ctx, key); err != nil {
+			t.Fatalf("attempt %d refused, want it within the limit: %v", i+1, err)
+		}
+	}
+	if err := throttle.BeginAttempt(ctx, key); !errors.Is(err, auth.ErrLockedOut) {
+		t.Fatalf("attempt 4 = %v, want ErrLockedOut", err)
+	}
+	if err := throttle.Reset(ctx, key); err != nil {
+		t.Fatalf("Reset: %v", err)
+	}
+	if err := throttle.BeginAttempt(ctx, key); err != nil {
+		t.Errorf("attempt after a reset refused: %v", err)
+	}
+}

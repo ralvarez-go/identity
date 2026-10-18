@@ -69,6 +69,19 @@ type AttemptIncrementer interface {
 	IncrementAttempts(ctx context.Context, key string) (int, error)
 }
 
+// AttemptGate is an OPTIONAL extension of AttemptLimiter that counts an
+// attempt and applies the lockout in one atomic step. The service uses it to
+// count a password attempt BEFORE the hash is verified, so parallel guesses
+// cannot all pass Check before the first failure is recorded. Without it the
+// service falls back to check / verify / RecordFailure, which is racy.
+// Type-asserted on the limiter.
+type AttemptGate interface {
+	// BeginAttempt atomically counts one attempt for key (arming the window
+	// on the first) and returns ErrLockedOut when the new count is above the
+	// limiter's maximum, so exactly that many attempts are allowed per window.
+	BeginAttempt(ctx context.Context, key string) error
+}
+
 // CeremonyStore is an OPTIONAL port that makes WebAuthn ceremonies
 // single-use and server-held. When configured (via Extensions), Begin*
 // persists the ceremony and stamps its ID; Finish* consumes it by ID, taking
