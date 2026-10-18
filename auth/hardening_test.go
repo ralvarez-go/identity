@@ -447,3 +447,20 @@ func TestAuthenticate_WithoutAGateStillRecordsFailuresAfterTheCheck(t *testing.T
 		t.Errorf("fallback path did not lock out: %v", err)
 	}
 }
+
+func TestAuthenticate_ExactlyMaxFailuresAreAllowedThenLockedWithoutHashing(t *testing.T) {
+	t.Parallel()
+	r := newRig(Config{}, activeUser("u1"))
+	for i := range r.limiter.max {
+		if _, err := r.svc.Authenticate(ctx, "u1@x.io", "nope", DeviceInfo{}); !errors.Is(err, ErrInvalidCredentials) {
+			t.Fatalf("attempt %d: err = %v, want ErrInvalidCredentials", i+1, err)
+		}
+	}
+	before := r.hasher.verifies
+	if _, err := r.svc.Authenticate(ctx, "u1@x.io", "pw", DeviceInfo{}); !errors.Is(err, ErrLockedOut) {
+		t.Fatalf("attempt max+1: err = %v, want ErrLockedOut", err)
+	}
+	if r.hasher.verifies != before {
+		t.Errorf("the locked attempt reached the hasher (%d -> %d verifies)", before, r.hasher.verifies)
+	}
+}
