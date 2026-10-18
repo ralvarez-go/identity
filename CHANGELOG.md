@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.13.0] - 2026-10-18
+
 ### Added
 
 - Migration 026: `expires_at` indexes on `access_tokens`, `refresh_tokens` and `one_time_tokens`, which `PruneTokens`
