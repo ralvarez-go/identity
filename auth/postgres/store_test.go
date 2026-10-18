@@ -569,3 +569,97 @@ func TestPoolSessions_ListCountRevokeStayInsideThePool(t *testing.T) {
 		t.Errorf("count B after = %d, want 1 (untouched)", n)
 	}
 }
+
+func TestPruneTokens_DropsOnlyWhatExpiredBeforeTheCutoffAndKeepsTheChainsIntact(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, tx := newTestStore(t)
+	userID := insertTestUser(t, tx)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	old, recent, live := now.Add(-90*24*time.Hour), now.Add(-time.Hour), now.Add(24*time.Hour)
+
+	saveAccess := func(expires time.Time) string {
+		id := uuid.New().String()
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO access_tokens (id, user_id, hash, created_at, expires_at) VALUES ($1, $2, $3, $4, $5)`,
+			id, userID, "h-"+id, expires.Add(-15*time.Minute), expires); err != nil {
+			t.Fatalf("seed access token: %v", err)
+		}
+		return id
+	}
+	saveOTT := func(expires time.Time) string {
+		id := uuid.New().String()
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO one_time_tokens (id, user_id, kind, hash, created_at, expires_at)
+			 VALUES ($1, $2, 'password_reset', $3, $4, $5)`,
+			id, userID, "h-"+id, expires.Add(-time.Hour), expires); err != nil {
+			t.Fatalf("seed one-time token: %v", err)
+		}
+		return id
+	}
+	saveRefresh := func(expires time.Time, parent *string) string {
+		id := uuid.New().String()
+		if err := store.SaveRefreshToken(ctx, auth.RefreshToken{
+			ID: id, UserID: userID, Hash: "h-" + id, RotatedFromID: parent,
+			CreatedAt: expires.Add(-24 * time.Hour), ExpiresAt: expires,
+		}); err != nil {
+			t.Fatalf("seed refresh token: %v", err)
+		}
+		return id
+	}
+	exists := func(table, id string) bool {
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM `+table+` WHERE id = $1`, id).Scan(&n); err != nil {
+			t.Fatalf("count %s: %v", table, err)
+		}
+		return n == 1
+	}
+
+	oldAccess, recentAccess, liveAccess := saveAccess(old), saveAccess(recent), saveAccess(live)
+	oldOTT, liveOTT := saveOTT(old), saveOTT(live)
+
+	// A chain whose head expired long ago but whose tail is still live (a session
+	// in use), a fully expired chain, a lone expired token, and a recent expiry.
+	headOld := saveRefresh(old, nil)
+	midOld := saveRefresh(old.Add(time.Hour), &headOld)
+	tailLive := saveRefresh(live, &midOld)
+	deadHead := saveRefresh(old, nil)
+	deadTail := saveRefresh(old.Add(time.Hour), &deadHead)
+	lone := saveRefresh(old, nil)
+	recentRefresh := saveRefresh(recent, nil)
+
+	// A batch of one forces the detach to work across statements.
+	result, err := store.PruneTokens(ctx, now.Add(-30*24*time.Hour), 1)
+	if err != nil {
+		t.Fatalf("PruneTokens: %v", err)
+	}
+	if result.AccessTokens != 1 || result.OneTimeTokens != 1 || result.RefreshTokens != 5 {
+		t.Errorf("result = %+v, want 1 access, 1 one-time, 5 refresh", result)
+	}
+
+	for table, ids := range map[string]map[string]bool{
+		"access_tokens":   {oldAccess: false, recentAccess: true, liveAccess: true},
+		"one_time_tokens": {oldOTT: false, liveOTT: true},
+		"refresh_tokens":  {headOld: false, midOld: false, tailLive: true, deadHead: false, deadTail: false, lone: false, recentRefresh: true},
+	} {
+		for id, want := range ids {
+			if got := exists(table, id); got != want {
+				t.Errorf("%s %s: present = %v, want %v", table, id, got, want)
+			}
+		}
+	}
+
+	// The live tail survived its expired ancestors and still works as a session token.
+	tail, err := store.FindRefreshTokenByHash(ctx, "h-"+tailLive)
+	if err != nil {
+		t.Fatalf("the live tail is gone: %v", err)
+	}
+	if tail.RotatedFromID != nil {
+		t.Errorf("the live tail still points at %q, a token that no longer exists", *tail.RotatedFromID)
+	}
+
+	again, err := store.PruneTokens(ctx, now.Add(-30*24*time.Hour), 1)
+	if err != nil || again.Total() != 0 {
+		t.Errorf("a second pass = %+v, %v; want nothing left to remove", again, err)
+	}
+}

@@ -6,6 +6,15 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `auth.TokenPruner` and `postgres.Store.PruneTokens`: delete the access, refresh and one-time tokens that expired before a
+  cutoff, in batches. Nothing removed these rows before, so they grew without bound and slowed `RevokeAll*`, the session
+  lists and the pool-wide session queries. A refresh token a live successor still points at is kept: the successor is
+  detached in the same statement, so the foreign key holds. Measured on 300,000 refresh tokens: 240,000 expired rows
+  removed in 240 batches in about 21 s, 78 ms per batch of 1,000, no new index needed. Run it from a retention job; nothing
+  calls it for you.
+
 ## [2.11.0] - 2026-10-18
 
 ### Added

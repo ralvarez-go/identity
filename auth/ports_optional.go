@@ -82,6 +82,25 @@ type AttemptGate interface {
 	BeginAttempt(ctx context.Context, key string) error
 }
 
+// TokenPruner is an OPTIONAL capability of a token store: it deletes the tokens
+// that expired a while ago. Access, refresh and one-time token rows are never
+// removed otherwise, so a deployment runs it from a periodic retention job (the
+// Postgres Store implements it). Nothing calls it for you.
+type TokenPruner interface {
+	// PruneTokens deletes the access, refresh and one-time tokens that expired
+	// before the cutoff, at most batch rows per statement (a non-positive batch
+	// takes the store's default), and reports how many of each it removed. It stops
+	// early with what it did so far when ctx ends.
+	PruneTokens(ctx context.Context, before time.Time, batch int) (TokenPruneResult, error)
+}
+
+// TokenPruneResult counts the rows a TokenPruner removed.
+type TokenPruneResult struct {
+	AccessTokens  int64
+	RefreshTokens int64
+	OneTimeTokens int64
+}
+
 // CeremonyStore is an OPTIONAL port that makes WebAuthn ceremonies
 // single-use and server-held. When configured (via Extensions), Begin*
 // persists the ceremony and stamps its ID; Finish* consumes it by ID, taking
@@ -150,4 +169,9 @@ type BackupCodeRegenerator interface {
 // roll back or report the mutation as failed; the TTL bounds staleness.
 type PermCacheAllInvalidator interface {
 	InvalidateAllPermCache(ctx context.Context) error
+}
+
+// Total is the number of rows removed.
+func (r TokenPruneResult) Total() int64 {
+	return r.AccessTokens + r.RefreshTokens + r.OneTimeTokens
 }
