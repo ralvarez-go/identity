@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.12.0] - 2026-10-18
+
 ### Added
 
 - `auth.TokenPruner` and `postgres.Store.PruneTokens`: delete the access, refresh and one-time tokens that expired before a
