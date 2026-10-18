@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.11.0] - 2026-10-18
+
 ### Added
 
 - `auth.AttemptGate`: an optional limiter extension whose `BeginAttempt` counts a password attempt and applies the
