@@ -1,3 +1,10 @@
+---
+status: active
+project: identity
+date: 2026-07-04
+related: [designs/2026-06-19-identity-architecture-spec.md, guides/webauthn-passkeys.md, archive/2026-07-04-webplatform-repo-spec.md]
+---
+
 # WebAuthn / Biometric Login — Extension Spec for `identity`
 
 > Status: **implemented** (`auth/webauthn.go`, `auth/webauthn/adapter.go`,
@@ -14,7 +21,7 @@
 password + bcrypt (`auth/password/`), TOTP/2FA (`auth/totp/`), token issuance
 (`auth/jwt/`). WebAuthn/passkeys is another authentication mechanism, not a
 new bounded context, so by the repo's own principle (§1.3 of
-[2026-07-01-spec.md](2026-07-01-spec.md): "vertical slices... self-contained")
+[2026-07-01-spec.md](2026-06-19-identity-architecture-spec.md): "vertical slices... self-contained")
 it lives alongside TOTP inside the `auth` domain slice.
 
 What does **not** live here:
@@ -30,14 +37,14 @@ What does **not** live here:
   raw biometric data, ceremony diagrams, browser/OS support matrix). It's
   reusable across any project, not specific to this domain model, so it's
   kept as its own file rather than folded into this spec — see
-  [2026-07-04-webauthn-passkeys.md](2026-07-04-webauthn-passkeys.md). (It
+  [2026-07-04-webauthn-passkeys.md](../guides/webauthn-passkeys.md). (It
   briefly lived in a sibling `webplatform` repo alongside a PWA push-
   notification guide; that repo was refocused into
-  [`webpush`](../../webpush) — a real Go module, not a docs repo — once it
+  [`webpush`](../../../webpush) — a real Go module, not a docs repo — once it
   became clear push notifications, not a generic guides collection, was the
   actual goal. The WebAuthn guide moved back here since it has nowhere else
   to live now. See
-  [2026-07-04-webplatform-repo-spec.md](2026-07-04-webplatform-repo-spec.md)
+  [2026-07-04-webplatform-repo-spec.md](../archive/2026-07-04-webplatform-repo-spec.md)
   for that superseded plan.)
 
 So the split is: **identity owns ceremony verification and credential
@@ -64,7 +71,7 @@ So `CredentialStore` and `WebAuthnPort` are ports directly on `auth.Service`
 registration's display name (the account's email, for the platform
 authenticator's prompt) — that's the one sliver `app/webauthn.go` handles,
 by fetching the user and delegating. See §6, §11 of
-[2026-07-01-spec.md](2026-07-01-spec.md) decision #11.
+[2026-07-01-spec.md](2026-06-19-identity-architecture-spec.md) decision #11.
 
 ## 3. Domain additions (`auth/webauthn.go`)
 
@@ -249,7 +256,7 @@ None of this is `identity`'s job, and none of it belongs in this repo:
 
 For the protocol background (why WebAuthn is the only path to biometrics on
 the web, ceremony diagrams, browser/OS support matrix) see
-[2026-07-04-webauthn-passkeys.md](2026-07-04-webauthn-passkeys.md) — this
+[2026-07-04-webauthn-passkeys.md](../guides/webauthn-passkeys.md) — this
 spec deliberately does not repeat that material.
 
 ## 9. Dependency footprint

@@ -1,10 +1,17 @@
+---
+status: active
+project: identity
+date: 2026-07-04
+related: [designs/2026-07-04-webauthn-extension.md]
+---
+
 # WebAuthn / Passkeys — Web Integration Guide
 
 Framework- and language-agnostic. Stack-specific bits are presented as
 examples among several options, not the only path.
 
 > See also: [`identity`'s WebAuthn extension
-> spec](../../identity/docs/2026-07-04-webauthn-extension.md) for a worked
+> spec](../designs/2026-07-04-webauthn-extension.md) for a worked
 > Go/Postgres example of the backend half of this guide.
 
 ## 1. Why WebAuthn, not "raw" biometrics

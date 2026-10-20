@@ -1,3 +1,10 @@
+---
+status: done
+project: identity
+date: 2026-10-18
+related: []
+---
+
 # Token purge review (R86)
 
 Only `audit_events` and `auth_attempts` were pruned; `access_tokens`, `refresh_tokens` and

@@ -1,3 +1,10 @@
+---
+status: active
+project: identity
+date: 2026-09-28
+related: []
+---
+
 # Personal Access Tokens (`pat/`)
 
 **Status:** implemented, unreleased (targets v1.5.0 — additive, minor bump).

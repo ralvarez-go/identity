@@ -1,0 +1,52 @@
+# Documentation
+
+Index and conventions for this folder. One doc type per folder; the folder and the
+frontmatter `status` tell you the state.
+
+| Folder | Holds |
+|---|---|
+| adr/ | Architecture decisions, numbered, immutable once accepted |
+| backlog/ | inbox.md, one file per project, done/ per month |
+| ideas/ plans/ designs/ | The path from thought to build |
+| reviews/ changes/ | Dated records; never rewritten |
+| guides/ methodology/ | Living procedures and working rules |
+| templates/ archive/ | Doc templates; finished or obsolete docs |
+
+Rules: frontmatter on every doc; relative links; drafts older than 2 months are promoted
+or deleted; moving a file changes its state.
+Routine: capture daily, triage weekly, prune monthly.
+Check: `python3 <skill>/scripts/docs_lint.py docs`
+
+## Index
+
+## archive/
+
+| Date | Doc | Status |
+|---|---|---|
+| 2026-07-04 | [`webplatform` — Requirements for the New Sibling Repo](archive/2026-07-04-webplatform-repo-spec.md) | obsolete |
+
+## designs/
+
+| Date | Doc | Status |
+|---|---|---|
+| 2026-06-19 | [`identity` — Architecture & Build Specification](designs/2026-06-19-identity-architecture-spec.md) | active |
+| 2026-07-04 | [WebAuthn / Biometric Login — Extension Spec for `identity`](designs/2026-07-04-webauthn-extension.md) | active |
+| 2026-09-28 | [Personal Access Tokens (`pat/`)](designs/2026-09-28-personal-access-tokens.md) | active |
+| 2026-10-10 | [App-scoped identity: hybrid RBAC across apps (2026-10-10)](designs/2026-10-10-app-scoped-rbac-hybrid.md) | draft |
+| 2026-10-10 | [identity proto module sketch: public + internal (2026-10-10)](designs/2026-10-10-identity-proto-module-sketch.md) | draft |
+
+## guides/
+
+| Date | Doc | Status |
+|---|---|---|
+| 2026-07-04 | [WebAuthn / Passkeys — Web Integration Guide](guides/webauthn-passkeys.md) | active |
+
+## reviews/
+
+| Date | Doc | Status |
+|---|---|---|
+| 2026-07-01 | [Code Review Checklist — Cross-Project Feedback Applicability (2026-06-30)](reviews/2026-07-01-review-checklist.md) | done |
+| 2026-07-13 | [SQL Schema Review (2026-07-13)](reviews/2026-07-13-sql-schema-review.md) | done |
+| 2026-10-10 | [Contract-first (archived) vs in-process (active): what to adopt (2026-10-10)](reviews/2026-10-10-contract-first-vs-in-process.md) | done |
+| 2026-10-18 | [Token purge review (R86)](reviews/2026-10-18-token-purge-review.md) | done |
+

@@ -624,7 +624,7 @@ created, _ := identityApp.CreatePAT(ctx, userID, "ci", nil) // created.Raw is sh
 claims, err := identityApp.AuthenticatePAT(ctx, rawBearer)  // same auth.Claims as a cookie
 ```
 
-HTTP handlers and middleware stay in the consuming app. See [docs/2026-09-28-personal-access-tokens.md](docs/2026-09-28-personal-access-tokens.md).
+HTTP handlers and middleware stay in the consuming app. See [docs/designs/2026-09-28-personal-access-tokens.md](docs/designs/2026-09-28-personal-access-tokens.md).
 
 ## Development
 
@@ -636,7 +636,7 @@ go work init
 go work use ./identity ./email ./yourapp
 ```
 
-Tasks (test, lint, migrate, sqlc generate) are defined in `Taskfile.yml`, with tool versions pinned in `mise.toml`. The full architecture specification is in [`docs/2026-07-01-spec.md`](docs/2026-07-01-spec.md).
+Tasks (test, lint, migrate, sqlc generate) are defined in `Taskfile.yml`, with tool versions pinned in `mise.toml`. The full architecture specification is in [`docs/designs/2026-06-19-identity-architecture-spec.md`](docs/designs/2026-06-19-identity-architecture-spec.md).
 
 ## Related repositories
 

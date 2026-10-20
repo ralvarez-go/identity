@@ -1,14 +1,21 @@
+---
+status: obsolete
+project: identity
+date: 2026-07-04
+related: [guides/webauthn-passkeys.md, designs/2026-06-19-identity-architecture-spec.md, designs/2026-07-04-webauthn-extension.md]
+---
+
 # `webplatform` — Requirements for the New Sibling Repo
 
 > Status: **superseded**. This plan was built as specified (§3, §4) and
 > `../webplatform` briefly existed exactly as described below. It was then
-> repurposed into [`webpush`](../../webpush) — a real Go module (`Sender`/
+> repurposed into [`webpush`](../../../webpush) — a real Go module (`Sender`/
 > `SubscriptionStore` ports + VAPID/Postgres adapters), not a docs-only
 > knowledge base — once it became clear a reusable *push notification*
 > module, by the same "mechanism apps need independently of identity"
 > reasoning as `email`, was the actual goal, not a generic multi-topic guides
 > collection. The WebAuthn/passkeys guide (§4.1) moved back to
-> [2026-07-04-webauthn-passkeys.md](2026-07-04-webauthn-passkeys.md) in this
+> [2026-07-04-webauthn-passkeys.md](../guides/webauthn-passkeys.md) in this
 > repo, since it no longer has a home elsewhere. Kept below as the historical
 > record of the original reasoning — the "guides repo" concept itself may be
 > worth reviving later if more portable, non-code knowledge accumulates.
@@ -37,7 +44,7 @@ not written for `identity`). Neither is an identity/auth **domain** concern:
 
 Following this org's own naming rule (`identity`/`email`: bare noun, states
 what the thing *is*, no methodology prefix — see
-[2026-07-01-spec.md](2026-07-01-spec.md) §2), the working name is
+[2026-07-01-spec.md](../designs/2026-06-19-identity-architecture-spec.md) §2), the working name is
 **`webplatform`**, not `webguides`. "Guides" names the artifact *format*
 (the same trap as a `ddd-` or `hexagonal-` prefix — it says how the content
 is written, not what it's about), and format is the one thing likely to
@@ -112,7 +119,7 @@ explicitly pluggable:
   names lifted from the old project — those belong in each consuming
   project's own docs (e.g. `identity`'s extension spec), not here.
 - Add a short "see also" pointing at `identity`'s
-  [2026-07-04-webauthn-extension.md](2026-07-04-webauthn-extension.md) as a
+  [2026-07-04-webauthn-extension.md](../designs/2026-07-04-webauthn-extension.md) as a
   worked example of one concrete backend integration, once that's written.
 
 ### 4.2 `pwa-push-notifications.md` (from `pwa-os-notifications-guide.md`)
@@ -138,7 +145,7 @@ adapted there should `identity/docs/biometric-auth-integration-guide.md` and
 `identity/docs/pwa-os-notifications-guide.md` be removed, at which point:
 
 - The WebAuthn extension spec (this repo,
-  [2026-07-04-webauthn-extension.md](2026-07-04-webauthn-extension.md)) is
+  [2026-07-04-webauthn-extension.md](../designs/2026-07-04-webauthn-extension.md)) is
   what remains here — it's identity-specific and has no reason to move.
 - `pwa-os-notifications-guide.md` has no identity-specific counterpart to
   leave behind; it moves to `webplatform` in full, with no replacement doc
@@ -151,6 +158,6 @@ adapted there should `identity/docs/biometric-auth-integration-guide.md` and
    dependency on the identity extension work, can happen immediately.
 3. Adapt and move `biometric-auth-integration-guide.md` there per §4.1.
 4. Once `identity`'s WebAuthn extension (this repo's
-   [2026-07-04-webauthn-extension.md](2026-07-04-webauthn-extension.md)) is
+   [2026-07-04-webauthn-extension.md](../designs/2026-07-04-webauthn-extension.md)) is
    actually implemented, cross-link both directions and delete the two
    original files from `identity/docs/`.

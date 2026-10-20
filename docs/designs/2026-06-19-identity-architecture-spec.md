@@ -1,3 +1,10 @@
+---
+status: active
+project: identity
+date: 2026-06-19
+related: [designs/2026-07-04-webauthn-extension.md]
+---
+
 # `identity` — Architecture & Build Specification
 
 > This document is self-contained. It assumes no prior context. Anyone (human or

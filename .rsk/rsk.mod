@@ -1,10 +1,11 @@
 version = 1
 tools = ["claude-code"]
-pinned = []
+pinned = ["docs-architect"]
 
 [skills]
   ddd-architect = "*"
   docker-architect = "*"
+  docs-architect = "*"
   go-architect = "*"
   hexagonal-arch = "*"
   logic-cleaner = "*"
