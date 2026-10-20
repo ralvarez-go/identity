@@ -1,3 +1,10 @@
+---
+status: done
+project: identity
+date: 2026-07-13
+related: []
+---
+
 # SQL Schema Review (2026-07-13)
 
 Review of `migrations/001`–`011` and the sqlc query files against the

@@ -1,3 +1,10 @@
+---
+status: done
+project: identity
+date: 2026-07-01
+related: []
+---
+
 # Code Review Checklist — Cross-Project Feedback Applicability (2026-06-30)
 
 Source: a code review/refactor checklist written against

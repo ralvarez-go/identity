@@ -48,4 +48,11 @@ public API and the use-case layer.
 
 ## Reference
 
-- `README.md`, `CHANGELOG.md`, and `docs/internal/`
+- `README.md` and `CHANGELOG.md`
+
+## Documentación
+- Structure and conventions: `docs/README.md`
+- Architecture decisions: `docs/adr/` — read before structural changes; never edit the body of an accepted ADR
+- Pending work: `docs/backlog/<project>.md`; loose ideas go to `docs/backlog/inbox.md`
+- New docs start from `docs/templates/` and carry frontmatter
+- On a relevant change: update `CHANGELOG.md` and, if warranted, add `docs/changes/`
