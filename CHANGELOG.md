@@ -335,6 +335,10 @@ else about behavior, schema or the wire changed.
 
 - `auth/service.go` and `auth/ext.go` are split by concern (no API change).
 
+## [1.12.5] - 2026-10-13
+
+- No functional changes.
+
 ## [1.12.4] - 2026-10-13
 
 ### Changed
@@ -677,7 +681,168 @@ reordered, so unkeyed `Config{...}` literals must become keyed.
 
 - The unused go-redis `auth/cache` package.
 
-[Unreleased]: https://github.com/ralvarezdev/identity/compare/v1.7.2...HEAD
-[1.7.2]: https://github.com/ralvarezdev/identity/compare/v1.7.1...v1.7.2
-[1.7.1]: https://github.com/ralvarezdev/identity/compare/v1.7.0...v1.7.1
+## [1.6.4] - 2026-09-29
+
+### Changed
+
+- Use ratelimit/valkeytest for the Valkey test container
+
+## [1.6.3] - 2026-09-29
+
+### Changed
+
+- Build on pgkit for migrations, test containers and pgtype helpers
+
+## [1.6.2] - 2026-09-29
+
+### Changed
+
+- Require grpc v1.83.2
+
+## [1.6.1] - 2026-09-29
+
+### Changed
+
+- Require grpc v1.83.1 and moby/go-archive v0.3.0
+
+## [1.6.0] - 2026-09-29
+
+### Added
+
+- `pat`: Revoke PATs wherever sessions end and throttle last-used writes
+
+## [1.5.0] - 2026-09-28
+
+### Added
+
+- `pat`: Add personal access token slice
+
+## [1.4.5] - 2026-07-06
+
+### Changed
+
+- Re-tag of 0.5.0; no repository changes.
+
+## [1.4.4] - 2026-07-04
+
+- No functional changes.
+
+## [0.7.0] - 2026-07-13
+
+### Changed
+
+- Resolve soft-delete unique conflicts, index dangling foreign keys and move
+  `list_users` to cursor pagination.
+- Drop the remaining redundant composite indexes across the RBAC schemas.
+- Enforce foreign-key integrity and add check constraints, dropping the redundant
+  B-tree indexes.
+
+## [0.6.0] - 2026-07-09
+
+### Changed
+
+- Trimmed the store interfaces and upgraded the dependencies.
+
+## [0.5.1] - 2026-07-06
+
+- No functional changes.
+
+## [0.5.0] - 2026-07-06
+
+### Fixed
+
+- `identity`: Repair enum database migration and transition testing environment to
+  Taskfile
+
+## [0.4.0] - 2026-07-04
+
+### Added
+
+- The WebAuthn domain slice and its Postgres schema.
+
+## [0.3.0] - 2026-06-27
+
+### Added
+
+- Configurable transactional email composers, admin management abstractions and
+  programmatic RBAC seeding.
+
+### Changed
+
+- Type-safe role codes, aligned sqlc enum overrides and centralized PostgreSQL
+  error constants.
+
+## [0.2.0] - 2026-06-20
+
+### Added
+
+- A programmatic embedded Goose migration engine with its own version tracking,
+  so each consumer runs the schema without the CLI.
+
+## [0.1.0] - 2026-06-19
+
+### Added
+
+- The foundational identity module: users, credentials, sessions and pools, with
+  Postgres and Redis adapters.
+- Native PostgreSQL enums for database status and type fields.
+
+### Changed
+
+- Database access moved to pgx/v5 and sqlc; Goose is the single schema source and
+  all 35 queries use `sqlc.arg` named parameters.
+- Caching moved to Valkey, and the multi-store interfaces were de-conflicted and
+  documented.
+- Magic numbers and hardcoded strings became package constants.
+
+[Unreleased]: https://github.com/ralvarezdev/identity/compare/v2.13.0...HEAD
+[0.1.0]: https://github.com/ralvarezdev/identity/releases/tag/v0.1.0
+[0.2.0]: https://github.com/ralvarezdev/identity/compare/v0.1.0...v0.2.0
+[0.3.0]: https://github.com/ralvarezdev/identity/compare/v0.2.0...v0.3.0
+[0.4.0]: https://github.com/ralvarezdev/identity/compare/v0.3.0...v0.4.0
+[0.5.0]: https://github.com/ralvarezdev/identity/compare/v0.4.0...v0.5.0
+[0.5.1]: https://github.com/ralvarezdev/identity/compare/v0.5.0...v0.5.1
+[0.6.0]: https://github.com/ralvarezdev/identity/compare/v0.5.1...v0.6.0
+[0.7.0]: https://github.com/ralvarezdev/identity/compare/v0.6.0...v0.7.0
+[1.4.4]: https://github.com/ralvarezdev/identity/compare/v0.7.0...v1.4.4
+[1.4.5]: https://github.com/ralvarezdev/identity/compare/v1.4.4...v1.4.5
+[1.5.0]: https://github.com/ralvarezdev/identity/compare/v1.4.5...v1.5.0
+[1.6.0]: https://github.com/ralvarezdev/identity/compare/v1.5.0...v1.6.0
+[1.6.1]: https://github.com/ralvarezdev/identity/compare/v1.6.0...v1.6.1
+[1.6.2]: https://github.com/ralvarezdev/identity/compare/v1.6.1...v1.6.2
+[1.6.3]: https://github.com/ralvarezdev/identity/compare/v1.6.2...v1.6.3
+[1.6.4]: https://github.com/ralvarezdev/identity/compare/v1.6.3...v1.6.4
 [1.7.0]: https://github.com/ralvarezdev/identity/compare/v1.6.4...v1.7.0
+[1.7.1]: https://github.com/ralvarezdev/identity/compare/v1.7.0...v1.7.1
+[1.7.2]: https://github.com/ralvarezdev/identity/compare/v1.7.1...v1.7.2
+[1.8.0]: https://github.com/ralvarezdev/identity/compare/v1.7.2...v1.8.0
+[1.9.0]: https://github.com/ralvarezdev/identity/compare/v1.8.0...v1.9.0
+[1.10.0]: https://github.com/ralvarezdev/identity/compare/v1.9.0...v1.10.0
+[1.11.0]: https://github.com/ralvarezdev/identity/compare/v1.10.0...v1.11.0
+[1.12.0]: https://github.com/ralvarezdev/identity/compare/v1.11.0...v1.12.0
+[1.12.1]: https://github.com/ralvarezdev/identity/compare/v1.12.0...v1.12.1
+[1.12.2]: https://github.com/ralvarezdev/identity/compare/v1.12.1...v1.12.2
+[1.12.3]: https://github.com/ralvarezdev/identity/compare/v1.12.2...v1.12.3
+[1.12.4]: https://github.com/ralvarezdev/identity/compare/v1.12.3...v1.12.4
+[1.12.5]: https://github.com/ralvarezdev/identity/compare/v1.12.4...v1.12.5
+[2.0.0]: https://github.com/ralvarezdev/identity/compare/v1.12.5...v2.0.0
+[2.1.0]: https://github.com/ralvarezdev/identity/compare/v2.0.0...v2.1.0
+[2.2.0]: https://github.com/ralvarezdev/identity/compare/v2.1.0...v2.2.0
+[2.2.1]: https://github.com/ralvarezdev/identity/compare/v2.2.0...v2.2.1
+[2.3.0]: https://github.com/ralvarezdev/identity/compare/v2.2.1...v2.3.0
+[2.4.0]: https://github.com/ralvarezdev/identity/compare/v2.3.0...v2.4.0
+[2.5.0]: https://github.com/ralvarezdev/identity/compare/v2.4.0...v2.5.0
+[2.6.0]: https://github.com/ralvarezdev/identity/compare/v2.5.0...v2.6.0
+[2.7.0]: https://github.com/ralvarezdev/identity/compare/v2.6.0...v2.7.0
+[2.7.1]: https://github.com/ralvarezdev/identity/compare/v2.7.0...v2.7.1
+[2.7.2]: https://github.com/ralvarezdev/identity/compare/v2.7.1...v2.7.2
+[2.7.3]: https://github.com/ralvarezdev/identity/compare/v2.7.2...v2.7.3
+[2.8.0]: https://github.com/ralvarezdev/identity/compare/v2.7.3...v2.8.0
+[2.9.0]: https://github.com/ralvarezdev/identity/compare/v2.8.0...v2.9.0
+[2.10.0]: https://github.com/ralvarezdev/identity/compare/v2.9.0...v2.10.0
+[2.10.1]: https://github.com/ralvarezdev/identity/compare/v2.10.0...v2.10.1
+[2.10.2]: https://github.com/ralvarezdev/identity/compare/v2.10.1...v2.10.2
+[2.10.3]: https://github.com/ralvarezdev/identity/compare/v2.10.2...v2.10.3
+[2.11.0]: https://github.com/ralvarezdev/identity/compare/v2.10.3...v2.11.0
+[2.12.0]: https://github.com/ralvarezdev/identity/compare/v2.11.0...v2.12.0
+[2.13.0]: https://github.com/ralvarezdev/identity/compare/v2.12.0...v2.13.0
