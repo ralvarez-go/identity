@@ -79,6 +79,10 @@ type PermissionWriter interface {
 
 // PermissionReader retrieves permissions and their role grants.
 type PermissionReader interface {
+	// GetPermissionByID retrieves a permission by primary key.
+	// Returns ErrPermissionNotFound when absent.
+	GetPermissionByID(ctx context.Context, id string) (Permission, error)
+
 	// GetPermissionByCode retrieves a permission by its unique code.
 	// Returns ErrPermissionNotFound when absent.
 	GetPermissionByCode(ctx context.Context, code string) (Permission, error)

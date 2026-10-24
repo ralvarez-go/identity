@@ -11,21 +11,26 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const deleteRole = `-- name: DeleteRole :exec
+const deleteRole = `-- name: DeleteRole :execrows
 UPDATE roles
    SET deleted_at = now(),
        deleted_by = $1,
        updated_at = now()
  WHERE id         = $2
+   AND app_id      = $3
    AND deleted_at IS NULL
 `
 
 type DeleteRoleParams struct {
 	DeletedBy pgtype.UUID
 	ID        string
+	AppID     string
 }
 
-func (q *Queries) DeleteRole(ctx context.Context, arg DeleteRoleParams) error {
-	_, err := q.db.Exec(ctx, deleteRole, arg.DeletedBy, arg.ID)
-	return err
+func (q *Queries) DeleteRole(ctx context.Context, arg DeleteRoleParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteRole, arg.DeletedBy, arg.ID, arg.AppID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

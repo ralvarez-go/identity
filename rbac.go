@@ -322,3 +322,34 @@ func (a *Service) scanMembers(ctx context.Context, roleID, exclude string) (int,
 		cursor = user.Cursor{CreatedAt: last.CreatedAt, ID: last.ID}
 	}
 }
+
+
+// OwnsRole reports whether roleID belongs to the application the call is
+// scoped to. It answers ErrRoleNotFound (as for an unknown id) otherwise, so
+// a caller cannot tell another application's role from none.
+func (a *Service) OwnsRole(ctx context.Context, roleID string) error {
+	roles, err := a.ListRoles(ctx)
+	if err != nil {
+		return fmt.Errorf("app: list roles: %w", err)
+	}
+	for _, r := range roles {
+		if r.ID == roleID {
+			return nil
+		}
+	}
+	return auth.ErrRoleNotFound
+}
+
+// OwnsPermission is OwnsRole for a permission id.
+func (a *Service) OwnsPermission(ctx context.Context, permissionID string) error {
+	perms, err := a.ListPermissions(ctx)
+	if err != nil {
+		return fmt.Errorf("app: list permissions: %w", err)
+	}
+	for _, p := range perms {
+		if p.ID == permissionID {
+			return nil
+		}
+	}
+	return auth.ErrPermissionNotFound
+}

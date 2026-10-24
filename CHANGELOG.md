@@ -6,6 +6,12 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.14.0] - 2026-10-23
+
+### Security
+
+- Scope role and permission lookups, updates, deletes and grants by the scoped application: `GetRoleByID`, `UpdateRole`, `DeleteRole`, `AssignRoleToUser`, `RemoveRoleFromUser`, `SetRolePermission`, `RemoveRolePermission` and `ListPermissionsForRole` now reject ids that belong to another application. Adds `OwnsRole`/`OwnsPermission` helpers on `Service` and `GetPermissionByID` on the permission store.
+
 ## [2.13.0] - 2026-10-18
 
 ### Added

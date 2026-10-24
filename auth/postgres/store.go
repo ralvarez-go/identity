@@ -343,7 +343,7 @@ func (s *Store) CreateRole(ctx context.Context, r auth.Role) (auth.Role, error) 
 
 // GetRoleByID implements auth.RoleStore.
 func (s *Store) GetRoleByID(ctx context.Context, id string) (auth.Role, error) {
-	row, err := s.q.GetRoleByID(ctx, id)
+	row, err := s.q.GetRoleByID(ctx, adb.GetRoleByIDParams{ID: id, AppID: scope.ApplicationID(ctx)})
 	if err != nil {
 		return auth.Role{}, pgkit.MapNoRows(err, auth.ErrRoleNotFound, "postgres: get role by id")
 	}
@@ -379,6 +379,7 @@ func (s *Store) UpdateRole(ctx context.Context, r auth.Role) (auth.Role, error) 
 		Code:        r.Code,
 		Name:        r.Name,
 		Description: pgkit.OptText(r.Description),
+		AppID:       scope.ApplicationID(ctx),
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -398,17 +399,25 @@ func (s *Store) DeleteRole(ctx context.Context, id, deletedBy string) error {
 	if err != nil {
 		return fmt.Errorf("postgres: invalid deletedBy uuid: %w", err)
 	}
-	if err := s.q.DeleteRole(ctx, adb.DeleteRoleParams{
+	n, err := s.q.DeleteRole(ctx, adb.DeleteRoleParams{
 		ID:        id,
 		DeletedBy: pgkit.UUIDOf(parsed),
-	}); err != nil {
+		AppID:     scope.ApplicationID(ctx),
+	})
+	if err != nil {
 		return fmt.Errorf("postgres: delete role: %w", err)
+	}
+	if n == 0 {
+		return auth.ErrRoleNotFound
 	}
 	return nil
 }
 
 // AssignRoleToUser implements auth.UserRoleStore.
 func (s *Store) AssignRoleToUser(ctx context.Context, userID, roleID, grantedBy string) error {
+	if _, err := s.GetRoleByID(ctx, roleID); err != nil {
+		return err
+	}
 	if err := s.q.AssignRoleToUser(ctx, adb.AssignRoleToUserParams{
 		UserID:    userID,
 		RoleID:    roleID,
@@ -421,6 +430,9 @@ func (s *Store) AssignRoleToUser(ctx context.Context, userID, roleID, grantedBy 
 
 // RemoveRoleFromUser implements auth.UserRoleStore.
 func (s *Store) RemoveRoleFromUser(ctx context.Context, userID, roleID string) error {
+	if _, err := s.GetRoleByID(ctx, roleID); err != nil {
+		return err
+	}
 	if err := s.q.RemoveRoleFromUser(ctx, adb.RemoveRoleFromUserParams{
 		UserID: userID,
 		RoleID: roleID,
@@ -460,6 +472,15 @@ func (s *Store) CreatePermission(ctx context.Context, p auth.Permission) (auth.P
 	return auth.Permission{ID: row.ID, Code: row.Code, Description: pgkit.TextPtr(row.Description)}, nil
 }
 
+// GetPermissionByID implements auth.PermissionStore.
+func (s *Store) GetPermissionByID(ctx context.Context, id string) (auth.Permission, error) {
+	row, err := s.q.GetPermissionByID(ctx, adb.GetPermissionByIDParams{ID: id, AppID: scope.ApplicationID(ctx)})
+	if err != nil {
+		return auth.Permission{}, pgkit.MapNoRows(err, auth.ErrPermissionNotFound, "postgres: get permission by id")
+	}
+	return auth.Permission{ID: row.ID, Code: row.Code, Description: pgkit.TextPtr(row.Description)}, nil
+}
+
 // GetPermissionByCode implements auth.PermissionStore.
 func (s *Store) GetPermissionByCode(ctx context.Context, code string) (auth.Permission, error) {
 	row, err := s.q.GetPermissionByCode(ctx, adb.GetPermissionByCodeParams{Code: code, AppID: scope.ApplicationID(ctx)})
@@ -480,6 +501,9 @@ func (s *Store) ListPermissions(ctx context.Context) ([]auth.Permission, error) 
 
 // ListPermissionsForRole implements auth.PermissionStore.
 func (s *Store) ListPermissionsForRole(ctx context.Context, roleID string) ([]auth.Permission, error) {
+	if _, err := s.GetRoleByID(ctx, roleID); err != nil {
+		return nil, err
+	}
 	rows, err := s.q.ListPermissionsForRole(ctx, roleID)
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list permissions for role: %w", err)
@@ -501,6 +525,12 @@ func (s *Store) GetPermissionsForUser(ctx context.Context, userID string) ([]str
 
 // SetRolePermission implements auth.PermissionStore.
 func (s *Store) SetRolePermission(ctx context.Context, roleID, permID string) error {
+	if _, err := s.GetRoleByID(ctx, roleID); err != nil {
+		return err
+	}
+	if _, err := s.GetPermissionByID(ctx, permID); err != nil {
+		return err
+	}
 	if err := s.q.SetRolePermission(ctx, adb.SetRolePermissionParams{
 		RoleID:       roleID,
 		PermissionID: permID,
@@ -512,6 +542,12 @@ func (s *Store) SetRolePermission(ctx context.Context, roleID, permID string) er
 
 // RemoveRolePermission implements auth.PermissionStore.
 func (s *Store) RemoveRolePermission(ctx context.Context, roleID, permID string) error {
+	if _, err := s.GetRoleByID(ctx, roleID); err != nil {
+		return err
+	}
+	if _, err := s.GetPermissionByID(ctx, permID); err != nil {
+		return err
+	}
 	if err := s.q.RemoveRolePermission(ctx, adb.RemoveRolePermissionParams{
 		RoleID:       roleID,
 		PermissionID: permID,

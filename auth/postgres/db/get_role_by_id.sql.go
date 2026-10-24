@@ -15,8 +15,14 @@ const getRoleByID = `-- name: GetRoleByID :one
 SELECT id, code, name, description
   FROM roles
  WHERE id         = $1
+   AND app_id      = $2
    AND deleted_at IS NULL
 `
+
+type GetRoleByIDParams struct {
+	ID    string
+	AppID string
+}
 
 type GetRoleByIDRow struct {
 	ID          string
@@ -25,8 +31,8 @@ type GetRoleByIDRow struct {
 	Description pgtype.Text
 }
 
-func (q *Queries) GetRoleByID(ctx context.Context, id string) (GetRoleByIDRow, error) {
-	row := q.db.QueryRow(ctx, getRoleByID, id)
+func (q *Queries) GetRoleByID(ctx context.Context, arg GetRoleByIDParams) (GetRoleByIDRow, error) {
+	row := q.db.QueryRow(ctx, getRoleByID, arg.ID, arg.AppID)
 	var i GetRoleByIDRow
 	err := row.Scan(
 		&i.ID,
