@@ -1,0 +1,69 @@
+package postgres
+
+import (
+	"context"
+	"fmt"
+	"uuid"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/ralvarezdev/pgkit"
+
+	"github.com/ralvarezdev/identity/v2/auth"
+	adb "github.com/ralvarezdev/identity/v2/auth/postgres/db"
+)
+
+// SaveBackupCodes implements auth.BackupCodeStore. Any existing codes for the
+// user are deleted and each hash is inserted as a separate row, all within a
+// single transaction; a UUID v7 primary key is generated per row in Go.
+func (s *Store) SaveBackupCodes(ctx context.Context, userID string, hashes []string) error {
+	return pgkit.RunInTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		if err := q.DeleteBackupCodesForUser(ctx, userID); err != nil {
+			return fmt.Errorf("postgres: clear old backup codes: %w", err)
+		}
+		for _, hash := range hashes {
+			id := uuid.NewV7()
+			if err := q.InsertBackupCode(ctx, adb.InsertBackupCodeParams{
+				ID: id.String(), UserID: userID, Hash: hash,
+			}); err != nil {
+				return fmt.Errorf("postgres: insert backup code: %w", err)
+			}
+		}
+		return nil
+	})
+}
+
+// FindBackupCodeByHash implements auth.BackupCodeStore.
+func (s *Store) FindBackupCodeByHash(ctx context.Context, userID, hash string) (auth.BackupCode, error) {
+	row, err := s.q.FindBackupCodeByHash(ctx, adb.FindBackupCodeByHashParams{UserID: userID, Hash: hash})
+	if err != nil {
+		return auth.BackupCode{}, pgkit.MapNoRows(err, auth.ErrNotFound, "postgres: find backup code")
+	}
+	return auth.BackupCode{
+		ID:     row.ID,
+		UserID: row.UserID,
+		Hash:   row.Hash,
+		UsedAt: pgkit.TimePtr(row.UsedAt),
+	}, nil
+}
+
+// MarkBackupCodeUsed implements auth.BackupCodeStore.
+func (s *Store) MarkBackupCodeUsed(ctx context.Context, id string) error {
+	n, err := s.q.MarkBackupCodeUsed(ctx, id)
+	if err != nil {
+		return fmt.Errorf("postgres: mark backup code used: %w", err)
+	}
+	if n == 0 {
+		return auth.ErrBackupCodeInvalid
+	}
+	return nil
+}
+
+// DeleteAllBackupCodes implements auth.BackupCodeStore.
+func (s *Store) DeleteAllBackupCodes(ctx context.Context, userID string) error {
+	if err := s.q.DeleteBackupCodesForUser(ctx, userID); err != nil {
+		return fmt.Errorf("postgres: delete backup codes: %w", err)
+	}
+	return nil
+}
