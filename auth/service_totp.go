@@ -4,11 +4,17 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 // GenerateTOTPSetup implements Authenticator.
-func (s *Service) GenerateTOTPSetup(_ context.Context, accountName string) (TOTPSetup, error) {
-	secret, qrURL, err := s.totp.GenerateKey(TOTPIssuer, accountName)
+func (s *Service) GenerateTOTPSetup(ctx context.Context, accountName string) (TOTPSetup, error) {
+	issuer := scope.ApplicationName(ctx)
+	if issuer == "" {
+		issuer = TOTPIssuer
+	}
+	secret, qrURL, err := s.totp.GenerateKey(issuer, accountName)
 	if err != nil {
 		return TOTPSetup{}, fmt.Errorf("auth: generate TOTP key: %w", err)
 	}
