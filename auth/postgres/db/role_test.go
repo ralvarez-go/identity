@@ -103,7 +103,7 @@ func TestGetRoleByID(t *testing.T) {
 		t.Fatalf("failed to create role: %v", err)
 	}
 
-	role, err := queries.GetRoleByID(ctx, roleID)
+	role, err := queries.GetRoleByID(ctx, GetRoleByIDParams{ID: roleID, AppID: scope.DefaultApplicationID})
 	if err != nil {
 		t.Fatalf("failed to get role by ID: %v", err)
 	}

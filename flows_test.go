@@ -410,8 +410,8 @@ func TestRegisterVerifyEmail(t *testing.T) {
 	if u.Status != user.StatusPending {
 		t.Fatalf("status after register = %s, want pending", u.Status)
 	}
-	if err := k.app.Register(ctx, "new@example.com", "password1", "New"); !errors.Is(err, user.ErrEmailTaken) {
-		t.Errorf("duplicate Register = %v, want ErrEmailTaken", err)
+	if err := k.app.Register(ctx, "new@example.com", "password1", "New"); err != nil {
+		t.Errorf("duplicate Register = %v, want nil (no enumeration)", err)
 	}
 	if err := k.app.Register(ctx, "bad", "password1", "N"); !errors.Is(err, user.ErrInvalidEmail) {
 		t.Errorf("bad email = %v, want ErrInvalidEmail", err)

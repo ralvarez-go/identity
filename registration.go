@@ -31,6 +31,11 @@ func (a *Service) Register(ctx context.Context, emailAddr, password, name string
 
 	u, err := a.users.Create(ctx, em, hash, name)
 	if err != nil {
+		if errors.Is(err, user.ErrEmailTaken) {
+			// Do not reveal whether the address is already registered: answer
+			// the same success for an existing account as for a new one.
+			return nil
+		}
 		return fmt.Errorf("app: register: create user: %w", err)
 	}
 
