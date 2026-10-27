@@ -6,22 +6,32 @@ Phase letters (A to E) refer to the plan.
 
 ## Doing
 
+- [ ] `identitytest` (D1), in progress. Done: `user/memory` and the shared `user/storetest` conformance suite, run against both user stores. Left: promote the `auth/fakes_test.go` doubles to `auth/memory` (access, refresh, OTT, backup codes, roles, user roles, permissions, credentials) with their own suite; `pat/memory`, `tenancy/memory`, an in-memory limiter; then `identitytest` (`NewTestService`, `CreateUser`, `LoginAs`) and an archtest rule that no production package imports it  #identity  P1
+  plan: [adoption plan, D1](../plans/2026-10-26-better-auth-adoption.md)
+
 ## Next
 
-Phase A, foundations.
+Sequence in the [adoption plan](../plans/2026-10-26-better-auth-adoption.md): cheap and unblocking first, then the foundations for phase B.
 
-- [ ] Extract the shared outbox kit (queue plus ordered event relay) from the notifier's code, notifier adopts it on its existing tables, identity is the first new consumer. First resolve the two open questions in the ADR: compare an external Postgres queue (for example River), and check whether `pgkit` has a transaction helper  #identity  P1
-  adr: [ADR 0003](../adr/0003-shared-outbox-kit.md)
 - [ ] Add the core `accounts` table (migration 027), `auth.AccountStore`, its Postgres adapter and the sign-in-methods view  #identity  P1
   adr: [ADR 0002](../adr/0002-accounts-table-for-federated-sign-in.md)
-- [ ] Add typed before/after hooks on use cases (Register, Login, ResetPassword, DeleteAccount) and domain events appended through the outbox in the use case's transaction; needs the outbox kit  #identity  P1
-  plan: [adoption plan, A3](../plans/2026-10-26-better-auth-adoption.md)
-- [ ] Replace the 18-argument `identity.New` with `New(deps, opts ...Option)` and `identity.With(...)`; keep `NewFromDeps` working  #identity  P2
+- [ ] Replace the 18-argument `identity.New` with `New(deps, opts ...Option)` and `identity.With(...)`; keep `NewFromDeps` working; goes before the hooks  #identity  P1
   plan: [adoption plan, A4](../plans/2026-10-26-better-auth-adoption.md)
-- [ ] Add session freshness: `RequireFresh(claims, maxAge)`, and use it for TOTP disable and account deletion instead of re-asking the password  #identity  P2
+- [ ] Add session freshness: `RequireFresh(claims, maxAge)`, and use it for TOTP disable and account deletion instead of re-asking the password; needs an `auth_time` claim that no token carries yet  #identity  P2
   plan: [adoption plan, A5](../plans/2026-10-26-better-auth-adoption.md)
 
 ## Later
+
+Phase A, hooks and events (after the options constructor).
+
+- [ ] Add typed before/after hooks on use cases (Register, Login, ResetPassword, DeleteAccount); in process, no outbox; needs the options constructor  #identity  P1
+  plan: [adoption plan, A3a](../plans/2026-10-26-better-auth-adoption.md)
+- [ ] Write the transaction-port ADR: a unit of work the root use cases and the Relay can use without importing pgx (`pgkit.RunInTx` exists but serves single stores only); blocks domain events  #identity  P2
+  plan: [adoption plan, A6](../plans/2026-10-26-better-auth-adoption.md)
+- [ ] Extract the shared outbox kit, Relay only (ordered event relay from the notifier's `event_outbox` and the two `auditbus` copies); the job Queue stays in the notifier until a second consumer needs it. Gated on A6 and on a consumer naming the need for events; if none does, move to Someday  #identity  P2
+  adr: [ADR 0003](../adr/0003-shared-outbox-kit.md)
+- [ ] Append domain events through the Relay in the use case's transaction; needs the Relay, the transaction port and a named consumer  #identity  P3
+  plan: [adoption plan, A3b](../plans/2026-10-26-better-auth-adoption.md)
 
 Phase B, federated and passwordless sign-in.
 
@@ -34,9 +44,9 @@ Phase B, federated and passwordless sign-in.
 
 Phase C, hardening.
 
-- [ ] Audit `identitygin` for trusted origins and open-redirect validation, CSRF with Fetch Metadata, cookie attributes and prefixes, cross-subdomain cookies, client-IP resolution behind proxies, and neutral answers on email change; write the findings up as a review  #identity  P2
+- [ ] Audit `identitygin` (a separate repo: findings go in a review here; ask before touching its backlog) for trusted origins and open-redirect validation, CSRF with Fetch Metadata, cookie attributes and prefixes, cross-subdomain cookies, client-IP resolution behind proxies, and neutral answers on email change; write the findings up as a review  #identity  P2
   plan: [adoption plan, C4](../plans/2026-10-26-better-auth-adoption.md)
-- [ ] Per-flow rate-limit rules through the `ratelimit` kit for password, 2FA, magic link, OAuth callback and reset  #identity  P2
+- [ ] Per-flow rate-limit rules through the `ratelimit` kit for password, 2FA, magic link, OAuth callback and reset; the mechanism lands before the OAuth and magic-link flows  #identity  P1
   plan: [adoption plan, C3](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] `PasswordPolicy` port with a breach-list check (Have I Been Pwned range API) and a denylist  #identity  P2
   plan: [adoption plan, C1](../plans/2026-10-26-better-auth-adoption.md)
@@ -44,22 +54,23 @@ Phase C, hardening.
   plan: [adoption plan, C2](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Admin ban with reason and expiry, and impersonation with an audit actor and an `act` claim  #identity  P2
   plan: [adoption plan, C5](../plans/2026-10-26-better-auth-adoption.md)
-- [ ] Check for, then add, trusted-device 2FA ("remember this device" for a bounded time)  #identity  P3
+- [ ] Add trusted-device 2FA (none exists, a grep finds nothing; read the 2FA flow first) ("remember this device" for a bounded time)  #identity  P3
   plan: [adoption plan, C6](../plans/2026-10-26-better-auth-adoption.md)
-- [ ] Check whether WebAuthn supports discoverable credentials; if not, scope usernameless passkey sign-in  #identity  P3
+- [ ] Usernameless passkey sign-in: the ceremony finish already accepts discoverable credentials, `BeginWebAuthnLogin` still takes an email; add the begin step and the route  #identity  P2
   plan: [adoption plan, C7](../plans/2026-10-26-better-auth-adoption.md)
-- [ ] Key versioning and a rotation procedure for `BackupCodePepper`, `CeremonySigningKey` and the `SecretBox`, with lazy re-encryption on write  #identity  P2
+- [ ] Key versioning and a rotation procedure for `BackupCodePepper`, `CeremonySigningKey` and the `SecretBox`, with lazy re-encryption on write; the `SecretBox` and `CeremonySigningKey` versions land before the OAuth relying party  #identity  P2
   plan: [adoption plan, C8](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Emit spans and metrics for login, refresh, lockout and token reuse through hooks and events  #identity  P3
+  plan: [adoption plan, C9](../plans/2026-10-26-better-auth-adoption.md)
+- [ ] Add an `Observer` port in `identity` (narrow methods such as login outcome and duration, lockout, token refresh and reuse, 2FA outcome, hash duration) and an `identityotel` adapter on the OpenTelemetry API only, so the library imports no exporter or Prometheus client; extends the C9 item, builds on the hooks and events item  #identity  P3
   plan: [adoption plan, C9](../plans/2026-10-26-better-auth-adoption.md)
 
 Phase D, developer experience and structure.
 
-- [ ] `identitytest`: in-memory user and token stores, `NewTestService`, `CreateUser` and `LoginAs` helpers, so consumers test without a Postgres container  #identity  P2
-  plan: [adoption plan, D1](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Implement the module migration contract: variadic `migrate.Up`, per-slice version tables, dependency order, `Status` for all, archtest rules  #identity  P2
   adr: [ADR 0001](../adr/0001-feature-modules-own-slice-ports-and-migrations.md)
-- [ ] Shared conformance tests for the Postgres and in-memory stores  #identity  P3
+- [ ] Add `govulncheck` (reachability-aware, complements the Trivy `scan:fs`) and `goleak` (`TestMain` in packages that start goroutines) to the quality gate: new `task vuln` wired into `check`, goleak checks in the relevant test packages  #identity  P2
+- [ ] Shared conformance tests for the Postgres and in-memory stores; built together with `identitytest`; the user store suite is done  #identity  P2
   plan: [adoption plan, D4](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] `cmd/identity` CLI on `termkit`: `migrate`, `ensure-admin`, `keys generate`, configuration check via `Service.Validate`  #identity  P3
   plan: [adoption plan, D2](../plans/2026-10-26-better-auth-adoption.md)
@@ -71,6 +82,10 @@ Phase D, developer experience and structure.
   idea: [identity as a framework](../ideas/2026-10-26-identity-as-a-framework.md)
 - [ ] Decide where cross-kit docs and the extraction ledger live (the platform queue in `identity-service`, or elsewhere) and move the kit strategy there  #identity  P3
   idea: [kit strategy](../ideas/2026-10-26-kit-strategy.md)
+
+Performance.
+
+- [ ] Benchmark `identitygin` against a plain `net/http` handler set over the same use cases: (1) handler-level with `httptest` and stubbed ports to isolate framework overhead (`b.ReportAllocs`), (2) end to end with real Postgres, Valkey and argon2/bcrypt on `POST /login` and token refresh; write the numbers up as a review and use them to decide whether an `identityhttp` adapter is worth building  #identity  P3
 
 Phase E, when a consumer asks (listed here while it is wanted but unscheduled).
 

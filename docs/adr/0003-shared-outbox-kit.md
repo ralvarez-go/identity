@@ -40,20 +40,23 @@ Two different things are called "outbox" here, and they should stay two:
   adapter, an in-memory adapter and a conformance suite. Consumers may implement the port on
   their own tables.
 - **C. An external Postgres job queue (for example River)** — less code to own, but its own
-  schema and runtime model, and it covers the queue and not the ordered relay. Not evaluated
-  here; it must be compared before this ADR is accepted.
+  schema and runtime model, and it covers the queue and not the ordered relay. Relevant only
+  to the Queue half, which this ADR defers (see Decision 1); compare it when the Queue is
+  extracted, not before accepting the Relay.
 - **D. Put it in `natskit`** — wrong layer: the broker only distributes, the database is the
   authority.
 
 ## Decision
 
-Choose **B**, pending the comparison with C.
+Choose **B**, starting with the Relay only.
 
-1. A new module `outbox`, named like `ratelimit` and `tick`, with two ports, `Queue` and
-   `Relay`, in a root package that has no third-party imports.
-2. `Queue` is the notifier's `Outbox` without delivery vocabulary: claim, acquire (with lease
-   token), finish, reschedule, defer, prune. Backoff with jitter and the permanent-failure
-   flag (`IsPermanent()`) move with it.
+1. A new module `outbox`, named like `ratelimit` and `tick`, in a root package that has no
+   third-party imports. It ships the `Relay` port first. The `Queue` port is specified below
+   but extracted later: it has one consumer today (the notifier), and identity needs only the
+   Relay. The kit rule is to extend a kit when a second consumer imports it.
+2. `Queue` (deferred) is the notifier's `Outbox` without delivery vocabulary: claim, acquire
+   (with lease token), finish, reschedule, defer, prune. Backoff with jitter and the
+   permanent-failure flag (`IsPermanent()`) move with it. Compare River before extracting it.
 3. `Relay` is `event_outbox`: append **in the caller's transaction**, read unpublished rows in
    order per aggregate, mark published, count publish tries, purge. Delivery is at least once;
    subscribers dedupe on the event id, as the notifier's events already require.
@@ -72,11 +75,14 @@ Choose **B**, pending the comparison with C.
 
 - One tested implementation of leases, ordering and backoff instead of four.
 - `identity` events need a way to append in the same transaction as the use case's writes.
-  Its use cases span several stores today; whether `pgkit` already offers a transaction
-  helper was not checked, and the answer decides how much plumbing this needs.
+  `pgkit.RunInTx(ctx, Beginner, func(pgx.Tx) error)` exists, but a root use case spans several
+  stores and the root imports no driver, so the open question is a transaction port that
+  carries the transaction without exposing `pgx.Tx`. The same applies to `Relay.Append`, whose
+  package has no third-party imports. That port is plan item A6 and needs its own ADR before
+  this one is accepted.
 - The notifier's `Outbox` carries delivery concerns (`SentSince` rate limits, paused
   applications). Those stay in the notifier and wrap the generic queue; separating them is
   the main design risk of the extraction.
 - One more module to version. Keep the surface small: nothing that only the notifier uses
   goes into the kit.
-- Revisit if the comparison with an external queue shows it covers both ports.
+- Revisit if an external queue is shown to cover the Relay too; it does not today.
