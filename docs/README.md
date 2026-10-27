@@ -39,6 +39,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 |---|---|---|
 | 2026-10-27 | [The options constructor: New takes Deps and options](changes/2026-10-27-options-constructor.md) | done |
 | 2026-10-27 | [The accounts table and the sign-in-methods view](changes/2026-10-27-accounts-table.md) | done |
+| 2026-10-27 | [Session freshness: auth_time and RequireFresh](changes/2026-10-27-session-freshness.md) | done |
 
 ## designs/
 

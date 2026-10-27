@@ -13,6 +13,7 @@ to [Semantic Versioning](https://semver.org/).
 - `identitytest`: `NewTestService` wires the in-memory adapters into a ready-to-use `*identity.Service`, and `CreateUser`/`LoginAs` cover the two shortcuts a consumer's test usually needs, with a recording `Mailer`. Production packages must not import it (`internal/archtest`).
 - `accounts` (migration 027): `auth.AccountStore`, with Postgres and in-memory adapters and conformance cases, for the federated identities ADR 0002 describes. Every operation is scoped to the pool on the context.
 - `identity.Service.SignInMethods` reports whether a user has a password, how many passkeys are registered and which providers are linked. `identity.Deps.Accounts` wires the optional account store; without it the view covers password and passkeys.
+- Access tokens carry the standard `auth_time` claim and a refresh carries the login time forward, so `auth.RequireFresh(claims, maxAge)` can measure session freshness. `identity.Service.DisableTOTPFresh` and `DeleteAccountFresh` authorize with the claims instead of a password and return `auth.ErrStaleSession` beyond `identity.Config.FreshSessionAge` (default 15 minutes, negative disables).
 
 ### Changed
 
@@ -21,6 +22,7 @@ to [Semantic Versioning](https://semver.org/).
 ### Deprecated
 
 - `identity.NewFromDeps(deps)` in favor of `identity.New(deps)`, which takes the same value and also accepts options.
+- `identity.Service.DisableTOTP` and `identity.Service.DeleteAccount` in favor of `DisableTOTPFresh` and `DeleteAccountFresh`, which authorize with a fresh session instead of re-asking the password.
 
 ## [2.14.0] - 2026-10-23
 

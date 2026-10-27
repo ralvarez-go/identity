@@ -51,8 +51,10 @@ today; phase E is gated on a named consumer.
    seam hooks will register through. Breaking, see
    [the change record](../changes/2026-10-27-options-constructor.md).
 5. **Session freshness** — `RequireFresh(claims, maxAge)`, replacing password re-entry for
-   TOTP disable and account deletion. Needs an `auth_time` claim, which no token carries today;
-   add it before phase B so every login method (password, passkey, OAuth, magic link) sets it.
+   TOTP disable and account deletion. Landed 2026-10-27: access tokens carry the standard
+   `auth_time` claim, a refresh carries the session's login time forward instead of stamping a
+   new one, and `DisableTOTPFresh`/`DeleteAccountFresh` authorize with it. `Config.FreshSessionAge`
+   defaults to 15 minutes (negative disables). The password-taking variants are deprecated.
 6. **Transaction port (unit of work)** — new, needs its own ADR. `pgkit.RunInTx` exists, but
    only two stores use it and each inside its own package. A root use case spans several
    stores and the root imports no adapter or driver (`internal/archtest`), so "write the state
@@ -172,7 +174,7 @@ Reordered on 2026-10-27; item numbers are unchanged so the backlog links still h
    D4, `govulncheck` and `goleak` from the backlog, and the C4 audit as a review. D1 landed on
    2026-10-27; the conformance half of D4 landed with it, for `user`, `auth`, `pat` and
    `tenancy`.
-2. **Foundations for B:** A2 and A4 (both landed 2026-10-27), A5, and the
+2. **Foundations for B:** A2, A4 and A5 (all landed 2026-10-27), and the
    `SecretBox`/`CeremonySigningKey` part of C8.
 3. **Hooks and, if wanted, events:** A3a; then the A6 ADR, A1 and A3b.
 4. **B, each flow with its limit:** the C3 mechanism, then B1 and B3, then B2.

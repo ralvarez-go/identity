@@ -503,7 +503,9 @@ ports listed in §4: `AccessTokenStore`, `RefreshTokenStore`, `OTTStore`,
 - `GenerateTOTP` — generates a TOTP key + 10 backup codes. Secret stored (not enabled)
   until confirmed with a valid code. Backup codes stored as SHA-256 hashes.
 - `EnableTOTP(code)` — validates the first code, activates 2FA.
-- `DisableTOTP(password)` — requires password re-confirmation, clears secret + codes.
+- `DisableTOTPFresh(claims)` — authorizes with a fresh session (`auth_time` within
+  `Config.FreshSessionAge`) and clears secret + codes; `DisableTOTP(password)` is the
+  deprecated password-taking form.
 - Login with TOTP enabled → issues a short-lived `PreAuthToken` stored in `PreAuthStore`
   (Valkey/Redis) → user submits TOTP code or backup code via `CompleteTwoFA` →
   `PreAuthToken` consumed, real token pair issued.
@@ -592,13 +594,15 @@ rules live in the domains; `app/` only sequences them.
     address + `ConfirmEmailChange` + revoke all sessions.
   - `SuspendAccount` / `ReactivateAccount` → status change (`user`) + `LogoutAll`
     on suspend.
-  - `DeleteAccount` → verify intent + soft delete + PII scrub (`user`) + `LogoutAll`.
+  - `DeleteAccountFresh(claims)` → verify session freshness + soft delete + PII scrub
+    (`user`) + `LogoutAll`; `DeleteAccount(password)` is the deprecated password-taking form.
 
   `totp.go`
   - `GenerateTOTP` → reject if already enabled + generate TOTP key + generate 10
     backup codes + store hashes (`BackupCodeStore`) + store secret (`user`).
   - `EnableTOTP(code)` → validate first TOTP code → activate.
-  - `DisableTOTP(password)` → verify password + delete backup codes + clear secret.
+  - `DisableTOTPFresh(claims)` → verify session freshness + delete backup codes + clear
+    secret (`DisableTOTP(password)` is deprecated).
   - `GetTwoFAStatus` → return user's current 2FA state.
 
   `rbac.go`
@@ -875,8 +879,9 @@ duplication across apps — with **zero** distributed-systems and **zero** proto
      `GetUserPermissions`.
    - `recovery.go`: `RequestPasswordReset`, `ResetPassword`.
    - `account.go`: `ChangePassword`, `ChangeEmail`, `SuspendAccount`,
-     `ReactivateAccount`, `DeleteAccount`.
-   - `totp.go`: `GenerateTOTP`, `EnableTOTP`, `DisableTOTP`, `GetTwoFAStatus`.
+     `ReactivateAccount`, `DeleteAccount`, `DeleteAccountFresh`.
+   - `totp.go`: `GenerateTOTP`, `EnableTOTP`, `DisableTOTP`, `DisableTOTPFresh`,
+     `GetTwoFAStatus`.
    - `rbac.go`: full role/permission management surface.
    - `admin.go`: `EnsureAdmin`.
    - Write the `userLookupFrom` ACL in `internal/`.
@@ -916,8 +921,9 @@ Optional later phases (only when a concrete reason appears):
    rotation uses `RotateRefresh`; a reused token (`ErrTokenReuse`) triggers full
    revocation via `RotatedFromID` lineage.
 7. TOTP secrets and backup code hashes are stored; raw backup codes are shown exactly
-   once and never persisted. `DisableTOTP` requires password confirmation and deletes
-   all stored TOTP state atomically.
+   once and never persisted. `DisableTOTPFresh` requires a fresh session (`auth_time`
+   within `Config.FreshSessionAge`) and deletes all stored TOTP state atomically; the
+   password-taking `DisableTOTP` is deprecated.
 8. Pre-auth tokens (2FA pending) live in a fast cache (`PreAuthStore`), not Postgres.
    They are short-lived and consumed exactly once by `CompleteTwoFA`.
 9. Permission resolution goes through `PermCachePort` first; cache is invalidated

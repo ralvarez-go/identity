@@ -591,6 +591,12 @@ All off by default, so zero-value config behaves as before.
 - `SuspendAccount`, `DeleteAccount` and `AdminDeleteUser` revoke credentials
   first and write the status second, so a failed revocation is retryable;
   suspending a suspended account is idempotent.
+- `DisableTOTPFresh` and `DeleteAccountFresh` authorize with the access token's
+  `auth_time` instead of re-asking the password: validate the token, pass its
+  claims, and handle `auth.ErrStaleSession` by asking the user to sign in again.
+  `identity.Config.FreshSessionAge` (default 15 minutes, negative disables) sets
+  the limit. The password-taking `DisableTOTP` and `DeleteAccount` are
+  deprecated. `auth_time` is carried across refresh rotations.
 - Password change/reset, email-change request/confirm, resend-verification and
   verify-email invalidate earlier unused one-time tokens (best-effort, needs
   an OTT store that supports revocation).
