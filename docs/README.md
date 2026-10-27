@@ -24,7 +24,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | Date | Doc | Status |
 |---|---|---|
 | 2026-10-26 | [Optional features are modules: their own slice, ports and migrations](adr/0001-feature-modules-own-slice-ports-and-migrations.md) | proposed |
-| 2026-10-26 | [An `accounts` table for federated sign-in; password and TOTP stay on `users`](adr/0002-accounts-table-for-federated-sign-in.md) | proposed |
+| 2026-10-26 | [An `accounts` table for federated sign-in; password and TOTP stay on `users`](adr/0002-accounts-table-for-federated-sign-in.md) | accepted |
 | 2026-10-26 | [One outbox kit for jobs and events, port first](adr/0003-shared-outbox-kit.md) | proposed |
 
 ## archive/
@@ -38,6 +38,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | Date | Doc | Status |
 |---|---|---|
 | 2026-10-27 | [The options constructor: New takes Deps and options](changes/2026-10-27-options-constructor.md) | done |
+| 2026-10-27 | [The accounts table and the sign-in-methods view](changes/2026-10-27-accounts-table.md) | done |
 
 ## designs/
 

@@ -6,14 +6,12 @@ Phase letters (A to E) refer to the plan.
 
 ## Doing
 
-Nothing in progress; D1 and A4 closed on 2026-10-27 (see [done/2026-10.md](done/2026-10.md)).
+Nothing in progress; D1, A2 and A4 closed on 2026-10-27 (see [done/2026-10.md](done/2026-10.md)).
 
 ## Next
 
 Sequence in the [adoption plan](../plans/2026-10-26-better-auth-adoption.md): cheap and unblocking first, then the foundations for phase B.
 
-- [ ] Add the core `accounts` table (migration 027), `auth.AccountStore`, its Postgres adapter and the sign-in-methods view  #identity  P1
-  adr: [ADR 0002](../adr/0002-accounts-table-for-federated-sign-in.md)
 - [ ] Add session freshness: `RequireFresh(claims, maxAge)`, and use it for TOTP disable and account deletion instead of re-asking the password; needs an `auth_time` claim that no token carries yet  #identity  P2
   plan: [adoption plan, A5](../plans/2026-10-26-better-auth-adoption.md)
 

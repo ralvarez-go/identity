@@ -33,8 +33,10 @@ today; phase E is gated on a named consumer.
    module. The job `Queue` half stays in the notifier until a second consumer needs it: identity
    does not, and an external queue such as River would not cover the Relay anyway. Blocks A3b.
 2. **`accounts` table** ([ADR 0002](../adr/0002-accounts-table-for-federated-sign-in.md)) —
-   migration 027, `auth.AccountStore`, sign-in-methods view. Blocks phase B. ADR 0002 has no
-   open question and can be accepted now.
+   migration 027, `auth.AccountStore`, sign-in-methods view. Blocks phase B. Landed 2026-10-27;
+   ADR 0002 is accepted. The port, its Postgres and memory adapters, the conformance cases and
+   the optional `Deps.Accounts` wiring for the view are in. Linking policy and the OAuth flows
+   stay in B1 and B2.
 3. **Hooks and events**, in two steps:
    - **A3a, in-process hooks** — typed before/after hooks on use cases (Register, Login,
      ResetPassword, DeleteAccount). No new infrastructure. Needs A4, because hooks are registered
@@ -170,7 +172,7 @@ Reordered on 2026-10-27; item numbers are unchanged so the backlog links still h
    D4, `govulncheck` and `goleak` from the backlog, and the C4 audit as a review. D1 landed on
    2026-10-27; the conformance half of D4 landed with it, for `user`, `auth`, `pat` and
    `tenancy`.
-2. **Foundations for B:** A2, A4 (landed 2026-10-27), A5, and the
+2. **Foundations for B:** A2 and A4 (both landed 2026-10-27), A5, and the
    `SecretBox`/`CeremonySigningKey` part of C8.
 3. **Hooks and, if wanted, events:** A3a; then the A6 ADR, A1 and A3b.
 4. **B, each flow with its limit:** the C3 mechanism, then B1 and B3, then B2.

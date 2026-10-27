@@ -11,6 +11,8 @@ to [Semantic Versioning](https://semver.org/).
 - In-memory adapters for the whole auth store surface (`auth/memory`), the user store (`user/memory`), personal access tokens (`pat/memory`) and tenancy (`tenancy/memory`), plus an in-memory `auth.AttemptLimiter`, so a consumer can run identity without Postgres, Valkey or a cache. Each mirrors its Postgres adapter, including the soft-delete, scoping and guarded-write rules.
 - Shared conformance suites (`user/storetest`, `auth/storetest`, `pat/storetest`, `tenancy/storetest`) that both the in-memory and the Postgres adapters run, so the double a consumer tests against cannot drift from the store it deploys.
 - `identitytest`: `NewTestService` wires the in-memory adapters into a ready-to-use `*identity.Service`, and `CreateUser`/`LoginAs` cover the two shortcuts a consumer's test usually needs, with a recording `Mailer`. Production packages must not import it (`internal/archtest`).
+- `accounts` (migration 027): `auth.AccountStore`, with Postgres and in-memory adapters and conformance cases, for the federated identities ADR 0002 describes. Every operation is scoped to the pool on the context.
+- `identity.Service.SignInMethods` reports whether a user has a password, how many passkeys are registered and which providers are linked. `identity.Deps.Accounts` wires the optional account store; without it the view covers password and passkeys.
 
 ### Changed
 
