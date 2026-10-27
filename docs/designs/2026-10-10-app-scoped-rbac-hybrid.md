@@ -7,7 +7,10 @@ related: [reviews/2026-10-10-contract-first-vs-in-process.md, designs/2026-10-10
 
 # App-scoped identity: hybrid RBAC across apps (2026-10-10)
 
-Status: **design / proposal** — nothing in this document is implemented yet.
+Status: **design, partly implemented.** Migration 023, the `tenancy` slice (pools,
+applications, memberships) and application-scoped role and permission operations exist.
+The OIDC provider (P4) does not. The phases below have not been checked one by one against
+the code, so the document stays `draft` until they are.
 
 Scope: how `identity` can be reused by several first-party applications
 (finance-platform, repuestos-edge-insiders, …) under **one login**, while keeping
@@ -114,7 +117,7 @@ Consequences:
 
 ---
 
-## 5. Schema changes (`019_scope_rbac_to_applications.sql`)
+## 5. Schema changes (`023_scope_rbac_to_applications.sql`)
 
 Follows the conventions already in this repo: `uuid` PKs with `DEFAULT uuidv7()`
 (migration 006 / 015), `timestamptz`, soft-delete via partial unique indexes,

@@ -2,7 +2,9 @@
 
 A reusable Go module owning a single bounded context: who a user is and how they prove it. User
 accounts, authentication, sessions, TOTP/2FA, WebAuthn and RBAC. The gin adapter lives in
-`identitygin`. Consumers: finance, ralvagym.
+`identitygin`, the remote client in `identityclient`. Consumers (by `go.mod`): finance-platform,
+ralvagym, repuestos-edge-insiders, identity-service and notifier-service, plus the two `-bus`
+modules of finance and ralvagym.
 
 ## Commands
 
@@ -19,9 +21,11 @@ public API and the use-case layer.
 
 - `.` (`package identity`) — the use cases that sequence across slices (`identity.New`,
   `*identity.Service`, `identity.Config`); `doc.go` is the package overview
-- `user/`, `auth/`, `pat/` — vertical slices: model, ports and use cases in the root package,
-  adapters as sibling packages named for the technology (`auth/{postgres,valkey,jwt,password,
-  totp,webauthn}`, `user/postgres`, `pat/postgres`; generated sqlc code under `db/`)
+- `user/`, `auth/`, `pat/`, `tenancy/`, `serviceaccount/` — vertical slices: model, ports and use
+  cases in the root package, adapters as sibling packages named for the technology (`auth/{postgres,
+  valkey,jwt,password,totp,webauthn}`, `user/postgres`, `pat/postgres`, `tenancy/postgres`,
+  `serviceaccount/postgres`; generated sqlc code under `db/`)
+- `scope/` — the pool and application a call acts in, carried on the context; not a slice
 - `tokenhash/` — the stored digest of a bearer secret, imported by `auth`, `pat` and consumers
 - `migrate/` and `migrations/` — goose migrations; `sqlc.yaml` + `generate.go` for generated code;
   `cmd/gen` is the generator; `internal/testhelper` is test-only

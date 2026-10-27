@@ -1,14 +1,16 @@
 // Package identity is the application-service (use-case) layer of the identity
 // module: who a user is and how they prove it. It sequences across the user,
-// auth and pat contexts and email to fulfill whole flows (Register, Login,
-// ResetPassword, ...) without embedding business rules, which live in the
-// context packages.
+// auth, pat, tenancy and serviceaccount contexts and email to fulfill whole
+// flows (Register, Login, ResetPassword, ...) without embedding business
+// rules, which live in the context packages.
 //
 // A consuming service creates one *Service per process with New (or
 // NewFromDeps) and calls its coarse methods from its transport handlers.
 //
-// The module's layout is feature-first: user, auth and pat each own their
-// model, ports and use cases, with adapters as sibling packages named for the
-// technology (auth/postgres, auth/valkey, auth/jwt, ...). tokenhash derives the
-// stored digest of a bearer secret, and migrate applies the schema.
+// The module's layout is feature-first: user, auth, pat, tenancy and
+// serviceaccount each own their model, ports and use cases, with adapters as
+// sibling packages named for the technology (auth/postgres, auth/valkey,
+// auth/jwt, ...). scope carries the pool and application a call acts in on the
+// context. tokenhash derives the stored digest of a bearer secret, and migrate
+// applies the schema.
 package identity
