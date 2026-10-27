@@ -1,0 +1,399 @@
+// Package storetest is the behavioral suite every user store must pass. The
+// in-memory and Postgres adapters run it, so the double that consumers test
+// against cannot drift from the store they deploy. A third-party adapter can
+// run it too.
+package storetest
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+	"uuid"
+
+	"github.com/ralvarezdev/identity/v2/scope"
+	"github.com/ralvarezdev/identity/v2/user"
+)
+
+// listed and searchLimit size the paging and search cases.
+const (
+	listed      = 5
+	pageSize    = 2
+	searchLimit = 10
+)
+
+// ctx is the unscoped context: it acts in the default pool.
+var ctx = context.Background()
+
+// Store is the full surface the suite exercises.
+type Store interface {
+	user.Store
+	user.FieldUpdater
+	user.DeleteFieldUpdater
+}
+
+// Harness is one isolated store for one test. A write that violates a
+// constraint can abort the transaction a Postgres harness runs in, so a test
+// makes such a write its last step.
+type Harness struct {
+	// Store starts empty as far as the test can see.
+	Store Store
+	// NewPool creates a user pool and returns its id, for the tests that need
+	// an email namespace of their own.
+	NewPool func() string
+}
+
+// Run executes the suite. newHarness is called once per test and must return
+// an isolated store: a fresh instance, or one inside a rolled-back
+// transaction.
+func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
+	t.Helper()
+
+	cases := []struct {
+		fn   func(t *testing.T, h Harness)
+		name string
+	}{
+		{saveAndFind, "SaveAndFind"},
+		{emailUniquePerPool, "EmailUniquePerPool"},
+		{deletedUsersAreInvisible, "DeletedUsersAreInvisible"},
+		{updateRoundTrip, "UpdateRoundTrip"},
+		{findByIDs, "FindByIDs"},
+		{listUsersPages, "ListUsersPages"},
+		{searchByEmail, "SearchByEmail"},
+		{passwordSwap, "PasswordSwap"},
+		{statusGuard, "StatusGuard"},
+		{pendingEmail, "PendingEmail"},
+		{totpFlow, "TOTPFlow"},
+		{setDeletedScrubs, "SetDeletedScrubs"},
+		{missingUser, "MissingUser"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			c.fn(t, newHarness(t))
+		})
+	}
+}
+
+func now() time.Time { return time.Now().UTC().Truncate(time.Microsecond) }
+
+func newUser(t *testing.T, email string, createdAt time.Time) user.User {
+	t.Helper()
+	e, err := user.NewEmail(email)
+	if err != nil {
+		t.Fatalf("email %q: %v", email, err)
+	}
+
+	return user.User{
+		ID: uuid.New().String(), Email: e, Name: "Test", PasswordHash: "hash",
+		Status: user.StatusActive, CreatedAt: createdAt, UpdatedAt: createdAt,
+	}
+}
+
+func mustSave(t *testing.T, h Harness, c context.Context, u user.User) { //nolint:revive // c is the scoped context
+	t.Helper()
+	if err := h.Store.Save(c, u); err != nil {
+		t.Fatalf("save %s: %v", u.Email, err)
+	}
+}
+
+func wantErr(t *testing.T, op string, got, want error) {
+	t.Helper()
+	if !errors.Is(got, want) {
+		t.Fatalf("%s = %v, want %v", op, got, want)
+	}
+}
+
+func saveAndFind(t *testing.T, h Harness) {
+	t.Helper()
+	u := newUser(t, uuid.New().String()+"@example.com", now())
+	mustSave(t, h, ctx, u)
+
+	byID, err := h.Store.FindByID(ctx, u.ID)
+	if err != nil {
+		t.Fatalf("FindByID: %v", err)
+	}
+	if byID.Email != u.Email || byID.Name != u.Name || byID.PasswordHash != u.PasswordHash ||
+		byID.Status != u.Status || !byID.CreatedAt.Equal(u.CreatedAt) {
+		t.Errorf("FindByID = %+v, want the saved fields of %+v", byID, u)
+	}
+	if byID.PendingEmail != nil || byID.DeletedAt != nil || byID.TOTPEnabled || byID.TOTPSecret != "" {
+		t.Errorf("a fresh user has nullable or TOTP state: %+v", byID)
+	}
+	byEmail, err := h.Store.FindByEmail(ctx, u.Email.String())
+	if err != nil || byEmail.ID != u.ID {
+		t.Errorf("FindByEmail = %+v, %v; want user %s", byEmail, err, u.ID)
+	}
+	_, err = h.Store.FindByID(ctx, uuid.New().String())
+	wantErr(t, "FindByID unknown", err, user.ErrNotFound)
+	_, err = h.Store.FindByEmail(ctx, "nobody-"+uuid.New().String()+"@example.com")
+	wantErr(t, "FindByEmail unknown", err, user.ErrNotFound)
+}
+
+func emailUniquePerPool(t *testing.T, h Harness) {
+	t.Helper()
+	email := uuid.New().String() + "@example.com"
+	a := newUser(t, email, now())
+	mustSave(t, h, ctx, a)
+
+	other := scope.WithPool(ctx, h.NewPool())
+	b := newUser(t, email, now())
+	mustSave(t, h, other, b)
+
+	got, err := h.Store.FindByEmail(other, email)
+	if err != nil || got.ID != b.ID {
+		t.Errorf("FindByEmail in the other pool = %+v, %v; want %s", got, err, b.ID)
+	}
+	got, err = h.Store.FindByEmail(ctx, email)
+	if err != nil || got.ID != a.ID {
+		t.Errorf("FindByEmail in the default pool = %+v, %v; want %s", got, err, a.ID)
+	}
+
+	// Last step: a constraint violation aborts a Postgres transaction.
+	wantErr(t, "Save duplicate email", h.Store.Save(ctx, newUser(t, email, now())), user.ErrEmailTaken)
+}
+
+func deletedUsersAreInvisible(t *testing.T, h Harness) {
+	t.Helper()
+	email := uuid.New().String() + "@example.com"
+	u := newUser(t, email, now())
+	mustSave(t, h, ctx, u)
+
+	at := now()
+	u.Status, u.DeletedAt, u.UpdatedAt = user.StatusDeleted, &at, at
+	if err := h.Store.Update(ctx, u); err != nil {
+		t.Fatalf("Update to deleted: %v", err)
+	}
+	_, err := h.Store.FindByID(ctx, u.ID)
+	wantErr(t, "FindByID deleted", err, user.ErrNotFound)
+	_, err = h.Store.FindByEmail(ctx, email)
+	wantErr(t, "FindByEmail deleted", err, user.ErrNotFound)
+
+	// The address is free again.
+	mustSave(t, h, ctx, newUser(t, email, now()))
+}
+
+func updateRoundTrip(t *testing.T, h Harness) {
+	t.Helper()
+	u := newUser(t, uuid.New().String()+"@example.com", now())
+	mustSave(t, h, ctx, u)
+
+	pending := "new-" + u.Email.String()
+	u.PendingEmail = &pending
+	u.Name, u.TOTPSecret, u.TOTPEnabled = "Renamed", "secret", true
+	u.UpdatedAt = now()
+	if err := h.Store.Update(ctx, u); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	got, err := h.Store.FindByID(ctx, u.ID)
+	if err != nil {
+		t.Fatalf("FindByID: %v", err)
+	}
+	if got.PendingEmail == nil || *got.PendingEmail != pending || got.Name != "Renamed" ||
+		got.TOTPSecret != "secret" || !got.TOTPEnabled {
+		t.Errorf("after Update = %+v", got)
+	}
+
+	u.PendingEmail = nil
+	if err := h.Store.Update(ctx, u); err != nil {
+		t.Fatalf("Update clearing pending: %v", err)
+	}
+	if got, _ = h.Store.FindByID(ctx, u.ID); got.PendingEmail != nil {
+		t.Errorf("PendingEmail = %q, want nil", *got.PendingEmail)
+	}
+
+	taken := newUser(t, uuid.New().String()+"@example.com", now())
+	mustSave(t, h, ctx, taken)
+	u.Email = taken.Email
+	wantErr(t, "Update onto a taken email", h.Store.Update(ctx, u), user.ErrEmailTaken)
+}
+
+func findByIDs(t *testing.T, h Harness) {
+	t.Helper()
+	a := newUser(t, uuid.New().String()+"@example.com", now())
+	b := newUser(t, uuid.New().String()+"@example.com", now())
+	mustSave(t, h, ctx, a)
+	mustSave(t, h, ctx, b)
+
+	got, err := h.Store.FindByIDs(ctx, []string{a.ID, b.ID, uuid.New().String()})
+	if err != nil || len(got) != 2 {
+		t.Fatalf("FindByIDs = %d users, %v; want 2", len(got), err)
+	}
+	got, err = h.Store.FindByIDs(ctx, nil)
+	if err != nil || len(got) != 0 {
+		t.Errorf("FindByIDs(nil) = %d users, %v; want none", len(got), err)
+	}
+}
+
+func listUsersPages(t *testing.T, h Harness) {
+	t.Helper()
+	c := scope.WithPool(ctx, h.NewPool())
+	base := now().Add(-time.Hour)
+	all := make([]user.User, 0, listed)
+	for i := range listed {
+		u := newUser(t, uuid.New().String()+"@example.com", base.Add(time.Duration(i)*time.Second))
+		mustSave(t, h, c, u)
+		all = append(all, u)
+	}
+
+	if n, err := h.Store.CountUsers(c); err != nil || n != listed {
+		t.Fatalf("CountUsers = %d, %v; want %d", n, err, listed)
+	}
+	if n, _ := h.Store.CountUsers(scope.WithPool(ctx, h.NewPool())); n != 0 {
+		t.Errorf("CountUsers in an empty pool = %d, want 0", n)
+	}
+
+	var seen []string
+	var cur user.Cursor
+	for range 3 {
+		page, err := h.Store.ListUsers(c, pageSize, cur)
+		if err != nil {
+			t.Fatalf("ListUsers: %v", err)
+		}
+		for _, u := range page {
+			seen = append(seen, u.ID)
+		}
+		if len(page) < pageSize {
+			break
+		}
+		last := page[len(page)-1]
+		cur = user.Cursor{CreatedAt: last.CreatedAt, ID: last.ID}
+	}
+	if len(seen) != listed {
+		t.Fatalf("paging saw %d users, want %d", len(seen), listed)
+	}
+	for i, id := range seen { // newest first
+		if want := all[len(all)-1-i].ID; id != want {
+			t.Errorf("position %d = %s, want %s", i, id, want)
+		}
+	}
+}
+
+func searchByEmail(t *testing.T, h Harness) {
+	t.Helper()
+	c := scope.WithPool(ctx, h.NewPool())
+	for _, e := range []string{"alice@example.com", "Alicia@example.com", "bob@example.com", "al_ice@example.com"} {
+		mustSave(t, h, c, newUser(t, e, now()))
+	}
+
+	got, err := h.Store.SearchByEmail(c, "ali", searchLimit)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("SearchByEmail(ali) = %d, %v; want 2 (case-insensitive prefix)", len(got), err)
+	}
+	if got, _ = h.Store.SearchByEmail(c, "al_", searchLimit); len(got) != 1 {
+		t.Errorf("SearchByEmail(al_) = %d, want 1: _ is not a wildcard", len(got))
+	}
+	if got, _ = h.Store.SearchByEmail(c, "", 3); len(got) != 3 {
+		t.Errorf("SearchByEmail limit = %d, want 3", len(got))
+	}
+}
+
+func passwordSwap(t *testing.T, h Harness) {
+	t.Helper()
+	u := newUser(t, uuid.New().String()+"@example.com", now())
+	mustSave(t, h, ctx, u)
+
+	if err := h.Store.SwapPasswordHash(ctx, u.ID, "hash", "rehash", now()); err != nil {
+		t.Fatalf("SwapPasswordHash: %v", err)
+	}
+	wantErr(t, "stale swap", h.Store.SwapPasswordHash(ctx, u.ID, "hash", "other", now()), user.ErrStateConflict)
+	if err := h.Store.SetPasswordHash(ctx, u.ID, "final", now()); err != nil {
+		t.Fatalf("SetPasswordHash: %v", err)
+	}
+	if got, _ := h.Store.FindByID(ctx, u.ID); got.PasswordHash != "final" {
+		t.Errorf("PasswordHash = %q, want final", got.PasswordHash)
+	}
+	wantErr(t, "SetPasswordHash unknown",
+		h.Store.SetPasswordHash(ctx, uuid.New().String(), "x", now()), user.ErrNotFound)
+}
+
+func statusGuard(t *testing.T, h Harness) {
+	t.Helper()
+	u := newUser(t, uuid.New().String()+"@example.com", now())
+	mustSave(t, h, ctx, u)
+
+	if err := h.Store.SetStatus(ctx, u.ID, user.StatusActive, user.StatusSuspended, now()); err != nil {
+		t.Fatalf("SetStatus: %v", err)
+	}
+	wantErr(t, "SetStatus from a stale status",
+		h.Store.SetStatus(ctx, u.ID, user.StatusActive, user.StatusDeleted, now()), user.ErrStateConflict)
+	if got, _ := h.Store.FindByID(ctx, u.ID); got.Status != user.StatusSuspended {
+		t.Errorf("Status = %s, want suspended", got.Status)
+	}
+}
+
+func pendingEmail(t *testing.T, h Harness) {
+	t.Helper()
+	u := newUser(t, uuid.New().String()+"@example.com", now())
+	mustSave(t, h, ctx, u)
+	wantErr(t, "Confirm with nothing pending", h.Store.ConfirmPendingEmail(ctx, u.ID, now()), user.ErrStateConflict)
+
+	next := uuid.New().String() + "@example.com"
+	if err := h.Store.SetPendingEmail(ctx, u.ID, next, now()); err != nil {
+		t.Fatalf("SetPendingEmail: %v", err)
+	}
+	if err := h.Store.ConfirmPendingEmail(ctx, u.ID, now()); err != nil {
+		t.Fatalf("ConfirmPendingEmail: %v", err)
+	}
+	got, _ := h.Store.FindByID(ctx, u.ID)
+	if got.Email.String() != next || got.PendingEmail != nil {
+		t.Errorf("after confirm: email %q pending %v, want %q and nil", got.Email, got.PendingEmail, next)
+	}
+
+	// Another user takes the address while the change is pending.
+	v := newUser(t, uuid.New().String()+"@example.com", now())
+	mustSave(t, h, ctx, v)
+	if err := h.Store.SetPendingEmail(ctx, u.ID, v.Email.String(), now()); err != nil {
+		t.Fatalf("SetPendingEmail: %v", err)
+	}
+	wantErr(t, "Confirm onto a taken address", h.Store.ConfirmPendingEmail(ctx, u.ID, now()), user.ErrEmailTaken)
+}
+
+func totpFlow(t *testing.T, h Harness) {
+	t.Helper()
+	u := newUser(t, uuid.New().String()+"@example.com", now())
+	mustSave(t, h, ctx, u)
+
+	wantErr(t, "Enable without a secret", h.Store.EnableTOTP(ctx, u.ID, now()), user.ErrStateConflict)
+	if err := h.Store.SetTOTPSecret(ctx, u.ID, "s1", now()); err != nil {
+		t.Fatalf("SetTOTPSecret: %v", err)
+	}
+	if err := h.Store.EnableTOTP(ctx, u.ID, now()); err != nil {
+		t.Fatalf("EnableTOTP: %v", err)
+	}
+	wantErr(t, "SetTOTPSecret while enabled", h.Store.SetTOTPSecret(ctx, u.ID, "s2", now()), user.ErrStateConflict)
+	if got, _ := h.Store.FindByID(ctx, u.ID); !got.TOTPEnabled || got.TOTPSecret != "s1" {
+		t.Errorf("after enable = %+v", got)
+	}
+	if err := h.Store.ClearTOTP(ctx, u.ID, now()); err != nil {
+		t.Fatalf("ClearTOTP: %v", err)
+	}
+	if got, _ := h.Store.FindByID(ctx, u.ID); got.TOTPEnabled || got.TOTPSecret != "" {
+		t.Errorf("after clear = %+v", got)
+	}
+}
+
+func setDeletedScrubs(t *testing.T, h Harness) {
+	t.Helper()
+	u := newUser(t, uuid.New().String()+"@example.com", now())
+	mustSave(t, h, ctx, u)
+
+	if err := h.Store.SetDeleted(ctx, u.ID, now()); err != nil {
+		t.Fatalf("SetDeleted: %v", err)
+	}
+	_, err := h.Store.FindByID(ctx, u.ID)
+	wantErr(t, "FindByID after SetDeleted", err, user.ErrNotFound)
+	wantErr(t, "second SetDeleted", h.Store.SetDeleted(ctx, u.ID, now()), user.ErrNotFound)
+	mustSave(t, h, ctx, newUser(t, u.Email.String(), now())) // the address is free
+}
+
+func missingUser(t *testing.T, h Harness) {
+	t.Helper()
+	id := uuid.New().String()
+	wantErr(t, "SetName", h.Store.SetName(ctx, id, "x", now()), user.ErrNotFound)
+	wantErr(t, "SetPendingEmail", h.Store.SetPendingEmail(ctx, id, "a@example.com", now()), user.ErrNotFound)
+	wantErr(t, "ClearTOTP", h.Store.ClearTOTP(ctx, id, now()), user.ErrNotFound)
+	wantErr(t, "SetTOTPSecret", h.Store.SetTOTPSecret(ctx, id, "s", now()), user.ErrStateConflict)
+	wantErr(t, "SetStatus",
+		h.Store.SetStatus(ctx, id, user.StatusActive, user.StatusSuspended, now()), user.ErrStateConflict)
+}
