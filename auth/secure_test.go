@@ -3,6 +3,7 @@ package auth
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"strings"
 	"sync"
@@ -417,4 +418,115 @@ func TestServiceImplementsForInterfaces(t *testing.T) {
 	t.Parallel()
 	var _ WebAuthnEnrollerFor = (*Service)(nil)
 	var _ WebAuthnAuthenticatorFor = (*Service)(nil)
+}
+
+func TestCeremony_KeyRotation(t *testing.T) {
+	t.Parallel()
+	k2 := bytes.Repeat([]byte{2}, 32)
+	k3 := bytes.Repeat([]byte{3}, 32)
+
+	// A ceremony signed before the keyring, with the bare legacy key.
+	before := newRig(Config{CeremonySigningKey: testSignKey}, activeUser("u"))
+	regUser(before)
+	_, legacy, err := before.svc.BeginWebAuthnLogin(ctx, "u@x.io")
+	if err != nil || len(legacy.Signature) != ceremonyMACLen {
+		t.Fatalf("legacy signature = %d bytes, %v", len(legacy.Signature), err)
+	}
+
+	// The keyring is added and v2 becomes current; the legacy key stays for
+	// the ceremonies already in flight.
+	r := newRig(Config{
+		CeremonySigningKey:        testSignKey,
+		CeremonySigningKeys:       map[int][]byte{2: k2, 3: k3},
+		CeremonySigningKeyVersion: 2,
+	}, activeUser("u"))
+	regUser(r)
+	if err = r.svc.Validate(); err != nil {
+		t.Fatalf("Validate = %v", err)
+	}
+	if _, err = r.svc.FinishWebAuthnLogin(ctx, legacy, nil, DeviceInfo{}); err != nil {
+		t.Fatalf("a legacy ceremony must verify during rotation: %v", err)
+	}
+	_, fresh, err := r.svc.BeginWebAuthnLogin(ctx, "u@x.io")
+	if err != nil || len(fresh.Signature) != ceremonyVersionLen+ceremonyMACLen {
+		t.Fatalf("fresh signature = %d bytes, %v", len(fresh.Signature), err)
+	}
+	if v := binary.BigEndian.Uint32(fresh.Signature); v != 2 {
+		t.Fatalf("signed with version %d, want 2", v)
+	}
+	if _, err = r.svc.FinishWebAuthnLogin(ctx, fresh, nil, DeviceInfo{}); err != nil {
+		t.Fatalf("fresh ceremony rejected: %v", err)
+	}
+
+	// The current version moves to 3: a v2 ceremony still verifies.
+	next := newRig(Config{
+		CeremonySigningKeys:       map[int][]byte{2: k2, 3: k3},
+		CeremonySigningKeyVersion: 3,
+	}, activeUser("u"))
+	regUser(next)
+	if _, err = next.svc.FinishWebAuthnLogin(ctx, fresh, nil, DeviceInfo{}); err != nil {
+		t.Fatalf("v2 ceremony must verify while v2 is in the keyring: %v", err)
+	}
+	if _, err = next.svc.FinishWebAuthnLogin(ctx, legacy, nil, DeviceInfo{}); !errors.Is(err, ErrCeremonyTampered) {
+		t.Errorf("legacy ceremony without the legacy key: %v, want ErrCeremonyTampered", err)
+	}
+
+	// v2 retired: its ceremonies are rejected, and so is a forged version.
+	retired := newRig(Config{
+		CeremonySigningKeys:       map[int][]byte{3: k3},
+		CeremonySigningKeyVersion: 3,
+	}, activeUser("u"))
+	regUser(retired)
+	forgedVersion := fresh
+	forgedVersion.Signature = bytes.Clone(fresh.Signature)
+	binary.BigEndian.PutUint32(forgedVersion.Signature, 3)
+	flipped := fresh
+	flipped.Signature = bytes.Clone(fresh.Signature)
+	flipped.Signature[len(flipped.Signature)-1] ^= 1
+	truncated := fresh
+	truncated.Signature = fresh.Signature[:len(fresh.Signature)-1]
+	for name, cer := range map[string]LoginCeremony{
+		"retired version": fresh, "forged version": forgedVersion, "flipped": flipped, "truncated": truncated,
+	} {
+		_, err = retired.svc.FinishWebAuthnLogin(ctx, cer, nil, DeviceInfo{})
+		if !errors.Is(err, ErrCeremonyTampered) || !errors.Is(err, ErrWebAuthnVerificationFailed) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	forgedVersion.UserID = "someone-else"
+	if _, err = next.svc.FinishWebAuthnLogin(
+		ctx,
+		forgedVersion,
+		nil,
+		DeviceInfo{},
+	); !errors.Is(
+		err,
+		ErrCeremonyTampered,
+	) {
+		t.Errorf("forged: err = %v", err)
+	}
+}
+
+func TestCeremony_KeyringValidation(t *testing.T) {
+	t.Parallel()
+	good := bytes.Repeat([]byte{2}, 32)
+	for name, cfg := range map[string]struct {
+		want    error
+		keys    map[int][]byte
+		current int
+	}{
+		"current missing": {ErrUnknownKeyVersion, map[int][]byte{2: good}, 3},
+		"current unset":   {ErrUnknownKeyVersion, map[int][]byte{2: good}, 0},
+		"version zero":    {ErrUnknownKeyVersion, map[int][]byte{0: good}, 0},
+		"short key":       {ErrKeyTooShort, map[int][]byte{2: []byte("short")}, 2},
+	} {
+		r := newRig(Config{CeremonySigningKeys: cfg.keys, CeremonySigningKeyVersion: cfg.current}, activeUser("u"))
+		regUser(r)
+		if err := r.svc.Validate(); !errors.Is(err, cfg.want) {
+			t.Errorf("%s: Validate = %v, want %v", name, err, cfg.want)
+		}
+		if _, _, err := r.svc.BeginWebAuthnLogin(ctx, "u@x.io"); !errors.Is(err, cfg.want) {
+			t.Errorf("%s: Begin = %v, want %v", name, err, cfg.want)
+		}
+	}
 }

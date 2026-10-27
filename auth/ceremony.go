@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 )
 
@@ -15,6 +16,16 @@ import (
 const (
 	ceremonyKindRegister = "wa-reg"
 	ceremonyKindLogin    = "wa-login"
+)
+
+// ceremonyVersionLen is the size of the key version a versioned signature
+// starts with. A signature without it is a bare HMAC-SHA256 of
+// ceremonyMACLen bytes, signed with Config.CeremonySigningKey; the two lengths
+// tell them apart, so the version rides in Signature and the ceremony types
+// do not change.
+const (
+	ceremonyVersionLen = 4
+	ceremonyMACLen     = sha256.Size
 )
 
 // WebAuthnEnrollerFor is implemented by *Service. It adds the user-bound
@@ -83,12 +94,41 @@ func (s *Service) checkSigningKey() error {
 	if n := len(s.cfg.CeremonySigningKey); n > 0 && n < MinSecretKeyBytes {
 		return fmt.Errorf("%w: Config.CeremonySigningKey", ErrKeyTooShort)
 	}
+	for version, key := range s.cfg.CeremonySigningKeys {
+		if version < 1 {
+			return fmt.Errorf("%w: Config.CeremonySigningKeys version %d", ErrUnknownKeyVersion, version)
+		}
+		if len(key) < MinSecretKeyBytes {
+			return fmt.Errorf("%w: Config.CeremonySigningKeys version %d", ErrKeyTooShort, version)
+		}
+	}
+	if len(s.cfg.CeremonySigningKeys) > 0 {
+		if _, ok := s.cfg.CeremonySigningKeys[s.cfg.CeremonySigningKeyVersion]; !ok {
+			return fmt.Errorf(
+				"%w: Config.CeremonySigningKeyVersion %d",
+				ErrUnknownKeyVersion,
+				s.cfg.CeremonySigningKeyVersion,
+			)
+		}
+	}
 	return nil
 }
 
 // ceremonySigningActive reports whether caller-held ceremonies are signed.
 func (s *Service) ceremonySigningActive() bool {
-	return s.ceremonies == nil && len(s.cfg.CeremonySigningKey) >= MinSecretKeyBytes
+	if s.ceremonies != nil {
+		return false
+	}
+	return len(s.cfg.CeremonySigningKey) >= MinSecretKeyBytes || s.currentCeremonyKey() != nil
+}
+
+// currentCeremonyKey is the keyring key new ceremonies are signed with, or nil
+// when no keyring is configured (or it names no usable current key).
+func (s *Service) currentCeremonyKey() []byte {
+	if key := s.cfg.CeremonySigningKeys[s.cfg.CeremonySigningKeyVersion]; len(key) >= MinSecretKeyBytes {
+		return key
+	}
+	return nil
 }
 
 func (s *Service) now() time.Time {
@@ -104,15 +144,32 @@ func (s *Service) ceremonyExpiry() time.Time {
 	return time.Unix(s.now().Add(s.cfg.CeremonyTTL).Unix(), 0)
 }
 
-// signCeremony returns HMAC-SHA256 over the length-prefixed kind, user, state
-// and expiry, so fields cannot be shifted into one another.
+// signCeremony signs with the current key: the keyring's current version when
+// one is configured, else Config.CeremonySigningKey. A keyring signature is
+// version (4 bytes, big endian) followed by the MAC, and the MAC covers the
+// version too.
 func (s *Service) signCeremony(kind, userID string, state []byte, expiresAt time.Time) []byte {
-	mac := hmac.New(sha256.New, s.cfg.CeremonySigningKey)
+	if key := s.currentCeremonyKey(); key != nil {
+		version := uint32(s.cfg.CeremonySigningKeyVersion)
+		prefix := binary.BigEndian.AppendUint32(nil, version)
+		return append(prefix, ceremonyMAC(key, prefix, kind, userID, state, expiresAt)...)
+	}
+	return ceremonyMAC(s.cfg.CeremonySigningKey, nil, kind, userID, state, expiresAt)
+}
+
+// ceremonyMAC is HMAC-SHA256 over the length-prefixed version (only for a
+// versioned signature, so legacy MACs are unchanged), kind, user, state and
+// expiry, so fields cannot be shifted into one another.
+func ceremonyMAC(key, version []byte, kind, userID string, state []byte, expiresAt time.Time) []byte {
+	mac := hmac.New(sha256.New, key)
 	writeField := func(b []byte) {
 		var n [8]byte
 		binary.BigEndian.PutUint64(n[:], uint64(len(b)))
 		mac.Write(n[:])
 		mac.Write(b)
+	}
+	if version != nil {
+		writeField(version)
 	}
 	writeField([]byte(kind))
 	writeField([]byte(userID))
@@ -123,10 +180,34 @@ func (s *Service) signCeremony(kind, userID string, state []byte, expiresAt time
 	return mac.Sum(nil)
 }
 
-// verifyCeremony checks signature and expiry of caller-held ceremony state.
+// ceremonyKeyFor picks the key and the signed version prefix a signature names:
+// the keyring key for a versioned signature, Config.CeremonySigningKey for a
+// bare one. ok is false for an unknown version or a missing key.
+func (s *Service) ceremonyKeyFor(sig []byte) (key, version, mac []byte, ok bool) {
+	switch len(sig) {
+	case ceremonyMACLen:
+		key = s.cfg.CeremonySigningKey
+		return key, nil, sig, len(key) >= MinSecretKeyBytes
+	case ceremonyVersionLen + ceremonyMACLen:
+		version, mac = sig[:ceremonyVersionLen], sig[ceremonyVersionLen:]
+		n := binary.BigEndian.Uint32(version)
+		if n > math.MaxInt32 {
+			return nil, nil, nil, false
+		}
+		key = s.cfg.CeremonySigningKeys[int(n)]
+		return key, version, mac, len(key) >= MinSecretKeyBytes
+	}
+	return nil, nil, nil, false
+}
+
+// verifyCeremony checks signature and expiry of caller-held ceremony state,
+// with the key the signature names.
 func (s *Service) verifyCeremony(kind, userID string, state []byte, expiresAt time.Time, sig []byte) error {
-	want := s.signCeremony(kind, userID, state, expiresAt)
-	if len(sig) == 0 || !hmac.Equal(sig, want) {
+	key, version, got, ok := s.ceremonyKeyFor(sig)
+	if !ok {
+		return errCeremonyTampered("unknown signing key")
+	}
+	if !hmac.Equal(got, ceremonyMAC(key, version, kind, userID, state, expiresAt)) {
 		return errCeremonyTampered("bad signature")
 	}
 	if s.now().Unix() > expiresAt.Unix() {

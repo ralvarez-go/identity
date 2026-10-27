@@ -18,6 +18,17 @@ type Result struct {
 
 // Config holds timing and policy parameters for the auth Service.
 type Config struct {
+
+	// CeremonySigningKeys is the versioned keyring for the same signature, for
+	// rotation: Begin* signs with CeremonySigningKeyVersion and Finish*
+	// verifies with the version the signature names. Versions are positive and
+	// every key is at least MinSecretKeyBytes. CeremonySigningKey stays the key
+	// of signatures that name no version (written before the keyring), so keep
+	// it set until those ceremonies have expired, then drop it. A signature
+	// naming a version missing from the keyring is rejected with
+	// ErrCeremonyTampered. Ignored when a CeremonyStore is configured.
+	CeremonySigningKeys map[int][]byte
+
 	// BackupCodePepper, when set (at least MinSecretKeyBytes bytes), makes new
 	// backup codes be stored as "h2:" + hex(HMAC-SHA256(pepper, code)) instead
 	// of an unsalted SHA-256, so a leaked table cannot be brute-forced offline
@@ -35,6 +46,10 @@ type Config struct {
 	// caller-held and therefore replayable until it expires; a CeremonyStore
 	// is stronger. Ignored when a CeremonyStore is configured.
 	CeremonySigningKey []byte
+
+	// CeremonySigningKeyVersion is the CeremonySigningKeys version new
+	// ceremonies are signed with. It must name a key in the keyring.
+	CeremonySigningKeyVersion int
 
 	// PreAuthTTL is how long a pre-auth (2FA pending) token lives before it expires.
 	PreAuthTTL time.Duration
