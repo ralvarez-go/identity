@@ -206,35 +206,45 @@ func (s *Store) SetRequireMembership(ctx context.Context, id string, require boo
 }
 
 // RepointApplication implements tenancy.ApplicationStore: the pool change and
-// the membership purge commit together.
+// the membership purge commit together. A Store bound to a caller's
+// transaction (as the conformance harness builds it) has no pool of its own,
+// so both statements run in that transaction instead of opening a second one.
 func (s *Store) RepointApplication(ctx context.Context, id, poolID string) error {
-	err := pgkit.RunInTx(ctx, s.pool, func(tx pgx.Tx) error {
-		q := s.q.WithTx(tx)
-
-		n, err := q.RepointApplication(ctx, tdb.RepointApplicationParams{ID: id, PoolID: poolID})
-		if err != nil {
-			if pgerr.IsForeignKeyViolation(err) {
-				return tenancy.ErrPoolNotFound
-			}
-
-			return fmt.Errorf("repoint: %w", err)
-		}
-		if n == 0 {
-			return tenancy.ErrApplicationNotFound
-		}
-
-		if err := q.DeleteMembershipsForApp(ctx, id); err != nil {
-			return fmt.Errorf("drop memberships: %w", err)
-		}
-
-		return nil
-	})
+	var err error
+	if s.pool == nil {
+		err = s.repoint(ctx, s.q, id, poolID)
+	} else {
+		err = pgkit.RunInTx(ctx, s.pool, func(tx pgx.Tx) error {
+			return s.repoint(ctx, s.q.WithTx(tx), id, poolID)
+		})
+	}
 	if err != nil {
 		if errors.Is(err, tenancy.ErrPoolNotFound) || errors.Is(err, tenancy.ErrApplicationNotFound) {
 			return err
 		}
 
 		return fmt.Errorf("postgres: repoint application: %w", err)
+	}
+
+	return nil
+}
+
+// repoint moves the application and drops its memberships through q.
+func (*Store) repoint(ctx context.Context, q *tdb.Queries, id, poolID string) error {
+	n, err := q.RepointApplication(ctx, tdb.RepointApplicationParams{ID: id, PoolID: poolID})
+	if err != nil {
+		if pgerr.IsForeignKeyViolation(err) {
+			return tenancy.ErrPoolNotFound
+		}
+
+		return fmt.Errorf("repoint: %w", err)
+	}
+	if n == 0 {
+		return tenancy.ErrApplicationNotFound
+	}
+
+	if err := q.DeleteMembershipsForApp(ctx, id); err != nil {
+		return fmt.Errorf("drop memberships: %w", err)
 	}
 
 	return nil

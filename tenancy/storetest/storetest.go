@@ -1,0 +1,471 @@
+// Package storetest is the behavioral suite every tenancy repository must
+// pass. The in-memory and Postgres adapters run it, so the repository
+// consumers test against cannot drift from the one they deploy. A third-party
+// adapter can run it too.
+package storetest
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"uuid"
+
+	"github.com/ralvarezdev/identity/v2/tenancy"
+)
+
+// page sizes and the page limit the paging cases use.
+const (
+	listed     = 5
+	pageSize   = 2
+	pageBudget = 10
+)
+
+// Harness is one isolated repository for one test. A write that violates a
+// constraint can abort the transaction a Postgres harness runs in, so a test
+// makes such a write its last step.
+type Harness struct {
+	// Store starts empty as far as the test can see.
+	Store tenancy.Repository
+	// NewUser creates a user row, for the memberships' foreign keys, and
+	// returns its id. The membership methods do not check users themselves.
+	NewUser func() string
+}
+
+// Run executes the suite. newHarness is called once per test and must return
+// an isolated repository: a fresh instance, or one inside a rolled-back
+// transaction.
+func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
+	t.Helper()
+
+	cases := []struct {
+		fn   func(t *testing.T, h Harness)
+		name string
+	}{
+		{pools, "Pools"},
+		{renamePool, "RenamePool"},
+		{poolCodeUnique, "PoolCodeUnique"},
+		{poolInUseByAnApplication, "PoolInUseByAnApplication"},
+		{applications, "Applications"},
+		{updateApplication, "UpdateApplication"},
+		{applicationCodeUnique, "ApplicationCodeUnique"},
+		{systemApplicationIsProtected, "SystemApplicationIsProtected"},
+		{grantNeedsAnApplication, "GrantNeedsAnApplication"},
+		{memberships, "Memberships"},
+		{listMemberships, "ListMemberships"},
+		{paging, "Paging"},
+		{repointApplication, "RepointApplication"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			c.fn(t, newHarness(t))
+		})
+	}
+}
+
+// code returns a unique code for a pool or application.
+func code(prefix string) string { return prefix + "-" + uuid.New().String()[:8] }
+
+func wantErr(t *testing.T, op string, got, want error) {
+	t.Helper()
+	if !errors.Is(got, want) {
+		t.Fatalf("%s = %v, want %v", op, got, want)
+	}
+}
+
+// newPool creates a live pool.
+func newPool(t *testing.T, h Harness, prefix string) tenancy.Pool {
+	t.Helper()
+
+	pool, err := h.Store.CreatePool(context.Background(), tenancy.Pool{
+		ID: uuid.New().String(), Code: code(prefix), Name: "Pool " + prefix,
+	})
+	if err != nil {
+		t.Fatalf("CreatePool: %v", err)
+	}
+
+	return pool
+}
+
+// newApplication creates a live application over poolID.
+func newApplication(t *testing.T, h Harness, prefix, poolID string) tenancy.Application {
+	t.Helper()
+
+	app, err := h.Store.CreateApplication(context.Background(), tenancy.Application{
+		ID: uuid.New().String(), Code: code(prefix), Name: "App " + prefix, PoolID: poolID,
+	})
+	if err != nil {
+		t.Fatalf("CreateApplication: %v", err)
+	}
+
+	return app
+}
+
+func pools(t *testing.T, h Harness) {
+	t.Helper()
+
+	ctx := context.Background()
+	pool := newPool(t, h, "family")
+	if pool.CreatedAt.IsZero() {
+		t.Error("CreatePool returned no creation time")
+	}
+
+	got, err := h.Store.GetPool(ctx, pool.ID)
+	if err != nil || got.Code != pool.Code {
+		t.Fatalf("GetPool = %+v, %v", got, err)
+	}
+	got, err = h.Store.GetPoolByCode(ctx, pool.Code)
+	if err != nil || got.ID != pool.ID {
+		t.Fatalf("GetPoolByCode = %+v, %v", got, err)
+	}
+	page, err := h.Store.ListPools(ctx, tenancy.Page{Limit: pageBudget})
+	if err != nil || !slices.ContainsFunc(page, func(p tenancy.Pool) bool { return p.ID == pool.ID }) {
+		t.Fatalf("ListPools = %+v, %v; want %s", page, err, pool.ID)
+	}
+
+	if err = h.Store.DeletePool(ctx, pool.ID, ""); err != nil {
+		t.Fatalf("DeletePool: %v", err)
+	}
+	_, err = h.Store.GetPool(ctx, pool.ID)
+	wantErr(t, "GetPool after delete", err, tenancy.ErrPoolNotFound)
+	_, err = h.Store.GetPoolByCode(ctx, pool.Code)
+	wantErr(t, "GetPoolByCode after delete", err, tenancy.ErrPoolNotFound)
+	wantErr(t, "DeletePool twice", h.Store.DeletePool(ctx, pool.ID, ""), tenancy.ErrPoolNotFound)
+
+	// A deleted pool's code is reusable.
+	again, err := h.Store.CreatePool(ctx, tenancy.Pool{ID: uuid.New().String(), Code: pool.Code, Name: "Again"})
+	if err != nil {
+		t.Fatalf("a deleted pool's code must be reusable: %v", err)
+	}
+	if again.ID == pool.ID {
+		t.Error("CreatePool returned the deleted pool")
+	}
+}
+
+func renamePool(t *testing.T, h Harness) {
+	t.Helper()
+
+	renamer, ok := h.Store.(tenancy.PoolRenamer)
+	if !ok {
+		t.Skip("repository does not implement tenancy.PoolRenamer")
+	}
+
+	ctx := context.Background()
+	pool := newPool(t, h, "rename")
+
+	if err := renamer.RenamePool(ctx, pool.ID, "Renamed"); err != nil {
+		t.Fatalf("RenamePool: %v", err)
+	}
+	if got, _ := h.Store.GetPool(ctx, pool.ID); got.Name != "Renamed" {
+		t.Errorf("after RenamePool Name = %q", got.Name)
+	}
+	wantErr(t, "RenamePool of an unknown pool",
+		renamer.RenamePool(ctx, uuid.New().String(), "x"), tenancy.ErrPoolNotFound)
+}
+
+func poolCodeUnique(t *testing.T, h Harness) {
+	t.Helper()
+
+	existing := newPool(t, h, "taken")
+
+	// Last step: a unique violation aborts a Postgres transaction.
+	_, err := h.Store.CreatePool(context.Background(), tenancy.Pool{
+		ID: uuid.New().String(), Code: existing.Code, Name: "Clone",
+	})
+	wantErr(t, "duplicate pool code", err, tenancy.ErrPoolCodeTaken)
+}
+
+func poolInUseByAnApplication(t *testing.T, h Harness) {
+	t.Helper()
+
+	ctx := context.Background()
+	pool := newPool(t, h, "busy")
+	app := newApplication(t, h, "busy", pool.ID)
+
+	wantErr(t, "DeletePool with a live application", h.Store.DeletePool(ctx, pool.ID, ""), tenancy.ErrPoolInUse)
+	if err := h.Store.DeleteApplication(ctx, app.ID, ""); err != nil {
+		t.Fatalf("DeleteApplication: %v", err)
+	}
+	if err := h.Store.DeletePool(ctx, pool.ID, ""); err != nil {
+		t.Errorf("DeletePool after the application was deleted: %v", err)
+	}
+}
+
+func applications(t *testing.T, h Harness) {
+	t.Helper()
+
+	ctx := context.Background()
+	pool := newPool(t, h, "shop")
+	app, err := h.Store.CreateApplication(ctx, tenancy.Application{
+		ID: uuid.New().String(), Code: code("shop"), Name: "Shop", Description: "the shop",
+		PoolID: pool.ID,
+	})
+	if err != nil {
+		t.Fatalf("CreateApplication: %v", err)
+	}
+	if app.CreatedAt.IsZero() {
+		t.Error("CreateApplication returned no creation time")
+	}
+
+	got, err := h.Store.GetApplication(ctx, app.ID)
+	if err != nil || got.Description != "the shop" || got.PoolID != pool.ID {
+		t.Fatalf("GetApplication = %+v, %v", got, err)
+	}
+	if got, err = h.Store.GetApplicationByCode(ctx, app.Code); err != nil || got.ID != app.ID {
+		t.Fatalf("GetApplicationByCode = %+v, %v", got, err)
+	}
+	apps, err := h.Store.ListApplications(ctx, tenancy.Page{Limit: pageBudget})
+	if err != nil || !slices.ContainsFunc(apps, func(a tenancy.Application) bool { return a.ID == app.ID }) {
+		t.Fatalf("ListApplications = %+v, %v; want %s", apps, err, app.ID)
+	}
+
+	if err = h.Store.SetRequireMembership(ctx, app.ID, true); err != nil {
+		t.Fatalf("SetRequireMembership: %v", err)
+	}
+	if got, _ = h.Store.GetApplication(ctx, app.ID); !got.RequireMembership {
+		t.Error("SetRequireMembership did not stick")
+	}
+	wantErr(t, "SetRequireMembership of an unknown application",
+		h.Store.SetRequireMembership(ctx, uuid.New().String(), true), tenancy.ErrApplicationNotFound)
+
+	if err = h.Store.DeleteApplication(ctx, app.ID, ""); err != nil {
+		t.Fatalf("DeleteApplication: %v", err)
+	}
+	_, err = h.Store.GetApplication(ctx, app.ID)
+	wantErr(t, "GetApplication after delete", err, tenancy.ErrApplicationNotFound)
+	wantErr(t, "DeleteApplication twice", h.Store.DeleteApplication(ctx, app.ID, ""), tenancy.ErrApplicationNotFound)
+
+	// An application needs a live pool.
+	_, err = h.Store.CreateApplication(ctx, tenancy.Application{
+		ID: uuid.New().String(), Code: code("orphan"), Name: "Orphan", PoolID: uuid.New().String(),
+	})
+	wantErr(t, "CreateApplication over an unknown pool", err, tenancy.ErrPoolNotFound)
+}
+
+func updateApplication(t *testing.T, h Harness) {
+	t.Helper()
+
+	editor, ok := h.Store.(tenancy.ApplicationEditor)
+	if !ok {
+		t.Skip("repository does not implement tenancy.ApplicationEditor")
+	}
+
+	ctx := context.Background()
+	app := newApplication(t, h, "edit", newPool(t, h, "edit").ID)
+
+	if err := editor.UpdateApplication(ctx, app.ID, "Shop 2", "renamed"); err != nil {
+		t.Fatalf("UpdateApplication: %v", err)
+	}
+	if got, _ := h.Store.GetApplication(ctx, app.ID); got.Name != "Shop 2" || got.Description != "renamed" {
+		t.Errorf("after UpdateApplication = %+v", got)
+	}
+	wantErr(t, "UpdateApplication of an unknown application",
+		editor.UpdateApplication(ctx, uuid.New().String(), "x", ""), tenancy.ErrApplicationNotFound)
+}
+
+func applicationCodeUnique(t *testing.T, h Harness) {
+	t.Helper()
+
+	pool := newPool(t, h, "dup")
+	existing := newApplication(t, h, "dup", pool.ID)
+
+	// Last step: a unique violation aborts a Postgres transaction.
+	_, err := h.Store.CreateApplication(context.Background(), tenancy.Application{
+		ID: uuid.New().String(), Code: existing.Code, Name: "Clone", PoolID: pool.ID,
+	})
+	wantErr(t, "duplicate application code", err, tenancy.ErrApplicationCodeTaken)
+}
+
+func systemApplicationIsProtected(t *testing.T, h Harness) {
+	t.Helper()
+
+	ctx := context.Background()
+	pool := newPool(t, h, "sys")
+	app, err := h.Store.CreateApplication(ctx, tenancy.Application{
+		ID: uuid.New().String(), Code: code("sys"), Name: "Admin", PoolID: pool.ID, IsSystem: true,
+	})
+	if err != nil {
+		t.Fatalf("CreateApplication: %v", err)
+	}
+
+	wantErr(t, "DeleteApplication of a system application",
+		h.Store.DeleteApplication(ctx, app.ID, ""), tenancy.ErrApplicationProtected)
+	if _, err = h.Store.GetApplication(ctx, app.ID); err != nil {
+		t.Errorf("the system application was deleted: %v", err)
+	}
+}
+
+func memberships(t *testing.T, h Harness) {
+	t.Helper()
+
+	ctx := context.Background()
+	pool := newPool(t, h, "invite")
+	app := newApplication(t, h, "invite", pool.ID)
+	user, other := h.NewUser(), h.NewUser()
+
+	m, err := h.Store.Grant(ctx, user, app.ID, other)
+	if err != nil {
+		t.Fatalf("Grant: %v", err)
+	}
+	if m.Status != tenancy.MembershipActive || m.GrantedBy != other || m.GrantedAt.IsZero() {
+		t.Errorf("Grant = %+v", m)
+	}
+	if got, err := h.Store.GetMembership(ctx, user, app.ID); err != nil || got.Status != tenancy.MembershipActive {
+		t.Fatalf("GetMembership = %+v, %v", got, err)
+	}
+
+	if err := h.Store.SetStatus(ctx, user, app.ID, tenancy.MembershipSuspended); err != nil {
+		t.Fatalf("SetStatus: %v", err)
+	}
+	if got, _ := h.Store.GetMembership(ctx, user, app.ID); got.Status != tenancy.MembershipSuspended {
+		t.Errorf("after SetStatus = %+v", got)
+	}
+	wantErr(t, "SetStatus of an unknown membership",
+		h.Store.SetStatus(ctx, uuid.New().String(), app.ID, tenancy.MembershipActive), tenancy.ErrMembershipNotFound)
+
+	// Granting again re-activates a suspended membership.
+	if _, err := h.Store.Grant(ctx, user, app.ID, user); err != nil {
+		t.Fatalf("re-grant: %v", err)
+	}
+	if got, _ := h.Store.GetMembership(ctx, user, app.ID); got.Status != tenancy.MembershipActive {
+		t.Errorf("a re-grant did not re-activate: %+v", got)
+	}
+
+	wantErr(t, "Revoke an unknown membership",
+		h.Store.Revoke(ctx, uuid.New().String(), app.ID), tenancy.ErrMembershipNotFound)
+
+	if err := h.Store.Revoke(ctx, user, app.ID); err != nil {
+		t.Fatalf("Revoke: %v", err)
+	}
+	_, err = h.Store.GetMembership(ctx, user, app.ID)
+	wantErr(t, "GetMembership after Revoke", err, tenancy.ErrMembershipNotFound)
+}
+
+func grantNeedsAnApplication(t *testing.T, h Harness) {
+	t.Helper()
+
+	user := h.NewUser()
+
+	// Last step: a foreign-key violation aborts a Postgres transaction.
+	_, err := h.Store.Grant(context.Background(), user, uuid.New().String(), user)
+	wantErr(t, "Grant over an unknown application", err, tenancy.ErrApplicationNotFound)
+}
+
+func listMemberships(t *testing.T, h Harness) {
+	t.Helper()
+
+	ctx := context.Background()
+	pool := newPool(t, h, "many")
+	app := newApplication(t, h, "many", pool.ID)
+	users := make([]string, 0, listed)
+	for range listed {
+		id := h.NewUser()
+		users = append(users, id)
+		if _, err := h.Store.Grant(ctx, id, app.ID, id); err != nil {
+			t.Fatalf("Grant: %v", err)
+		}
+	}
+	slices.Sort(users)
+
+	lister, ok := h.Store.(tenancy.MembershipLister)
+	if !ok {
+		t.Skip("repository does not implement tenancy.MembershipLister")
+	}
+	if n, err := lister.CountMemberships(ctx, app.ID); err != nil || n != listed {
+		t.Fatalf("CountMemberships = %d, %v; want %d", n, err, listed)
+	}
+
+	var seen []string
+	var after string
+	for range pageBudget {
+		page, err := lister.ListMemberships(ctx, app.ID, tenancy.Page{After: after, Limit: pageSize})
+		if err != nil {
+			t.Fatalf("ListMemberships: %v", err)
+		}
+		for _, m := range page {
+			seen = append(seen, m.UserID)
+		}
+		if len(page) < pageSize {
+			break
+		}
+		after = page[len(page)-1].UserID
+	}
+	if !slices.Equal(seen, users) {
+		t.Errorf("membership paging = %v, want %v (ordered by user id)", seen, users)
+	}
+}
+
+func paging(t *testing.T, h Harness) {
+	t.Helper()
+
+	ctx := context.Background()
+	pools := make([]string, 0, listed)
+	for range listed {
+		pools = append(pools, newPool(t, h, "page").ID)
+	}
+	slices.Sort(pools)
+
+	// The table may hold rows seeded before the test (the default pool), so
+	// the page is checked for order and for containing every created pool, not
+	// for equality with them.
+	var seen []string
+	var after string
+	for range pageBudget {
+		page, err := h.Store.ListPools(ctx, tenancy.Page{After: after, Limit: pageSize})
+		if err != nil {
+			t.Fatalf("ListPools: %v", err)
+		}
+		for _, p := range page {
+			seen = append(seen, p.ID)
+		}
+		if len(page) < pageSize {
+			break
+		}
+		after = page[len(page)-1].ID
+	}
+	if !slices.IsSorted(seen) {
+		t.Errorf("pool paging is not ordered by id: %v", seen)
+	}
+	created := make([]string, 0, len(pools))
+	for _, id := range seen {
+		if slices.Contains(pools, id) {
+			created = append(created, id)
+		}
+	}
+	if !slices.Equal(created, pools) {
+		t.Errorf("pool paging saw %v, want the created pools %v in order", created, pools)
+	}
+	if len(slices.Compact(slices.Clone(seen))) != len(seen) {
+		t.Errorf("pool paging repeated a row: %v", seen)
+	}
+}
+
+func repointApplication(t *testing.T, h Harness) {
+	t.Helper()
+
+	ctx := context.Background()
+	oldPool := newPool(t, h, "from")
+	newPool := newPool(t, h, "to")
+	app := newApplication(t, h, "move", oldPool.ID)
+	user := h.NewUser()
+	if _, err := h.Store.Grant(ctx, user, app.ID, user); err != nil {
+		t.Fatalf("Grant: %v", err)
+	}
+
+	if err := h.Store.RepointApplication(ctx, app.ID, newPool.ID); err != nil {
+		t.Fatalf("RepointApplication: %v", err)
+	}
+	if got, _ := h.Store.GetApplication(ctx, app.ID); got.PoolID != newPool.ID {
+		t.Errorf("PoolID = %s, want %s", got.PoolID, newPool.ID)
+	}
+	_, err := h.Store.GetMembership(ctx, user, app.ID)
+	wantErr(t, "a repointed application's membership", err, tenancy.ErrMembershipNotFound)
+
+	wantErr(t, "RepointApplication of an unknown application",
+		h.Store.RepointApplication(ctx, uuid.New().String(), newPool.ID), tenancy.ErrApplicationNotFound)
+
+	// Last step: a foreign-key violation aborts a Postgres transaction.
+	wantErr(t, "RepointApplication to an unknown pool",
+		h.Store.RepointApplication(ctx, app.ID, uuid.New().String()), tenancy.ErrPoolNotFound)
+}
