@@ -46,6 +46,8 @@ type Config struct {
 	hooks hooks
 	// oauth is the sign-in through external providers WithOAuth enabled.
 	oauth *OAuthConfig
+	// emailSignIn is what WithEmailSignIn enabled.
+	emailSignIn *EmailSignInConfig
 	// flowLimits are the per-flow limiters WithFlowLimit registered.
 	flowLimits       map[Flow]ratelimit.Limiter
 	Auth             auth.Config
@@ -107,6 +109,9 @@ type Service struct {
 	mailPending chan struct{}
 	// accounts is Deps.Accounts, nil when no account store is wired.
 	accounts auth.AccountStore
+	// emailSignIn is the validated, defaulted WithEmailSignIn config, nil unless
+	// the option was passed.
+	emailSignIn *EmailSignInConfig
 	// oauth is nil unless WithOAuth was passed.
 	oauth *oauthRuntime
 	// flowLimits are cfg.flowLimits wrapped to fail open.

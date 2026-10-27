@@ -13,6 +13,18 @@ const (
 	DefaultPasswordResetTTL = time.Hour
 	// DefaultEmailChangeTTL is the default TTL for email change tokens.
 	DefaultEmailChangeTTL = 24 * time.Hour
+	// DefaultMagicLinkTTL is how long a magic-link sign-in token lives when
+	// EmailSignInConfig.MagicLinkTTL is zero.
+	DefaultMagicLinkTTL = 15 * time.Minute
+	// DefaultEmailCodeTTL is how long an email sign-in code lives when
+	// EmailSignInConfig.EmailCodeTTL is zero.
+	DefaultEmailCodeTTL = 10 * time.Minute
+	// DefaultEmailCodeLength is the number of digits of an email sign-in code
+	// when EmailSignInConfig.EmailCodeLength is zero.
+	DefaultEmailCodeLength = 6
+	// DefaultEmailCodeMaxAttempts is how many wrong codes an address may try
+	// when EmailSignInConfig.EmailCodeMaxAttempts is zero.
+	DefaultEmailCodeMaxAttempts = 5
 	// DefaultFreshSessionAge is how old the last authentication may be for
 	// sensitive actions that used to re-ask the password (TOTP disable,
 	// account deletion).

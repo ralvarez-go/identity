@@ -11,6 +11,7 @@ package identitytest
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -277,6 +278,27 @@ func (m *Mailer) Last() (email.Message, bool) {
 	}
 
 	return m.sent[len(m.sent)-1], true
+}
+
+// LastToken returns the token or code carried by the most recent recorded
+// message: the last whitespace-separated word of its text, taken after the last
+// "=" or "#" so a link built by LinkEmailComposer yields the token and not the
+// URL. It reports false when nothing was sent.
+func (m *Mailer) LastToken() (string, bool) {
+	msg, ok := m.Last()
+	if !ok {
+		return "", false
+	}
+	words := strings.Fields(msg.Text)
+	if len(words) == 0 {
+		return "", false
+	}
+	word := words[len(words)-1]
+	if i := strings.LastIndexAny(word, "=#"); i >= 0 {
+		word = word[i+1:]
+	}
+
+	return word, true
 }
 
 // Reset drops every recorded message.

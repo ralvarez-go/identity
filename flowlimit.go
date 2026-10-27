@@ -26,6 +26,10 @@ const (
 	FlowResendVerification Flow = "resend-verification"
 	// FlowEmailChange limits RequestEmailChange, per user.
 	FlowEmailChange Flow = "email-change"
+	// FlowMagicLink limits RequestMagicLink, per email address.
+	FlowMagicLink Flow = "magic-link"
+	// FlowEmailCode limits RequestEmailCode, per email address.
+	FlowEmailCode Flow = "email-code"
 	// FlowOAuthCallback limits FinishOAuth, per provider: a cap on the code
 	// exchanges the service makes to that provider. It is charged once the state
 	// and binding check out, so a request with a made-up state cannot spend it.
