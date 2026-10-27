@@ -55,9 +55,10 @@ type Option func(*options)
 // options is the mutable state NewTestService collects from its Options. cfg
 // is a pointer only so the struct stays small and cheap to pass around.
 type options struct {
-	cfg      *identity.Config
-	password string
-	idOpts   []identity.Option
+	cfg        *identity.Config
+	password   string
+	idOpts     []identity.Option
+	noAccounts bool
 }
 
 // Service is an identity.Service over in-memory stores, with those stores
@@ -101,6 +102,12 @@ func WithOptions(opts ...identity.Option) Option {
 	return func(o *options) { o.idOpts = append(o.idOpts, opts...) }
 }
 
+// WithoutAccounts leaves the linked-account store out of the service, as a
+// deployment that never enabled federated sign-in has it.
+func WithoutAccounts() Option {
+	return func(o *options) { o.noAccounts = true }
+}
+
 // WithPassword overrides DefaultPassword.
 func WithPassword(plain string) Option {
 	return func(o *options) { o.password = plain }
@@ -140,6 +147,10 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 		tb.Fatalf("identitytest: build webauthn: %v", err)
 	}
 
+	var accountStore auth.AccountStore = authStore
+	if o.noAccounts {
+		accountStore = nil
+	}
 	cfg := *o.cfg
 	cfg.PATs = patStore
 	if cfg.AuthExtensions.CeremonyStore == nil {
@@ -148,7 +159,7 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 	app, err := identity.New(identity.Deps{
 		Users:     userService,
 		Store:     authStore,
-		Accounts:  authStore,
+		Accounts:  accountStore,
 		PermCache: authmemory.NewPermCache(),
 		PreAuth:   authmemory.NewPreAuth(),
 		Issuer:    issuer,

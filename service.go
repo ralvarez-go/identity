@@ -105,6 +105,8 @@ type Service struct {
 	// mailPending bounds running plus queued async mail jobs (workers +
 	// queue); acquiring it never blocks.
 	mailPending chan struct{}
+	// accounts is Deps.Accounts, nil when no account store is wired.
+	accounts auth.AccountStore
 	// oauth is nil unless WithOAuth was passed.
 	oauth *oauthRuntime
 	// flowLimits are cfg.flowLimits wrapped to fail open.
@@ -176,6 +178,7 @@ func newService(d Deps) *Service {
 		compose: cfg.EmailComposer,
 		cfg:     cfg,
 
+		accounts:   d.Accounts,
 		flowLimits: wrapFlowLimits(cfg.flowLimits, cfg.Logger),
 	}
 	if cfg.AsyncMail {
