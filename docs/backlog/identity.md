@@ -6,16 +6,13 @@ Phase letters (A to E) refer to the plan.
 
 ## Doing
 
-Nothing in progress; D1, A2, A4, A5, C8 (keys), C4 and A3a closed on 2026-10-27 (see [done/2026-10.md](done/2026-10.md)).
+Nothing in progress; D1, A2, A4, A5, C8 (keys), C4, A3a and C3 closed on 2026-10-27 (see [done/2026-10.md](done/2026-10.md)).
 
 ## Next
 
 The foundations for phase B (A2, A4, A5), the key versions (C8), the `identitygin` audit (C4) and
-the hooks (A3a) are done. Next come the per-flow limits and the transaction-port ADR, in the plan's
-order.
-
-- [ ] Per-flow rate-limit rules through the `ratelimit` kit for password, 2FA, magic link, OAuth callback and reset; the mechanism lands before the OAuth and magic-link flows  #identity  P1
-  plan: [adoption plan, C3](../plans/2026-10-26-better-auth-adoption.md)
+the hooks (A3a) and the per-flow limits (C3) are done. Next comes phase B, which is unblocked, and
+the transaction-port ADR if events are wanted.
 
 ## Later
 
@@ -41,6 +38,10 @@ Phase B, federated and passwordless sign-in.
 
 Phase C, hardening.
 
+- [ ] identitygin: map `identity.ErrRateLimited` to 429 and send `Retry-After` from `RateLimitedError.RetryAfter` in `ErrorProblem`/`AbortError`  #identitygin  P1
+  change: [per-flow limits](../changes/2026-10-27-flow-limits.md)
+- [ ] Rework the login lockout key: `loginKey(email)` lets anyone who knows an address lock its owner out; consider email plus client IP, or a step-up (CAPTCHA) before the lockout, once trusted-proxy IP is dependable  #identity  P3
+  review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
 - [ ] identitygin: make `Secure` the default for the cookies (plain HTTP an explicit opt-out), and decide "HTTPS" from the connection, not from a client-sent `X-Forwarded-Proto`  #identitygin  P2
   review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
 - [ ] identitygin: fail at startup, or warn loudly, when the gin engine has no trusted proxies configured, since `ClientIP` then trusts any `X-Forwarded-For`  #identitygin  P2

@@ -178,7 +178,8 @@ Reordered on 2026-10-27; item numbers are unchanged so the backlog links still h
 2. **Foundations for B:** A2, A4 and A5 (all landed 2026-10-27), and the
    `SecretBox`/`CeremonySigningKey` part of C8.
 3. **Hooks and, if wanted, events:** A3a; then the A6 ADR, A1 and A3b.
-4. **B, each flow with its limit:** the C3 mechanism, then B1 and B3, then B2.
+4. **B, each flow with its limit:** the C3 mechanism (landed 2026-10-27, see
+   [the change record](../changes/2026-10-27-flow-limits.md)), then B1 and B3, then B2.
 5. **The rest of C, D2, D3, D5.**
 6. **E.**
 
