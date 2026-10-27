@@ -323,7 +323,6 @@ func (a *Service) scanMembers(ctx context.Context, roleID, exclude string) (int,
 	}
 }
 
-
 // OwnsRole reports whether roleID belongs to the application the call is
 // scoped to. It answers ErrRoleNotFound (as for an unknown id) otherwise, so
 // a caller cannot tell another application's role from none.

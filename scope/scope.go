@@ -6,9 +6,9 @@ package scope
 import "context"
 
 const (
-	DefaultPoolID           = "00000000-0000-7000-8000-000000000001"
-	DefaultApplicationID    = "00000000-0000-7000-8000-000000000002"
-	DefaultApplicationName  = "identity"
+	DefaultPoolID          = "00000000-0000-7000-8000-000000000001"
+	DefaultApplicationID   = "00000000-0000-7000-8000-000000000002"
+	DefaultApplicationName = "identity"
 )
 
 type (
