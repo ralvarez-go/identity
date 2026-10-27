@@ -34,7 +34,7 @@ Phase B, federated and passwordless sign-in.
 
 Phase C, hardening.
 
-- [ ] Audit `identitygin` for trusted origins, CSRF, cookie attributes and prefixes, cross-subdomain cookies; write the findings up as a review  #identity  P2
+- [ ] Audit `identitygin` for trusted origins and open-redirect validation, CSRF with Fetch Metadata, cookie attributes and prefixes, cross-subdomain cookies, client-IP resolution behind proxies, and neutral answers on email change; write the findings up as a review  #identity  P2
   plan: [adoption plan, C4](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Per-flow rate-limit rules through the `ratelimit` kit for password, 2FA, magic link, OAuth callback and reset  #identity  P2
   plan: [adoption plan, C3](../plans/2026-10-26-better-auth-adoption.md)
@@ -48,6 +48,10 @@ Phase C, hardening.
   plan: [adoption plan, C6](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Check whether WebAuthn supports discoverable credentials; if not, scope usernameless passkey sign-in  #identity  P3
   plan: [adoption plan, C7](../plans/2026-10-26-better-auth-adoption.md)
+- [ ] Key versioning and a rotation procedure for `BackupCodePepper`, `CeremonySigningKey` and the `SecretBox`, with lazy re-encryption on write  #identity  P2
+  plan: [adoption plan, C8](../plans/2026-10-26-better-auth-adoption.md)
+- [ ] Emit spans and metrics for login, refresh, lockout and token reuse through hooks and events  #identity  P3
+  plan: [adoption plan, C9](../plans/2026-10-26-better-auth-adoption.md)
 
 Phase D, developer experience and structure.
 
@@ -80,6 +84,10 @@ Phase E, when a consumer asks (listed here while it is wanted but unscheduled).
 - [ ] Design the `org/` slice (organizations, members, invitations, teams, per-org roles) once finance or ralvagym need customer-level tenants  #identity  P3
   adr: [ADR 0001](../adr/0001-feature-modules-own-slice-ports-and-migrations.md)
 - [ ] OIDC provider through `fosite` or `zitadel/oidc` (P4 of the app-scoped RBAC design)  #identity  P3
+  plan: [adoption plan, E](../plans/2026-10-26-better-auth-adoption.md)
+- [ ] OAuth 2.1 provider for MCP clients (client ID metadata document registration), token exchange and agent delegation with an `act` claim; builds on the OIDC provider item  #identity  P3
+  plan: [adoption plan, E](../plans/2026-10-26-better-auth-adoption.md)
+- [ ] One-time-token session handoff between applications under one login; captcha hook; translated mail; audit-event export to a SIEM; disposable-email check  #identity  P3
   plan: [adoption plan, E](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] SAML SSO and SCIM provisioning  #identity  P3
   plan: [adoption plan, E](../plans/2026-10-26-better-auth-adoption.md)

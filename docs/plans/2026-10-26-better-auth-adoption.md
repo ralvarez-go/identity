@@ -53,14 +53,29 @@ today; phase E is gated on a named consumer.
 2. Argon2id `PasswordHasher` adapter, rehash on login through `NeedsRehash`.
 3. **Per-flow rate-limit rules** — each flow (password, 2FA, magic link, OAuth callback,
    reset) declares its own limit, enforced through the `ratelimit` kit; today only password and
-   2FA attempts are throttled inside `identity`.
-4. **`identitygin` audit** — trusted origins, CSRF, cookie attributes and prefixes, cross
-   subdomain cookies. Not audited yet; findings go to the `identitygin` backlog.
+   2FA attempts are throttled inside `identity`. Better Auth's model to copy: a default window
+   plus per-path rules (sign-in 3 per 10 s, two-factor paths likewise), a rule that may be a
+   function or switched off for a path, and in-process server calls exempt from limits.
+4. **`identitygin` audit** — trusted origins (with wildcards) and open-redirect validation of
+   callback URLs, CSRF including Fetch Metadata checks, cookie attributes and prefixes, cross
+   subdomain cookies, client-IP resolution behind proxies (a configured trusted header or
+   trusted proxy list, not the spoofable leftmost `X-Forwarded-For`), IPv6 grouping for rate
+   limits, and whether `RequestEmailChange` answers neutrally as registration does. Not
+   audited yet; findings go to the `identitygin` backlog.
 5. Admin ban with reason and expiry; impersonation with an audit actor and an `act` claim.
 6. **Trusted-device 2FA** ("remember this device" for a bounded time). First check that none
    exists.
 7. **Usernameless passkey sign-in** — check whether discoverable credentials are supported
    before scoping.
+8. **Secret rotation** — Better Auth supports versioned secrets: new data carries a key
+   version, decryption looks the key up by version, and old data is re-encrypted lazily on next
+   write. Here the `BackupCodePepper` doc says changing it invalidates every peppered code, and
+   `CeremonySigningKey` and the `SecretBox` (`enc:v1:`) have no rotation path either. Add key
+   versions and a rotation procedure; JWT signing keys already rotate through the key set.
+9. **Instrumentation** — Better Auth documents telemetry and (experimental) instrumentation.
+   Emit spans and metrics for login, refresh, lockout and token reuse through the hooks and
+   events of A3, following the `observability-architect` conventions, with no secrets in
+   attributes.
 
 ### D. Developer experience and structure
 
@@ -90,6 +105,17 @@ through `fosite` or `zitadel/oidc`, as already designed in
 [app-scoped RBAC §9](../designs/2026-10-10-app-scoped-rbac-hybrid.md); SAML SSO and SCIM;
 device-authorization flow; username sign-in; several signed-in accounts in one browser.
 
+From the 2026-10-26 pass over better-auth.com (the 1.7 documentation index lists 44 plugins):
+agent and MCP authentication, an OAuth 2.1 provider with client registration through a
+client ID metadata document, token exchange and agent delegation (an `act` claim, shared with
+impersonation in C5) — relevant because `mcpkit` consumers exist and the OIDC provider above
+is already wanted; a one-time-token handoff to carry a session between applications (finance
+to ralvagym) under the one-login design; captcha or bot checks as a hook; translated mail
+through the `EmailComposer`; exporting audit events to a SIEM (Better Auth sells this as a
+paid log drain); disposable-email checks as a registration hook. The OAuth callback errors
+Better Auth names (`state_mismatch`, `account_not_linked`, `account_already_linked_to_different_user`,
+and the like) are a good starting catalogue for B1.
+
 ## Order and blockers
 
 ```
@@ -112,8 +138,10 @@ Check these before the item that depends on them is scoped:
 - Whether `pgkit` has a transaction helper, and how an external Postgres queue (for example
   River) compares with the proposed outbox kit (A1, [ADR 0003](../adr/0003-shared-outbox-kit.md)).
 - How much of the `goose` indirect dependency list consumers actually pay for (D3).
-- The parts of Better Auth's plugin catalogue beyond its plugin, hook, session and database
-  docs, which were checked; the rest of the comparison is from memory.
+- Better Auth coverage: the plugin, hook, session, database, rate-limit and security pages,
+  the home page and the documentation index were read. Individual plugin pages other than
+  organization were not, so each plugin's exact behaviour is from memory until its page is read
+  for the item that adopts it.
 
 ## Exit criteria
 
