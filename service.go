@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ralvarezdev/email"
+	"github.com/ralvarezdev/ratelimit"
 
 	"github.com/ralvarezdev/identity/v2/auth"
 	"github.com/ralvarezdev/identity/v2/pat"
@@ -42,7 +43,9 @@ type Config struct {
 	PATPrefix string
 	AdminRole auth.RoleCode
 	// hooks are the before/after hooks the With... options registered.
-	hooks            hooks
+	hooks hooks
+	// flowLimits are the per-flow limiters WithFlowLimit registered.
+	flowLimits       map[Flow]ratelimit.Limiter
 	Auth             auth.Config
 	EmailVerifyTTL   time.Duration
 	PasswordResetTTL time.Duration
@@ -100,8 +103,10 @@ type Service struct {
 	// mailPending bounds running plus queued async mail jobs (workers +
 	// queue); acquiring it never blocks.
 	mailPending chan struct{}
-	cfg         Config
-	mailWG      sync.WaitGroup
+	// flowLimits are cfg.flowLimits wrapped to fail open.
+	flowLimits map[Flow]ratelimit.Limiter
+	cfg        Config
+	mailWG     sync.WaitGroup
 }
 
 func (c *Config) setDefaults() {
@@ -166,6 +171,8 @@ func newService(d Deps) *Service {
 		mailer:  d.Mailer,
 		compose: cfg.EmailComposer,
 		cfg:     cfg,
+
+		flowLimits: wrapFlowLimits(cfg.flowLimits, cfg.Logger),
 	}
 	if cfg.AsyncMail {
 		app.initMailQueue()

@@ -75,6 +75,9 @@ func (a *Service) updatePasswordHash(ctx context.Context, userID, newPassword st
 // ignored). Known limitation: a token confirms whichever address is pending at
 // confirmation time, it is not bound to the address it was mailed for.
 func (a *Service) RequestEmailChange(ctx context.Context, userID, newEmailAddr string) error {
+	if err := a.allowFlow(ctx, FlowEmailChange, userID); err != nil {
+		return fmt.Errorf("app: request email change: %w", err)
+	}
 	// Reject a malformed address before touching any state.
 	if _, err := user.NewEmail(newEmailAddr); err != nil {
 		return fmt.Errorf("app: request email change: invalid email: %w", err)
