@@ -34,11 +34,14 @@ const (
 	// carry a one-time token when none is configured.
 	defaultTokenParam = "token"
 
-	// DefaultVerifyPath, DefaultResetPath and DefaultEmailChangePath are the
-	// frontend routes LinkEmailComposer falls back to when its corresponding
-	// path is empty.
-	DefaultVerifyPath      = "/verify-email"
-	DefaultResetPath       = "/reset-password"
+	// DefaultVerifyPath is the frontend route LinkEmailComposer uses for email
+	// verification links when its verify path is empty.
+	DefaultVerifyPath = "/verify-email"
+	// DefaultResetPath is the route used for password-reset links when the
+	// reset path is empty.
+	DefaultResetPath = "/reset-password"
+	// DefaultEmailChangePath is the route used for email-change confirmation
+	// links when the email-change path is empty.
 	DefaultEmailChangePath = "/confirm-email-change"
 
 	// DefaultUserPageSize is the page size ListUsers applies when the caller

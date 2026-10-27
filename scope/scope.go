@@ -6,8 +6,12 @@ package scope
 import "context"
 
 const (
-	DefaultPoolID          = "00000000-0000-7000-8000-000000000001"
-	DefaultApplicationID   = "00000000-0000-7000-8000-000000000002"
+	// DefaultPoolID is the pool a call acts in when none is on the context.
+	DefaultPoolID = "00000000-0000-7000-8000-000000000001"
+	// DefaultApplicationID is the application a call acts in when none is on
+	// the context.
+	DefaultApplicationID = "00000000-0000-7000-8000-000000000002"
+	// DefaultApplicationName is the display name used when the context carries none.
 	DefaultApplicationName = "identity"
 )
 
@@ -22,6 +26,7 @@ type application struct {
 	name string
 }
 
+// WithPool returns ctx scoped to poolID. An empty poolID leaves ctx unchanged.
 func WithPool(ctx context.Context, poolID string) context.Context {
 	if poolID == "" {
 		return ctx
@@ -29,10 +34,13 @@ func WithPool(ctx context.Context, poolID string) context.Context {
 	return context.WithValue(ctx, poolKey{}, poolID)
 }
 
+// WithApplication returns ctx scoped to the application with the given id and
+// code. An empty id leaves ctx unchanged.
 func WithApplication(ctx context.Context, id, code string) context.Context {
 	return WithApplicationNamed(ctx, id, code, "")
 }
 
+// WithApplicationNamed is WithApplication plus a display name.
 func WithApplicationNamed(ctx context.Context, id, code, name string) context.Context {
 	if id == "" {
 		return ctx
@@ -40,6 +48,8 @@ func WithApplicationNamed(ctx context.Context, id, code, name string) context.Co
 	return context.WithValue(ctx, applicationKey{}, application{id: id, code: code, name: name})
 }
 
+// WithApplicationName sets the display name of the application already on ctx.
+// It leaves ctx unchanged when no application is scoped or name is empty.
 func WithApplicationName(ctx context.Context, name string) context.Context {
 	app, ok := ctx.Value(applicationKey{}).(application)
 	if !ok {
@@ -56,6 +66,7 @@ func WithApplicationName(ctx context.Context, name string) context.Context {
 	return context.WithValue(ctx, applicationKey{}, app)
 }
 
+// Pool returns the pool id on ctx, or DefaultPoolID when none is set.
 func Pool(ctx context.Context) string {
 	if id, ok := ctx.Value(poolKey{}).(string); ok {
 		return id
@@ -63,6 +74,8 @@ func Pool(ctx context.Context) string {
 	return DefaultPoolID
 }
 
+// ApplicationID returns the application id on ctx, or DefaultApplicationID when
+// none is set.
 func ApplicationID(ctx context.Context) string {
 	if app, ok := ctx.Value(applicationKey{}).(application); ok && app.id != "" {
 		return app.id
@@ -70,6 +83,7 @@ func ApplicationID(ctx context.Context) string {
 	return DefaultApplicationID
 }
 
+// ApplicationCode returns the application code on ctx, or "" when none is set.
 func ApplicationCode(ctx context.Context) string {
 	if app, ok := ctx.Value(applicationKey{}).(application); ok {
 		return app.code
@@ -77,6 +91,8 @@ func ApplicationCode(ctx context.Context) string {
 	return ""
 }
 
+// ApplicationName returns the application display name on ctx, or
+// DefaultApplicationName when none is set.
 func ApplicationName(ctx context.Context) string {
 	if app, ok := ctx.Value(applicationKey{}).(application); ok && app.name != "" {
 		return app.name

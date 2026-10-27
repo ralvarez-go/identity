@@ -1,3 +1,5 @@
+// Package testhelper starts throwaway Postgres containers and transactions
+// for the module's integration tests. It is not part of the public API.
 package testhelper
 
 import (
