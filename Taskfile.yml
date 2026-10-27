@@ -98,17 +98,17 @@ tasks:
   lint:decorder:
     desc: Check declaration ordering (const → var → type → func)
     cmds:
-      - golangci-lint run --disable-all -E decorder ./...
+      - golangci-lint run --default none -E decorder ./...
 
   lint:types:
     desc: Check type safety (forbidigo, ireturn, interfacebloat, exhaustive)
     cmds:
-      - golangci-lint run --disable-all -E forbidigo -E ireturn -E interfacebloat -E exhaustive ./...
+      - golangci-lint run --default none -E forbidigo -E ireturn -E interfacebloat -E exhaustive ./...
 
   lint:modern:
     desc: Check modernization opportunities (intrange, copyloopvar, perfsprint, modernize)
     cmds:
-      - golangci-lint run --disable-all -E intrange -E copyloopvar -E perfsprint -E modernize ./...
+      - golangci-lint run --default none -E intrange -E copyloopvar -E perfsprint -E modernize ./...
 
   # Struct Alignment Tasks
   align:check:
@@ -124,7 +124,7 @@ tasks:
   struct:validate:
     desc: Validate struct declaration completeness and alignment (exhaustruct + fieldalignment)
     cmds:
-      - golangci-lint run --disable-all -E govet ./...
+      - golangci-lint run --default none -E govet ./...
 
   fmt:
     desc: Format Go code
