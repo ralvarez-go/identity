@@ -19,6 +19,14 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 
 ## Index
 
+## adr/
+
+| Date | Doc | Status |
+|---|---|---|
+| 2026-10-26 | [Optional features are modules: their own slice, ports and migrations](adr/0001-feature-modules-own-slice-ports-and-migrations.md) | proposed |
+| 2026-10-26 | [An `accounts` table for federated sign-in; password and TOTP stay on `users`](adr/0002-accounts-table-for-federated-sign-in.md) | proposed |
+| 2026-10-26 | [One outbox kit for jobs and events, port first](adr/0003-shared-outbox-kit.md) | proposed |
+
 ## archive/
 
 | Date | Doc | Status |
@@ -41,6 +49,12 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 |---|---|---|
 | 2026-07-04 | [WebAuthn / Passkeys — Web Integration Guide](guides/webauthn-passkeys.md) | active |
 
+## plans/
+
+| Date | Doc | Status |
+|---|---|---|
+| 2026-10-26 | [Better Auth adoption: everything that is left](plans/2026-10-26-better-auth-adoption.md) | draft |
+
 ## reviews/
 
 | Date | Doc | Status |
@@ -49,4 +63,5 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-07-13 | [SQL Schema Review (2026-07-13)](reviews/2026-07-13-sql-schema-review.md) | done |
 | 2026-10-10 | [Contract-first (archived) vs in-process (active): what to adopt (2026-10-10)](reviews/2026-10-10-contract-first-vs-in-process.md) | done |
 | 2026-10-18 | [Token purge review (R86)](reviews/2026-10-18-token-purge-review.md) | done |
+| 2026-10-26 | [Better Auth comparison: what to adopt, extend or leave (2026-10-26)](reviews/2026-10-26-better-auth-comparison.md) | done |
 
