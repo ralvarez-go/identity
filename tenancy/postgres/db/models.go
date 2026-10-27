@@ -107,6 +107,19 @@ type AccessToken struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type Account struct {
+	ID            string
+	UserID        string
+	PoolID        string
+	Provider      string
+	Subject       string
+	Email         string
+	EmailVerified bool
+	SealedTokens  pgtype.Text
+	CreatedAt     pgtype.Timestamptz
+	LastUsedAt    pgtype.Timestamptz
+}
+
 type AppMembership struct {
 	UserID    string
 	AppID     string

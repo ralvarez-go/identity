@@ -48,6 +48,10 @@ type Extensions struct {
 	TOTPReplayGuard TOTPReplayGuard
 	CeremonyStore   CeremonyStore
 	SecretBox       SecretBox
+	// Accounts backs the linked-account half of the sign-in-methods view. Nil
+	// keeps the view password-and-passkeys only, which is the case until a
+	// consumer enables federated sign-in.
+	Accounts AccountStore
 }
 
 // dummyVerifier lazily derives a real hash at the configured cost so the
@@ -80,6 +84,9 @@ func (s *Service) WithExtensions(ext Extensions) *Service {
 	}
 	if ext.SecretBox != nil {
 		c.box = ext.SecretBox
+	}
+	if ext.Accounts != nil {
+		c.accounts = ext.Accounts
 	}
 	return &c
 }

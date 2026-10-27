@@ -134,6 +134,9 @@ func (c *Config) setDefaults() {
 // which applies the options and validates d first.
 func newService(d Deps) *Service {
 	cfg := d.Config
+	if d.Accounts != nil {
+		cfg.AuthExtensions.Accounts = d.Accounts
+	}
 	cfg.setDefaults()
 	lookup := userLookupFrom(d.Users)
 	authn := auth.NewService(

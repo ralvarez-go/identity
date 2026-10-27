@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -98,6 +99,17 @@ type swapUsers struct {
 }
 
 type rehashAuthn struct{ *flowAuthn }
+
+// viewingAuthn adds the optional sign-in-methods view to the flow authenticator.
+type viewingAuthn struct {
+	auth.Authenticator
+	err     error
+	methods auth.SignInMethods
+}
+
+func (v viewingAuthn) SignInMethods(context.Context, string) (auth.SignInMethods, error) {
+	return v.methods, v.err
+}
 
 func newFlowStore() *flowStore { return &flowStore{rows: map[string]user.User{}} }
 
@@ -1017,6 +1029,29 @@ func TestNew_AppliesOptionsAndIgnoresNil(t *testing.T) {
 	}
 	if d.Config.EmailVerifyTTL != 0 {
 		t.Error("an option mutated the caller's Deps")
+	}
+}
+
+func TestSignInMethods_DelegatesToTheViewAndReportsUnsupported(t *testing.T) {
+	t.Parallel()
+
+	want := auth.SignInMethods{Password: true, Passkeys: 2, Providers: []string{"github"}}
+	app := &Service{authn: viewingAuthn{methods: want}}
+	got, err := app.SignInMethods(context.Background(), "u")
+	if err != nil || got.Password != want.Password || got.Passkeys != want.Passkeys ||
+		!slices.Equal(got.Providers, want.Providers) {
+		t.Fatalf("SignInMethods = %+v, %v; want %+v", got, err, want)
+	}
+
+	boom := errors.New("view failed")
+	app = &Service{authn: viewingAuthn{err: boom}}
+	if _, err = app.SignInMethods(context.Background(), "u"); !errors.Is(err, boom) {
+		t.Errorf("view error = %v, want it propagated", err)
+	}
+
+	k := newFlowKit(Config{})
+	if _, err = k.app.SignInMethods(context.Background(), "u"); !errors.Is(err, auth.ErrUnsupported) {
+		t.Errorf("authenticator without the view = %v, want auth.ErrUnsupported", err)
 	}
 }
 

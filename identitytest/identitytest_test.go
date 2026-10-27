@@ -3,8 +3,10 @@ package identitytest_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
+	"uuid"
 
 	"github.com/ralvarezdev/identity/v2/auth"
 	"github.com/ralvarezdev/identity/v2/identitytest"
@@ -95,5 +97,31 @@ func TestWithPassword_ChangesCreateUserAndLoginAs(t *testing.T) {
 	}
 	if res := svc.LoginAs(t, "alice@example.com"); res.Pair == nil {
 		t.Fatal("LoginAs with the configured password failed")
+	}
+}
+
+func TestSignInMethods_ShowsPasswordAndLinkedProvider(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	svc := identitytest.NewTestService(t)
+	u := svc.CreateUser(t, "alice@example.com")
+
+	methods, err := svc.SignInMethods(ctx, u.ID)
+	if err != nil {
+		t.Fatalf("SignInMethods: %v", err)
+	}
+	if !methods.Password || methods.Passkeys != 0 || len(methods.Providers) != 0 {
+		t.Fatalf("initial methods = %+v; want password only", methods)
+	}
+
+	if _, err = svc.Store.SaveAccount(ctx, auth.Account{
+		ID: uuid.New().String(), UserID: u.ID, Provider: "github", Subject: "subject-1",
+	}); err != nil {
+		t.Fatalf("SaveAccount: %v", err)
+	}
+	methods, err = svc.SignInMethods(ctx, u.ID)
+	if err != nil || !slices.Equal(methods.Providers, []string{"github"}) {
+		t.Fatalf("methods after linking = %+v, %v; want [github]", methods, err)
 	}
 }

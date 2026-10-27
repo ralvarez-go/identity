@@ -100,6 +100,7 @@ type Service struct {
 	limiter     AttemptLimiter
 	totp        TOTPPort
 	credentials CredentialStore
+	accounts    AccountStore
 	webauthn    WebAuthnPort
 	replay      TOTPReplayGuard
 	owners      AccessTokenOwnerFinder

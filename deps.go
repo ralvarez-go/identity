@@ -31,8 +31,12 @@ type AuthStore interface {
 
 // Deps groups every port New needs. All fields except Config are required.
 type Deps struct {
-	Users     user.Accounts
-	Store     AuthStore
+	Users user.Accounts
+	Store AuthStore
+	// Accounts is the optional linked-account store. Leave it nil until a
+	// consumer enables federated sign-in; the same *auth/postgres.Store that
+	// fills Store also implements it.
+	Accounts  auth.AccountStore
 	PermCache auth.PermCachePort
 	PreAuth   auth.PreAuthStore
 	Issuer    auth.TokenIssuer

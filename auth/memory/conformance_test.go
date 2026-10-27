@@ -16,6 +16,7 @@ func TestStore_Conformance(t *testing.T) {
 			Store:          memory.NewStore(),
 			NewUser:        func() string { return uuid.New().String() },
 			NewApplication: func() string { return uuid.New().String() },
+			NewPool:        func() string { return uuid.New().String() },
 		}
 	})
 }

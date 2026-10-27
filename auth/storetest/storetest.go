@@ -37,6 +37,7 @@ type Store interface {
 	auth.UserRoleStore
 	auth.PermissionStore
 	auth.CredentialStore
+	auth.AccountStore
 }
 
 // Harness is one isolated store for one test. A write that violates a
@@ -51,6 +52,9 @@ type Harness struct {
 	// NewApplication creates an application and returns its id, for the
 	// RBAC scoping cases, which act in it through scope.WithApplication.
 	NewApplication func() string
+	// NewPool creates a user pool and returns its id, for the account
+	// pool-scoping cases.
+	NewPool func() string
 }
 
 // Run executes the suite. newHarness is called once per test and must return
@@ -78,6 +82,11 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{permissions, "Permissions"},
 		{permissionCodeUniqueOnCreate, "PermissionCodeUniqueOnCreate"},
 		{credentials, "Credentials"},
+		{linkedAccounts, "LinkedAccounts"},
+		{accountSubjectUnique, "AccountSubjectUnique"},
+		{accountsArePoolScoped, "AccountsArePoolScoped"},
+		{accountLastUsed, "AccountLastUsed"},
+		{unknownAccount, "UnknownAccount"},
 		{unknownRows, "UnknownRows"},
 	}
 	for _, c := range cases {
@@ -766,6 +775,145 @@ func signCount(t *testing.T, h Harness, credentialID, userID string) uint32 {
 	t.Fatalf("credential %s not found", credentialID)
 
 	return 0
+}
+
+func newAccount(userID string) auth.Account {
+	return auth.Account{
+		ID: uuid.New().String(), UserID: userID, Provider: "github",
+		Subject: "subject-" + uuid.New().String(), Email: "linked@example.com", EmailVerified: true,
+	}
+}
+
+func linkedAccounts(t *testing.T, h Harness) {
+	t.Helper()
+
+	ctx := context.Background()
+	user, other := h.NewUser(), h.NewUser()
+	github, err := h.Store.SaveAccount(ctx, newAccount(user))
+	if err != nil {
+		t.Fatalf("SaveAccount: %v", err)
+	}
+	if github.ID == "" || github.CreatedAt.IsZero() || github.PoolID == "" {
+		t.Fatalf("SaveAccount returned an incomplete account: %+v", github)
+	}
+	if !github.EmailVerified || github.LastUsedAt != nil {
+		t.Errorf("saved account = %+v; want verified and no last use", github)
+	}
+
+	got, err := h.Store.FindAccountBySubject(ctx, github.Provider, github.Subject)
+	if err != nil || got.ID != github.ID || got.UserID != user || got.Email != github.Email {
+		t.Fatalf("FindAccountBySubject = %+v, %v", got, err)
+	}
+
+	google := newAccount(user)
+	google.Provider = "google"
+	if _, err = h.Store.SaveAccount(ctx, google); err != nil {
+		t.Fatalf("SaveAccount: %v", err)
+	}
+	foreign := newAccount(other)
+	if _, err = h.Store.SaveAccount(ctx, foreign); err != nil {
+		t.Fatalf("SaveAccount: %v", err)
+	}
+	list, err := h.Store.ListAccountsByUser(ctx, user)
+	if err != nil || len(list) != 2 || list[0].Provider != "github" || list[1].Provider != "google" {
+		t.Fatalf("ListAccountsByUser = %+v, %v; want github then google", list, err)
+	}
+
+	// Deleting is scoped to the owner.
+	wantErr(t, "delete another user's account",
+		h.Store.DeleteAccount(ctx, other, github.ID), auth.ErrAccountNotFound)
+	if _, err = h.Store.FindAccountBySubject(ctx, github.Provider, github.Subject); err != nil {
+		t.Fatalf("a foreign delete removed the account: %v", err)
+	}
+	if err = h.Store.DeleteAccount(ctx, user, github.ID); err != nil {
+		t.Fatalf("DeleteAccount: %v", err)
+	}
+	_, err = h.Store.FindAccountBySubject(ctx, github.Provider, github.Subject)
+	wantErr(t, "find after delete", err, auth.ErrAccountNotFound)
+	wantErr(t, "delete twice", h.Store.DeleteAccount(ctx, user, github.ID), auth.ErrAccountNotFound)
+}
+
+func accountSubjectUnique(t *testing.T, h Harness) {
+	t.Helper()
+
+	ctx := context.Background()
+	first, err := h.Store.SaveAccount(ctx, newAccount(h.NewUser()))
+	if err != nil {
+		t.Fatalf("SaveAccount: %v", err)
+	}
+	clone := newAccount(h.NewUser())
+	clone.Provider, clone.Subject = first.Provider, first.Subject
+
+	// Last step: a unique violation aborts a Postgres transaction.
+	_, err = h.Store.SaveAccount(ctx, clone)
+	wantErr(t, "a provider subject linked twice in one pool", err, auth.ErrAccountAlreadyLinked)
+}
+
+func accountsArePoolScoped(t *testing.T, h Harness) {
+	t.Helper()
+
+	poolA, poolB := h.NewPool(), h.NewPool()
+	ctxA := scope.WithPool(context.Background(), poolA)
+	ctxB := scope.WithPool(context.Background(), poolB)
+	userA, userB := h.NewUser(), h.NewUser()
+	inA := newAccount(userA)
+	if _, err := h.Store.SaveAccount(ctxA, inA); err != nil {
+		t.Fatalf("SaveAccount in pool A: %v", err)
+	}
+
+	if _, err := h.Store.FindAccountBySubject(ctxB, inA.Provider, inA.Subject); !errors.Is(
+		err, auth.ErrAccountNotFound,
+	) {
+		t.Errorf("pool B sees pool A's account by subject: %v", err)
+	}
+	if list, _ := h.Store.ListAccountsByUser(ctxB, userA); len(list) != 0 {
+		t.Errorf("pool B lists pool A's accounts: %+v", list)
+	}
+	wantErr(t, "delete from another pool",
+		h.Store.DeleteAccount(ctxB, userA, inA.ID), auth.ErrAccountNotFound)
+
+	// The same provider subject may link to another user in another pool.
+	inB := newAccount(userB)
+	inB.Provider, inB.Subject = inA.Provider, inA.Subject
+	if _, err := h.Store.SaveAccount(ctxB, inB); err != nil {
+		t.Fatalf("SaveAccount in pool B: %v", err)
+	}
+	if got, _ := h.Store.FindAccountBySubject(ctxA, inA.Provider, inA.Subject); got.UserID != userA {
+		t.Errorf("pool A's account = %+v, want user %s", got, userA)
+	}
+	if got, _ := h.Store.FindAccountBySubject(ctxB, inB.Provider, inB.Subject); got.UserID != userB {
+		t.Errorf("pool B's account = %+v, want user %s", got, userB)
+	}
+}
+
+func accountLastUsed(t *testing.T, h Harness) {
+	t.Helper()
+
+	ctx := context.Background()
+	account, err := h.Store.SaveAccount(ctx, newAccount(h.NewUser()))
+	if err != nil {
+		t.Fatalf("SaveAccount: %v", err)
+	}
+	if err = h.Store.TouchAccountLastUsed(ctx, account.ID); err != nil {
+		t.Fatalf("TouchAccountLastUsed: %v", err)
+	}
+	got, err := h.Store.FindAccountBySubject(ctx, account.Provider, account.Subject)
+	if err != nil || got.LastUsedAt == nil {
+		t.Fatalf("LastUsedAt = %v, %v; want a time", got.LastUsedAt, err)
+	}
+	if err = h.Store.TouchAccountLastUsed(ctx, uuid.New().String()); err != nil {
+		t.Errorf("TouchAccountLastUsed on an unknown id = %v, want nil", err)
+	}
+}
+
+func unknownAccount(t *testing.T, h Harness) {
+	t.Helper()
+
+	ctx := context.Background()
+	_, err := h.Store.FindAccountBySubject(ctx, "github", uuid.New().String())
+	wantErr(t, "find an unknown account", err, auth.ErrAccountNotFound)
+	wantErr(t, "delete an unknown account",
+		h.Store.DeleteAccount(ctx, h.NewUser(), uuid.New().String()), auth.ErrAccountNotFound)
 }
 
 func unknownRows(t *testing.T, h Harness) {

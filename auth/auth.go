@@ -35,11 +35,18 @@ var (
 	ErrRoleCodeTaken       = errors.New("auth: role code already taken")
 	ErrPermissionNotFound  = errors.New("auth: permission not found")
 	ErrPermissionCodeTaken = errors.New("auth: permission code already taken")
-	ErrTOTPInvalid         = errors.New("auth: invalid TOTP or backup code")
-	ErrTOTPAlreadyEnabled  = errors.New("auth: TOTP already enabled")
-	ErrTOTPNotEnabled      = errors.New("auth: TOTP not enabled")
-	ErrBackupCodeInvalid   = errors.New("auth: backup code invalid or already used")
-	ErrCredentialNotFound  = errors.New("auth: webauthn credential not found")
+	// ErrAccountNotFound is returned when no linked provider account matches
+	// the lookup, or when DeleteAccount targets an account the caller does not
+	// own.
+	ErrAccountNotFound = errors.New("auth: account not found")
+	// ErrAccountAlreadyLinked is returned when a provider subject is already
+	// linked to a user in the pool.
+	ErrAccountAlreadyLinked = errors.New("auth: provider account already linked")
+	ErrTOTPInvalid          = errors.New("auth: invalid TOTP or backup code")
+	ErrTOTPAlreadyEnabled   = errors.New("auth: TOTP already enabled")
+	ErrTOTPNotEnabled       = errors.New("auth: TOTP not enabled")
+	ErrBackupCodeInvalid    = errors.New("auth: backup code invalid or already used")
+	ErrCredentialNotFound   = errors.New("auth: webauthn credential not found")
 	// ErrWebAuthnVerificationFailed covers every way a WebAuthn ceremony can
 	// fail to verify: expired or mismatched ceremony state, and invalid
 	// attestation/assertion signatures. Callers map it to a single 400/401 —

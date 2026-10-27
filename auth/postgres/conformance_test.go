@@ -1,11 +1,27 @@
 package postgres
 
 import (
+	"context"
 	"testing"
 	"uuid"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/ralvarezdev/identity/v2/auth/storetest"
 )
+
+// insertTestPool seeds a user pool, for the account pool-scoping cases.
+func insertTestPool(t *testing.T, tx pgx.Tx) string {
+	t.Helper()
+
+	id := uuid.New().String()
+	if _, err := tx.Exec(context.Background(),
+		`INSERT INTO user_pools (id, code, name) VALUES ($1, $2, $2)`, id, "conf-"+id[:8]); err != nil {
+		t.Fatalf("seed pool: %v", err)
+	}
+
+	return id
+}
 
 func TestStore_Conformance(t *testing.T) {
 	t.Parallel()
@@ -18,6 +34,7 @@ func TestStore_Conformance(t *testing.T) {
 			Store:          store,
 			NewUser:        func() string { return insertTestUser(t, tx) },
 			NewApplication: func() string { return newApp(t, tx, "conf-"+uuid.New().String()[:8]) },
+			NewPool:        func() string { return insertTestPool(t, tx) },
 		}
 	})
 }

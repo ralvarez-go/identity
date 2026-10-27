@@ -29,6 +29,7 @@ var (
 	_ auth.UserRoleStore     = (*Store)(nil)
 	_ auth.PermissionStore   = (*Store)(nil)
 	_ auth.CredentialStore   = (*Store)(nil)
+	_ auth.AccountStore      = (*Store)(nil)
 )
 
 // Store is a concurrency-safe in-memory implementation of every auth store
@@ -50,6 +51,7 @@ type Store struct {
 	rolePerms   map[string]map[string]struct{}
 	permissions map[string]permissionRecord
 	credentials map[string]auth.Credential
+	accounts    map[string]auth.Account
 	mu          sync.Mutex
 }
 
@@ -87,6 +89,7 @@ func NewStore() *Store {
 		rolePerms:   map[string]map[string]struct{}{},
 		permissions: map[string]permissionRecord{},
 		credentials: map[string]auth.Credential{},
+		accounts:    map[string]auth.Account{},
 	}
 }
 

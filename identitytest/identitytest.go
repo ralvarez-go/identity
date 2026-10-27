@@ -141,6 +141,7 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 	app, err := identity.New(identity.Deps{
 		Users:     userService,
 		Store:     authStore,
+		Accounts:  authStore,
 		PermCache: authmemory.NewPermCache(),
 		PreAuth:   authmemory.NewPreAuth(),
 		Issuer:    issuer,
