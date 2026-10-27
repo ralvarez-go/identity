@@ -30,6 +30,7 @@ Phase B, federated and passwordless sign-in.
 - [ ] OAuth/OIDC relying party adapter: authorization-code with PKCE, state and nonce in `CeremonyStore`, provider tokens sealed with `SecretBox`, off by default; take any post-login destination from a trusted-origins list, never from the request alone; the callback cannot rely on the `SameSite=Strict` session cookie, so carry the user and state in the signed state  #identity  P1
   adr: [ADR 0002](../adr/0002-accounts-table-for-federated-sign-in.md)
   review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
+  design: [OAuth relying party](../designs/2026-10-27-oauth-relying-party.md)
 - [ ] Account linking use cases: link, unlink, last-method guard, pending-user takeover guard, cleanup on account deletion; the linking callback identifies the user from the signed state, not the cookie  #identity  P1
   adr: [ADR 0002](../adr/0002-accounts-table-for-federated-sign-in.md)
   review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
