@@ -57,6 +57,8 @@ func (a *Service) ResetPassword(ctx context.Context, rawToken, newPassword strin
 	if err := a.users.SetPasswordHash(ctx, userID, hash); err != nil {
 		return fmt.Errorf("app: reset password: set hash: %w", err)
 	}
+	runAfter(ctx, a.logger(), "reset password", a.cfg.hooks.afterResetPassword,
+		ResetPasswordEvent{UserID: userID})
 
 	// Any other reset link mailed for this account is now stale.
 	a.revokeOTTs(ctx, userID, auth.OTTPasswordReset)

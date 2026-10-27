@@ -194,7 +194,7 @@ func (a *Service) DeleteAccount(ctx context.Context, userID, password string) er
 	if err := a.authn.VerifyPassword(password, u.PasswordHash); err != nil {
 		return fmt.Errorf("app: delete account: verify password: %w", err)
 	}
-	return a.eraseAccount(ctx, u, "app: delete account")
+	return a.eraseAccount(ctx, u, "app: delete account", false)
 }
 
 // DeleteAccountFresh revokes every credential and soft-deletes the account,
@@ -211,12 +211,16 @@ func (a *Service) DeleteAccountFresh(ctx context.Context, claims auth.Claims) er
 		return fmt.Errorf("app: delete account: get user: %w", err)
 	}
 
-	return a.eraseAccount(ctx, u, "app: delete account")
+	return a.eraseAccount(ctx, u, "app: delete account", false)
 }
 
 // eraseAccount revokes every credential of u and then soft-deletes it, after
 // the last-admin guard. op prefixes error messages.
-func (a *Service) eraseAccount(ctx context.Context, u user.User, op string) error {
+func (a *Service) eraseAccount(ctx context.Context, u user.User, op string, byAdmin bool) error {
+	if err := runBefore(ctx, op, a.cfg.hooks.beforeDeleteAccount,
+		DeleteAccountInput{UserID: u.ID, Email: u.Email.String(), ByAdmin: byAdmin}); err != nil {
+		return err
+	}
 	if err := a.guardLastActiveAdmin(ctx, u); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
@@ -226,5 +230,7 @@ func (a *Service) eraseAccount(ctx context.Context, u user.User, op string) erro
 	if err := a.users.Delete(ctx, u.ID); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
+	runAfter(ctx, a.logger(), "delete account", a.cfg.hooks.afterDeleteAccount,
+		DeleteAccountEvent{UserID: u.ID, Email: u.Email.String(), ByAdmin: byAdmin})
 	return nil
 }

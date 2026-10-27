@@ -57,6 +57,7 @@ type Option func(*options)
 type options struct {
 	cfg      *identity.Config
 	password string
+	idOpts   []identity.Option
 }
 
 // Service is an identity.Service over in-memory stores, with those stores
@@ -92,6 +93,12 @@ type Mailer struct {
 // in-memory store, and a CeremonyStore set here is kept.
 func WithConfig(cfg identity.Config) Option {
 	return func(o *options) { *o.cfg = cfg }
+}
+
+// WithOptions passes identity options (hooks, With) to identity.New, applied
+// after WithConfig.
+func WithOptions(opts ...identity.Option) Option {
+	return func(o *options) { o.idOpts = append(o.idOpts, opts...) }
 }
 
 // WithPassword overrides DefaultPassword.
@@ -151,7 +158,7 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 		WebAuthn:  webauthnPort,
 		Mailer:    mailer,
 		Config:    cfg,
-	})
+	}, o.idOpts...)
 	if err != nil {
 		tb.Fatalf("identitytest: wire service: %v", err)
 	}

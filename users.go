@@ -126,7 +126,7 @@ func (a *Service) AdminDeleteUser(ctx context.Context, userID string) error {
 	if err != nil {
 		return fmt.Errorf("app: admin delete user: %w", err)
 	}
-	return a.eraseAccount(ctx, u, "app: admin delete user")
+	return a.eraseAccount(ctx, u, "app: admin delete user", true)
 }
 
 // clampLimit returns n bounded to [1, MaxUserPageSize], defaulting to fallback

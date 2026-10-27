@@ -14,11 +14,18 @@ import (
 // a weaker cost than the current hasher (best effort; a failure never fails
 // the login).
 func (a *Service) Login(ctx context.Context, emailAddr, password string, device auth.DeviceInfo) (auth.Result, error) {
+	if err := runBefore(ctx, "app: login", a.cfg.hooks.beforeLogin,
+		LoginInput{Email: emailAddr, Device: device}); err != nil {
+		return auth.Result{}, err
+	}
 	result, err := a.authn.Authenticate(ctx, emailAddr, password, device)
 	if err != nil {
 		return auth.Result{}, fmt.Errorf("app: login: %w", err)
 	}
 	a.rehashPassword(ctx, emailAddr, password)
+	if !result.NeedsTwoFA {
+		a.fireAfterLogin(ctx, result, emailAddr, device, false)
+	}
 	return result, nil
 }
 
@@ -63,7 +70,24 @@ func (a *Service) CompleteTwoFA(
 	if err != nil {
 		return auth.Result{}, fmt.Errorf("app: complete two fa: %w", err)
 	}
+	a.fireAfterLogin(ctx, result, "", device, true)
 	return result, nil
+}
+
+// fireAfterLogin runs the After login hooks for a signed-in result. The
+// address is the one the caller typed unless the result names the account.
+func (a *Service) fireAfterLogin(
+	ctx context.Context,
+	result auth.Result,
+	emailAddr string,
+	device auth.DeviceInfo,
+	twoFA bool,
+) {
+	ev := LoginEvent{Email: emailAddr, Device: device, TwoFA: twoFA}
+	if result.User != nil {
+		ev.UserID, ev.Email = result.User.ID, result.User.Email
+	}
+	runAfter(ctx, a.logger(), "login", a.cfg.hooks.afterLogin, ev)
 }
 
 // ValidateAccessToken verifies the JWT signature and checks revocation status.

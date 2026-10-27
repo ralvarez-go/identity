@@ -39,8 +39,10 @@ type Config struct {
 	// this app's (e.g. "fpat_"). Defaults to pat.DefaultTokenPrefix. It only
 	// affects new tokens: verification hashes the whole raw string, so tokens
 	// issued under any earlier prefix keep working.
-	PATPrefix        string
-	AdminRole        auth.RoleCode
+	PATPrefix string
+	AdminRole auth.RoleCode
+	// hooks are the before/after hooks the With... options registered.
+	hooks            hooks
 	Auth             auth.Config
 	EmailVerifyTTL   time.Duration
 	PasswordResetTTL time.Duration

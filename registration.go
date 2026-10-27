@@ -16,6 +16,10 @@ import (
 // Returns user.ErrEmailTaken when the address is already registered.
 // Returns auth.ErrPasswordTooShort when the password does not meet policy.
 func (a *Service) Register(ctx context.Context, emailAddr, password, name string) error {
+	if err := runBefore(ctx, "app: register", a.cfg.hooks.beforeRegister,
+		RegisterInput{Email: emailAddr, Name: name}); err != nil {
+		return err
+	}
 	if err := a.authn.ValidatePasswordPolicy(password); err != nil {
 		return fmt.Errorf("app: register: validate password: %w", err)
 	}
@@ -38,6 +42,8 @@ func (a *Service) Register(ctx context.Context, emailAddr, password, name string
 		}
 		return fmt.Errorf("app: register: create user: %w", err)
 	}
+	runAfter(ctx, a.logger(), "register", a.cfg.hooks.afterRegister,
+		RegisterEvent{UserID: u.ID, Email: emailAddr, Name: name})
 
 	rawOTT, err := a.authn.IssueOTT(ctx, u.ID, auth.OTTEmailVerification, a.cfg.EmailVerifyTTL)
 	if err != nil {
