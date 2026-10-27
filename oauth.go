@@ -102,6 +102,10 @@ type OAuthOutcome struct {
 	// linked the provider identity to an existing one.
 	Created bool
 	Linked  bool
+	// Link is true when the flow was an explicit link started by a signed-in
+	// user (BeginOAuthLink): the identity is now linked to that user, nobody was
+	// signed in by it and Result is empty.
+	Link bool
 }
 
 // oauthCeremony is what a flow keeps in the CeremonyStore between begin and
@@ -112,6 +116,9 @@ type oauthCeremony struct {
 	Verifier string `json:"verifier"`
 	ReturnTo string `json:"return_to,omitempty"`
 	Binding  string `json:"binding"`
+	// Link marks a flow a signed-in user started to link a provider; the user is
+	// the ceremony's user id, held by the store.
+	Link bool `json:"link,omitempty"`
 }
 
 // WithOAuth enables sign-in through external providers. New fails with
@@ -249,6 +256,37 @@ func digest(s string) string {
 // auth.ErrUnsupported when OAuth is not enabled and
 // auth.ErrOAuthProviderUnknown for a provider that is not configured.
 func (a *Service) BeginOAuth(ctx context.Context, provider, returnTo string) (OAuthBegin, error) {
+	return a.beginOAuth(ctx, provider, returnTo, "")
+}
+
+// BeginOAuthLink starts a flow for the signed-in user in claims to link a
+// provider to their account. It needs a fresh session (auth.ErrStaleSession
+// beyond Config.FreshSessionAge): a link is a new way to sign in, and one added
+// from a stolen session would outlive it. The user is kept in the server-held
+// ceremony and FinishOAuth reads it from there, never from a cookie; the same
+// state, binding token and return-URL rules as BeginOAuth apply. Finish it with
+// FinishOAuth: it returns an outcome with Link set and signs nobody in.
+func (a *Service) BeginOAuthLink(
+	ctx context.Context,
+	claims auth.Claims,
+	provider, returnTo string,
+) (OAuthBegin, error) {
+	if a.oauth == nil {
+		return OAuthBegin{}, auth.ErrUnsupported
+	}
+	if claims.UserID == "" {
+		return OAuthBegin{}, fmt.Errorf("app: begin oauth link: %w", auth.ErrTokenInvalid)
+	}
+	if err := auth.RequireFresh(claims, a.cfg.FreshSessionAge); err != nil {
+		return OAuthBegin{}, fmt.Errorf("app: begin oauth link: %w", err)
+	}
+
+	return a.beginOAuth(ctx, provider, returnTo, claims.UserID)
+}
+
+// beginOAuth starts a flow; a non-empty userID makes it an explicit link for
+// that user.
+func (a *Service) beginOAuth(ctx context.Context, provider, returnTo, userID string) (OAuthBegin, error) {
 	o := a.oauth
 	if o == nil {
 		return OAuthBegin{}, auth.ErrUnsupported
@@ -270,11 +308,12 @@ func (a *Service) BeginOAuth(ctx context.Context, provider, returnTo string) (OA
 	state, nonce, verifier, binding := oauthCeremonyPrefix+secrets[0], secrets[1], secrets[2], secrets[3]
 	payload, err := json.Marshal(oauthCeremony{
 		Provider: provider, Nonce: nonce, Verifier: verifier, ReturnTo: dest, Binding: digest(binding),
+		Link: userID != "",
 	})
 	if err != nil {
 		return OAuthBegin{}, fmt.Errorf("app: begin oauth: encode: %w", err)
 	}
-	if err = o.store.SaveCeremony(ctx, state, "", payload, o.cfg.StateTTL); err != nil {
+	if err = o.store.SaveCeremony(ctx, state, userID, payload, o.cfg.StateTTL); err != nil {
 		return OAuthBegin{}, fmt.Errorf("app: begin oauth: save ceremony: %w", err)
 	}
 	challenge := base64.RawURLEncoding.EncodeToString(sha256Sum(verifier))
@@ -297,26 +336,33 @@ func sha256Sum(s string) []byte {
 // provider and to the browser holding binding. Every failure is
 // auth.ErrOAuthStateInvalid: the ceremony is single-use, so a wrong guess
 // burns it.
-func (o *oauthRuntime) takeCeremony(ctx context.Context, provider, state, binding string) (oauthCeremony, error) {
+func (o *oauthRuntime) takeCeremony(
+	ctx context.Context,
+	provider, state, binding string,
+) (c oauthCeremony, userID string, err error) {
 	if !strings.HasPrefix(state, oauthCeremonyPrefix) {
-		return oauthCeremony{}, auth.ErrOAuthStateInvalid
+		return oauthCeremony{}, "", auth.ErrOAuthStateInvalid
 	}
-	_, raw, ok, err := o.store.TakeCeremony(ctx, state)
+	userID, raw, ok, err := o.store.TakeCeremony(ctx, state)
 	if err != nil {
-		return oauthCeremony{}, fmt.Errorf("app: finish oauth: take ceremony: %w", err)
+		return oauthCeremony{}, "", fmt.Errorf("app: finish oauth: take ceremony: %w", err)
 	}
 	if !ok {
-		return oauthCeremony{}, auth.ErrOAuthStateInvalid
+		return oauthCeremony{}, "", auth.ErrOAuthStateInvalid
 	}
-	var c oauthCeremony
 	if err = json.Unmarshal(raw, &c); err != nil || c.Provider != provider {
-		return oauthCeremony{}, auth.ErrOAuthStateInvalid
+		return oauthCeremony{}, "", auth.ErrOAuthStateInvalid
 	}
 	if binding == "" || subtle.ConstantTimeCompare([]byte(digest(binding)), []byte(c.Binding)) != 1 {
-		return oauthCeremony{}, auth.ErrOAuthStateInvalid
+		return oauthCeremony{}, "", auth.ErrOAuthStateInvalid
+	}
+	// A link flow always carries its user, and a sign-in flow never does: a
+	// ceremony that disagrees with its own marker is not one this code wrote.
+	if c.Link != (userID != "") {
+		return oauthCeremony{}, "", auth.ErrOAuthStateInvalid
 	}
 
-	return c, nil
+	return c, userID, nil
 }
 
 // FinishOAuth completes a sign-in the provider sent the browser back for. It
@@ -333,6 +379,9 @@ func (o *oauthRuntime) takeCeremony(ctx context.Context, provider, state, bindin
 //     pre-registered the address with a known password cannot inherit the
 //     login), then it is verified and linked;
 //   - a suspended user: auth.ErrUserInactive.
+//
+// A flow started with BeginOAuthLink is finished by the same call, but only
+// links the identity to the ceremony's user (see OAuthOutcome.Link).
 //
 // The sign-in is a first factor: a user with TOTP enabled gets NeedsTwoFA and
 // a pre-auth token. A provider failure is auth.ErrOAuthExchangeFailed, its cause
@@ -355,7 +404,7 @@ func (a *Service) FinishOAuth(
 	if !ok {
 		return OAuthOutcome{}, auth.ErrUnsupported
 	}
-	ceremony, err := o.takeCeremony(ctx, provider, state, binding)
+	ceremony, ceremonyUser, err := o.takeCeremony(ctx, provider, state, binding)
 	if err != nil {
 		return OAuthOutcome{}, err
 	}
@@ -368,6 +417,10 @@ func (a *Service) FinishOAuth(
 	}
 	if identity.Subject == "" {
 		return OAuthOutcome{}, fmt.Errorf("%w: no subject", auth.ErrOAuthExchangeFailed)
+	}
+
+	if ceremony.Link {
+		return a.finishOAuthLink(ctx, ceremonyUser, p.ID(), identity, ceremony.ReturnTo)
 	}
 
 	userID, created, linked, err := a.resolveOAuthUser(ctx, p.ID(), identity)
@@ -383,6 +436,36 @@ func (a *Service) FinishOAuth(
 	}
 
 	return OAuthOutcome{Result: result, ReturnTo: ceremony.ReturnTo, Created: created, Linked: linked}, nil
+}
+
+// finishOAuthLink links the identity to the user the link flow was started for.
+// The user must still be active. An identity linked to another user is
+// auth.ErrAccountAlreadyLinked and nothing moves; one already linked to this
+// user is a success. The provider's email need not match the user's or be
+// verified: a fresh session proved who the user is and the provider proved the
+// subject, which is all a link needs, and nothing the provider says about the
+// email changes the user.
+func (a *Service) finishOAuthLink(
+	ctx context.Context,
+	userID, provider string,
+	identity auth.OAuthIdentity,
+	returnTo string,
+) (OAuthOutcome, error) {
+	u, err := a.users.GetByID(ctx, userID)
+	if err != nil {
+		if errors.Is(err, user.ErrNotFound) {
+			return OAuthOutcome{}, auth.ErrUserInactive
+		}
+		return OAuthOutcome{}, fmt.Errorf("app: finish oauth link: find user: %w", err)
+	}
+	if u.Status != user.StatusActive {
+		return OAuthOutcome{}, auth.ErrUserInactive
+	}
+	if linkErr := a.linkOAuthAccount(ctx, u.ID, provider, identity); linkErr != nil {
+		return OAuthOutcome{}, linkErr
+	}
+
+	return OAuthOutcome{Link: true, Linked: true, ReturnTo: returnTo}, nil
 }
 
 // resolveOAuthUser finds, links or creates the user a provider identity is.
