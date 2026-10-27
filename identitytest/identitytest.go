@@ -138,16 +138,22 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 	if cfg.AuthExtensions.CeremonyStore == nil {
 		cfg.AuthExtensions.CeremonyStore = authmemory.NewCeremonies()
 	}
-	app := identity.New(
-		userService,
-		authStore, authStore, authStore, authStore,
-		authStore, authStore, authStore,
-		authmemory.NewPermCache(), authmemory.NewPreAuth(),
-		issuer, hasher, authmemory.NewAttemptLimiter(maxLoginAttempts, limiterWindow), totp.New(),
-		authStore, webauthnPort,
-		mailer,
-		cfg,
-	)
+	app, err := identity.New(identity.Deps{
+		Users:     userService,
+		Store:     authStore,
+		PermCache: authmemory.NewPermCache(),
+		PreAuth:   authmemory.NewPreAuth(),
+		Issuer:    issuer,
+		Hasher:    hasher,
+		Limiter:   authmemory.NewAttemptLimiter(maxLoginAttempts, limiterWindow),
+		TOTP:      totp.New(),
+		WebAuthn:  webauthnPort,
+		Mailer:    mailer,
+		Config:    cfg,
+	})
+	if err != nil {
+		tb.Fatalf("identitytest: wire service: %v", err)
+	}
 
 	return &Service{
 		Service:  app,

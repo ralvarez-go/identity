@@ -109,8 +109,8 @@ type LinkEmailComposer struct {
 type DefaultEmailComposer struct{}
 
 // Validate reports ErrInvalidBaseURL unless BaseURL is an absolute http or
-// https URL with a host. NewFromDeps calls it when Config.EmailComposer
-// implements it.
+// https URL with a host. New calls it when Config.EmailComposer implements
+// it.
 func (c LinkEmailComposer) Validate() error {
 	u, err := url.Parse(c.BaseURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {

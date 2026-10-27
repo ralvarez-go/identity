@@ -7,7 +7,7 @@ import (
 // Compile-time proof that AuthStore is exactly the union of the eight ports.
 var _ AuthStore = fullAuthStore{}
 
-// Inert port implementations: NewFromDeps only stores them, never calls them.
+// Inert port implementations: New only stores them, never calls them.
 type (
 	fullAuthStore struct {
 		auth.AccessTokenStore

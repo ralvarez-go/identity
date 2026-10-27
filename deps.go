@@ -10,8 +10,8 @@ import (
 	"github.com/ralvarezdev/identity/v2/user"
 )
 
-// ErrMissingDependency is returned by NewFromDeps when a required dependency
-// is nil. The error message names the missing field.
+// ErrMissingDependency is returned by New when a required dependency is nil.
+// The error message names the missing field.
 var ErrMissingDependency = errors.New("app: missing dependency")
 
 // AuthStore groups the eight persistence ports of the auth domain. A single
@@ -29,8 +29,7 @@ type AuthStore interface {
 	auth.CredentialStore
 }
 
-// Deps groups every port App needs, for NewFromDeps. All fields except Config
-// are required.
+// Deps groups every port New needs. All fields except Config are required.
 type Deps struct {
 	Users     user.Accounts
 	Store     AuthStore
@@ -45,16 +44,36 @@ type Deps struct {
 	Config    Config
 }
 
-// NewFromDeps wires the ports in d into an App, like New but with named
-// fields instead of eighteen positional arguments, and with a nil check: it
-// returns an error wrapping ErrMissingDependency naming the first nil required
-// field instead of panicking on first use.
+// Option customizes the configuration New builds the service with. Options
+// run before the ports are wired, so a value they change is the one the auth
+// service is constructed with. Nil options are ignored.
+type Option func(*Config)
+
+// With returns an Option that applies fn to the configuration. It is the
+// escape hatch for a setting that has no dedicated option yet; hooks and other
+// named options build on the same mechanism.
+func With(fn func(*Config)) Option {
+	return fn
+}
+
+// New wires the ports in d into a Service and applies opts before wiring.
 //
-// The nil check is an interface-nil check: a typed nil pointer stored in an
-// interface field (for example a nil *postgres.Store assigned to Store) is a
-// non-nil interface and passes validation, then panics on first use. Make sure
-// every constructor succeeded before filling Deps.
-func NewFromDeps(d Deps) (*Service, error) {
+// It returns an error wrapping ErrMissingDependency naming the first nil
+// required field, so a misconfigured process fails at startup instead of on
+// the first request. The nil check is an interface-nil check: a typed nil
+// pointer stored in an interface field (for example a nil *postgres.Store
+// assigned to Store) is a non-nil interface and passes validation, then
+// panics on first use. Make sure every constructor succeeded before filling
+// Deps.
+//
+// New supersedes the old eighteen-argument constructor, which it replaces.
+// NewFromDeps is the same call without options and is deprecated.
+func New(d Deps, opts ...Option) (*Service, error) {
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&d.Config)
+		}
+	}
 	if err := d.validate(); err != nil {
 		return nil, err
 	}
@@ -63,22 +82,20 @@ func NewFromDeps(d Deps) (*Service, error) {
 			return nil, fmt.Errorf("app: Deps.Config.EmailComposer: %w", err)
 		}
 	}
-	app := New(
-		d.Users,
-		d.Store, d.Store, d.Store, d.Store,
-		d.Store, d.Store, d.Store,
-		d.PermCache, d.PreAuth,
-		d.Issuer, d.Hasher, d.Limiter, d.TOTP,
-		d.Store, d.WebAuthn,
-		d.Mailer,
-		d.Config,
-	)
+	app := newService(d)
 	if v, ok := app.authn.(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return nil, fmt.Errorf("app: Deps.Config.Auth: %w", err)
 		}
 	}
 	return app, nil
+}
+
+// NewFromDeps wires the ports in d into a Service. It is New without options.
+//
+// Deprecated: use New, which takes the same Deps and also accepts options.
+func NewFromDeps(d Deps) (*Service, error) {
+	return New(d)
 }
 
 // validate reports the first nil required dependency.

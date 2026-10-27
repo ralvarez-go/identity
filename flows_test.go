@@ -951,17 +951,23 @@ func TestLinkEmailComposer_EscapesAndDefaults(t *testing.T) {
 	}
 }
 
-func TestNewFromDeps_RequiresEveryDependency(t *testing.T) {
-	t.Parallel()
-	k := newFlowKit(Config{})
-	full := Deps{
+// newFlowDeps returns a complete Deps over the flow kit's fakes.
+func newFlowDeps(k *flowKit) Deps {
+	return Deps{
 		Users: k.users, Store: fullAuthStore{}, PermCache: nilPermCache{}, PreAuth: nilPreAuth{},
 		Issuer: nilIssuer{}, Hasher: nilHasher{}, Limiter: nilLimiter{}, TOTP: nilTOTP{},
 		WebAuthn: nilWebAuthn{}, Mailer: k.mailer,
 	}
-	a, err := NewFromDeps(full)
+}
+
+func TestNew_RequiresEveryDependency(t *testing.T) {
+	t.Parallel()
+	k := newFlowKit(Config{})
+	full := newFlowDeps(k)
+
+	a, err := New(full)
 	if err != nil || a == nil {
-		t.Fatalf("NewFromDeps(full) = %v, %v", a, err)
+		t.Fatalf("New(full) = %v, %v", a, err)
 	}
 	if a.cfg.AdminRole != DefaultAdminRole {
 		t.Error("defaults not applied")
@@ -976,10 +982,41 @@ func TestNewFromDeps_RequiresEveryDependency(t *testing.T) {
 	} {
 		d := full
 		mutate(&d)
-		got, err := NewFromDeps(d)
+		got, err := New(d)
 		if got != nil || !errors.Is(err, ErrMissingDependency) || !strings.Contains(err.Error(), "Deps."+name) {
 			t.Errorf("%s nil: app=%v err=%v", name, got, err)
 		}
+	}
+}
+
+func TestNewFromDeps_IsNewWithoutOptions(t *testing.T) {
+	t.Parallel()
+	k := newFlowKit(Config{})
+	full := newFlowDeps(k)
+
+	got, err := NewFromDeps(full)
+	if err != nil || got == nil || got.cfg.AdminRole != DefaultAdminRole {
+		t.Fatalf("NewFromDeps(full) = %v, %v", got, err)
+	}
+}
+
+func TestNew_AppliesOptionsAndIgnoresNil(t *testing.T) {
+	t.Parallel()
+	k := newFlowKit(Config{})
+	d := newFlowDeps(k)
+
+	app, err := New(d, nil, With(func(c *Config) {
+		c.EmailVerifyTTL = 11 * time.Minute
+		c.AdminRole = "owner"
+	}))
+	if err != nil || app == nil {
+		t.Fatalf("New with options = %v, %v", app, err)
+	}
+	if app.cfg.EmailVerifyTTL != 11*time.Minute || app.cfg.AdminRole != "owner" {
+		t.Errorf("options not applied: TTL=%v role=%q", app.cfg.EmailVerifyTTL, app.cfg.AdminRole)
+	}
+	if d.Config.EmailVerifyTTL != 0 {
+		t.Error("an option mutated the caller's Deps")
 	}
 }
 

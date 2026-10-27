@@ -130,48 +130,27 @@ func (c *Config) setDefaults() {
 	}
 }
 
-// New wires all identity ports into an App ready for use.
-//
-// pgStore (from auth/postgres) satisfies AccessTokenStore, RefreshTokenStore,
-// OTTStore, BackupCodeStore, RoleStore, UserRoleStore, PermissionStore, and
-// CredentialStore — pass the same *auth/postgres.Store pointer for all eight.
-func New(
-	userSvc user.Accounts,
-	accessTS auth.AccessTokenStore,
-	refreshTS auth.RefreshTokenStore,
-	ottStore auth.OTTStore,
-	backupCS auth.BackupCodeStore,
-	roleStore auth.RoleStore,
-	userRoleS auth.UserRoleStore,
-	permStore auth.PermissionStore,
-	permCache auth.PermCachePort,
-	preAuth auth.PreAuthStore,
-	issuer auth.TokenIssuer,
-	hasher auth.PasswordHasher,
-	limiter auth.AttemptLimiter,
-	totpPort auth.TOTPPort,
-	credStore auth.CredentialStore,
-	webauthnPort auth.WebAuthnPort,
-	mailer email.Mailer,
-	cfg Config,
-) *Service {
+// newService wires the ports in d into a Service. Callers go through New,
+// which applies the options and validates d first.
+func newService(d Deps) *Service {
+	cfg := d.Config
 	cfg.setDefaults()
-	lookup := userLookupFrom(userSvc)
+	lookup := userLookupFrom(d.Users)
 	authn := auth.NewService(
-		accessTS, refreshTS, ottStore, backupCS,
-		roleStore, userRoleS, permStore,
-		permCache, preAuth,
-		issuer, hasher, lookup, limiter, totpPort,
-		credStore, webauthnPort,
+		d.Store, d.Store, d.Store, d.Store,
+		d.Store, d.Store, d.Store,
+		d.PermCache, d.PreAuth,
+		d.Issuer, d.Hasher, lookup, d.Limiter, d.TOTP,
+		d.Store, d.WebAuthn,
 		cfg.Auth,
 	).WithExtensions(cfg.AuthExtensions)
 	app := &Service{
-		users:   userSvc,
+		users:   d.Users,
 		authn:   authn,
-		roles:   roleStore,
-		uroles:  userRoleS,
-		perms:   permStore,
-		mailer:  mailer,
+		roles:   d.Store,
+		uroles:  d.Store,
+		perms:   d.Store,
+		mailer:  d.Mailer,
 		compose: cfg.EmailComposer,
 		cfg:     cfg,
 	}
