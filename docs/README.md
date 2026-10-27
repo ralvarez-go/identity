@@ -26,6 +26,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-26 | [Optional features are modules: their own slice, ports and migrations](adr/0001-feature-modules-own-slice-ports-and-migrations.md) | proposed |
 | 2026-10-26 | [An `accounts` table for federated sign-in; password and TOTP stay on `users`](adr/0002-accounts-table-for-federated-sign-in.md) | accepted |
 | 2026-10-26 | [One outbox kit for jobs and events, port first](adr/0003-shared-outbox-kit.md) | proposed |
+| 2026-10-27 | [OAuth sign-in: server-held state, a browser binding, no 2FA bypass, sign-up off by default](adr/0004-oauth-sign-in-trust-model.md) | accepted |
 
 ## archive/
 
@@ -50,6 +51,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-09-28 | [Personal Access Tokens (`pat/`)](designs/2026-09-28-personal-access-tokens.md) | active |
 | 2026-10-10 | [App-scoped identity: hybrid RBAC across apps (2026-10-10)](designs/2026-10-10-app-scoped-rbac-hybrid.md) | draft |
 | 2026-10-10 | [identity proto module sketch: public + internal (2026-10-10)](designs/2026-10-10-identity-proto-module-sketch.md) | draft |
+| 2026-10-27 | [OAuth/OIDC relying party (B1)](designs/2026-10-27-oauth-relying-party.md) | active |
 
 ## guides/
 

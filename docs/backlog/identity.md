@@ -31,6 +31,7 @@ Phase B, federated and passwordless sign-in.
   adr: [ADR 0002](../adr/0002-accounts-table-for-federated-sign-in.md)
   review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
   design: [OAuth relying party](../designs/2026-10-27-oauth-relying-party.md)
+  adr: [ADR 0004](../adr/0004-oauth-sign-in-trust-model.md)
 - [ ] Account linking use cases: link, unlink, last-method guard, pending-user takeover guard, cleanup on account deletion; the linking callback identifies the user from the signed state, not the cookie  #identity  P1
   adr: [ADR 0002](../adr/0002-accounts-table-for-federated-sign-in.md)
   review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)

@@ -1,13 +1,15 @@
 ---
-status: draft
+status: active
 project: identity
 date: 2026-10-27
-related: [adr/0002-accounts-table-for-federated-sign-in.md, plans/2026-10-26-better-auth-adoption.md, reviews/2026-10-27-identitygin-audit.md, changes/2026-10-27-key-versions.md, changes/2026-10-27-flow-limits.md, changes/2026-10-27-hooks.md]
+related: [adr/0004-oauth-sign-in-trust-model.md, adr/0002-accounts-table-for-federated-sign-in.md, plans/2026-10-26-better-auth-adoption.md, reviews/2026-10-27-identitygin-audit.md, changes/2026-10-27-key-versions.md, changes/2026-10-27-flow-limits.md, changes/2026-10-27-hooks.md]
 ---
 
 # OAuth/OIDC relying party (B1)
 
 Sign in, and sign up, with an external provider through the authorization-code flow with PKCE.
+The trust decisions (server-held state, the browser binding, no 2FA bypass, sign-up off by default)
+are in [ADR 0004](../adr/0004-oauth-sign-in-trust-model.md); this document is how they are built.
 Off by default: nothing changes until `identity.WithOAuth` is passed to `New`. Explicit linking by
 a signed-in user, unlinking and the last-method guard are B2; this design leaves them room and
 does not build them.
@@ -26,9 +28,12 @@ Two use cases on `*identity.Service`, mirroring the WebAuthn begin/finish pair:
    checks the binding token, exchanges the code, validates the ID token (signature, issuer,
    audience, expiry, `nonce`), then resolves the user:
    - the `(provider, subject)` account exists: sign that user in;
-   - else, the provider asserts a **verified** email and `AllowSignUp`/the policy below applies:
-     - no user with that email: create one (empty password hash, name from the provider), mark
-       it verified, link, sign in. The `AfterRegister` hook fires;
+   - else, the provider asserts a **verified** email:
+     - no user with that email: only with `AllowSignUp` (default false, otherwise
+       `ErrOAuthSignUpDisabled`). The `BeforeRegister` hooks run first with the provider's email
+       and name, so a rule such as "only `@example.com`" holds for both doors; then create the
+       user (empty password hash, name from the provider), mark it verified, link, sign in, and
+       fire `AfterRegister`;
      - an `active` user: link and sign in (ADR 0002 §5);
      - a `pending` user: clear its password hash, revoke its sessions, verify it, link, sign in
        (the pre-registration takeover guard, ADR 0002 §5);
@@ -110,14 +115,23 @@ cases with the resolution table above; limits and `identitytest`; change record 
 - A new dependency pair (`oauth2`, `go-oidc`) — confined to `auth/oidc`, enforced by
   `internal/archtest`; checked with `govulncheck`.
 
-## Open questions
+## Decisions
 
-- Which libraries: `x/oauth2` and `go-oidc` (recommended) or a hand-written client with no
-  dependencies and more surface to get wrong.
-- The `FlowOAuthCallback` key. The use case sees no trustworthy client IP and no subject before
-  the exchange, so a per-subject key is useless and a per-IP one belongs to the HTTP layer. The
-  useful budget is a global cap per provider on outbound code exchanges, which protects the
-  provider relationship rather than an account. Confirm that is the intent.
-- Whether a provider login should ever skip 2FA (this design says never).
-- Whether `AllowSignUp` defaults to false (this design says yes, so enabling OAuth does not
-  silently open registration).
+Settled on 2026-10-27 with the owner, and recorded in [ADR 0004](../adr/0004-oauth-sign-in-trust-model.md):
+
+- **Libraries:** `golang.org/x/oauth2` and `github.com/coreos/go-oidc/v3`, confined to `auth/oidc`.
+- **`FlowOAuthCallback` key:** a global cap per provider on outbound code exchanges. The use
+  case sees no trustworthy client IP and no subject before the exchange, so a per-subject key
+  protects nothing; per-IP limiting stays at the HTTP layer. The budget protects the provider
+  relationship and the service's outbound calls, not an account.
+- **2FA:** a provider login never skips it.
+- **Sign-up:** `AllowSignUp` is false by default, and `BeforeRegister` runs on the provider path
+  when it is on.
+
+## Out of scope
+
+- Explicit linking by a signed-in user, unlinking and the last-method guard: B2. The ceremony
+  already carries an optional user id for it.
+- GitHub and other non-OIDC providers: a separate adapter when a consumer needs one.
+- The routes, the binding cookie and the 429 mapping: `identitygin`, tracked in the backlog.
+- Enterprise SSO (SAML, SCIM): phase E.
