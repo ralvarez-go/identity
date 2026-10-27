@@ -6,21 +6,20 @@ Phase letters (A to E) refer to the plan.
 
 ## Doing
 
-Nothing in progress; D1, A2, A4, A5, C8 (keys), C4, A3a, C3 and B1 closed on 2026-10-27 (see [done/2026-10.md](done/2026-10.md)).
+Nothing in progress; D1, A2, A4, A5, C8 (keys), C4, A3a, C3, B1 and B2 closed on 2026-10-27 (see [done/2026-10.md](done/2026-10.md)).
 
 ## Next
 
 The foundations for phase B (A2, A4, A5), the key versions (C8), the `identitygin` audit (C4), the
 hooks (A3a), the per-flow limits (C3) and the OAuth sign-in (B1) are done. What is left of phase B
-comes next, then a release; everything since v2.15.0 is unreleased.
+(magic link) comes next, then a release; everything since v2.15.0 is unreleased.
 
 - [ ] Release the work since v2.15.0 (the CHANGELOG has no 2.15.0 section: fold what that tag shipped out of Unreleased first): `New` changed signature (breaking, see the options-constructor change record), so a v2 tag is not an option under semantic import versioning. Decide between a v3 module path and a source-compatible `New` (the old form kept, the new one under another name), check the public API with `git diff v2.15.0`, then cut it with `task tag`  #identity  P1
   change: [options constructor](../changes/2026-10-27-options-constructor.md)
-- [ ] Account linking use cases: link, unlink, last-method guard, pending-user takeover guard, cleanup on account deletion; the linking callback identifies the user from the signed state, not the cookie  #identity  P1
-  adr: [ADR 0002](../adr/0002-accounts-table-for-federated-sign-in.md)
-  review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
 - [ ] Magic link and email OTP sign-in as new `OTTKind`s, with the same neutral answer for unknown addresses as registration  #identity  P2
   plan: [adoption plan, B3](../plans/2026-10-26-better-auth-adoption.md)
+- [ ] identitygin: the account routes (list, begin a link, unlink) and the mappings of `ErrLastSignInMethod`, `ErrAccountAlreadyLinked` (409), `ErrAccountNotFound` (404) and `ErrStaleSession`; passkey deletion can now return `ErrLastSignInMethod` too  #identitygin  P1
+  change: [account linking](../changes/2026-10-27-account-linking.md)
 - [ ] identitygin: the OAuth routes (begin and callback), the binding cookie (`__Host-`, `SameSite=Lax`, `HttpOnly`, `Secure`, short-lived) and the mapping of `auth.ErrOAuth...` to responses  #identitygin  P1
   change: [OAuth sign-in](../changes/2026-10-27-oauth-sign-in.md)
 

@@ -641,6 +641,8 @@ out, err := svc.FinishOAuth(ctx, "google", code, state, binding, device) // out.
 
 The `state` is a single-use, server-held ceremony; the binding token ties the callback to the browser that started it; the return URL is a relative path or an exact trusted origin, checked when the flow begins. A provider-verified email links to an active user, a pending user is claimed (its password and sessions cleared first), and an unverified or missing email stops at `auth.ErrOAuthAccountNotLinked`. A provider login is a first factor: a user with TOTP gets `NeedsTwoFA`. `identitytest.NewOAuthProvider` and `OAuthRoundTrip` test the flow without a network. Routes and the binding cookie belong to the HTTP adapter.
 
+A signed-in user manages providers with `BeginOAuthLink(ctx, claims, provider, returnTo)` (a fresh session is required; the same `FinishOAuth` finishes it and signs nobody in, `OAuthOutcome.Link`), `LinkedAccounts(ctx, userID)` and `UnlinkAccount(ctx, claims, accountID)`. An identity linked to another user is `auth.ErrAccountAlreadyLinked` and never moves. Removing the last way in, by unlinking or by deleting the last passkey, is `auth.ErrLastSignInMethod`; `auth.SignInMethods.Total()` counts the password, the passkeys and the linked accounts. Erasing an account removes its linked accounts first.
+
 ## Personal Access Tokens (optional)
 
 Wire the Postgres store into `identity.Config` and the PAT use cases light up; leave `PATs` nil and they return `identity.ErrPATsNotConfigured`.
