@@ -12,6 +12,14 @@ const (
 	// OTTEmailChange is issued when a user requests an email address change and
 	// must verify ownership of the new address.
 	OTTEmailChange OTTKind = "email_change"
+
+	// OTTMagicLink is issued when a user asks to sign in with a link mailed to
+	// their address.
+	OTTMagicLink OTTKind = "magic_link"
+
+	// OTTEmailCode is issued when a user asks to sign in with a short code mailed
+	// to their address. Its hash is salted with the user id, see IssueEmailCode.
+	OTTEmailCode OTTKind = "email_code"
 )
 
 // OTTKind identifies the purpose of a one-time token, allowing the same
