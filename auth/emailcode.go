@@ -7,10 +7,11 @@ import (
 )
 
 const (
-	// MinEmailCodeLength and MaxEmailCodeLength bound the number of digits of
-	// an email code. Fewer than four digits is guessable inside any attempt
-	// limit; more than ten does not fit what a person types from a mail.
+	// MinEmailCodeLength is the fewest digits an email code may have: fewer is
+	// guessable inside any attempt limit.
 	MinEmailCodeLength = 4
+	// MaxEmailCodeLength is the most digits an email code may have: more does not
+	// fit what a person types from a mail.
 	MaxEmailCodeLength = 10
 )
 
