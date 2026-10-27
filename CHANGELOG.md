@@ -6,6 +6,12 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- In-memory adapters for the whole auth store surface (`auth/memory`), the user store (`user/memory`), personal access tokens (`pat/memory`) and tenancy (`tenancy/memory`), plus an in-memory `auth.AttemptLimiter`, so a consumer can run identity without Postgres, Valkey or a cache. Each mirrors its Postgres adapter, including the soft-delete, scoping and guarded-write rules.
+- Shared conformance suites (`user/storetest`, `auth/storetest`, `pat/storetest`, `tenancy/storetest`) that both the in-memory and the Postgres adapters run, so the double a consumer tests against cannot drift from the store it deploys.
+- `identitytest`: `NewTestService` wires the in-memory adapters into a ready-to-use `*identity.Service`, and `CreateUser`/`LoginAs` cover the two shortcuts a consumer's test usually needs, with a recording `Mailer`. Production packages must not import it (`internal/archtest`).
+
 ## [2.14.0] - 2026-10-23
 
 ### Security

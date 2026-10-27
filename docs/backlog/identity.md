@@ -6,8 +6,7 @@ Phase letters (A to E) refer to the plan.
 
 ## Doing
 
-- [ ] `identitytest` (D1), in progress. Done: `user/memory` and the shared `user/storetest` conformance suite, run against both user stores. Left: promote the `auth/fakes_test.go` doubles to `auth/memory` (access, refresh, OTT, backup codes, roles, user roles, permissions, credentials) with their own suite; `pat/memory`, `tenancy/memory`, an in-memory limiter; then `identitytest` (`NewTestService`, `CreateUser`, `LoginAs`) and an archtest rule that no production package imports it  #identity  P1
-  plan: [adoption plan, D1](../plans/2026-10-26-better-auth-adoption.md)
+Nothing in progress; D1 closed on 2026-10-27 (see [done/2026-10.md](done/2026-10.md)).
 
 ## Next
 
@@ -70,7 +69,7 @@ Phase D, developer experience and structure.
 - [ ] Implement the module migration contract: variadic `migrate.Up`, per-slice version tables, dependency order, `Status` for all, archtest rules  #identity  P2
   adr: [ADR 0001](../adr/0001-feature-modules-own-slice-ports-and-migrations.md)
 - [ ] Add `govulncheck` (reachability-aware, complements the Trivy `scan:fs`) and `goleak` (`TestMain` in packages that start goroutines) to the quality gate: new `task vuln` wired into `check`, goleak checks in the relevant test packages  #identity  P2
-- [ ] Shared conformance tests for the Postgres and in-memory stores; built together with `identitytest`; the user store suite is done  #identity  P2
+- [ ] Shared conformance tests for the Postgres and in-memory stores; built together with `identitytest`; the `user`, `auth`, `pat` and `tenancy` suites are done  #identity  P2
   plan: [adoption plan, D4](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] `cmd/identity` CLI on `termkit`: `migrate`, `ensure-admin`, `keys generate`, configuration check via `Service.Validate`  #identity  P3
   plan: [adoption plan, D2](../plans/2026-10-26-better-auth-adoption.md)

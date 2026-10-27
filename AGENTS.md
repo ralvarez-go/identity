@@ -23,15 +23,22 @@ public API and the use-case layer.
   `*identity.Service`, `identity.Config`); `doc.go` is the package overview
 - `user/`, `auth/`, `pat/`, `tenancy/`, `serviceaccount/` — vertical slices: model, ports and use
   cases in the root package, adapters as sibling packages named for the technology (`auth/{postgres,
-  valkey,jwt,password,totp,webauthn}`, `user/postgres`, `pat/postgres`, `tenancy/postgres`,
-  `serviceaccount/postgres`; generated sqlc code under `db/`)
+  memory,valkey,jwt,password,totp,webauthn}`, `user/{postgres,memory}`, `pat/{postgres,memory}`,
+  `tenancy/{postgres,memory}`, `serviceaccount/postgres`; generated sqlc code under `db/`). A slice
+  whose stores have a second adapter also ships a `storetest` conformance suite (`user/storetest`,
+  `auth/storetest`, `pat/storetest`, `tenancy/storetest`) that the Postgres and in-memory adapters
+  both run.
 - `scope/` — the pool and application a call acts in, carried on the context; not a slice
 - `tokenhash/` — the stored digest of a bearer secret, imported by `auth`, `pat` and consumers
 - `migrate/` and `migrations/` — goose migrations; `sqlc.yaml` + `generate.go` for generated code;
   `cmd/gen` is the generator; `internal/testhelper` is test-only
+- `identitytest/` — test support: `NewTestService`, `CreateUser` and `LoginAs` over the in-memory
+  adapters, so a consumer's tests need no database. Production packages must not import it
+  (`internal/archtest`)
 - `internal/archtest` — the import-direction gate (slices do not import each other, a slice root
   imports no adapter or driver, adapters stay in their own slice, `tokenhash` is a leaf, the
-  root imports no adapter); known exceptions are recorded and may only shrink
+  root imports no adapter, only tests import `identitytest`); known exceptions are recorded and
+  may only shrink
 
 ## Core principles
 

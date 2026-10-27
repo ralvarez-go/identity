@@ -59,17 +59,13 @@ Extract only when a second consumer exists. Candidates now:
 | Candidate | Consumers today | State |
 |---|---|---|
 | Outbox (queue and ordered relay) | notifier (two tables), finance and ralvagym `auditbus`, identity events | ADR 0003, proposed |
-| Adapter conformance tests | notifier transports (has a suite), notifier Postgres and memory adapters (backlog item), identity Postgres and memory stores (none yet) | Plan item D4 |
-| In-memory test doubles | `email` and the notifier have them; identity has only `auth/memory` | Plan item D1 (`identitytest`) |
+| Adapter conformance tests | notifier transports (has a suite), notifier Postgres and memory adapters (backlog item), identity `user`, `auth`, `pat` and `tenancy` (suite per slice, run by both adapters) | Done 2026-10-27; part of plan item D4 |
+| In-memory test doubles | `email` and the notifier have them; identity has `user/memory`, `auth/memory`, `pat/memory`, `tenancy/memory` and `identitytest` | Done 2026-10-27, plan item D1 |
 | Migration runner | `pgkit/migrate` already shared; `webpush` ships its own `migrate/` | Check whether `webpush` can use `pgkit`'s |
 
-## Facts to correct in the repos
+## Facts corrected in the repos (2026-10-27)
 
-- `identity/AGENTS.md` says its consumers are finance and ralvagym. By `go.mod` they are six
-  projects (finance-platform, ralvagym, repuestos-edge-insiders, identity-service,
-  notifier-service and the thesis uns-platform), plus `identityclient` and `identitygin`.
-- `AGENTS.md` and `doc.go` describe the slices as `user`, `auth` and `pat`; `tenancy`,
-  `serviceaccount` and `scope` exist and the README lists them.
+- `identity/AGENTS.md` and `doc.go` now list every slice and the six consuming projects.
 
 ## Open questions
 

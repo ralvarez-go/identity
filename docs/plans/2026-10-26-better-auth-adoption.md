@@ -109,9 +109,12 @@ today; phase E is gated on a named consumer.
 
 1. **`identitytest`** — in-memory `user.Store` and token stores, `NewTestService`,
    `CreateUser` and `LoginAs` helpers, so consumers stop needing a Postgres container to test
-   code that touches identity. Today only `auth/memory` exists, for the permission cache,
-   pre-auth and ceremonies. First in the sequence; D4 is built with it so the in-memory stores
-   cannot drift from Postgres.
+   code that touches identity. Landed 2026-10-27: `user/memory`, `auth/memory` (now the whole
+   store surface, not only the fast stores), `pat/memory` and `tenancy/memory`, an in-memory
+   `AttemptLimiter`, and `identitytest` over them; a conformance suite per slice
+   (`user/storetest`, `auth/storetest`, `pat/storetest`, `tenancy/storetest`) keeps each
+   in-memory store from drifting, and `internal/archtest` refuses production imports of
+   `identitytest`. First in the sequence; D4 is built with it.
 2. **`cmd/identity` CLI** on `termkit`: `migrate`, `ensure-admin`, `keys generate`, and a
    configuration check that runs `Service.Validate`.
 3. **Module migration contract** ([ADR 0001](../adr/0001-feature-modules-own-slice-ports-and-migrations.md)):
@@ -161,7 +164,9 @@ E — after a consumer names the need
 Reordered on 2026-10-27; item numbers are unchanged so the backlog links still hold.
 
 1. **Cheap and unblocking:** D6 doc drift (with the app-scoped RBAC design correction), D1 with
-   D4, `govulncheck` and `goleak` from the backlog, and the C4 audit as a review.
+   D4, `govulncheck` and `goleak` from the backlog, and the C4 audit as a review. D1 landed on
+   2026-10-27; the conformance half of D4 landed with it, for `user`, `auth`, `pat` and
+   `tenancy`.
 2. **Foundations for B:** A2, A4, A5, and the `SecretBox`/`CeremonySigningKey` part of C8.
 3. **Hooks and, if wanted, events:** A3a; then the A6 ADR, A1 and A3b.
 4. **B, each flow with its limit:** the C3 mechanism, then B1 and B3, then B2.
