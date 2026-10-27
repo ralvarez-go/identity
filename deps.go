@@ -87,6 +87,9 @@ func New(d Deps, opts ...Option) (*Service, error) {
 		}
 	}
 	app := newService(d)
+	if err := app.initOAuth(d); err != nil {
+		return nil, err
+	}
 	if v, ok := app.authn.(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
 			return nil, fmt.Errorf("app: Deps.Config.Auth: %w", err)

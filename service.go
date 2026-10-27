@@ -44,6 +44,8 @@ type Config struct {
 	AdminRole auth.RoleCode
 	// hooks are the before/after hooks the With... options registered.
 	hooks hooks
+	// oauth is the sign-in through external providers WithOAuth enabled.
+	oauth *OAuthConfig
 	// flowLimits are the per-flow limiters WithFlowLimit registered.
 	flowLimits       map[Flow]ratelimit.Limiter
 	Auth             auth.Config
@@ -103,6 +105,8 @@ type Service struct {
 	// mailPending bounds running plus queued async mail jobs (workers +
 	// queue); acquiring it never blocks.
 	mailPending chan struct{}
+	// oauth is nil unless WithOAuth was passed.
+	oauth *oauthRuntime
 	// flowLimits are cfg.flowLimits wrapped to fail open.
 	flowLimits map[Flow]ratelimit.Limiter
 	cfg        Config

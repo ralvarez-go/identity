@@ -26,6 +26,10 @@ const (
 	FlowResendVerification Flow = "resend-verification"
 	// FlowEmailChange limits RequestEmailChange, per user.
 	FlowEmailChange Flow = "email-change"
+	// FlowOAuthCallback limits FinishOAuth, per provider: a cap on the code
+	// exchanges the service makes to that provider. It is charged once the state
+	// and binding check out, so a request with a made-up state cannot spend it.
+	FlowOAuthCallback Flow = "oauth-callback"
 )
 
 // ErrRateLimited is matched (errors.Is) by the error a limited flow returns.
