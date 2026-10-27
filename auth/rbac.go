@@ -78,7 +78,7 @@ type PermissionWriter interface {
 }
 
 // PermissionReader retrieves permissions and their role grants.
-type PermissionReader interface {
+type PermissionReader interface { //nolint:interfacebloat // the four permission lookups are one read capability; splitting it would break the public API
 	// GetPermissionByID retrieves a permission by primary key.
 	// Returns ErrPermissionNotFound when absent.
 	GetPermissionByID(ctx context.Context, id string) (Permission, error)
