@@ -6,15 +6,14 @@ Phase letters (A to E) refer to the plan.
 
 ## Doing
 
-Nothing in progress; D1, A2, A4, A5, C8 (keys) and C4 closed on 2026-10-27 (see [done/2026-10.md](done/2026-10.md)).
+Nothing in progress; D1, A2, A4, A5, C8 (keys), C4 and A3a closed on 2026-10-27 (see [done/2026-10.md](done/2026-10.md)).
 
 ## Next
 
-The foundations for phase B (A2, A4, A5), the key versions (C8) and the `identitygin` audit (C4)
-are done. Next come the hooks and the per-flow limits, in the plan's order.
+The foundations for phase B (A2, A4, A5), the key versions (C8), the `identitygin` audit (C4) and
+the hooks (A3a) are done. Next come the per-flow limits and the transaction-port ADR, in the plan's
+order.
 
-- [ ] Add typed before/after hooks on use cases (Register, Login, ResetPassword, DeleteAccount); in process, no outbox; needs the options constructor  #identity  P1
-  plan: [adoption plan, A3a](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Per-flow rate-limit rules through the `ratelimit` kit for password, 2FA, magic link, OAuth callback and reset; the mechanism lands before the OAuth and magic-link flows  #identity  P1
   plan: [adoption plan, C3](../plans/2026-10-26-better-auth-adoption.md)
 

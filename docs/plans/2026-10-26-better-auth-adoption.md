@@ -39,7 +39,8 @@ today; phase E is gated on a named consumer.
    stay in B1 and B2.
 3. **Hooks and events**, in two steps:
    - **A3a, in-process hooks** — typed before/after hooks on use cases (Register, Login,
-     ResetPassword, DeleteAccount). No new infrastructure. Needs A4, because hooks are registered
+     ResetPassword, DeleteAccount). Landed 2026-10-27, see
+     [the change record](../changes/2026-10-27-hooks.md). No new infrastructure. Needs A4, because hooks are registered
      as options. B2 depends on this and not on the outbox: ADR 0002 §6 removes `accounts` rows
      with an explicit step in the delete flow.
    - **A3b, domain events** — appended through the Relay in the use case's transaction. Needs
