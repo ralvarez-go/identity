@@ -138,12 +138,29 @@ type CeremonyStore interface {
 // SecretBox is an OPTIONAL port encrypting TOTP secrets at rest. The AES-GCM
 // implementation lives in auth/totp. Secrets written while a box is configured
 // carry a version prefix; unprefixed (legacy) secrets are read as plaintext.
+// A box that also implements KeyedSecretBox supports key rotation.
 type SecretBox interface {
 	// Seal encrypts plain into a printable string.
 	Seal(plain string) (string, error)
 
 	// Open reverses Seal.
 	Open(sealed string) (string, error)
+}
+
+// KeyedSecretBox is a SecretBox holding several key versions: Seal uses
+// CurrentVersion and OpenVersion reads a value sealed with any version still
+// in the keyring. The TOTP sealer records the version in the stored prefix
+// (enc:v<N>:), so rotating is adding a key, making it current, and re-sealing
+// stored secrets lazily (TOTPSealer.Reseal). A plain SecretBox is version 1.
+type KeyedSecretBox interface {
+	SecretBox
+
+	// CurrentVersion is the version Seal writes with.
+	CurrentVersion() int
+
+	// OpenVersion decrypts a value sealed with the given version. It returns
+	// ErrUnknownKeyVersion when the keyring holds no such version.
+	OpenVersion(version int, sealed string) (string, error)
 }
 
 // TOTPVerifier verifies a TOTP code for a user, applying replay protection

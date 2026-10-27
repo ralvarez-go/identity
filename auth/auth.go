@@ -89,6 +89,13 @@ var (
 	// ErrKeyTooShort is returned when Config.BackupCodePepper or
 	// Config.CeremonySigningKey is set but shorter than MinSecretKeyBytes.
 	ErrKeyTooShort = errors.New("auth: secret key shorter than the 32-byte minimum")
+
+	// ErrUnknownKeyVersion is returned when a stored value or a signature names
+	// a key version the configured keyring does not hold (never configured or
+	// already retired), and by Service.Validate for a keyring whose current
+	// version has no key. It fails closed: nothing is decrypted or accepted
+	// with a different key.
+	ErrUnknownKeyVersion = errors.New("auth: unknown or retired key version")
 )
 
 // UserIdentity is auth's narrow view of a user — NOT user.User.

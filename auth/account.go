@@ -8,7 +8,7 @@ import (
 // Account is one external identity linked to a user: "this user is this
 // subject at that provider" (ADR 0002). Provider tokens are not stored by
 // default; when a consumer enables it, SealedTokens carries them sealed with a
-// SecretBox in the enc:v1: form used for TOTP secrets, and empty means nothing
+// SecretBox in the enc:v<N>: form used for TOTP secrets (N is the key version), and empty means nothing
 // was stored.
 type Account struct {
 	CreatedAt     time.Time

@@ -257,7 +257,7 @@ func TestVerifyTOTPCode_ReplayAndSealedSecret(t *testing.T) {
 	svc := r.svc.WithExtensions(Extensions{TOTPReplayGuard: &memReplay{}, SecretBox: xorBox{}})
 
 	sealed, err := svc.SealTOTPSecret("SECRET")
-	if err != nil || sealed != sealedSecretPrefix+"secret" {
+	if err != nil || sealed != sealedSecretPrefix+"1:secret" {
 		t.Fatalf("sealed = %q, %v", sealed, err)
 	}
 	ok, err := svc.VerifyTOTPCode(ctx, "u", sealed, validTOTP)
@@ -274,14 +274,14 @@ func TestVerifyTOTPCode_ReplayAndSealedSecret(t *testing.T) {
 	if !svc.ValidateTOTPCode(sealed, validTOTP) {
 		t.Error("ValidateTOTPCode must open sealed secrets")
 	}
-	if _, err = svc.VerifyTOTPCode(ctx, "u", sealedSecretPrefix+"bad", validTOTP); err == nil {
+	if _, err = svc.VerifyTOTPCode(ctx, "u", sealedSecretPrefix+"1:bad", validTOTP); err == nil {
 		t.Error("undecryptable secret must error")
 	}
 	if _, err = r.svc.VerifyTOTPCode(ctx, "u", sealed, validTOTP); err == nil {
 		t.Error("sealed secret without SecretBox must error")
 	}
 	setup, err := svc.GenerateTOTPSetup(ctx, "a@b.c")
-	if err != nil || setup.SealedSecret != sealedSecretPrefix+"secret" || setup.Secret != "SECRET" {
+	if err != nil || setup.SealedSecret != sealedSecretPrefix+"1:secret" || setup.Secret != "SECRET" {
 		t.Errorf("setup = %+v, %v", setup, err)
 	}
 	plain, _ := r.svc.GenerateTOTPSetup(ctx, "a@b.c")

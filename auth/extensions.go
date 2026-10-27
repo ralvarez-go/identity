@@ -40,8 +40,10 @@ const (
 )
 
 // sealedSecretPrefix marks a TOTP secret encrypted by a SecretBox, so legacy
-// plaintext secrets keep working after a SecretBox is configured.
-const sealedSecretPrefix = "enc:v1:"
+// plaintext secrets keep working after a SecretBox is configured. The number
+// after "v" is the key version (enc:v1: is the first and, for a box without
+// versions, the only one).
+const sealedSecretPrefix = "enc:v"
 
 // Extensions bundles the optional ports. The zero value changes nothing.
 type Extensions struct {
