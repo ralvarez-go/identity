@@ -10,15 +10,20 @@ Nothing in progress; D1, A2, A4 and A5 closed on 2026-10-27 (see [done/2026-10.m
 
 ## Next
 
-Sequence in the [adoption plan](../plans/2026-10-26-better-auth-adoption.md): cheap and unblocking first, then the foundations for phase B.
+The foundations for phase B (A2, A4, A5) and the key versions (C8) are done. Next come the
+`identitygin` audit, the hooks and the per-flow limits, in the plan's order.
 
+- [ ] Audit `identitygin` (a separate repo: findings go in a review here; ask before touching its backlog) for trusted origins and open-redirect validation, CSRF with Fetch Metadata, cookie attributes and prefixes, cross-subdomain cookies, client-IP resolution behind proxies, and neutral answers on email change; write the findings up as a review  #identity  P2
+  plan: [adoption plan, C4](../plans/2026-10-26-better-auth-adoption.md)
+- [ ] Add typed before/after hooks on use cases (Register, Login, ResetPassword, DeleteAccount); in process, no outbox; needs the options constructor  #identity  P1
+  plan: [adoption plan, A3a](../plans/2026-10-26-better-auth-adoption.md)
+- [ ] Per-flow rate-limit rules through the `ratelimit` kit for password, 2FA, magic link, OAuth callback and reset; the mechanism lands before the OAuth and magic-link flows  #identity  P1
+  plan: [adoption plan, C3](../plans/2026-10-26-better-auth-adoption.md)
 
 ## Later
 
-Phase A, hooks and events (after the options constructor).
+Phase A leftovers: events, once a consumer names the need.
 
-- [ ] Add typed before/after hooks on use cases (Register, Login, ResetPassword, DeleteAccount); in process, no outbox; needs the options constructor  #identity  P1
-  plan: [adoption plan, A3a](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Write the transaction-port ADR: a unit of work the root use cases and the Relay can use without importing pgx (`pgkit.RunInTx` exists but serves single stores only); blocks domain events  #identity  P2
   plan: [adoption plan, A6](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Extract the shared outbox kit, Relay only (ordered event relay from the notifier's `event_outbox` and the two `auditbus` copies); the job Queue stays in the notifier until a second consumer needs it. Gated on A6 and on a consumer naming the need for events; if none does, move to Someday  #identity  P2
@@ -37,10 +42,6 @@ Phase B, federated and passwordless sign-in.
 
 Phase C, hardening.
 
-- [ ] Audit `identitygin` (a separate repo: findings go in a review here; ask before touching its backlog) for trusted origins and open-redirect validation, CSRF with Fetch Metadata, cookie attributes and prefixes, cross-subdomain cookies, client-IP resolution behind proxies, and neutral answers on email change; write the findings up as a review  #identity  P2
-  plan: [adoption plan, C4](../plans/2026-10-26-better-auth-adoption.md)
-- [ ] Per-flow rate-limit rules through the `ratelimit` kit for password, 2FA, magic link, OAuth callback and reset; the mechanism lands before the OAuth and magic-link flows  #identity  P1
-  plan: [adoption plan, C3](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] `PasswordPolicy` port with a breach-list check (Have I Been Pwned range API) and a denylist  #identity  P2
   plan: [adoption plan, C1](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Argon2id `PasswordHasher` adapter with rehash-on-login via `NeedsRehash`, removing the 72-byte password cap  #identity  P2
@@ -51,8 +52,9 @@ Phase C, hardening.
   plan: [adoption plan, C6](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Usernameless passkey sign-in: the ceremony finish already accepts discoverable credentials, `BeginWebAuthnLogin` still takes an email; add the begin step and the route  #identity  P2
   plan: [adoption plan, C7](../plans/2026-10-26-better-auth-adoption.md)
-- [ ] Key versioning and a rotation procedure for `BackupCodePepper`, `CeremonySigningKey` and the `SecretBox`, with lazy re-encryption on write; the `SecretBox` and `CeremonySigningKey` versions land before the OAuth relying party  #identity  P2
+- [ ] Rotation for `BackupCodePepper`: it is one key today, so changing it invalidates every peppered backup code; add a versioned keyring the way `SecretBox` and `CeremonySigningKey` have one (C8c, deferred until a consumer needs it)  #identity  P3
   plan: [adoption plan, C8](../plans/2026-10-26-better-auth-adoption.md)
+  change: [key versions](../changes/2026-10-27-key-versions.md)
 - [ ] Emit spans and metrics for login, refresh, lockout and token reuse through hooks and events  #identity  P3
   plan: [adoption plan, C9](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Add an `Observer` port in `identity` (narrow methods such as login outcome and duration, lockout, token refresh and reuse, 2FA outcome, hash duration) and an `identityotel` adapter on the OpenTelemetry API only, so the library imports no exporter or Prometheus client; extends the C9 item, builds on the hooks and events item  #identity  P3
