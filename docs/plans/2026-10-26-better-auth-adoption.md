@@ -192,9 +192,9 @@ Check these before the item that depends on them is scoped:
 
 - Trusted-device 2FA (C6) and discoverable passkeys (C7): only grepped, not read. The first is
   absent; the second is partly there.
-- What `identitygin` does today for origins, CSRF and cookies (C4): only a grep of
-  `csrf.go`, `cookies.go` and the client-IP call sites, see the C4 note. Trusted origins with
-  wildcards, redirect validation and the email-change answer were not looked at.
+- What `identitygin` does today for origins, CSRF and cookies (C4): read on 2026-10-27, see the
+  [audit](../reviews/2026-10-27-identitygin-audit.md). What stays unverified is how the consumers
+  mount and configure it.
 - How an external Postgres queue (for example River) compares with the Relay (A1). `pgkit` has
   `RunInTx`, so the open question in [ADR 0003](../adr/0003-shared-outbox-kit.md) is now the
   transaction port (A6), not the helper. The River comparison matters only if the Queue is

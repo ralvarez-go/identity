@@ -6,15 +6,13 @@ Phase letters (A to E) refer to the plan.
 
 ## Doing
 
-Nothing in progress; D1, A2, A4 and A5 closed on 2026-10-27 (see [done/2026-10.md](done/2026-10.md)).
+Nothing in progress; D1, A2, A4, A5, C8 (keys) and C4 closed on 2026-10-27 (see [done/2026-10.md](done/2026-10.md)).
 
 ## Next
 
-The foundations for phase B (A2, A4, A5) and the key versions (C8) are done. Next come the
-`identitygin` audit, the hooks and the per-flow limits, in the plan's order.
+The foundations for phase B (A2, A4, A5), the key versions (C8) and the `identitygin` audit (C4)
+are done. Next come the hooks and the per-flow limits, in the plan's order.
 
-- [ ] Audit `identitygin` (a separate repo: findings go in a review here; ask before touching its backlog) for trusted origins and open-redirect validation, CSRF with Fetch Metadata, cookie attributes and prefixes, cross-subdomain cookies, client-IP resolution behind proxies, and neutral answers on email change; write the findings up as a review  #identity  P2
-  plan: [adoption plan, C4](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Add typed before/after hooks on use cases (Register, Login, ResetPassword, DeleteAccount); in process, no outbox; needs the options constructor  #identity  P1
   plan: [adoption plan, A3a](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Per-flow rate-limit rules through the `ratelimit` kit for password, 2FA, magic link, OAuth callback and reset; the mechanism lands before the OAuth and magic-link flows  #identity  P1
@@ -33,14 +31,27 @@ Phase A leftovers: events, once a consumer names the need.
 
 Phase B, federated and passwordless sign-in.
 
-- [ ] OAuth/OIDC relying party adapter: authorization-code with PKCE, state and nonce in `CeremonyStore`, provider tokens sealed with `SecretBox`, off by default  #identity  P1
+- [ ] OAuth/OIDC relying party adapter: authorization-code with PKCE, state and nonce in `CeremonyStore`, provider tokens sealed with `SecretBox`, off by default; take any post-login destination from a trusted-origins list, never from the request alone; the callback cannot rely on the `SameSite=Strict` session cookie, so carry the user and state in the signed state  #identity  P1
   adr: [ADR 0002](../adr/0002-accounts-table-for-federated-sign-in.md)
-- [ ] Account linking use cases: link, unlink, last-method guard, pending-user takeover guard, cleanup on account deletion  #identity  P1
+  review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
+- [ ] Account linking use cases: link, unlink, last-method guard, pending-user takeover guard, cleanup on account deletion; the linking callback identifies the user from the signed state, not the cookie  #identity  P1
   adr: [ADR 0002](../adr/0002-accounts-table-for-federated-sign-in.md)
+  review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
 - [ ] Magic link and email OTP sign-in as new `OTTKind`s, with the same neutral answer for unknown addresses as registration  #identity  P2
   plan: [adoption plan, B3](../plans/2026-10-26-better-auth-adoption.md)
 
 Phase C, hardening.
+
+- [ ] identitygin: make `Secure` the default for the cookies (plain HTTP an explicit opt-out), and decide "HTTPS" from the connection, not from a client-sent `X-Forwarded-Proto`  #identitygin  P2
+  review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
+- [ ] identitygin: fail at startup, or warn loudly, when the gin engine has no trusted proxies configured, since `ClientIP` then trusts any `X-Forwarded-For`  #identitygin  P2
+  review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
+- [ ] identitygin: give the refresh cookie the `__Secure-` prefix (it cannot take `__Host-`, its path is not `/`), and flag a `Domain` set without the `__Host-` prefix in `Cookies.Validate`  #identitygin  P3
+  review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
+- [ ] identitygin: drop the default port from allowed origins in `normalizeOrigin` so `https://app.example.com:443` matches what browsers send; document that only origins you control belong in the list  #identitygin  P3
+  review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
+- [ ] identitygin: a route-group helper or README example that mounts `RequireSameOrigin` on the cookie-authenticated routes without `RequireAuth` (refresh, logout)  #identitygin  P3
+  review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
 
 - [ ] `PasswordPolicy` port with a breach-list check (Have I Been Pwned range API) and a denylist  #identity  P2
   plan: [adoption plan, C1](../plans/2026-10-26-better-auth-adoption.md)
@@ -52,6 +63,8 @@ Phase C, hardening.
   plan: [adoption plan, C6](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Usernameless passkey sign-in: the ceremony finish already accepts discoverable credentials, `BeginWebAuthnLogin` still takes an email; add the begin step and the route  #identity  P2
   plan: [adoption plan, C7](../plans/2026-10-26-better-auth-adoption.md)
+- [ ] Require a fresh session (`RequireFresh`) to request an email change, and notify the old address; a stolen session can otherwise move the account to the attacker's mailbox; check password change too  #identity  P2
+  review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
 - [ ] Rotation for `BackupCodePepper`: it is one key today, so changing it invalidates every peppered backup code; add a versioned keyring the way `SecretBox` and `CeremonySigningKey` have one (C8c, deferred until a consumer needs it)  #identity  P3
   plan: [adoption plan, C8](../plans/2026-10-26-better-auth-adoption.md)
   change: [key versions](../changes/2026-10-27-key-versions.md)
