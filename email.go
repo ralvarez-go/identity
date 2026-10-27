@@ -15,6 +15,8 @@ const (
 	emailVerifyAction        = "Confirm your email address"
 	emailPasswordResetAction = "Reset your password"
 	emailChangeAction        = "Confirm your new email address"
+	emailMagicLinkAction     = "Sign in"
+	emailCodeAction          = "Your sign-in code is"
 )
 
 // ErrInvalidBaseURL is returned by LinkEmailComposer.Validate when BaseURL is
@@ -64,6 +66,30 @@ type ContextEmailComposer interface {
 	EmailChangeFor(ctx context.Context, to email.Address, token string) email.Message
 }
 
+// SignInEmailComposer is an OPTIONAL capability of an EmailComposer: the two
+// messages of the sign-in-by-email flows. It is kept apart from EmailComposer so
+// a custom composer written before those flows existed keeps compiling;
+// enabling a flow with a composer that lacks it fails at New with
+// ErrEmailSignInConfig. DefaultEmailComposer and LinkEmailComposer implement it.
+type SignInEmailComposer interface {
+	// MagicLink builds the message carrying the sign-in link token.
+	MagicLink(to email.Address, token string) email.Message
+
+	// EmailCode builds the message carrying the short sign-in code.
+	EmailCode(to email.Address, code string) email.Message
+}
+
+// ContextSignInEmailComposer is SignInEmailComposer with the request context, as
+// ContextEmailComposer is for the other flows. A composer that implements it is
+// used in preference to the plain methods.
+type ContextSignInEmailComposer interface {
+	// MagicLinkFor is MagicLink with the request context.
+	MagicLinkFor(ctx context.Context, to email.Address, token string) email.Message
+
+	// EmailCodeFor is EmailCode with the request context.
+	EmailCodeFor(ctx context.Context, to email.Address, code string) email.Message
+}
+
 // LinkEmailComposer is a convenience EmailComposer for the common case where a
 // consumer only wants to point each flow at a frontend URL. It builds a simple
 // HTML + text body containing a link of the form `<BaseURL><Path>?<Param>=<token>`.
@@ -86,6 +112,10 @@ type LinkEmailComposer struct {
 	VerifyPath      string
 	ResetPath       string
 	EmailChangePath string
+
+	// MagicLinkPath is the frontend route that handles a magic-link sign-in
+	// token, DefaultMagicLinkPath when empty.
+	MagicLinkPath string
 
 	// TokenParam is the query-parameter (or fragment-parameter) name carrying
 	// the token. Defaults to "token" when empty.
@@ -135,6 +165,31 @@ func (c LinkEmailComposer) PasswordReset(to email.Address, token string) email.M
 func (c LinkEmailComposer) EmailChange(to email.Address, token string) email.Message {
 	return c.build(to, EmailChangeSubject, c.EmailChangePath, DefaultEmailChangePath, token,
 		emailChangeAction)
+}
+
+// MagicLink implements SignInEmailComposer.
+func (c LinkEmailComposer) MagicLink(to email.Address, token string) email.Message {
+	return c.build(to, MagicLinkSubject, c.MagicLinkPath, DefaultMagicLinkPath, token,
+		emailMagicLinkAction)
+}
+
+// EmailCode implements SignInEmailComposer. A code is typed, not followed, so
+// the message carries it as text and not as a link.
+func (c LinkEmailComposer) EmailCode(to email.Address, code string) email.Message {
+	msg := email.Message{
+		To:      []email.Address{to},
+		Subject: EmailCodeSubject,
+		Text:    fmt.Sprintf("%s: %s", emailCodeAction, code),
+		HTML: "<p>" + html.EscapeString(
+			emailCodeAction,
+		) + ":</p><p><strong>" + html.EscapeString(
+			code,
+		) + "</strong></p>",
+	}
+	if !c.From.IsZero() {
+		msg.From = c.From
+	}
+	return msg
 }
 
 func (c LinkEmailComposer) build(to email.Address, subject, path, defaultPath, token, action string) email.Message {
@@ -201,6 +256,16 @@ func (DefaultEmailComposer) PasswordReset(to email.Address, token string) email.
 // EmailChange implements EmailComposer.
 func (DefaultEmailComposer) EmailChange(to email.Address, token string) email.Message {
 	return textMessage(to, EmailChangeSubject, EmailChangeBody+token)
+}
+
+// MagicLink implements SignInEmailComposer.
+func (DefaultEmailComposer) MagicLink(to email.Address, token string) email.Message {
+	return textMessage(to, MagicLinkSubject, MagicLinkBody+token)
+}
+
+// EmailCode implements SignInEmailComposer.
+func (DefaultEmailComposer) EmailCode(to email.Address, code string) email.Message {
+	return textMessage(to, EmailCodeSubject, EmailCodeBody+code)
 }
 
 func textMessage(to email.Address, subject, body string) email.Message {

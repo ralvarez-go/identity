@@ -48,6 +48,10 @@ const (
 	// links when the email-change path is empty.
 	DefaultEmailChangePath = "/confirm-email-change"
 
+	// DefaultMagicLinkPath is the route used for magic-link sign-in links when
+	// the magic-link path is empty.
+	DefaultMagicLinkPath = "/magic-link"
+
 	// DefaultUserPageSize is the page size ListUsers applies when the caller
 	// passes a non-positive limit.
 	DefaultUserPageSize = 50
@@ -64,6 +68,14 @@ const (
 	EmailChangeSubject = "Confirm your new email address"
 	// EmailChangeBody is the body prefix for email-change messages.
 	EmailChangeBody = "Use this token to confirm your new email: "
+	// MagicLinkSubject is the email subject for magic-link sign-in messages.
+	MagicLinkSubject = "Your sign-in link"
+	// MagicLinkBody is the body prefix for magic-link sign-in messages.
+	MagicLinkBody = "Use this token to sign in: "
+	// EmailCodeSubject is the email subject for email-code sign-in messages.
+	EmailCodeSubject = "Your sign-in code"
+	// EmailCodeBody is the body prefix for email-code sign-in messages.
+	EmailCodeBody = "Your sign-in code is: "
 	// PasswordResetSubject is the email subject for password-reset messages.
 	PasswordResetSubject = "Reset your password"
 	// PasswordResetBody is the body prefix for password-reset messages.
