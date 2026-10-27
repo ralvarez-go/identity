@@ -6,22 +6,19 @@ Phase letters (A to E) refer to the plan.
 
 ## Doing
 
-D1, A2, A4, A5, C8 (keys), C4, A3a, C3, B1 and B2 closed on 2026-10-27 (see [done/2026-10.md](done/2026-10.md)).
-
-- [ ] **B3, magic link and email code sign-in**, in progress  #identity  P2
-  design: [email sign-in](../designs/2026-10-27-email-sign-in.md) (active; every interval and count configurable through `EmailSignInConfig`)
-  Done: the `auth` half, committed as 6a9c6df: the `OTTMagicLink` and `OTTEmailCode` kinds, `IssueEmailCode` and `VerifyEmailCode` (salted hash, attempts counted per address before the check, lockout revokes the code), with tests.
-  Known issue: that commit fails `task check` on one `revive` finding (a missing doc comment on `MaxEmailCodeLength`). The fix is in the working tree, uncommitted in `auth/emailcode.go`; verify with `task check`, then commit it as a fixup.
-  Left, one commit each: the composer capability (`SignInEmailComposer`, a context-aware variant, `DefaultEmailComposer` and `LinkEmailComposer` with `MagicLinkPath`); the pending-user claim shared with OAuth; `RequestMagicLink`/`FinishMagicLink`; `RequestEmailCode`/`FinishEmailCode`; `WithEmailSignIn` with its validation (`ErrEmailSignInConfig`), `FlowMagicLink`, `FlowEmailCode` and the `identitytest` helpers; then the change record, README and changelog.
+D1, A2, A4, A5, C8 (keys), C4, A3a, C3, B1, B2 and B3 closed on 2026-10-27 (see [done/2026-10.md](done/2026-10.md)).
 
 ## Next
 
-The foundations for phase B (A2, A4, A5), the key versions (C8), the `identitygin` audit (C4), the
-hooks (A3a), the per-flow limits (C3) and the OAuth sign-in (B1) are done. B3 is in progress (above), then a
-release; everything since v2.15.0 is unreleased.
+Phase B is done in this repo: OAuth sign-in, account linking and email sign-in, on top of the
+foundations (accounts, options constructor, session freshness), the key versions, the hooks and
+the per-flow limits. What is left is the release, which waits for a decision, and the
+`identitygin` routes. Everything since v2.15.0 is unreleased.
 
 - [ ] Release the work since v2.15.0 (the CHANGELOG has no 2.15.0 section: fold what that tag shipped out of Unreleased first): `New` changed signature (breaking, see the options-constructor change record), so a v2 tag is not an option under semantic import versioning. Decide between a v3 module path and a source-compatible `New` (the old form kept, the new one under another name), check the public API with `git diff v2.15.0`, then cut it with `task tag`  #identity  P1
   change: [options constructor](../changes/2026-10-27-options-constructor.md)
+- [ ] identitygin: the email sign-in routes (request and finish for the link and for the code) and the answers for `ErrRateLimited`, `ErrLockedOut`, `ErrTokenInvalid`, `ErrTokenUsed`, `ErrTokenExpired` and `ErrUserInactive`  #identitygin  P1
+  change: [email sign-in](../changes/2026-10-27-email-sign-in.md)
 - [ ] identitygin: the account routes (list, begin a link, unlink) and the mappings of `ErrLastSignInMethod`, `ErrAccountAlreadyLinked` (409), `ErrAccountNotFound` (404) and `ErrStaleSession`; passkey deletion can now return `ErrLastSignInMethod` too  #identitygin  P1
   change: [account linking](../changes/2026-10-27-account-linking.md)
 - [ ] identitygin: the OAuth routes (begin and callback), the binding cookie (`__Host-`, `SameSite=Lax`, `HttpOnly`, `Secure`, short-lived) and the mapping of `auth.ErrOAuth...` to responses  #identitygin  P1

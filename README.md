@@ -621,6 +621,28 @@ All off by default, so zero-value config behaves as before.
 
 ---
 
+## Sign in with a magic link or an email code (optional)
+
+Off unless `identity.WithEmailSignIn` is passed to `New`. Design: [email sign-in](docs/designs/2026-10-27-email-sign-in.md).
+
+```go
+svc, err := identity.New(deps, identity.WithEmailSignIn(identity.EmailSignInConfig{
+    MagicLink: true, EmailCode: true,
+    // Every one of these is optional; zero takes the default.
+    MagicLinkTTL:         15 * time.Minute, // identity.DefaultMagicLinkTTL
+    EmailCodeTTL:         10 * time.Minute, // identity.DefaultEmailCodeTTL
+    EmailCodeLength:      6,                // identity.DefaultEmailCodeLength, 4 to 10
+    EmailCodeMaxAttempts: 5,                // identity.DefaultEmailCodeMaxAttempts
+}), identity.WithFlowLimit(identity.FlowMagicLink, perAddressLimiter))
+
+err = svc.RequestMagicLink(ctx, email)                  // same success for every address
+res, err := svc.FinishMagicLink(ctx, token, device)     // res.Pair, or NeedsTwoFA for a user with TOTP
+err = svc.RequestEmailCode(ctx, email)
+res, err = svc.FinishEmailCode(ctx, email, code, device)
+```
+
+A request mails a link or a code to an account that can sign in and answers the same success for every other address; `FlowMagicLink` and `FlowEmailCode` limit it per address before the lookup. A finish signs the user in as a first factor (TOTP still applies) and claims a pending user, clearing its password and sessions first. A code is salted per user and guessing is bounded per address: more than `EmailCodeMaxAttempts` wrong tries inside the `AttemptLimiter` window is `auth.ErrLockedOut` and revokes the code. Neither flow creates accounts. The composer needs the two sign-in messages (`SignInEmailComposer`: `DefaultEmailComposer` and `LinkEmailComposer` have them, the latter with `MagicLinkPath`). `Mailer.LastToken` reads the token or code in tests.
+
 ## Sign in with an external provider (optional)
 
 Off unless `identity.WithOAuth` is passed to `New`. It needs `Deps.Accounts`, a `CeremonyStore` in `Config.AuthExtensions`, and, to keep provider tokens, a `SecretBox`. Decisions: [ADR 0004](docs/adr/0004-oauth-sign-in-trust-model.md); build: [design](docs/designs/2026-10-27-oauth-relying-party.md).

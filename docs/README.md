@@ -53,7 +53,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-10 | [identity proto module sketch: public + internal (2026-10-10)](designs/2026-10-10-identity-proto-module-sketch.md) | draft |
 | 2026-10-27 | [OAuth/OIDC relying party (B1)](designs/2026-10-27-oauth-relying-party.md) | active |
 | 2026-10-27 | [Account linking for a signed-in user (B2)](designs/2026-10-27-account-linking.md) | active |
-| 2026-10-27 | [Magic link and email code sign-in (B3)](designs/2026-10-27-email-sign-in.md) | draft |
+| 2026-10-27 | [Magic link and email code sign-in (B3)](designs/2026-10-27-email-sign-in.md) | active |
 
 ## guides/
 

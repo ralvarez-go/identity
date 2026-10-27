@@ -71,7 +71,8 @@ today; phase E is gated on a named consumer.
 2. Account linking: link, unlink, last-method guard, pending-user takeover guard, cleanup on
    account deletion. Needs A2 and A3. Landed 2026-10-27, see
    [the change record](../changes/2026-10-27-account-linking.md).
-3. Magic link and email OTP as new `OTTKind`s, neutral answer for unknown addresses.
+3. Magic link and email OTP as new `OTTKind`s, neutral answer for unknown addresses. Landed
+   2026-10-27, see [the change record](../changes/2026-10-27-email-sign-in.md).
 
 ### C. Hardening
 
