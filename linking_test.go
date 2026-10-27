@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ralvarezdev/identity/v2"
 	"github.com/ralvarezdev/identity/v2/auth"
 	"github.com/ralvarezdev/identity/v2/identitytest"
 )
@@ -153,5 +154,86 @@ func TestLinking_NeedsAnAccountStore(t *testing.T) {
 		auth.ErrUnsupported,
 	) {
 		t.Errorf("UnlinkAccount: %v, want ErrUnsupported", err)
+	}
+}
+
+func TestDeleteAccount_RemovesLinkedAccountsFirst(t *testing.T) {
+	t.Parallel()
+	for name, erase := range map[string]func(*identitytest.Service, string) error{
+		"DeleteAccount": func(s *identitytest.Service, id string) error {
+			return s.DeleteAccount(context.Background(), id, s.Password)
+		},
+		"AdminDeleteUser": func(s *identitytest.Service, id string) error {
+			return s.AdminDeleteUser(context.Background(), id)
+		},
+	} {
+		svc := identitytest.NewTestService(t)
+		ctx := context.Background()
+		u := svc.CreateUser(t, "me@example.com")
+		link(t, svc, u.ID, "google", "g-1")
+		link(t, svc, u.ID, "github", "h-1")
+
+		if err := erase(svc, u.ID); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got, _ := svc.Store.ListAccountsByUser(ctx, u.ID); len(got) != 0 {
+			t.Errorf("%s: linked accounts left after the erase: %+v", name, got)
+		}
+		// The provider subject is free again for someone else.
+		other := svc.CreateUser(t, "other@example.com")
+		if _, err := svc.Store.SaveAccount(ctx, auth.Account{
+			ID: "again", UserID: other.ID, Provider: "google", Subject: "g-1",
+		}); err != nil {
+			t.Errorf("%s: the subject stayed taken: %v", name, err)
+		}
+	}
+}
+
+func TestDeleteAccount_ALinkedProviderCanSignUpAgainAfterwards(t *testing.T) {
+	t.Parallel()
+	r := newOAuthRig(t, func(c *identity.OAuthConfig) { c.AllowSignUp = true })
+	ctx := context.Background()
+	first, err := r.OAuthRoundTrip(ctx, r.idp, "")
+	if err != nil || !first.Created {
+		t.Fatalf("first sign-up = %+v, %v", first, err)
+	}
+	claims, err := r.ValidateAccessToken(ctx, first.Result.Pair.Access)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = r.DeleteAccountFresh(ctx, claims); err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := r.OAuthRoundTrip(ctx, r.idp, "")
+	if err != nil || !again.Created || again.Result.User.ID == first.Result.User.ID {
+		t.Fatalf("sign-up after the delete = %+v, %v; want a new account, not ErrAccountAlreadyLinked", again, err)
+	}
+}
+
+func TestDeleteAccount_AVetoedDeleteKeepsTheLinks(t *testing.T) {
+	t.Parallel()
+	errKeep := errors.New("keep")
+	svc := identitytest.NewTestService(t, identitytest.WithOptions(
+		identity.WithBeforeDeleteAccount(func(context.Context, identity.DeleteAccountInput) error { return errKeep }),
+	))
+	u := svc.CreateUser(t, "me@example.com")
+	link(t, svc, u.ID, "google", "g-1")
+
+	if err := svc.AdminDeleteUser(context.Background(), u.ID); !errors.Is(err, errKeep) {
+		t.Fatalf("err = %v, want the hook's error", err)
+	}
+	if got, _ := svc.Store.ListAccountsByUser(context.Background(), u.ID); len(got) != 1 {
+		t.Errorf("a vetoed delete removed the links: %+v", got)
+	}
+}
+
+func TestDeleteAccount_WorksWithoutAnAccountStore(t *testing.T) {
+	t.Parallel()
+	svc := identitytest.NewTestService(t, identitytest.WithoutAccounts())
+	u := svc.CreateUser(t, "me@example.com")
+
+	if err := svc.AdminDeleteUser(context.Background(), u.ID); err != nil {
+		t.Fatalf("erase with no account store: %v", err)
 	}
 }

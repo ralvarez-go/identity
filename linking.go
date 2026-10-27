@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -83,6 +84,35 @@ func (a *Service) UnlinkAccount(ctx context.Context, claims auth.Claims, account
 	}
 	if err = a.accounts.DeleteAccount(ctx, claims.UserID, accountID); err != nil {
 		return fmt.Errorf("app: unlink account: %w", err)
+	}
+
+	return nil
+}
+
+// removeLinkedAccounts deletes every provider account linked to userID. Erasing
+// an account calls it before the user is soft-deleted (ADR 0002 section 6): a
+// soft delete triggers no cascade, and a link left behind would keep the
+// provider subject taken. A failure stops the erase with the user still there,
+// and a retry deletes what is left. An account that is already gone (a retry, a
+// concurrent unlink) is not an error. With no account store there is nothing to
+// do.
+func (a *Service) removeLinkedAccounts(ctx context.Context, userID string) error {
+	if a.accounts == nil {
+		return nil
+	}
+	accounts, err := a.accounts.ListAccountsByUser(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("list linked accounts: %w", err)
+	}
+	for _, acct := range accounts {
+		if err = a.accounts.DeleteAccount(
+			ctx,
+			userID,
+			acct.ID,
+		); err != nil &&
+			!errors.Is(err, auth.ErrAccountNotFound) {
+			return fmt.Errorf("remove linked account: %w", err)
+		}
 	}
 
 	return nil

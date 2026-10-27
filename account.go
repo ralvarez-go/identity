@@ -230,6 +230,9 @@ func (a *Service) eraseAccount(ctx context.Context, u user.User, op string, byAd
 	if err := a.revokeAllCredentials(ctx, u.ID); err != nil {
 		return fmt.Errorf("%s: logout all: %w", op, err)
 	}
+	if err := a.removeLinkedAccounts(ctx, u.ID); err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
 	if err := a.users.Delete(ctx, u.ID); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
