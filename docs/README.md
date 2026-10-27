@@ -33,6 +33,12 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 |---|---|---|
 | 2026-07-04 | [`webplatform` — Requirements for the New Sibling Repo](archive/2026-07-04-webplatform-repo-spec.md) | obsolete |
 
+## changes/
+
+| Date | Doc | Status |
+|---|---|---|
+| 2026-10-27 | [The options constructor: New takes Deps and options](changes/2026-10-27-options-constructor.md) | done |
+
 ## designs/
 
 | Date | Doc | Status |

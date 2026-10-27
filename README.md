@@ -21,17 +21,18 @@ A reusable Go module owning a single bounded context: who a user is and how they
 - **`serviceaccount/`** — an application backend's machine credentials (client id and secret, rotation, revocation).
 - **`scope/`** — the pool and application a call acts in, carried on the context.
 - **`pat/`** — Personal Access Tokens: long-lived Bearer credentials that resolve to the same `auth.Claims` as a cookie session.
-- **the module root (`package identity`)** — cross-domain use cases (Register, Login, ResetPassword, CreatePAT, AuthenticatePAT, ...), built with `identity.New` or `identity.NewFromDeps`.
+- **the module root (`package identity`)** — cross-domain use cases (Register, Login, ResetPassword, CreatePAT, AuthenticatePAT, ...), built with `identity.New` (or the deprecated `identity.NewFromDeps`).
 - **`tokenhash/`** — the digest persisted for a bearer secret (`tokenhash.Sum`).
 - **`migrate/`** — the schema migrations.
 
 ## Quick start (in-process)
 
-`identity.NewFromDeps` builds the auth service itself from the individual ports, so
-you wire adapters once and hand them over in one `identity.Deps`. It returns an
-error naming the first nil dependency instead of panicking on first use. The
-snippet below assumes `pool` (`*pgxpool.Pool`), `vk` (`valkey.Client`) and
-`mailer` (`email.Mailer`) already exist; error handling is elided.
+`identity.New` builds the auth service itself from the individual ports, so you
+wire adapters once and hand them over in one `identity.Deps`. It returns an error
+naming the first nil dependency instead of panicking on first use, and takes
+options that adjust the configuration before wiring. The snippet below assumes
+`pool` (`*pgxpool.Pool`), `vk` (`valkey.Client`) and `mailer` (`email.Mailer`)
+already exist; error handling is elided.
 
 ```go
 import (
@@ -58,7 +59,7 @@ issuer, _ := authjwt.NewChecked(authjwt.Config{ // rejects a secret under 32 byt
     Secret: jwtSecret, AccessTTL: 15 * time.Minute, RefreshTTL: 30 * 24 * time.Hour,
 })
 
-identityApp, err := identity.NewFromDeps(identity.Deps{
+identityApp, err := identity.New(identity.Deps{
     Users:     user.NewService(userpg.NewStore(pool)),
     Store:     authpg.NewStore(pool), // one *Store satisfies all eight auth store ports
     PermCache: authvalkey.NewPermCache(vk),
@@ -75,8 +76,9 @@ identityApp, err := identity.NewFromDeps(identity.Deps{
 })
 ```
 
-`identity.New` still takes the same ports as eighteen positional arguments and does
-not nil-check them.
+`identity.New` takes options after `Deps`; `identity.With(fn)` changes the
+configuration before the service is wired, and `identity.NewFromDeps(deps)` is
+the deprecated one-argument form.
 
 Session endpoints take the caller's **raw refresh token** (the cookie value),
 never a hash: `identityApp.ListSessions(ctx, userID, rawRefresh)` marks the
@@ -564,7 +566,7 @@ All off by default, so zero-value config behaves as before.
 
 - **`BackupCodeLength`** — length of newly generated backup codes; zero means 16 characters (80 bits, shown as `xxxx-xxxx-xxxx-xxxx`). Old 8-character codes still validate.
 - **`BackupCodePepper`** (>= 32 bytes) — new backup codes are stored as `h2:` + HMAC-SHA256(pepper, code) instead of unsalted SHA-256; validation tries peppered, then legacy hashes. No migration (the column is text); codes stay valid until regenerated.
-- **`RequireCeremonyStore`** — WebAuthn `Begin*`/`Finish*` return `ErrCeremonyStoreRequired` unless a `CeremonyStore` is wired; `Service.Validate()` (run by `NewFromDeps`) reports it at startup.
+- **`RequireCeremonyStore`** — WebAuthn `Begin*`/`Finish*` return `ErrCeremonyStoreRequired` unless a `CeremonyStore` is wired; `Service.Validate()` (run by `New`) reports it at startup.
 - **`CeremonySigningKey`** (>= 32 bytes) — without a store, ceremonies carry an HMAC `Signature` and expiry; `Finish*` rejects tampered or expired state (`ErrCeremonyTampered`).
 
 `FinishWebAuthnRegistrationFor` and `FinishWebAuthnLoginFor` (on `auth.Service` and `identity.Service`) additionally reject a ceremony that belongs to another user (`ErrCeremonyUserMismatch`); the old `FinishWebAuthn*` methods are deprecated.
@@ -593,7 +595,7 @@ All off by default, so zero-value config behaves as before.
   verify-email invalidate earlier unused one-time tokens (best-effort, needs
   an OTT store that supports revocation).
 - `LinkEmailComposer.TokenInFragment` puts the token in the URL fragment;
-  `LinkEmailComposer.Validate` (run by `NewFromDeps`) requires an http(s)
+  `LinkEmailComposer.Validate` (run by `New`) requires an http(s)
   `BaseURL`. Serve the frontend pages behind those links with
   `Referrer-Policy: no-referrer`.
 
@@ -606,7 +608,7 @@ All off by default, so zero-value config behaves as before.
 - `Register` and `Login` reveal whether an account exists, by design.
 - An email-change token confirms whichever address is pending at confirmation
   time, not the one it was mailed for.
-- `NewFromDeps` nil-checks interfaces only; a typed nil pointer passes.
+- `New` nil-checks interfaces only; a typed nil pointer passes.
 
 ---
 
@@ -615,10 +617,11 @@ All off by default, so zero-value config behaves as before.
 Wire the Postgres store into `identity.Config` and the PAT use cases light up; leave `PATs` nil and they return `identity.ErrPATsNotConfigured`.
 
 ```go
-identityApp := identity.New(/* … */, identity.Config{
-    PATs:      patpg.NewStore(identityDB), // pat/postgres
-    PATPrefix: "myapp_",                   // optional, defaults to "pat_"
-})
+deps := identity.Deps{ /* the ports from the quick start */ }
+deps.Config.PATs = patpg.NewStore(identityDB) // pat/postgres
+deps.Config.PATPrefix = "myapp_"              // optional, defaults to "pat_"
+
+identityApp, err := identity.New(deps)
 
 created, _ := identityApp.CreatePAT(ctx, userID, "ci", nil) // created.Raw is shown once
 claims, err := identityApp.AuthenticatePAT(ctx, rawBearer)  // same auth.Claims as a cookie

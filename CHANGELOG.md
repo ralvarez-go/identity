@@ -12,6 +12,14 @@ to [Semantic Versioning](https://semver.org/).
 - Shared conformance suites (`user/storetest`, `auth/storetest`, `pat/storetest`, `tenancy/storetest`) that both the in-memory and the Postgres adapters run, so the double a consumer tests against cannot drift from the store it deploys.
 - `identitytest`: `NewTestService` wires the in-memory adapters into a ready-to-use `*identity.Service`, and `CreateUser`/`LoginAs` cover the two shortcuts a consumer's test usually needs, with a recording `Mailer`. Production packages must not import it (`internal/archtest`).
 
+### Changed
+
+- **Breaking:** `identity.New` now takes `identity.Deps` and `identity.Option` values (`New(deps, opts...)`) and returns `(*Service, error)` instead of eighteen positional arguments that panicked on a nil port. `identity.With(fn)` adjusts the configuration before the service is wired; options are the registration seam the hooks work builds on.
+
+### Deprecated
+
+- `identity.NewFromDeps(deps)` in favor of `identity.New(deps)`, which takes the same value and also accepts options.
+
 ## [2.14.0] - 2026-10-23
 
 ### Security

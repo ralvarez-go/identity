@@ -8,9 +8,10 @@ related: [reviews/2026-10-26-better-auth-comparison.md, adr/0001-feature-modules
 # Identity as a framework: modules, hooks, endpoints defined once
 
 Better Auth's value is less its feature list than its shape: a feature is added without
-editing the core. `identity` has the opposite today. Adding a sign-in method means editing the
-root `Service` (about 70 methods), its 18-argument `New`, and `identitygin`'s hand-written
-handlers. No commitment here; this records what a Go version of that shape could be, so the
+editing the core. `identity` had the opposite until 2026-10-27. Adding a sign-in method meant
+editing the root `Service` (about 70 methods), its 18-argument `New`, and `identitygin`'s
+hand-written handlers. `New` now takes `Deps` and options, which is the seam hooks will register
+through; the hand-written handlers remain. No commitment here; this records what a Go version of that shape could be, so the
 decision can be made after the foundations land.
 
 ## What Better Auth does
@@ -57,7 +58,7 @@ truth, through goose and sqlc); a generic CRUD database adapter; stateless cooki
 ## Open questions
 
 - Do hooks plus the options constructor (plan items A3 and A4) already deliver most of this?
-  If so the module contract may never need to be more than a convention. Decide after they
+  A4 landed on 2026-10-27; with A3a still to come, the question stays open. Decide after hooks
   land.
 - Can endpoint generation avoid breaking `identityclient`'s current contract, or is it a
   major version?
