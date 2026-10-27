@@ -45,6 +45,11 @@ type Config struct {
 	EmailVerifyTTL   time.Duration
 	PasswordResetTTL time.Duration
 	EmailChangeTTL   time.Duration
+	// FreshSessionAge is how old the last authentication may be for
+	// DisableTOTPFresh and DeleteAccountFresh, which authorize with the
+	// access token's auth_time instead of re-asking the password. Zero selects
+	// DefaultFreshSessionAge; a negative value disables the check.
+	FreshSessionAge time.Duration
 	// PATMaxTTL caps how long a personal access token may live. When positive,
 	// CreatePAT rejects a nil expiry and any expiry further out than PATMaxTTL
 	// with ErrPATTTLExceeded. Zero means unlimited (today's behavior).
@@ -106,6 +111,9 @@ func (c *Config) setDefaults() {
 	}
 	if c.EmailChangeTTL == 0 {
 		c.EmailChangeTTL = DefaultEmailChangeTTL
+	}
+	if c.FreshSessionAge == 0 {
+		c.FreshSessionAge = DefaultFreshSessionAge
 	}
 	if c.AdminRole == "" {
 		c.AdminRole = DefaultAdminRole

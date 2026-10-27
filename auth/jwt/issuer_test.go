@@ -60,6 +60,41 @@ func TestValidateAccess_RoundTrip(t *testing.T) {
 	}
 }
 
+func TestValidateAccess_RoundTripsAuthTime(t *testing.T) {
+	t.Parallel()
+
+	i := newIssuer(t, nil)
+	authTime := time.Now().Add(-time.Minute).Truncate(time.Second)
+	tok, err := i.IssueAccess(context.Background(), "sub", auth.Claims{UserID: "u1", AuthTime: authTime})
+	if err != nil {
+		t.Fatalf("IssueAccess: %v", err)
+	}
+	claims, err := i.ValidateAccess(context.Background(), tok.Raw)
+	if err != nil {
+		t.Fatalf("ValidateAccess: %v", err)
+	}
+	if !claims.AuthTime.Equal(authTime) {
+		t.Errorf("AuthTime = %v, want %v", claims.AuthTime, authTime)
+	}
+}
+
+func TestIssueAccess_OmitsAuthTimeWhenZero(t *testing.T) {
+	t.Parallel()
+
+	i := newIssuer(t, nil)
+	token, _, err := gojwt.NewParser().ParseUnverified(issue(t, i), gojwt.MapClaims{})
+	if err != nil {
+		t.Fatalf("ParseUnverified: %v", err)
+	}
+	parsed, ok := token.Claims.(gojwt.MapClaims)
+	if !ok {
+		t.Fatalf("claims = %T, want MapClaims", token.Claims)
+	}
+	if _, present := parsed["auth_time"]; present {
+		t.Error("a token without AuthTime carries an auth_time claim")
+	}
+}
+
 func TestValidateAccess_PinsHS256(t *testing.T) {
 	t.Parallel()
 	i := newIssuer(t, nil)

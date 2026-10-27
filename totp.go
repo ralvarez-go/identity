@@ -72,6 +72,9 @@ func (a *Service) EnableTOTP(ctx context.Context, userID, code string) error {
 
 // DisableTOTP verifies password, removes the TOTP secret, and deletes all
 // backup codes.
+//
+// Deprecated: prefer DisableTOTPFresh, which authorizes with a fresh session
+// instead of re-asking the password.
 func (a *Service) DisableTOTP(ctx context.Context, userID, password string) error {
 	u, err := a.users.GetByID(ctx, userID)
 	if err != nil {
@@ -83,12 +86,39 @@ func (a *Service) DisableTOTP(ctx context.Context, userID, password string) erro
 	if err := a.authn.VerifyPassword(password, u.PasswordHash); err != nil {
 		return fmt.Errorf("app: disable TOTP: verify password: %w", err)
 	}
+
+	return a.disableTOTP(ctx, userID)
+}
+
+// DisableTOTPFresh removes the TOTP secret and deletes all backup codes,
+// authorizing the action with the access token's auth_time instead of a
+// password. It reports auth.ErrStaleSession when the last authentication is
+// older than Config.FreshSessionAge; the caller should ask the user to sign in
+// again.
+func (a *Service) DisableTOTPFresh(ctx context.Context, claims auth.Claims) error {
+	if err := auth.RequireFresh(claims, a.cfg.FreshSessionAge); err != nil {
+		return fmt.Errorf("app: disable TOTP: %w", err)
+	}
+	u, err := a.users.GetByID(ctx, claims.UserID)
+	if err != nil {
+		return fmt.Errorf("app: disable TOTP: get user: %w", err)
+	}
+	if !u.TOTPEnabled {
+		return auth.ErrTOTPNotEnabled
+	}
+
+	return a.disableTOTP(ctx, claims.UserID)
+}
+
+// disableTOTP deletes the backup codes and clears the secret and flag.
+func (a *Service) disableTOTP(ctx context.Context, userID string) error {
 	if err := a.authn.DeleteBackupCodes(ctx, userID); err != nil {
 		return fmt.Errorf("app: disable TOTP: delete backup codes: %w", err)
 	}
 	if err := a.users.ClearTOTP(ctx, userID); err != nil {
 		return fmt.Errorf("app: disable TOTP: clear TOTP: %w", err)
 	}
+
 	return nil
 }
 

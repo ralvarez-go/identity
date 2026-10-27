@@ -121,7 +121,7 @@ func (i *KeyedIssuer) JWKS() JWKS {
 
 // IssueAccess signs a new EdDSA JWT whose header carries the active key's id.
 func (i *KeyedIssuer) IssueAccess(ctx context.Context, subject string, claims auth.Claims) (auth.AccessToken, error) {
-	return i.sign(subject, claims.UserID, i.audienceFor(ctx))
+	return i.sign(subject, claims.UserID, claims.AuthTime, i.audienceFor(ctx))
 }
 
 // IssueServiceAccess signs an access token for a non-human caller: the subject
@@ -132,11 +132,15 @@ func (i *KeyedIssuer) IssueServiceAccess(
 	clientID string,
 	audience []string,
 ) (auth.AccessToken, error) {
-	return i.sign(ServiceSubjectPrefix+clientID, "", audience)
+	return i.sign(ServiceSubjectPrefix+clientID, "", time.Time{}, audience)
 }
 
 // sign mints one EdDSA access token carrying the active key's id.
-func (i *KeyedIssuer) sign(subject, userID string, audience []string) (auth.AccessToken, error) {
+func (i *KeyedIssuer) sign(
+	subject, userID string,
+	authTime time.Time,
+	audience []string,
+) (auth.AccessToken, error) {
 	id := uuid.NewV7()
 	now := time.Now()
 	exp := now.Add(i.accessTTL)
@@ -148,6 +152,7 @@ func (i *KeyedIssuer) sign(subject, userID string, audience []string) (auth.Acce
 		Audience:  audience,
 		IssuedAt:  gojwt.NewNumericDate(now),
 		ExpiresAt: gojwt.NewNumericDate(exp),
+		AuthTime:  numericDate(authTime),
 		UserID:    userID,
 	}
 	if i.notBefore {
@@ -203,7 +208,10 @@ func (i *KeyedIssuer) ValidateAccess(ctx context.Context, raw string) (auth.Clai
 		return auth.Claims{}, err
 	}
 
-	return auth.Claims{Subject: jc.Subject, UserID: jc.UserID, TokenID: jc.ID, IssuedAt: claimTime(jc.IssuedAt)}, nil
+	return auth.Claims{
+		Subject: jc.Subject, UserID: jc.UserID, TokenID: jc.ID,
+		IssuedAt: claimTime(jc.IssuedAt), AuthTime: claimTime(jc.AuthTime),
+	}, nil
 }
 
 // audienceFor is the audience of a user token: the scoped application's code

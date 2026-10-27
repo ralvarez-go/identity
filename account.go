@@ -183,6 +183,9 @@ func (a *Service) ReactivateAccount(ctx context.Context, userID string) error {
 //
 // With Config.ProtectLastAdmin, deleting the last active admin returns
 // ErrLastAdmin (best-effort, see Config.ProtectLastAdmin).
+//
+// Deprecated: prefer DeleteAccountFresh, which authorizes with a fresh session
+// instead of re-asking the password.
 func (a *Service) DeleteAccount(ctx context.Context, userID, password string) error {
 	u, err := a.users.GetByID(ctx, userID)
 	if err != nil {
@@ -191,6 +194,23 @@ func (a *Service) DeleteAccount(ctx context.Context, userID, password string) er
 	if err := a.authn.VerifyPassword(password, u.PasswordHash); err != nil {
 		return fmt.Errorf("app: delete account: verify password: %w", err)
 	}
+	return a.eraseAccount(ctx, u, "app: delete account")
+}
+
+// DeleteAccountFresh revokes every credential and soft-deletes the account,
+// authorizing the action with the access token's auth_time instead of a
+// password. It reports auth.ErrStaleSession when the last authentication is
+// older than Config.FreshSessionAge. The last-admin guard and the revocation
+// order are the same as DeleteAccount's.
+func (a *Service) DeleteAccountFresh(ctx context.Context, claims auth.Claims) error {
+	if err := auth.RequireFresh(claims, a.cfg.FreshSessionAge); err != nil {
+		return fmt.Errorf("app: delete account: %w", err)
+	}
+	u, err := a.users.GetByID(ctx, claims.UserID)
+	if err != nil {
+		return fmt.Errorf("app: delete account: get user: %w", err)
+	}
+
 	return a.eraseAccount(ctx, u, "app: delete account")
 }
 

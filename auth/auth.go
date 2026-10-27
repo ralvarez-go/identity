@@ -120,6 +120,10 @@ type UserInfo struct {
 // IssuedAt is the iat claim, compared against a user's invalidation epoch.
 type Claims struct {
 	IssuedAt time.Time // iat — compared to RevocationChecker.InvalidBefore
+	// AuthTime is auth_time: when the user actually authenticated, carried
+	// across refresh rotations so RequireFresh can measure session freshness.
+	// Zero on tokens minted before the claim existed.
+	AuthTime time.Time
 	Subject  string
 	UserID   string
 	TokenID  string // jti — passed to AccessTokenStore.IsActive

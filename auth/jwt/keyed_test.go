@@ -78,6 +78,24 @@ func TestKeyedIssuer_roundTripCarriesKid(t *testing.T) {
 	require.Equal(t, "user-1", claims.UserID)
 }
 
+func TestKeyedIssuer_carriesAuthTime(t *testing.T) {
+	t.Parallel()
+
+	issuer, _ := newKeyed(t, nil)
+	authTime := time.Now().Add(-time.Minute).Truncate(time.Second)
+	tok, err := issuer.IssueAccess(t.Context(), "sub", auth.Claims{UserID: "u1", AuthTime: authTime})
+	if err != nil {
+		t.Fatalf("IssueAccess: %v", err)
+	}
+	claims, err := issuer.ValidateAccess(t.Context(), tok.Raw)
+	if err != nil {
+		t.Fatalf("ValidateAccess: %v", err)
+	}
+	if !claims.AuthTime.Equal(authTime) {
+		t.Errorf("AuthTime = %v, want %v", claims.AuthTime, authTime)
+	}
+}
+
 func TestVerifier_cannotMintAndChecksWithPublicKeysOnly(t *testing.T) {
 	t.Parallel()
 

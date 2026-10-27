@@ -70,7 +70,9 @@ func (s *Service) Refresh(ctx context.Context, rawRefresh string, device DeviceI
 		return TokenPair{}, ErrUserInactive
 	}
 
-	newAccess, err := s.issuer.IssueAccess(ctx, old.UserID, Claims{Subject: old.UserID, UserID: old.UserID})
+	newAccess, err := s.issuer.IssueAccess(ctx, old.UserID, Claims{
+		Subject: old.UserID, UserID: old.UserID, AuthTime: started,
+	})
 	if err != nil {
 		return TokenPair{}, fmt.Errorf("auth: issue access: %w", err)
 	}
@@ -119,7 +121,9 @@ func (s *Service) revokeFamily(ctx context.Context, userID string) {
 
 // IssueTokenPair implements Authenticator.
 func (s *Service) IssueTokenPair(ctx context.Context, userID string, device DeviceInfo) (TokenPair, error) {
-	access, err := s.issuer.IssueAccess(ctx, userID, Claims{Subject: userID, UserID: userID})
+	access, err := s.issuer.IssueAccess(ctx, userID, Claims{
+		Subject: userID, UserID: userID, AuthTime: time.Now(),
+	})
 	if err != nil {
 		return TokenPair{}, fmt.Errorf("auth: issue access: %w", err)
 	}

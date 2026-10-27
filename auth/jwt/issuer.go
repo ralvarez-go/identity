@@ -27,6 +27,9 @@ var ErrWeakSecret = errors.New("jwt: signing secret shorter than 32 bytes")
 
 // jwtClaims is the internal JWT payload.
 type jwtClaims struct {
+	// AuthTime is the standard auth_time claim: when the user authenticated.
+	// Omitted when zero, so a token minted before it existed stays valid.
+	AuthTime *gojwt.NumericDate `json:"auth_time,omitempty"`
 	gojwt.RegisteredClaims
 	UserID string `json:"uid"`
 }
@@ -107,7 +110,7 @@ func (i *Issuer) IssueAccess(_ context.Context, subject string, claims auth.Clai
 	id, now, exp := i.generateTokenMetadata()
 
 	// Build and sign JWT claims.
-	jc := i.buildAccessClaims(id.String(), subject, claims.UserID, now, exp)
+	jc := i.buildAccessClaims(id.String(), subject, claims.UserID, claims.AuthTime, now, exp)
 	raw, err := i.signAccessClaims(jc)
 	if err != nil {
 		return auth.AccessToken{}, err
@@ -131,7 +134,10 @@ func (i *Issuer) generateTokenMetadata() (id uuid.UUID, now, exp time.Time) {
 }
 
 // buildAccessClaims constructs JWT claims with registered and custom fields.
-func (i *Issuer) buildAccessClaims(id, subject, userID string, now, exp time.Time) jwtClaims {
+func (i *Issuer) buildAccessClaims(
+	id, subject, userID string,
+	authTime, now, exp time.Time,
+) jwtClaims {
 	jc := jwtClaims{
 		ID:        id,
 		Subject:   subject,
@@ -139,6 +145,7 @@ func (i *Issuer) buildAccessClaims(id, subject, userID string, now, exp time.Tim
 		Audience:  i.audience,
 		IssuedAt:  gojwt.NewNumericDate(now),
 		ExpiresAt: gojwt.NewNumericDate(exp),
+		AuthTime:  numericDate(authTime),
 		UserID:    userID,
 	}
 	if i.notBefore {
@@ -206,6 +213,7 @@ func (i *Issuer) ValidateAccess(_ context.Context, raw string) (auth.Claims, err
 		UserID:   jc.UserID,
 		TokenID:  jc.ID,
 		IssuedAt: claimTime(jc.IssuedAt),
+		AuthTime: claimTime(jc.AuthTime),
 	}, nil
 }
 
@@ -247,6 +255,15 @@ func (i *Issuer) extractAccessClaims(token *gojwt.Token) (*jwtClaims, error) {
 		return nil, auth.ErrTokenInvalid
 	}
 	return jc, nil
+}
+
+// numericDate returns nil for the zero time so the claim is omitted.
+func numericDate(t time.Time) *gojwt.NumericDate {
+	if t.IsZero() {
+		return nil
+	}
+
+	return gojwt.NewNumericDate(t)
 }
 
 func randomToken(n int) (string, error) {

@@ -13,6 +13,10 @@ const (
 	DefaultPasswordResetTTL = time.Hour
 	// DefaultEmailChangeTTL is the default TTL for email change tokens.
 	DefaultEmailChangeTTL = 24 * time.Hour
+	// DefaultFreshSessionAge is how old the last authentication may be for
+	// sensitive actions that used to re-ask the password (TOTP disable,
+	// account deletion).
+	DefaultFreshSessionAge = 15 * time.Minute
 
 	// DefaultAsyncMailTimeout bounds one asynchronous mail job.
 	DefaultAsyncMailTimeout = 30 * time.Second

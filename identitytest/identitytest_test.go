@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/ralvarezdev/identity/v2/auth"
@@ -123,5 +124,75 @@ func TestSignInMethods_ShowsPasswordAndLinkedProvider(t *testing.T) {
 	methods, err = svc.SignInMethods(ctx, u.ID)
 	if err != nil || !slices.Equal(methods.Providers, []string{"github"}) {
 		t.Fatalf("methods after linking = %+v, %v; want [github]", methods, err)
+	}
+}
+
+func TestSessionFreshness_GuardsSensitiveActions(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	svc := identitytest.NewTestService(t)
+	u := svc.CreateUser(t, "alice@example.com")
+	res := svc.LoginAs(t, u.Email.String())
+	claims, err := svc.ValidateAccessToken(ctx, res.Pair.Access)
+	if err != nil {
+		t.Fatalf("ValidateAccessToken: %v", err)
+	}
+	if claims.AuthTime.IsZero() {
+		t.Fatal("the access token carries no auth_time")
+	}
+	if err = auth.RequireFresh(claims, time.Hour); err != nil {
+		t.Fatalf("a fresh login is stale: %v", err)
+	}
+
+	// A refresh must carry the login time, not stamp a new one: otherwise a
+	// rotated session would look fresh forever.
+	pair, err := svc.RefreshToken(ctx, res.Pair.Refresh, auth.DeviceInfo{})
+	if err != nil {
+		t.Fatalf("RefreshToken: %v", err)
+	}
+	refreshed, err := svc.ValidateAccessToken(ctx, pair.Access)
+	if err != nil {
+		t.Fatalf("ValidateAccessToken after refresh: %v", err)
+	}
+	if refreshed.AuthTime.IsZero() || refreshed.AuthTime.Sub(claims.AuthTime).Abs() > time.Second {
+		t.Fatalf("refreshed auth_time = %v, want the login time %v", refreshed.AuthTime, claims.AuthTime)
+	}
+
+	// Enable TOTP directly in the store: the code flow is not what this tests.
+	now := time.Now()
+	if err = svc.Users.SetTOTPSecret(ctx, u.ID, "SECRET", now); err != nil {
+		t.Fatalf("SetTOTPSecret: %v", err)
+	}
+	if err = svc.Users.EnableTOTP(ctx, u.ID, now); err != nil {
+		t.Fatalf("EnableTOTP: %v", err)
+	}
+
+	stale := claims
+	stale.AuthTime = time.Now().Add(-time.Hour)
+	if err = svc.DisableTOTPFresh(ctx, stale); !errors.Is(err, auth.ErrStaleSession) {
+		t.Fatalf("stale DisableTOTPFresh = %v, want auth.ErrStaleSession", err)
+	}
+	if enabled, _ := svc.GetTwoFAStatus(ctx, u.ID); !enabled {
+		t.Fatal("a stale call disabled TOTP")
+	}
+	if err = svc.DisableTOTPFresh(ctx, claims); err != nil {
+		t.Fatalf("DisableTOTPFresh: %v", err)
+	}
+	if enabled, _ := svc.GetTwoFAStatus(ctx, u.ID); enabled {
+		t.Error("DisableTOTPFresh left TOTP enabled")
+	}
+
+	if err = svc.DeleteAccountFresh(ctx, stale); !errors.Is(err, auth.ErrStaleSession) {
+		t.Fatalf("stale DeleteAccountFresh = %v, want auth.ErrStaleSession", err)
+	}
+	if _, err = svc.GetUser(ctx, u.ID); err != nil {
+		t.Fatalf("a stale call deleted the user: %v", err)
+	}
+	if err = svc.DeleteAccountFresh(ctx, claims); err != nil {
+		t.Fatalf("DeleteAccountFresh: %v", err)
+	}
+	if _, err = svc.GetUser(ctx, u.ID); !errors.Is(err, user.ErrNotFound) {
+		t.Fatalf("the user survives DeleteAccountFresh: %v", err)
 	}
 }
