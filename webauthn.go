@@ -73,8 +73,14 @@ func (a *Service) ListWebAuthnCredentials(ctx context.Context, userID string) ([
 	return creds, nil
 }
 
-// DeleteWebAuthnCredential removes one of userID's registered credentials.
+// DeleteWebAuthnCredential removes one of userID's registered credentials. It
+// returns auth.ErrLastSignInMethod when the credential is the user's only way
+// to sign in (no password, no other passkey, no linked account); a user with a
+// password is never refused.
 func (a *Service) DeleteWebAuthnCredential(ctx context.Context, userID, credentialID string) error {
+	if err := a.guardLastPasskey(ctx, userID); err != nil {
+		return fmt.Errorf("app: delete webauthn credential: %w", err)
+	}
 	if err := a.authn.DeleteWebAuthnCredential(ctx, userID, credentialID); err != nil {
 		return fmt.Errorf("app: delete webauthn credential: %w", err)
 	}
