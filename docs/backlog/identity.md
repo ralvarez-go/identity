@@ -6,13 +6,13 @@ Phase letters (A to E) refer to the plan.
 
 ## Doing
 
-Nothing in progress; D1, A2, A4, A5, C8 (keys), C4, A3a and C3 closed on 2026-10-27 (see [done/2026-10.md](done/2026-10.md)).
+Nothing in progress; D1, A2, A4, A5, C8 (keys), C4, A3a, C3 and B1 closed on 2026-10-27 (see [done/2026-10.md](done/2026-10.md)).
 
 ## Next
 
 The foundations for phase B (A2, A4, A5), the key versions (C8), the `identitygin` audit (C4) and
-the hooks (A3a) and the per-flow limits (C3) are done. Next comes phase B, which is unblocked, and
-the transaction-port ADR if events are wanted.
+the hooks (A3a), the per-flow limits (C3) and the OAuth sign-in (B1) are done. Next comes phase B
+(linking, then magic link), and the transaction-port ADR if events are wanted.
 
 ## Later
 
@@ -27,14 +27,13 @@ Phase A leftovers: events, once a consumer names the need.
 
 Phase B, federated and passwordless sign-in.
 
-- [ ] OAuth/OIDC relying party adapter: authorization-code with PKCE, state and nonce in `CeremonyStore`, provider tokens sealed with `SecretBox`, off by default; take any post-login destination from a trusted-origins list, never from the request alone; the callback cannot rely on the `SameSite=Strict` session cookie, so carry the user and state in the signed state  #identity  P1
-  adr: [ADR 0002](../adr/0002-accounts-table-for-federated-sign-in.md)
-  review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
-  design: [OAuth relying party](../designs/2026-10-27-oauth-relying-party.md)
-  adr: [ADR 0004](../adr/0004-oauth-sign-in-trust-model.md)
+- [ ] identitygin: the OAuth routes (begin and callback), the binding cookie (`__Host-`, `SameSite=Lax`, `HttpOnly`, `Secure`, short-lived) and the mapping of `auth.ErrOAuth...` to responses  #identitygin  P1
+  change: [OAuth sign-in](../changes/2026-10-27-oauth-sign-in.md)
 - [ ] Account linking use cases: link, unlink, last-method guard, pending-user takeover guard, cleanup on account deletion; the linking callback identifies the user from the signed state, not the cookie  #identity  P1
   adr: [ADR 0002](../adr/0002-accounts-table-for-federated-sign-in.md)
   review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
+- [ ] OAuth leftovers: a non-OIDC provider adapter (GitHub), refreshing and updating stored provider tokens, and a per-provider opt-out of the 2FA step if a consumer needs one  #identity  P3
+  change: [OAuth sign-in](../changes/2026-10-27-oauth-sign-in.md)
 - [ ] Magic link and email OTP sign-in as new `OTTKind`s, with the same neutral answer for unknown addresses as registration  #identity  P2
   plan: [adoption plan, B3](../plans/2026-10-26-better-auth-adoption.md)
 

@@ -561,13 +561,16 @@ All off by default, so zero-value config behaves as before.
 - **`ProtectLastAdmin`** — `DeleteRole`, `RemoveRoleFromUser`, `SuspendAccount`, `DeleteAccount` and `AdminDeleteUser` refuse to leave the admin role without an active member (`ErrLastAdmin`); best-effort, a read before the write can race.
 - **`AsyncMail`** (+ `MailErrorHook`, `AsyncMailWorkers`, `AsyncMailQueue`, `AsyncMailTimeout`) — password-reset and resend mail runs in the background so latency does not reveal whether an account exists. The queue is bounded and non-blocking: when full the job is dropped, reported to the hook as `ErrMailQueueFull`, and the caller still gets nil; panics in the mailer or hook are contained; call `WaitMail` on shutdown.
 - **`PATMaxTTL`** — personal access tokens must expire within this duration (`ErrPATTTLExceeded`).
+- **`WithFlowLimit(flow, limiter)`** (an option on `New`) — a `ratelimit.Limiter` per flow (`FlowRegister`, `FlowPasswordReset`, `FlowResendVerification`, `FlowEmailChange`, `FlowOAuthCallback`), for example `ratelimit.PerWindow(3, time.Hour)`. A spent limit returns `*RateLimitedError` (`errors.Is` `ErrRateLimited`) before any work; the key is charged before the account lookup so it reveals nothing about which addresses have an account, and a limiter failure lets the request through. Login and the second factor keep the failed-attempt lockout.
+- **Hooks** (options on `New`) — `WithBeforeRegister`/`WithAfterRegister`, `WithBeforeLogin`/`WithAfterLogin`, `WithAfterResetPassword`, `WithBeforeDeleteAccount`/`WithAfterDeleteAccount`. A Before hook's error aborts the use case before anything changes; an After hook runs once the change is made and cannot fail it (a panic is recovered and logged).
 
 `auth.Config` (reached through `identity.Config.Auth`; optional ports through `identity.Config.AuthExtensions`) adds opt-in security options:
 
 - **`BackupCodeLength`** — length of newly generated backup codes; zero means 16 characters (80 bits, shown as `xxxx-xxxx-xxxx-xxxx`). Old 8-character codes still validate.
 - **`BackupCodePepper`** (>= 32 bytes) — new backup codes are stored as `h2:` + HMAC-SHA256(pepper, code) instead of unsalted SHA-256; validation tries peppered, then legacy hashes. No migration (the column is text); codes stay valid until regenerated.
 - **`RequireCeremonyStore`** — WebAuthn `Begin*`/`Finish*` return `ErrCeremonyStoreRequired` unless a `CeremonyStore` is wired; `Service.Validate()` (run by `New`) reports it at startup.
-- **`CeremonySigningKey`** (>= 32 bytes) — without a store, ceremonies carry an HMAC `Signature` and expiry; `Finish*` rejects tampered or expired state (`ErrCeremonyTampered`).
+- **`CeremonySigningKey`** (>= 32 bytes) — without a store, ceremonies carry an HMAC `Signature` and expiry; `Finish*` rejects tampered or expired state (`ErrCeremonyTampered`). `CeremonySigningKeys` (version to key) and `CeremonySigningKeyVersion` add rotation: a signature names its key, and `CeremonySigningKey` stays the key of unversioned signatures until they expire.
+- **`SecretBox` key versions** — `totp.NewKeyringSecretBox(current, keys)` writes TOTP secrets as `enc:v<N>:` and reads any version still in the keyring (`enc:v1:` stays readable); `auth.TOTPSealer.Reseal` re-seals a stored secret with the current version, and an unknown or retired version fails closed with `auth.ErrUnknownKeyVersion`.
 
 `FinishWebAuthnRegistrationFor` and `FinishWebAuthnLoginFor` (on `auth.Service` and `identity.Service`) additionally reject a ceremony that belongs to another user (`ErrCeremonyUserMismatch`); the old `FinishWebAuthn*` methods are deprecated.
 
@@ -617,6 +620,26 @@ All off by default, so zero-value config behaves as before.
 - `New` nil-checks interfaces only; a typed nil pointer passes.
 
 ---
+
+## Sign in with an external provider (optional)
+
+Off unless `identity.WithOAuth` is passed to `New`. It needs `Deps.Accounts`, a `CeremonyStore` in `Config.AuthExtensions`, and, to keep provider tokens, a `SecretBox`. Decisions: [ADR 0004](docs/adr/0004-oauth-sign-in-trust-model.md); build: [design](docs/designs/2026-10-27-oauth-relying-party.md).
+
+```go
+google, err := oidc.New(ctx, oidc.Config{ID: "google", Issuer: "https://accounts.google.com",
+    ClientID: id, ClientSecret: secret})
+svc, err := identity.New(deps, identity.WithOAuth(identity.OAuthConfig{
+    RedirectURL:    "https://app.example.com/auth/callback/{provider}",
+    Providers:      []auth.OAuthProvider{google},
+    TrustedOrigins: []string{"https://app.example.com"},
+    // AllowSignUp: true, // off by default: a provider identity with no account is refused
+}))
+
+begin, err := svc.BeginOAuth(ctx, "google", "/dashboard") // redirect to begin.URL; keep begin.Binding in a short-lived SameSite=Lax cookie
+out, err := svc.FinishOAuth(ctx, "google", code, state, binding, device) // out.Result is the sign-in, out.ReturnTo the destination
+```
+
+The `state` is a single-use, server-held ceremony; the binding token ties the callback to the browser that started it; the return URL is a relative path or an exact trusted origin, checked when the flow begins. A provider-verified email links to an active user, a pending user is claimed (its password and sessions cleared first), and an unverified or missing email stops at `auth.ErrOAuthAccountNotLinked`. A provider login is a first factor: a user with TOTP gets `NeedsTwoFA`. `identitytest.NewOAuthProvider` and `OAuthRoundTrip` test the flow without a network. Routes and the binding cookie belong to the HTTP adapter.
 
 ## Personal Access Tokens (optional)
 
