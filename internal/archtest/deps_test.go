@@ -19,6 +19,9 @@ const (
 	modulePath = "github.com/ralvarezdev/identity/v2"
 	// moduleRoot is the module root relative to this package's directory.
 	moduleRoot = "../.."
+	// testSupport is the package that wires the in-memory adapters for
+	// consumers' tests. Production packages must not import it.
+	testSupport = "identitytest"
 )
 
 // slices are the bounded contexts. Each owns its model, ports and use cases in
@@ -52,7 +55,8 @@ type edge struct {
 //     root package wires them);
 //   - an adapter imports its own slice and nothing from another adapter;
 //   - tokenhash imports nothing from the module;
-//   - the module root (package identity) imports slice roots, never an adapter.
+//   - the module root (package identity) imports slice roots, never an adapter;
+//   - only tests import identitytest, the test-support package.
 func TestImportDirection(t *testing.T) {
 	t.Parallel()
 
@@ -113,6 +117,8 @@ func internalViolation(from, to string) string {
 	switch {
 	case from == "tokenhash":
 		return "tokenhash is a leaf and imports nothing from the module"
+	case from != testSupport && (to == testSupport || strings.HasPrefix(to, testSupport+"/")):
+		return "identitytest is test support; production packages must not import it"
 	case from == ".":
 		if isAdapter(to) {
 			return "the root package wires slice roots and must not import an adapter"
@@ -133,6 +139,28 @@ func internalViolation(from, to string) string {
 		}
 	}
 	return ""
+}
+
+// TestInternalViolation_IdentitytestIsTestOnly covers the rule the directory
+// walk cannot see directly: build.ImportDir lists production imports only, so
+// this asserts the reason for a production package, including an adapter.
+func TestInternalViolation_IdentitytestIsTestOnly(t *testing.T) {
+	t.Parallel()
+
+	for _, from := range []string{".", "user", "user/postgres", "auth/valkey"} {
+		if reason := internalViolation(from, testSupport); reason == "" {
+			t.Errorf("%s may import %s", from, testSupport)
+		}
+		if reason := internalViolation(from, testSupport+"/helper"); reason == "" {
+			t.Errorf("%s may import a %s subpackage", from, testSupport)
+		}
+	}
+	if reason := internalViolation(testSupport, "user"); reason != "" {
+		t.Errorf("identitytest must be able to import a slice root: %s", reason)
+	}
+	if reason := internalViolation(testSupport, "."); reason != "" {
+		t.Errorf("identitytest must be able to import the root: %s", reason)
+	}
 }
 
 // sliceOf returns the slice a package belongs to, or "".
