@@ -26,6 +26,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-26 | [Optional features are modules: their own slice, ports and migrations](adr/0001-feature-modules-own-slice-ports-and-migrations.md) | proposed |
 | 2026-10-26 | [An `accounts` table for federated sign-in; password and TOTP stay on `users`](adr/0002-accounts-table-for-federated-sign-in.md) | accepted |
 | 2026-10-26 | [One outbox kit for jobs and events, port first](adr/0003-shared-outbox-kit.md) | proposed |
+| 2026-10-27 | [Publish the Go libraries under a vanity import path on an owned domain](adr/0005-vanity-import-path-and-publication.md) | proposed |
 | 2026-10-27 | [OAuth sign-in: server-held state, a browser binding, no 2FA bypass, sign-up off by default](adr/0004-oauth-sign-in-trust-model.md) | accepted |
 
 ## archive/
@@ -73,6 +74,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | Date | Doc | Status |
 |---|---|---|
 | 2026-10-26 | [Better Auth adoption: everything that is left](plans/2026-10-26-better-auth-adoption.md) | draft |
+| 2026-10-27 | [Publish the Go ecosystem under go.ralvarez.dev](plans/2026-10-27-publish-the-ecosystem.md) | draft |
 
 ## reviews/
 

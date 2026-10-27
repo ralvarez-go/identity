@@ -12,17 +12,22 @@ D1, A2, A4, A5, C8 (keys), C4, A3a, C3, B1, B2 and B3 closed on 2026-10-27 (see 
 
 Phase B is done in this repo: OAuth sign-in, account linking and email sign-in, on top of the
 foundations (accounts, options constructor, session freshness), the key versions, the hooks and
-the per-flow limits. What is left is the release, which waits for a decision, and the
-`identitygin` routes. Everything since v2.15.0 is unreleased.
+the per-flow limits. What is left is publishing the ecosystem
+under a vanity import path (ADR 0005), which starts with a few decisions, and then the release;
+the `identitygin` routes follow. Everything since v2.15.0 is unreleased.
 
-- [ ] Release the work since v2.15.0 (the CHANGELOG has no 2.15.0 section: fold what that tag shipped out of Unreleased first): `New` changed signature (breaking, see the options-constructor change record), so a v2 tag is not an option under semantic import versioning. Decide between a v3 module path and a source-compatible `New` (the old form kept, the new one under another name), check the public API with `git diff v2.15.0`, then cut it with `task tag`  #identity  P1
+- [ ] Decide the publication questions that block the release and accept ADR 0005: the first version of the new path (recommended `/v3` at v3.0.0; the path change already breaks imports, so `New` can ride on it), personal account or organization and its name (recommended `ralvarez-go` if one is created), whether the notifier is a service or a library, and whether the README mentions AI assistance  #identity  P1
+  adr: [ADR 0005](../adr/0005-vanity-import-path-and-publication.md)
+  plan: [publish the ecosystem](../plans/2026-10-27-publish-the-ecosystem.md)
+- [ ] Release the work since v2.15.0 under the new path (the CHANGELOG has no 2.15.0 section: fold what that tag shipped out of Unreleased first); check the public API with `git diff v2.15.0`, cut it with `task tag`; waits for the decision above and for the migration items  #identity  P1
   change: [options constructor](../changes/2026-10-27-options-constructor.md)
-- [ ] identitygin: the email sign-in routes (request and finish for the link and for the code) and the answers for `ErrRateLimited`, `ErrLockedOut`, `ErrTokenInvalid`, `ErrTokenUsed`, `ErrTokenExpired` and `ErrUserInactive`  #identitygin  P1
-  change: [email sign-in](../changes/2026-10-27-email-sign-in.md)
-- [ ] identitygin: the account routes (list, begin a link, unlink) and the mappings of `ErrLastSignInMethod`, `ErrAccountAlreadyLinked` (409), `ErrAccountNotFound` (404) and `ErrStaleSession`; passkey deletion can now return `ErrLastSignInMethod` too  #identitygin  P1
-  change: [account linking](../changes/2026-10-27-account-linking.md)
-- [ ] identitygin: the OAuth routes (begin and callback), the binding cookie (`__Host-`, `SameSite=Lax`, `HttpOnly`, `Secure`, short-lived) and the mapping of `auth.ErrOAuth...` to responses  #identitygin  P1
-  change: [OAuth sign-in](../changes/2026-10-27-oauth-sign-in.md)
+  plan: [publish the ecosystem](../plans/2026-10-27-publish-the-ecosystem.md)
+- [ ] Protect the `ralvarez.dev` domain and deploy the `go.ralvarez.dev` Worker with an allowlist of modules: auto-renewal for years, registrar lock, 2FA, DNSSEC, a second recovery contact; prove it from a clean directory with `GOFLAGS=-mod=mod GOPROXY=direct go get`  #identity  P1
+  adr: [ADR 0005](../adr/0005-vanity-import-path-and-publication.md)
+- [ ] Prepare the ecosystem for public: scan the full git history of every repository for secrets, generalize the docs that name private projects (`finance`, `ralvagym`, the notifier), add `SECURITY.md`, `CONTRIBUTING`, a code of conduct and a threat model, state that the code is single-maintainer and unaudited, and add the README attribution to Better Auth linking the [comparison review](../reviews/2026-10-26-better-auth-comparison.md)  #identity  P1
+  plan: [publish the ecosystem](../plans/2026-10-27-publish-the-ecosystem.md)
+- [ ] Migrate the module path to `go.ralvarez.dev/<module>` in dependency order (corekit; email, pgkit, ratelimit, restkit; ginkit, mcpkit, identity; identitygin, identityclient; then the applications), updating `go.work`, Taskfiles and docs, with `GOWORK=off` builds as the check  #identity  P1
+  adr: [ADR 0005](../adr/0005-vanity-import-path-and-publication.md)
 
 ## Later
 
@@ -37,6 +42,12 @@ Phase A leftovers: events, once a consumer names the need.
 
 Phase B, federated and passwordless sign-in.
 
+- [ ] identitygin: the email sign-in routes (request and finish for the link and for the code) and the answers for `ErrRateLimited`, `ErrLockedOut`, `ErrTokenInvalid`, `ErrTokenUsed`, `ErrTokenExpired` and `ErrUserInactive`  #identitygin  P1
+  change: [email sign-in](../changes/2026-10-27-email-sign-in.md)
+- [ ] identitygin: the account routes (list, begin a link, unlink) and the mappings of `ErrLastSignInMethod`, `ErrAccountAlreadyLinked` (409), `ErrAccountNotFound` (404) and `ErrStaleSession`; passkey deletion can now return `ErrLastSignInMethod` too  #identitygin  P1
+  change: [account linking](../changes/2026-10-27-account-linking.md)
+- [ ] identitygin: the OAuth routes (begin and callback), the binding cookie (`__Host-`, `SameSite=Lax`, `HttpOnly`, `Secure`, short-lived) and the mapping of `auth.ErrOAuth...` to responses  #identitygin  P1
+  change: [OAuth sign-in](../changes/2026-10-27-oauth-sign-in.md)
 - [ ] OAuth leftovers: a non-OIDC provider adapter (GitHub), refreshing and updating stored provider tokens, and a per-provider opt-out of the 2FA step if a consumer needs one  #identity  P3
   change: [OAuth sign-in](../changes/2026-10-27-oauth-sign-in.md)
 
@@ -72,6 +83,8 @@ Phase C, hardening.
 - [ ] Rotation for `BackupCodePepper`: it is one key today, so changing it invalidates every peppered backup code; add a versioned keyring the way `SecretBox` and `CeremonySigningKey` have one (C8c, deferred until a consumer needs it)  #identity  P3
   plan: [adoption plan, C8](../plans/2026-10-26-better-auth-adoption.md)
   change: [key versions](../changes/2026-10-27-key-versions.md)
+- [ ] Make three more values configurable, from the configurability review: the number of backup codes (`DefaultBackupCodeCount` is fixed at 10 while their length is configurable), the user-list and email-search caps (`MaxUserPageSize` 200, `MaxUserSearchResults` 20) and the Valkey permission-version TTL (`permVersionTTL`, 24 h). Leave the TOTP period and digits, token lengths and the minimum secret size fixed  #identity  P3
+- [ ] Check two behaviors before going public, neither verified: whether parallel refreshes of one refresh token (two tabs) are told apart from token theft, since no grace window exists and reuse revokes every session, and whether a session has an idle or absolute lifetime beyond the refresh TTL; then decide whether either needs a parameter  #identity  P2
 - [ ] Emit spans and metrics for login, refresh, lockout and token reuse through hooks and events  #identity  P3
   plan: [adoption plan, C9](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Add an `Observer` port in `identity` (narrow methods such as login outcome and duration, lockout, token refresh and reuse, 2FA outcome, hash duration) and an `identityotel` adapter on the OpenTelemetry API only, so the library imports no exporter or Prometheus client; extends the C9 item, builds on the hooks and events item  #identity  P3
