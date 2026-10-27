@@ -60,6 +60,12 @@ type fakeIssuer struct {
 }
 
 // memAccess tracks access tokens by ID.
+//
+// The store doubles in this file stay in package auth on purpose: the
+// production in-memory stores live in auth/memory, and this package's tests
+// cannot import them without an import cycle (memory imports auth for the port
+// types). The memory stores are held to auth/storetest, which auth/postgres
+// runs too; these doubles exist to observe Service calls and inject faults.
 type memAccess struct {
 	active map[string]bool
 	byUser map[string][]string

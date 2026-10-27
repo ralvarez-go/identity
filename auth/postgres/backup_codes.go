@@ -16,22 +16,34 @@ import (
 // SaveBackupCodes implements auth.BackupCodeStore. Any existing codes for the
 // user are deleted and each hash is inserted as a separate row, all within a
 // single transaction; a UUID v7 primary key is generated per row in Go.
+//
+// A Store bound to a caller's transaction (as the conformance harness builds
+// it) has no pool of its own, so the two statements run in that transaction
+// instead of opening a second one.
 func (s *Store) SaveBackupCodes(ctx context.Context, userID string, hashes []string) error {
+	if s.pool == nil {
+		return s.replaceBackupCodes(ctx, s.q, userID, hashes)
+	}
 	return pgkit.RunInTx(ctx, s.pool, func(tx pgx.Tx) error {
-		q := s.q.WithTx(tx)
-		if err := q.DeleteBackupCodesForUser(ctx, userID); err != nil {
-			return fmt.Errorf("postgres: clear old backup codes: %w", err)
-		}
-		for _, hash := range hashes {
-			id := uuid.NewV7()
-			if err := q.InsertBackupCode(ctx, adb.InsertBackupCodeParams{
-				ID: id.String(), UserID: userID, Hash: hash,
-			}); err != nil {
-				return fmt.Errorf("postgres: insert backup code: %w", err)
-			}
-		}
-		return nil
+		return s.replaceBackupCodes(ctx, s.q.WithTx(tx), userID, hashes)
 	})
+}
+
+// replaceBackupCodes deletes and re-inserts the codes through q.
+func (s *Store) replaceBackupCodes(ctx context.Context, q *adb.Queries, userID string, hashes []string) error {
+	if err := q.DeleteBackupCodesForUser(ctx, userID); err != nil {
+		return fmt.Errorf("postgres: clear old backup codes: %w", err)
+	}
+	for _, hash := range hashes {
+		id := uuid.NewV7()
+		if err := q.InsertBackupCode(ctx, adb.InsertBackupCodeParams{
+			ID: id.String(), UserID: userID, Hash: hash,
+		}); err != nil {
+			return fmt.Errorf("postgres: insert backup code: %w", err)
+		}
+	}
+
+	return nil
 }
 
 // FindBackupCodeByHash implements auth.BackupCodeStore.

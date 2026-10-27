@@ -1,9 +1,17 @@
-// Package memory holds in-process implementations of the auth fast-store ports
-// (pre-auth tokens, WebAuthn ceremonies, the permission cache). They are for a
-// single replica, tests and local development: state is not shared between
-// processes and is lost on restart, so a login that is mid second factor, or a
-// WebAuthn ceremony in flight, does not survive one. Use the Valkey adapters in
-// auth/valkey when more than one replica serves requests.
+// Package memory holds in-process implementations of the auth ports: the
+// fast-store adapters (pre-auth tokens, WebAuthn ceremonies, the permission
+// cache) and the durable store ports (access and refresh tokens, one-time
+// tokens, backup codes, roles, user roles, permissions and WebAuthn
+// credentials), which the shared suite in auth/storetest runs against the
+// Postgres adapter too.
+//
+// The fast stores are for a single replica, tests and local development: state
+// is not shared between processes and is lost on restart, so a login that is
+// mid second factor, or a WebAuthn ceremony in flight, does not survive one.
+// Use the Valkey adapters in auth/valkey when more than one replica serves
+// requests. The durable stores keep everything in process as well, so a
+// restart forgets every session and RBAC grant; use auth/postgres to persist
+// them.
 package memory
 
 import (
