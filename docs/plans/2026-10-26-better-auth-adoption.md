@@ -28,16 +28,32 @@ today; phase E is gated on a named consumer.
 
 ### A. Foundations (no new user-facing feature)
 
-1. **Outbox kit** ([ADR 0003](../adr/0003-shared-outbox-kit.md)) — extract the notifier's
-   queue and event relay into one module. Blocks the events item below.
+1. **Outbox kit, Relay only** ([ADR 0003](../adr/0003-shared-outbox-kit.md)) — extract the
+   ordered event relay (the notifier's `event_outbox`, the two `auditbus` copies) into one
+   module. The job `Queue` half stays in the notifier until a second consumer needs it: identity
+   does not, and an external queue such as River would not cover the Relay anyway. Blocks A3b.
 2. **`accounts` table** ([ADR 0002](../adr/0002-accounts-table-for-federated-sign-in.md)) —
-   migration 027, `auth.AccountStore`, sign-in-methods view. Blocks phase B.
-3. **Hooks and events** — typed before/after hooks on use cases; domain events appended
-   through the outbox in the use case's transaction. Needs 1.
+   migration 027, `auth.AccountStore`, sign-in-methods view. Blocks phase B. ADR 0002 has no
+   open question and can be accepted now.
+3. **Hooks and events**, in two steps:
+   - **A3a, in-process hooks** — typed before/after hooks on use cases (Register, Login,
+     ResetPassword, DeleteAccount). No new infrastructure. Needs A4, because hooks are registered
+     as options. B2 depends on this and not on the outbox: ADR 0002 §6 removes `accounts` rows
+     with an explicit step in the delete flow.
+   - **A3b, domain events** — appended through the Relay in the use case's transaction. Needs
+     A1 and A6. Gated on a named consumer: audit already exists, and no consumer asks for events
+     today. If none does, A3b and A1 move to phase E.
 4. **Options constructor** — `New(deps, opts ...Option)` and `identity.With(...)`;
-   `NewFromDeps` keeps working.
+   `NewFromDeps` keeps working. Goes before A3a.
 5. **Session freshness** — `RequireFresh(claims, maxAge)`, replacing password re-entry for
-   TOTP disable and account deletion.
+   TOTP disable and account deletion. Needs an `auth_time` claim, which no token carries today;
+   add it before phase B so every login method (password, passkey, OAuth, magic link) sets it.
+6. **Transaction port (unit of work)** — new, needs its own ADR. `pgkit.RunInTx` exists, but
+   only two stores use it and each inside its own package. A root use case spans several
+   stores and the root imports no adapter or driver (`internal/archtest`), so "write the state
+   change and append an event atomically" needs a port that carries the transaction without
+   exposing `pgx.Tx`. The same question applies to the Relay's `Append`, whose port has no
+   third-party imports. Blocks A3b.
 
 ### B. Federated and passwordless sign-in
 
@@ -53,21 +69,33 @@ today; phase E is gated on a named consumer.
 2. Argon2id `PasswordHasher` adapter, rehash on login through `NeedsRehash`.
 3. **Per-flow rate-limit rules** — each flow (password, 2FA, magic link, OAuth callback,
    reset) declares its own limit, enforced through the `ratelimit` kit; today only password and
-   2FA attempts are throttled inside `identity`. Better Auth's model to copy: a default window
+   2FA attempts are throttled inside `identity`. The mechanism lands before B1 and B3, and each
+   new flow ships with its limit: magic link sends mail and the OAuth callback takes a redirect,
+   both unauthenticated. Better Auth's model to copy: a default window
    plus per-path rules (sign-in 3 per 10 s, two-factor paths likewise), a rule that may be a
    function or switched off for a path, and in-process server calls exempt from limits.
 4. **`identitygin` audit** — trusted origins (with wildcards) and open-redirect validation of
    callback URLs, CSRF including Fetch Metadata checks, cookie attributes and prefixes, cross
    subdomain cookies, client-IP resolution behind proxies (a configured trusted header or
    trusted proxy list, not the spoofable leftmost `X-Forwarded-For`), IPv6 grouping for rate
-   limits, and whether `RequestEmailChange` answers neutrally as registration does. Not
-   audited yet; findings go to the `identitygin` backlog.
+   limits, and whether `RequestEmailChange` answers neutrally as registration does. Read-only
+   and cheap, so it runs before B1. Spot check on 2026-10-27, not the audit: `identitygin`
+   already has `RequireSameOrigin` (Fetch Metadata with an `AllowedOrigins` fallback), takes the
+   IP from gin's `ClientIP()` (trusted-proxy configuration is the engine's), and sets cookies
+   `HttpOnly`, `SameSite=Strict`. The last one may break the OAuth and magic-link return
+   navigation, which is cross-site; check whether the `state` binding needs a cookie. The module
+   is `../identitygin`, a separate repo: findings go in a review here, and its own backlog needs
+   the owner's go-ahead.
 5. Admin ban with reason and expiry; impersonation with an audit actor and an `act` claim.
-6. **Trusted-device 2FA** ("remember this device" for a bounded time). First check that none
-   exists.
-7. **Usernameless passkey sign-in** — check whether discoverable credentials are supported
-   before scoping.
-8. **Secret rotation** — Better Auth supports versioned secrets: new data carries a key
+6. **Trusted-device 2FA** ("remember this device" for a bounded time). A grep for trusted or
+   remembered devices finds nothing, so it does not exist; read the 2FA flow before scoping.
+7. **Usernameless passkey sign-in** — partly there: the ceremony finish accepts an empty
+   expected user for discoverable credentials (`webauthn.go`, `auth/service_webauthn.go`), but
+   `BeginWebAuthnLogin` still takes an email. Likely a begin-step use case plus an
+   `identitygin` route; confirm by reading the code. Earlier than its P3 suggests.
+8. **Secret rotation** — split: the `SecretBox` and `CeremonySigningKey` key versions land
+   before B1 (provider tokens, `state` and `nonce` are born versioned); `BackupCodePepper` and
+   the rotation procedure can follow. Better Auth supports versioned secrets: new data carries a key
    version, decryption looks the key up by version, and old data is re-encrypted lazily on next
    write. Here the `BackupCodePepper` doc says changing it invalidates every peppered code, and
    `CeremonySigningKey` and the `SecretBox` (`enc:v1:`) have no rotation path either. Add key
@@ -82,7 +110,8 @@ today; phase E is gated on a named consumer.
 1. **`identitytest`** — in-memory `user.Store` and token stores, `NewTestService`,
    `CreateUser` and `LoginAs` helpers, so consumers stop needing a Postgres container to test
    code that touches identity. Today only `auth/memory` exists, for the permission cache,
-   pre-auth and ceremonies.
+   pre-auth and ceremonies. First in the sequence; D4 is built with it so the in-memory stores
+   cannot drift from Postgres.
 2. **`cmd/identity` CLI** on `termkit`: `migrate`, `ensure-admin`, `keys generate`, and a
    configuration check that runs `Service.Validate`.
 3. **Module migration contract** ([ADR 0001](../adr/0001-feature-modules-own-slice-ports-and-migrations.md)):
@@ -119,24 +148,45 @@ and the like) are a good starting catalogue for B1.
 ## Order and blockers
 
 ```
-A1 outbox ──► A3 hooks/events ──► B2 linking
+A4 options ──► A3a hooks ──► B2 linking
 A2 accounts ──► B1 OAuth ──► B2
-A4, A5, B3, C*, D* — independent of each other
+A5 freshness (auth_time), C3 limits, C4 audit, C8 SecretBox ──► B1, B3
+A6 tx port + A1 Relay ──► A3b events      (only if a consumer names the need)
+D1/D4 first; the rest of C and D — independent of each other
 E — after a consumer names the need
 ```
 
-D1 (`identitytest`) is cheap and unblocks testing for every later phase; do it early even
-though it is not on the critical path.
+## Sequence
+
+Reordered on 2026-10-27; item numbers are unchanged so the backlog links still hold.
+
+1. **Cheap and unblocking:** D6 doc drift (with the app-scoped RBAC design correction), D1 with
+   D4, `govulncheck` and `goleak` from the backlog, and the C4 audit as a review.
+2. **Foundations for B:** A2, A4, A5, and the `SecretBox`/`CeremonySigningKey` part of C8.
+3. **Hooks and, if wanted, events:** A3a; then the A6 ADR, A1 and A3b.
+4. **B, each flow with its limit:** the C3 mechanism, then B1 and B3, then B2.
+5. **The rest of C, D2, D3, D5.**
+6. **E.**
+
+Why the order changed: the transaction port (A6) was missing from the plan and blocks events;
+the Queue half of the outbox has a single consumer; hooks are registered through the options
+constructor; new unauthenticated flows should not ship without their rate limits; and D1 is
+needed by the exit criteria and costs little.
 
 ## Not verified yet
 
 Check these before the item that depends on them is scoped:
 
-- Whether trusted-device 2FA already exists (C6): only grepped, not read.
-- Whether WebAuthn supports discoverable credentials (C7).
-- What `identitygin` does today for origins, CSRF and cookies (C4): not read.
-- Whether `pgkit` has a transaction helper, and how an external Postgres queue (for example
-  River) compares with the proposed outbox kit (A1, [ADR 0003](../adr/0003-shared-outbox-kit.md)).
+- Trusted-device 2FA (C6) and discoverable passkeys (C7): only grepped, not read. The first is
+  absent; the second is partly there.
+- What `identitygin` does today for origins, CSRF and cookies (C4): only a grep of
+  `csrf.go`, `cookies.go` and the client-IP call sites, see the C4 note. Trusted origins with
+  wildcards, redirect validation and the email-change answer were not looked at.
+- How an external Postgres queue (for example River) compares with the Relay (A1). `pgkit` has
+  `RunInTx`, so the open question in [ADR 0003](../adr/0003-shared-outbox-kit.md) is now the
+  transaction port (A6), not the helper. The River comparison matters only if the Queue is
+  extracted, which this plan defers.
+- Which consumer needs domain events (A3b).
 - How much of the `goose` indirect dependency list consumers actually pay for (D3).
 - Better Auth coverage: the plugin, hook, session, database, rate-limit and security pages,
   the home page and the documentation index were read. Individual plugin pages other than
@@ -145,11 +195,12 @@ Check these before the item that depends on them is scoped:
 
 ## Exit criteria
 
-- [ ] ADR 0001, 0002 and 0003 accepted or superseded, none left `proposed`
+- [ ] ADR 0001, 0002 and 0003, and the transaction-port ADR from A6, accepted or superseded,
+  none left `proposed`
 - [ ] A consumer signs in with a provider and links it to an existing account in a test that
   uses only `identitytest` and no database container
-- [ ] A registration produces exactly one outbox event, and none when the transaction rolls
-  back
+- [ ] If A3b goes ahead: a registration produces exactly one outbox event, and none when the
+  transaction rolls back
 - [ ] The pending-user takeover case is covered by a test that fails without the guard
 - [ ] `identitygin` audit written up and its findings in the backlog
 - [ ] Every item above is done, dropped with a reason, or moved to Someday
