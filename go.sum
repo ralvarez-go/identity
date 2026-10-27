@@ -254,8 +254,8 @@ github.com/ralvarezdev/email v0.4.1 h1:ukRwyhwL08ersFX5M43C9s/CYOW/G7ecvPuXvU7bx
 github.com/ralvarezdev/email v0.4.1/go.mod h1:/IakK1KAkS5YXc91PGM63uNM73J+0G+JkYKAaj4hhPg=
 github.com/ralvarezdev/pgkit v0.9.0 h1:qor0mQvhd2Wa3Tgvu3NAC0TZwe+dJx4K4387UNqABhU=
 github.com/ralvarezdev/pgkit v0.9.0/go.mod h1:UK00b3SLBTevkVrwgdbnt6jecXStOp5AGpR8QS58qRk=
-github.com/ralvarezdev/ratelimit v0.5.2 h1:HHxEDw74OwQGjX9K2c70xQly6qTb2wjAuo8CagSIUHQ=
-github.com/ralvarezdev/ratelimit v0.5.2/go.mod h1:IjCkEPIJQE2Q4qIk15k02PmqSpK1WpkLbuZ+OrJUxuc=
+github.com/ralvarezdev/ratelimit v0.6.0 h1:CHtnMC7XvItO6AsVKQFeXbtpRWLMdCnqAnKKacxjzyM=
+github.com/ralvarezdev/ratelimit v0.6.0/go.mod h1:kjoes8F+yhJ5slsoGbWynpZalu/rTjUwLbXS3OtEMeM=
 github.com/rekby/fixenv v0.6.1 h1:jUFiSPpajT4WY2cYuc++7Y1zWrnCxnovGCIX72PZniM=
 github.com/rekby/fixenv v0.6.1/go.mod h1:/b5LRc06BYJtslRtHKxsPWFT/ySpHV+rWvzTg+XWk4c=
 github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec h1:W09IVJc94icq4NjY3clb7Lk8O1qJ8BdBEF8z0ibU0rE=
@@ -284,8 +284,8 @@ github.com/testcontainers/testcontainers-go v0.44.0 h1:/Fwh6HY1mIikhnm9e7HwoxGyc
 github.com/testcontainers/testcontainers-go v0.44.0/go.mod h1:IcnwQrYTO86xHXu5bvMaBH7ATlbS3Qn1M1QWW3c66rE=
 github.com/testcontainers/testcontainers-go/modules/postgres v0.44.0 h1:8fdv/9y3JMxjQ+ULAcOG8RtgeNu5t9XF9LolSXDuTwM=
 github.com/testcontainers/testcontainers-go/modules/postgres v0.44.0/go.mod h1:CFr2LncGYokw+OKjXcr8ARCKG1SaC2UEnGxFBovE86g=
-github.com/testcontainers/testcontainers-go/modules/valkey v0.43.0 h1:VhykSDR7MJGYdShcSsk2zFmhYwp0xAQwR7Y8RArEdfQ=
-github.com/testcontainers/testcontainers-go/modules/valkey v0.43.0/go.mod h1:YXfnesw+oVWEO/bePIaQZIjsTtQ44QJzQxVRiEpr8ec=
+github.com/testcontainers/testcontainers-go/modules/valkey v0.44.0 h1:knKD2DGjhwV4tWgIalmSFyhkFCCpzH+U0lsxrsgJEoo=
+github.com/testcontainers/testcontainers-go/modules/valkey v0.44.0/go.mod h1:Rx2WWz5UBBJSkv2mC81iYnIxCe29SF0DkD7PhWnovXQ=
 github.com/tinylib/msgp v1.6.5 h1:iAH6XTP7BpzErjBZlujJQXxA+GmRi2YWs6M4KdLtNbE=
 github.com/tinylib/msgp v1.6.5/go.mod h1:RSp0LW9oSxFut3KzESt5Voq4GVWyS+PSulT77roAqEA=
 github.com/tklauser/go-sysconf v0.4.0 h1:7H0uAN+7RkwWRaxhYXDLqa5V3LPrJeV8wmD9dRUgPQU=
