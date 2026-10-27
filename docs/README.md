@@ -49,6 +49,13 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 |---|---|---|
 | 2026-07-04 | [WebAuthn / Passkeys — Web Integration Guide](guides/webauthn-passkeys.md) | active |
 
+## ideas/
+
+| Date | Doc | Status |
+|---|---|---|
+| 2026-10-26 | [Identity as a framework: modules, hooks, endpoints defined once](ideas/2026-10-26-identity-as-a-framework.md) | draft |
+| 2026-10-26 | [Kit strategy: families, stability, and what to extract next](ideas/2026-10-26-kit-strategy.md) | draft |
+
 ## plans/
 
 | Date | Doc | Status |

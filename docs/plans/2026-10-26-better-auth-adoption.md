@@ -2,7 +2,7 @@
 status: draft
 project: identity
 date: 2026-10-26
-related: [reviews/2026-10-26-better-auth-comparison.md, adr/0001-feature-modules-own-slice-ports-and-migrations.md, adr/0002-accounts-table-for-federated-sign-in.md, adr/0003-shared-outbox-kit.md, backlog/identity.md]
+related: [reviews/2026-10-26-better-auth-comparison.md, adr/0001-feature-modules-own-slice-ports-and-migrations.md, adr/0002-accounts-table-for-federated-sign-in.md, adr/0003-shared-outbox-kit.md, ideas/2026-10-26-identity-as-a-framework.md, ideas/2026-10-26-kit-strategy.md, backlog/identity.md]
 ---
 
 # Better Auth adoption: everything that is left
@@ -75,6 +75,12 @@ today; phase E is gated on a named consumer.
    archtest rules.
 4. **Adapter conformance tests** shared by the Postgres and in-memory stores, in the manner of
    the notifier's conformance suite.
+5. **Module contract and transport-neutral endpoints** — design only, see
+   [identity as a framework](../ideas/2026-10-26-identity-as-a-framework.md). Decide after A3
+   and A4 land: hooks plus the options constructor may deliver most of it.
+6. **Doc drift** — `AGENTS.md` and `doc.go` list the slices as `user`, `auth` and `pat`
+   (`tenancy`, `serviceaccount` and `scope` are missing) and name two consumers where
+   `go.mod` shows six projects. See the [kit strategy](../ideas/2026-10-26-kit-strategy.md).
 
 ### E. On demand (named consumer required)
 
@@ -95,6 +101,19 @@ E — after a consumer names the need
 
 D1 (`identitytest`) is cheap and unblocks testing for every later phase; do it early even
 though it is not on the critical path.
+
+## Not verified yet
+
+Check these before the item that depends on them is scoped:
+
+- Whether trusted-device 2FA already exists (C6): only grepped, not read.
+- Whether WebAuthn supports discoverable credentials (C7).
+- What `identitygin` does today for origins, CSRF and cookies (C4): not read.
+- Whether `pgkit` has a transaction helper, and how an external Postgres queue (for example
+  River) compares with the proposed outbox kit (A1, [ADR 0003](../adr/0003-shared-outbox-kit.md)).
+- How much of the `goose` indirect dependency list consumers actually pay for (D3).
+- The parts of Better Auth's plugin catalogue beyond its plugin, hook, session and database
+  docs, which were checked; the rest of the comparison is from memory.
 
 ## Exit criteria
 

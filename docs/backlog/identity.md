@@ -10,7 +10,7 @@ Phase letters (A to E) refer to the plan.
 
 Phase A, foundations.
 
-- [ ] Extract the shared outbox kit (queue plus ordered event relay) from the notifier's code, notifier adopts it on its existing tables, identity is the first new consumer  #identity  P1
+- [ ] Extract the shared outbox kit (queue plus ordered event relay) from the notifier's code, notifier adopts it on its existing tables, identity is the first new consumer. First resolve the two open questions in the ADR: compare an external Postgres queue (for example River), and check whether `pgkit` has a transaction helper  #identity  P1
   adr: [ADR 0003](../adr/0003-shared-outbox-kit.md)
 - [ ] Add the core `accounts` table (migration 027), `auth.AccountStore`, its Postgres adapter and the sign-in-methods view  #identity  P1
   adr: [ADR 0002](../adr/0002-accounts-table-for-federated-sign-in.md)
@@ -61,6 +61,12 @@ Phase D, developer experience and structure.
   plan: [adoption plan, D2](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Correct the app-scoped RBAC design: migration is 023 not 019, and update its status  #identity  P3
   review: [Better Auth comparison](../reviews/2026-10-26-better-auth-comparison.md)
+- [ ] Refresh `AGENTS.md` and `doc.go`: add `tenancy`, `serviceaccount` and `scope` to the slices, and state the six consuming projects instead of finance and ralvagym  #identity  P3
+  idea: [kit strategy](../ideas/2026-10-26-kit-strategy.md)
+- [ ] Design the module contract and transport-neutral endpoint definitions, after hooks and the options constructor have landed  #identity  P3
+  idea: [identity as a framework](../ideas/2026-10-26-identity-as-a-framework.md)
+- [ ] Decide where cross-kit docs and the extraction ledger live (the platform queue in `identity-service`, or elsewhere) and move the kit strategy there  #identity  P3
+  idea: [kit strategy](../ideas/2026-10-26-kit-strategy.md)
 
 Phase E, when a consumer asks (listed here while it is wanted but unscheduled).
 
