@@ -230,7 +230,6 @@ func (s *Service) UpdateApplication(ctx context.Context, id, name, description s
 // pool's users do not carry over, and sessions issued for the old pool's users
 // stop being valid for the application's audience once their access tokens
 // expire.
-//
 func (s *Service) RepointApplication(ctx context.Context, id, poolID string) error {
 	if _, err := s.repo.GetPool(ctx, poolID); err != nil {
 		return fmt.Errorf("tenancy: repoint application: %w", err)
