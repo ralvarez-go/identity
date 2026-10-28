@@ -581,8 +581,11 @@ func TestEmailChangeFlow(t *testing.T) {
 	if err := k.app.RequestEmailChange(ctx, u.ID, "new@example.com"); err != nil {
 		t.Fatal(err)
 	}
-	if got := k.mailer.sent[0].To[0].String(); !strings.Contains(got, "new@example.com") {
-		t.Errorf("mail to %q, want the new address", got)
+	if got := k.mailer.sent[0].To[0].String(); !strings.Contains(got, "old@example.com") {
+		t.Errorf("first mail to %q, want the notice to the old address", got)
+	}
+	if got := k.mailer.sent[1].To[0].String(); !strings.Contains(got, "new@example.com") {
+		t.Errorf("second mail to %q, want the token mail to the new address", got)
 	}
 	if err := k.app.ConfirmEmailChange(ctx, lastToken(t, k.mailer)); err != nil {
 		t.Fatalf("ConfirmEmailChange: %v", err)

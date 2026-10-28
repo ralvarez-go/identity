@@ -80,6 +80,19 @@ const (
 	EmailChangeSubject = "Confirm your new email address"
 	// EmailChangeBody is the body prefix for email-change messages.
 	EmailChangeBody = "Use this token to confirm your new email: "
+	// EmailChangeRequestedSubject is the subject of the notice sent to the old
+	// address when an email change is requested.
+	EmailChangeRequestedSubject = "An email change was requested for your account"
+	// EmailChangeRequestedBody is the body prefix of that notice; the requested
+	// address follows.
+	EmailChangeRequestedBody = "Someone asked to change your account's email address to: "
+	// EmailChangedSubject is the subject of the notice sent to the old address
+	// once the change is confirmed.
+	EmailChangedSubject = "Your account's email address was changed"
+	// EmailChangedBody is the body prefix of that notice; the new address follows.
+	EmailChangedBody = "Your account's email address is now: "
+	// EmailChangeNoticeAdvice closes both notices.
+	EmailChangeNoticeAdvice = " If this was not you, change your password and contact support at once."
 	// MagicLinkSubject is the email subject for magic-link sign-in messages.
 	MagicLinkSubject = "Your sign-in link"
 	// MagicLinkBody is the body prefix for magic-link sign-in messages.

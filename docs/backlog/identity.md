@@ -60,8 +60,6 @@ Phase C, hardening.
   plan: [adoption plan, C6](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Usernameless passkey sign-in: the ceremony finish already accepts discoverable credentials, `BeginWebAuthnLogin` still takes an email; add the begin step and the route  #identity  P2
   plan: [adoption plan, C7](../plans/2026-10-26-better-auth-adoption.md)
-- [ ] Require a fresh session (`RequireFresh`) to request an email change, and notify the old address; a stolen session can otherwise move the account to the attacker's mailbox; check password change too  #identity  P2
-  review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
 - [ ] Rotation for `BackupCodePepper`: it is one key today, so changing it invalidates every peppered backup code; add a versioned keyring the way `SecretBox` and `CeremonySigningKey` have one (C8c, deferred until a consumer needs it)  #identity  P3
   plan: [adoption plan, C8](../plans/2026-10-26-better-auth-adoption.md)
   change: [key versions](../changes/2026-10-27-key-versions.md)

@@ -90,6 +90,34 @@ type ContextSignInEmailComposer interface {
 	EmailCodeFor(ctx context.Context, to email.Address, code string) email.Message
 }
 
+// EmailChangeNoticeComposer is an OPTIONAL capability of an EmailComposer: the
+// two notices sent to the OLD address of an account when its email is changed,
+// so a legitimate owner learns of a change they did not make while there is
+// still time to react. They carry the other address as text, never a token. A
+// composer without it sends DefaultEmailComposer's notices, since a security
+// notice must not silently vanish. DefaultEmailComposer and LinkEmailComposer
+// implement it.
+type EmailChangeNoticeComposer interface {
+	// EmailChangeRequested builds the notice sent when a change to newAddress
+	// is requested; the change is not yet applied.
+	EmailChangeRequested(to email.Address, newAddress string) email.Message
+
+	// EmailChanged builds the notice sent once the change to newAddress is
+	// confirmed.
+	EmailChanged(to email.Address, newAddress string) email.Message
+}
+
+// ContextEmailChangeNoticeComposer is EmailChangeNoticeComposer with the request
+// context, as ContextEmailComposer is for the other flows. A composer that
+// implements it is used in preference to the plain methods.
+type ContextEmailChangeNoticeComposer interface {
+	// EmailChangeRequestedFor is EmailChangeRequested with the request context.
+	EmailChangeRequestedFor(ctx context.Context, to email.Address, newAddress string) email.Message
+
+	// EmailChangedFor is EmailChanged with the request context.
+	EmailChangedFor(ctx context.Context, to email.Address, newAddress string) email.Message
+}
+
 // LinkEmailComposer is a convenience EmailComposer for the common case where a
 // consumer only wants to point each flow at a frontend URL. It builds a simple
 // HTML + text body containing a link of the form `<BaseURL><Path>?<Param>=<token>`.
@@ -192,6 +220,32 @@ func (c LinkEmailComposer) EmailCode(to email.Address, code string) email.Messag
 	return msg
 }
 
+// EmailChangeRequested implements EmailChangeNoticeComposer.
+func (c LinkEmailComposer) EmailChangeRequested(to email.Address, newAddress string) email.Message {
+	return c.notice(to, EmailChangeRequestedSubject, EmailChangeRequestedBody, newAddress)
+}
+
+// EmailChanged implements EmailChangeNoticeComposer.
+func (c LinkEmailComposer) EmailChanged(to email.Address, newAddress string) email.Message {
+	return c.notice(to, EmailChangedSubject, EmailChangedBody, newAddress)
+}
+
+// notice builds a text and HTML notice that names address and has no link.
+func (c LinkEmailComposer) notice(to email.Address, subject, body, address string) email.Message {
+	msg := email.Message{
+		To:      []email.Address{to},
+		Subject: subject,
+		Text:    body + address + "." + EmailChangeNoticeAdvice,
+		HTML: "<p>" + html.EscapeString(body) + "<strong>" + html.EscapeString(address) + "</strong>." +
+			html.EscapeString(EmailChangeNoticeAdvice) + "</p>",
+	}
+	if !c.From.IsZero() {
+		msg.From = c.From
+	}
+
+	return msg
+}
+
 func (c LinkEmailComposer) build(to email.Address, subject, path, defaultPath, token, action string) email.Message {
 	link := c.link(path, defaultPath, token)
 	msg := email.Message{
@@ -266,6 +320,16 @@ func (DefaultEmailComposer) MagicLink(to email.Address, token string) email.Mess
 // EmailCode implements SignInEmailComposer.
 func (DefaultEmailComposer) EmailCode(to email.Address, code string) email.Message {
 	return textMessage(to, EmailCodeSubject, EmailCodeBody+code)
+}
+
+// EmailChangeRequested implements EmailChangeNoticeComposer.
+func (DefaultEmailComposer) EmailChangeRequested(to email.Address, newAddress string) email.Message {
+	return textMessage(to, EmailChangeRequestedSubject, EmailChangeRequestedBody+newAddress+"."+EmailChangeNoticeAdvice)
+}
+
+// EmailChanged implements EmailChangeNoticeComposer.
+func (DefaultEmailComposer) EmailChanged(to email.Address, newAddress string) email.Message {
+	return textMessage(to, EmailChangedSubject, EmailChangedBody+newAddress+"."+EmailChangeNoticeAdvice)
 }
 
 func textMessage(to email.Address, subject, body string) email.Message {

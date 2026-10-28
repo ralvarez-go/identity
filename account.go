@@ -67,20 +67,45 @@ func (a *Service) updatePasswordHash(ctx context.Context, userID, newPassword st
 }
 
 // RequestEmailChange records newEmailAddr as a pending change and sends a
-// verification link to the new address. Returns user.ErrInvalidEmail for a
-// malformed address.
+// verification link to the new address, after a notice to the current one (see
+// EmailChangeNoticeComposer). Returns user.ErrInvalidEmail for a malformed
+// address.
 //
 // Earlier unused email-change tokens are invalidated when a new one is issued,
 // provided the auth service supports revocation (auth.ErrUnsupported is
 // ignored). Known limitation: a token confirms whichever address is pending at
 // confirmation time, it is not bound to the address it was mailed for.
+//
+// Deprecated: prefer RequestEmailChangeFresh, which also requires a fresh
+// session: a stolen session can otherwise move the account to the attacker's
+// mailbox.
 func (a *Service) RequestEmailChange(ctx context.Context, userID, newEmailAddr string) error {
+	return a.requestEmailChange(ctx, userID, newEmailAddr)
+}
+
+// RequestEmailChangeFresh is RequestEmailChange for the signed-in user in
+// claims, authorized with the access token's auth_time. It reports
+// auth.ErrStaleSession when the last authentication is older than
+// Config.FreshSessionAge; the caller should ask the user to sign in again.
+func (a *Service) RequestEmailChangeFresh(ctx context.Context, claims auth.Claims, newEmailAddr string) error {
+	if err := auth.RequireFresh(claims, a.cfg.FreshSessionAge); err != nil {
+		return fmt.Errorf("app: request email change: %w", err)
+	}
+
+	return a.requestEmailChange(ctx, claims.UserID, newEmailAddr)
+}
+
+func (a *Service) requestEmailChange(ctx context.Context, userID, newEmailAddr string) error {
 	if err := a.allowFlow(ctx, FlowEmailChange, userID); err != nil {
 		return fmt.Errorf("app: request email change: %w", err)
 	}
 	// Reject a malformed address before touching any state.
 	if _, err := user.NewEmail(newEmailAddr); err != nil {
 		return fmt.Errorf("app: request email change: invalid email: %w", err)
+	}
+	u, err := a.users.GetByID(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("app: request email change: get user: %w", err)
 	}
 
 	// Record the pending email change in the user account.
@@ -91,6 +116,11 @@ func (a *Service) RequestEmailChange(ctx context.Context, userID, newEmailAddr s
 	// Earlier unused email-change tokens must not confirm the new address.
 	a.revokeOTTs(ctx, userID, auth.OTTEmailChange)
 
+	// Tell the current address first, so the owner can react while the change
+	// is still unconfirmed.
+	a.noticeOldAddress(ctx, "email change requested notice", u.Email.String(), newEmailAddr,
+		a.emailChangeRequestedBuilder(ctx))
+
 	// Issue a one-time token for email verification.
 	rawOTT, err := a.issueEmailChangeToken(ctx, userID)
 	if err != nil {
@@ -99,6 +129,18 @@ func (a *Service) RequestEmailChange(ctx context.Context, userID, newEmailAddr s
 
 	// Send verification email to the new address.
 	return a.sendComposed(ctx, newEmailAddr, rawOTT, a.emailChangeBuilder(ctx))
+}
+
+// noticeOldAddress mails a notice about newAddress to the account's previous
+// address. It is best effort: a failure goes to Config.MailErrorHook and never
+// fails or delays the operation it reports on beyond the send itself.
+func (a *Service) noticeOldAddress(ctx context.Context, op, oldAddress, newAddress string, build messageBuilder) {
+	err := a.deliver(ctx, op, func(ctx context.Context) error {
+		return a.sendComposed(ctx, oldAddress, newAddress, build)
+	})
+	if err != nil {
+		a.reportMailError(ctx, op, err)
+	}
 }
 
 // issueEmailChangeToken generates a one-time token for email verification.
@@ -119,8 +161,21 @@ func (a *Service) ConfirmEmailChange(ctx context.Context, rawToken string) error
 		return fmt.Errorf("app: confirm email change: consume token: %w", err)
 	}
 
+	// Remember the address being replaced to tell it afterwards.
+	u, err := a.users.GetByID(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("app: confirm email change: get user: %w", err)
+	}
+
 	// Apply the pending email change and revoke all sessions.
-	return a.completeEmailChange(ctx, userID)
+	if err := a.completeEmailChange(ctx, userID); err != nil {
+		return err
+	}
+	if u.PendingEmail != nil {
+		a.noticeOldAddress(ctx, "email changed notice", u.Email.String(), *u.PendingEmail, a.emailChangedBuilder(ctx))
+	}
+
+	return nil
 }
 
 // completeEmailChange updates the user's email and revokes all sessions.

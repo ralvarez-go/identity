@@ -62,3 +62,34 @@ func (a *Service) emailChangeBuilder(ctx context.Context) messageBuilder {
 
 	return a.compose.EmailChange
 }
+
+// emailChangeRequestedBuilder returns the builder of the notice sent to the old
+// address when a change is requested; a composer without the capability gets
+// the default notice.
+func (a *Service) emailChangeRequestedBuilder(ctx context.Context) messageBuilder {
+	if c, ok := a.compose.(ContextEmailChangeNoticeComposer); ok {
+		return func(to email.Address, newAddress string) email.Message {
+			return c.EmailChangeRequestedFor(ctx, to, newAddress)
+		}
+	}
+	if c, ok := a.compose.(EmailChangeNoticeComposer); ok {
+		return c.EmailChangeRequested
+	}
+
+	return DefaultEmailComposer{}.EmailChangeRequested
+}
+
+// emailChangedBuilder returns the builder of the notice sent to the old address
+// once the change is confirmed, as emailChangeRequestedBuilder.
+func (a *Service) emailChangedBuilder(ctx context.Context) messageBuilder {
+	if c, ok := a.compose.(ContextEmailChangeNoticeComposer); ok {
+		return func(to email.Address, newAddress string) email.Message {
+			return c.EmailChangedFor(ctx, to, newAddress)
+		}
+	}
+	if c, ok := a.compose.(EmailChangeNoticeComposer); ok {
+		return c.EmailChanged
+	}
+
+	return DefaultEmailComposer{}.EmailChanged
+}
