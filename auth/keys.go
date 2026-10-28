@@ -28,7 +28,7 @@ const (
 // an attacker rotates it and the key with it. An empty IP falls back to the
 // address alone, the account-wide counter of earlier versions.
 func loginKey(email, ip string) string {
-	key := loginKeyPrefix + strings.ToLower(strings.TrimSpace(email))
+	key := loginKeyPrefix + foldAddress(email)
 	if ip == "" {
 		return key
 	}
@@ -44,5 +44,14 @@ func twoFAKey(userID string) string { return twoFAKeyPrefix + userID }
 // challenge is demanded. It is folded like loginKey so the case variants of one
 // address share it.
 func stepUpKey(email string) string {
-	return stepUpKeyPrefix + strings.ToLower(strings.TrimSpace(email))
+	return stepUpKeyPrefix + foldAddress(email)
+}
+
+// foldAddress is the form the limiter keys use for an address: trimmed and
+// lower-cased, so the case and whitespace variants of one address share a
+// budget. It is a key rule, not the stored canonical form — identity's root
+// canonicalizes with the email kit before calling the service — and it does not
+// validate: a caller must be able to spend a guess on any string.
+func foldAddress(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
 }

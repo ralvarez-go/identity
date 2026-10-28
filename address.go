@@ -1,8 +1,6 @@
 package identity
 
 import (
-	"strings"
-
 	"github.com/ralvarezdev/identity/v2/user"
 )
 
@@ -13,14 +11,16 @@ import (
 // `Ana@Example.COM ` from missing an account whose email is `ana@example.com`
 // and from charging a second per-flow budget.
 //
-// An address that fails the format check is still trimmed and lower-cased and
-// returned: the caller either rejects it (the email-change flow) or looks it
-// up, and a login must answer invalid credentials rather than a validation
-// error that would reveal whether the account exists.
+// An address that fails the format check is returned as it came: it cannot match
+// an account (every account is created through user.NewEmail), so the caller
+// either rejects it (the email-change flow) or looks it up and finds nothing; a
+// login must answer invalid credentials rather than a validation error that
+// would reveal whether the account exists. Folding it here would only duplicate
+// the kit's rule for a string that never reaches a row.
 func canonicalEmail(raw string) string {
 	if em, err := user.NewEmail(raw); err == nil {
 		return em.String()
 	}
 
-	return strings.ToLower(strings.TrimSpace(raw))
+	return raw
 }

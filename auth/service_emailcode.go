@@ -36,7 +36,7 @@ func emailCodeHash(userID, code string) string {
 
 // emailCodeKey is the attempt counter of an address in the context's pool.
 func emailCodeKey(ctx context.Context, email string) string {
-	return emailCodeKeyPrefix + scope.Pool(ctx) + ":" + strings.ToLower(strings.TrimSpace(email))
+	return emailCodeKeyPrefix + scope.Pool(ctx) + ":" + foldAddress(email)
 }
 
 // randomDigits returns n random decimal digits, leading zeros included.

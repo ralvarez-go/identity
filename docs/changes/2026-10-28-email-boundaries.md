@@ -12,9 +12,10 @@ related: [changes/2026-10-28-email-normalization.md, backlog/identity.md]
 `user.NewEmail` started storing one form of the address — trimmed, composed to NFC and lower-cased — but
 the use cases received the caller's raw string and passed it on: `Login` looked it up as typed (so a
 trailing space was "invalid credentials" even though the lockout key already folded it), the
-password-reset and resend-verification mails were addressed with the raw string, the per-flow limits
-charged a different budget for each spelling of one address, and the email-change flow validated the
-address with `user.NewEmail` and then stored and mailed the raw one in `pending_email`.
+password-reset and resend-verification mails were addressed with the raw string, and the email-change
+flow validated the address with `user.NewEmail` and then stored and mailed the raw one in
+`pending_email`. The limiter keys were already safe: the lockout, step-up and email-code keys fold the
+address in `auth`, and the per-flow limiter folds its subject in the root.
 
 ## What changed
 
@@ -30,8 +31,8 @@ at the boundary:
 - `BeginWebAuthnLogin` and the admin `FindUserByEmail`;
 - `requestEmailChange`, which now keeps the parsed `em.String()` for the pending column and both mails.
 
-The per-flow and lockout keys already folded the address inside `auth`; the point of this change is that
-the lookup, the limit and the mail now agree with what the row stores, from every entry point.
+The limiter keys already folded the address; the point of this change is that the lookup and the mail
+now agree with what the row stores, from every entry point.
 
 ## Tests
 
