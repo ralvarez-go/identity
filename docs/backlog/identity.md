@@ -79,7 +79,7 @@ v3 structural consolidations (evaluated on 2026-10-28; the cheap ones are done).
 
 Phase D, developer experience and structure.
 
-- [ ] `cmd/identity` CLI on `termkit`: `migrate`, `ensure-admin`, `keys generate`, configuration check via `Service.Validate`  #identity  P3
+- [ ] `cmd/identity` remaining commands: `ensure-admin` and `validate` (configuration check via `Service.Validate`), which need the shared bootstrap / wiring decision. `migrate up|status|down` and `keys generate` are done with cobra; `termkit` is not used  #identity  P3
   plan: [adoption plan, D2](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Design the module contract and transport-neutral endpoint definitions, after hooks and the options constructor have landed  #identity  P3
   idea: [identity as a framework](../ideas/2026-10-26-identity-as-a-framework.md)
