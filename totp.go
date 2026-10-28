@@ -95,6 +95,7 @@ func (a *Service) disableTOTP(ctx context.Context, userID string) error {
 	if err := a.authn.DeleteBackupCodes(ctx, userID); err != nil {
 		return fmt.Errorf("app: disable TOTP: delete backup codes: %w", err)
 	}
+	a.revokeTrustedDevices(ctx, userID)
 	if err := a.users.ClearTOTP(ctx, userID); err != nil {
 		return fmt.Errorf("app: disable TOTP: clear TOTP: %w", err)
 	}

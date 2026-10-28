@@ -87,6 +87,7 @@ func (a *Service) revokeAllCredentials(ctx context.Context, userID string) error
 	if err := a.authn.LogoutAll(ctx, userID); err != nil {
 		return err //nolint:wrapcheck // callers wrap with their own operation context
 	}
+	a.revokeTrustedDevices(ctx, userID)
 	if a.cfg.PATs == nil {
 		return nil
 	}

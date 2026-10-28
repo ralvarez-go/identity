@@ -58,6 +58,7 @@ func (a *Service) ChangePassword(
 
 	// A reset link mailed before the change must not outlive it.
 	a.revokeOTTs(ctx, userID, auth.OTTPasswordReset)
+	a.revokeTrustedDevices(ctx, userID)
 
 	// Revoke every other session; the caller's own survives.
 	if err := a.revokeOtherCredentials(ctx, userID, currentRefreshToken); err != nil {

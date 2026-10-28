@@ -165,6 +165,9 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 	if cfg.AuthExtensions.CeremonyStore == nil {
 		cfg.AuthExtensions.CeremonyStore = authmemory.NewCeremonies()
 	}
+	if cfg.AuthExtensions.TrustedDevices == nil {
+		cfg.AuthExtensions.TrustedDevices = authmemory.NewTrustedDevices()
+	}
 	app, err := identity.New(identity.Deps{
 		Users:     userService,
 		Store:     authStore,
