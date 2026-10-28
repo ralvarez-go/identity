@@ -123,7 +123,7 @@ func TestMagicLink_ClaimsAPendingUserInsteadOfInheritingIt(t *testing.T) {
 	t.Parallel()
 	svc := newEmailRig(t, nil)
 	ctx := context.Background()
-	if err := svc.Register(ctx, meEmail, "attacker-known-password", "Attacker"); err != nil {
+	if err := svc.Register(ctx, meEmail, "stolen-known-password", "Attacker"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -135,7 +135,7 @@ func TestMagicLink_ClaimsAPendingUserInsteadOfInheritingIt(t *testing.T) {
 	if err != nil || claimed.Status != user.StatusActive || claimed.PasswordHash != "" {
 		t.Fatalf("claimed = %+v, %v; want an active account with the password cleared", claimed, err)
 	}
-	if _, err = svc.Login(ctx, meEmail, "attacker-known-password", auth.DeviceInfo{}); err == nil {
+	if _, err = svc.Login(ctx, meEmail, "stolen-known-password", auth.DeviceInfo{}); err == nil {
 		t.Error("the pre-registered password still signs in")
 	}
 }

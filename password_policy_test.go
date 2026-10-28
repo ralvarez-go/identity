@@ -107,3 +107,56 @@ func TestWithPasswordPolicy_LengthRulesRunFirstAndLoginIsUntouched(t *testing.T)
 		t.Errorf("no policy: %v", err)
 	}
 }
+
+func TestPasswordIdentityCheck(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	k := newFlowKit(Config{})
+	u := k.seedUser(t, "ana.perez@example.com", user.StatusActive)
+	row := k.store.rows[u.ID]
+	row.Name = "Ana Pérez"
+	k.store.rows[u.ID] = row
+
+	// The email, its local part and the name are refused, in any case and with
+	// or without accents.
+	for name, tc := range map[string]struct{ email, password, person string }{
+		"email":            {"ana.perez@new.example", "X-ana.perez@new.example-1", "N"},
+		"local part":       {"ana.perez@new.example", "X-AnaPerez-1", "N"},
+		"name with accent": {"someone@new.example", "Ana-Perez-1", "Ana Pérez"},
+	} {
+		if err := k.app.Register(ctx, tc.email, tc.password, tc.person); !errors.Is(
+			err, auth.ErrPasswordDenied,
+		) {
+			t.Errorf("Register with the %s = %v, want ErrPasswordDenied", name, err)
+		}
+	}
+	if err := k.app.Register(ctx, "clean@example.com", "correct-horse-battery-1", "Other Name"); err != nil {
+		t.Errorf("a clean password = %v", err)
+	}
+
+	if err := k.app.ChangePassword(ctx, u.ID, "password1", "AnaPerez-1", ""); !errors.Is(
+		err, auth.ErrPasswordDenied,
+	) {
+		t.Errorf("ChangePassword with the name = %v, want ErrPasswordDenied", err)
+	}
+	if _, err := k.app.CreateUser(ctx, "c@example.com", "c-example-1", "Example Person"); !errors.Is(
+		err, auth.ErrPasswordDenied,
+	) {
+		t.Errorf("CreateUser with the name = %v, want ErrPasswordDenied", err)
+	}
+
+	// A reset needs the account, so it is checked after the token is consumed.
+	if err := k.app.RequestPasswordReset(ctx, "ana.perez@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.app.ResetPassword(ctx, lastToken(t, k.mailer), "ana.perez-reset-1"); !errors.Is(
+		err, auth.ErrPasswordDenied,
+	) {
+		t.Errorf("ResetPassword with the email = %v, want ErrPasswordDenied", err)
+	}
+
+	// A three-letter fragment is deliberately not checked.
+	if err := k.app.Register(ctx, "ana2@example.com", "ana-password-1", "Ana"); err != nil {
+		t.Errorf("a three-letter name = %v, want it ignored", err)
+	}
+}

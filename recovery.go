@@ -41,15 +41,26 @@ func (a *Service) RequestPasswordReset(ctx context.Context, emailAddr string) er
 }
 
 // ResetPassword validates rawToken, sets newPassword as the account's
-// credential, and revokes all existing sessions.
+// credential, and revokes all existing sessions. The identity check (a password
+// that contains the account's email or name) needs the account, so it runs
+// after the token is consumed: a password that fails it burns the token and the
+// user must request a new link.
 func (a *Service) ResetPassword(ctx context.Context, rawToken, newPassword string) error {
-	if err := a.checkNewPassword(ctx, newPassword); err != nil {
+	if err := a.checkNewPassword(ctx, newPassword, "", ""); err != nil {
 		return fmt.Errorf("app: reset password: validate policy: %w", err)
 	}
 
 	userID, err := a.authn.ConsumeOTT(ctx, rawToken, auth.OTTPasswordReset)
 	if err != nil {
 		return fmt.Errorf("app: reset password: consume token: %w", err)
+	}
+
+	u, err := a.users.GetByID(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("app: reset password: get user: %w", err)
+	}
+	if err := validatePasswordIdentity(newPassword, u.Email.String(), u.Name); err != nil {
+		return fmt.Errorf("app: reset password: %w", err)
 	}
 
 	hash, err := a.authn.HashPassword(newPassword)

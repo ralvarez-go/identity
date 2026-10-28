@@ -52,13 +52,13 @@ func TestAServiceOnArgon2idAcceptsLongPasswords(t *testing.T) {
 	ctx := t.Context()
 	svc := identitytest.NewTestService(t, identitytest.WithHasher(fast(t, nil)))
 	long := strings.Repeat("long passphrase ", 8) // 128 bytes
-	if _, err := svc.Service.CreateUser(ctx, "long@example.com", long, "Long"); err != nil {
+	if _, err := svc.Service.CreateUser(ctx, "verbose@example.com", long, "N"); err != nil {
 		t.Fatalf("a %d-byte password: %v", len(long), err)
 	}
-	if _, err := svc.Login(ctx, "long@example.com", long, auth.DeviceInfo{}); err != nil {
+	if _, err := svc.Login(ctx, "verbose@example.com", long, auth.DeviceInfo{}); err != nil {
 		t.Errorf("login with the long password: %v", err)
 	}
-	if _, err := svc.Login(ctx, "long@example.com", long[:72], auth.DeviceInfo{}); err == nil {
+	if _, err := svc.Login(ctx, "verbose@example.com", long[:72], auth.DeviceInfo{}); err == nil {
 		t.Error("the first 72 bytes of the password must not log in")
 	}
 	if _, err := svc.Service.CreateUser(ctx, "huge@example.com", strings.Repeat("x", 2000), "Huge"); err == nil {

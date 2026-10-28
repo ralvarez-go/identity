@@ -251,7 +251,7 @@ func TestOAuth_PendingUserIsClaimedNotInherited(t *testing.T) {
 	r := newOAuthRig(t, nil)
 	ctx := context.Background()
 	// An attacker pre-registers the victim's address with a password they know.
-	if err := r.Register(ctx, adaEmail, "attacker-known-password", "Attacker"); err != nil {
+	if err := r.Register(ctx, adaEmail, "stolen-known-password", "Attacker"); err != nil {
 		t.Fatal(err)
 	}
 	pending, err := r.Users.FindByEmail(ctx, adaEmail)
@@ -270,7 +270,7 @@ func TestOAuth_PendingUserIsClaimedNotInherited(t *testing.T) {
 	if claimed.ID != pending.ID || claimed.Status != user.StatusActive || claimed.PasswordHash != "" || !out.Linked {
 		t.Errorf("claimed = %+v, outcome %+v: the password must be cleared and the account verified", claimed, out)
 	}
-	if _, err = r.Login(ctx, adaEmail, "attacker-known-password", auth.DeviceInfo{}); err == nil {
+	if _, err = r.Login(ctx, adaEmail, "stolen-known-password", auth.DeviceInfo{}); err == nil {
 		t.Error("the attacker's password still signs in after the real owner claimed the account")
 	}
 }

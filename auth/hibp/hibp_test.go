@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -193,5 +194,28 @@ func TestNew_ValidatesTheConfig(t *testing.T) {
 	}
 	if err := c.CheckPassword(context.Background(), "hunter2"); !errors.Is(err, auth.ErrPasswordBreached) {
 		t.Errorf("no trailing slash: %v", err)
+	}
+}
+
+// TestChecker_LiveAPI asks the public Pwned Passwords API once. It is skipped
+// unless HIBP_LIVE=1, so the normal suite stays offline and deterministic.
+func TestChecker_LiveAPI(t *testing.T) {
+	t.Parallel()
+	if os.Getenv("HIBP_LIVE") == "" {
+		t.Skip("set HIBP_LIVE=1 to query the public Pwned Passwords API")
+	}
+	ctx := context.Background()
+	checker, err := hibp.New(hibp.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// "password" is in the corpus; only its five-character prefix is sent.
+	if err := checker.CheckPassword(ctx, "password"); !errors.Is(err, auth.ErrPasswordBreached) {
+		t.Errorf("CheckPassword(password) = %v, want ErrPasswordBreached", err)
+	}
+	// A random value is not expected in the corpus.
+	random := "identity-live-check-" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	if err := checker.CheckPassword(ctx, random); err != nil {
+		t.Errorf("CheckPassword(random) = %v, want nil", err)
 	}
 }

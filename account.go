@@ -40,7 +40,14 @@ func (a *Service) ChangePassword(
 	}
 
 	// Verify current password and validate new password policy.
-	if err := a.verifyAndValidatePassword(ctx, currentPassword, newPassword, u.PasswordHash); err != nil {
+	if err := a.verifyAndValidatePassword(
+		ctx,
+		currentPassword,
+		newPassword,
+		u.PasswordHash,
+		u.Email.String(),
+		u.Name,
+	); err != nil {
 		return err
 	}
 
@@ -62,12 +69,12 @@ func (a *Service) ChangePassword(
 // verifyAndValidatePassword checks the current password and validates the new one.
 func (a *Service) verifyAndValidatePassword(
 	ctx context.Context,
-	currentPassword, newPassword, storedHash string,
+	currentPassword, newPassword, storedHash, emailAddr, name string,
 ) error {
 	if err := a.authn.VerifyPassword(currentPassword, storedHash); err != nil {
 		return fmt.Errorf("app: verify password: %w", err)
 	}
-	if err := a.checkNewPassword(ctx, newPassword); err != nil {
+	if err := a.checkNewPassword(ctx, newPassword, emailAddr, name); err != nil {
 		return fmt.Errorf("app: validate password policy: %w", err)
 	}
 	return nil
