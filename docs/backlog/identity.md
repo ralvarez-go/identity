@@ -50,8 +50,8 @@ Phase B, federated and passwordless sign-in.
 
 Phase C, hardening.
 
-- [ ] Rework the login lockout key: `loginKey(email)` lets anyone who knows an address lock its owner out; consider email plus client IP, or a step-up (CAPTCHA) before the lockout, once trusted-proxy IP is dependable  #identity  P3
-  review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
+- [ ] Add a step-up (CAPTCHA) before a login lockout, for the case a per-client key does not cover: a distributed attacker, or one with a large IPv6 prefix, gets one failure budget per address, so the account has no address-wide cap left. Needs a small port (verify a proof the front end obtained), a sentinel the caller can map, and a decision on when it is demanded (after N failures per address)  #identity  P3
+  change: [login lockout key](../changes/2026-10-28-login-lockout-key.md)
 
 - [ ] Add trusted-device 2FA (none exists, a grep finds nothing; read the 2FA flow first) ("remember this device" for a bounded time)  #identity  P3
   plan: [adoption plan, C6](../plans/2026-10-26-better-auth-adoption.md)

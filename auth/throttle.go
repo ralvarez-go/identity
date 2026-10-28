@@ -3,7 +3,8 @@ package auth
 import "context"
 
 // AttemptLimiter counts failed credential attempts per key and enforces a
-// lockout threshold. The key is typically the user's email address.
+// lockout threshold. A login key is the address plus the client IP (see
+// Service.Authenticate); a second-factor key is the user ID.
 // Backed by Valkey/Redis via auth/cache/throttle.go.
 type AttemptLimiter interface {
 	// Check returns ErrLockedOut when the failure count for key has reached

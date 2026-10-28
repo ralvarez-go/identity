@@ -12,8 +12,11 @@ import (
 // password check, and the unknown-email path spends a dummy hash verification,
 // so neither the returned error nor the response time reveals whether an
 // email is registered or what state it is in to a caller without the password.
+//
+// The attempt counter is keyed by the address and the client IP, so failures
+// from one address cannot lock the account out for another.
 func (s *Service) Authenticate(ctx context.Context, email, password string, device DeviceInfo) (Result, error) {
-	key := loginKey(email)
+	key := loginKey(email, device.IP)
 	if err := s.beginLoginAttempt(ctx, key); err != nil {
 		return Result{}, err
 	}

@@ -147,27 +147,82 @@ func TestAuthenticate_LoginKeyIsCaseFoldedAndTrimmed(t *testing.T) {
 func TestThrottleMethods_UseLoginNamespace(t *testing.T) {
 	t.Parallel()
 	r := newRig(Config{}, activeUser("u1"))
-	if err := r.svc.RecordFailure(ctx, " U1@X.io "); err != nil {
+	if err := r.svc.RecordFailure(ctx, " U1@X.io ", ""); err != nil {
 		t.Fatal(err)
 	}
 	if r.limiter.counts["login:u1@x.io"] != 1 {
 		t.Fatalf("RecordFailure key: %v", r.limiter.counts)
 	}
 	// A caller-supplied 2fa-looking key stays in the login namespace.
-	_ = r.svc.RecordFailure(ctx, "2fa:victim")
+	_ = r.svc.RecordFailure(ctx, "2fa:victim", "")
 	if r.limiter.counts["2fa:victim"] != 0 || r.limiter.counts["login:2fa:victim"] != 1 {
 		t.Fatalf("2fa collision via RecordFailure: %v", r.limiter.counts)
 	}
-	_ = r.svc.RecordFailure(ctx, "u1@x.io")
-	_ = r.svc.RecordFailure(ctx, "u1@x.io")
-	if err := r.svc.CheckAttempts(ctx, "U1@x.io"); !errors.Is(err, ErrLockedOut) {
+	_ = r.svc.RecordFailure(ctx, "u1@x.io", "")
+	_ = r.svc.RecordFailure(ctx, "u1@x.io", "")
+	if err := r.svc.CheckAttempts(ctx, "U1@x.io", ""); !errors.Is(err, ErrLockedOut) {
 		t.Errorf("CheckAttempts = %v, want ErrLockedOut", err)
 	}
-	if err := r.svc.ResetAttempts(ctx, "U1@X.IO"); err != nil {
+	if err := r.svc.ResetAttempts(ctx, "U1@X.IO", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.svc.CheckAttempts(ctx, "u1@x.io"); err != nil {
+	if err := r.svc.CheckAttempts(ctx, "u1@x.io", ""); err != nil {
 		t.Errorf("after reset = %v", err)
+	}
+
+	// The client address is part of the key: a failure recorded for one client
+	// does not count for another.
+	if err := r.svc.RecordFailure(ctx, "u1@x.io", "203.0.113.9"); err != nil {
+		t.Fatal(err)
+	}
+	if n := r.limiter.counts["login:u1@x.io|203.0.113.9"]; n != 1 {
+		t.Fatalf("client-keyed counter = %d, want 1 (counts: %v)", n, r.limiter.counts)
+	}
+	if err := r.svc.CheckAttempts(ctx, "u1@x.io", ""); err != nil {
+		t.Errorf("another client = %v, want no lockout", err)
+	}
+}
+
+// TestAuthenticate_LockoutIsPerAddressAndClient checks the lockout a third
+// party can trigger: failures from one client no longer lock the account for
+// everyone else, which is what made the email-only key a denial of service.
+func TestAuthenticate_LockoutIsPerAddressAndClient(t *testing.T) {
+	t.Parallel()
+	r := newRig(Config{}, activeUser("u1"))
+	attacker := DeviceInfo{IP: "203.0.113.9", UserAgent: "attempt"}
+	owner := DeviceInfo{IP: "198.51.100.7", UserAgent: "owner"}
+
+	for i := range 3 {
+		_, err := r.svc.Authenticate(ctx, "u1@x.io", "nope", attacker)
+		if !errors.Is(err, ErrInvalidCredentials) {
+			t.Fatalf("attempt %d = %v, want ErrInvalidCredentials", i+1, err)
+		}
+	}
+	if n := r.limiter.counts["login:u1@x.io|203.0.113.9"]; n != 3 {
+		t.Errorf("attacker's counter after three failures = %d, want 3", n)
+	}
+	if _, err := r.svc.Authenticate(ctx, "u1@x.io", "nope", attacker); !errors.Is(err, ErrLockedOut) {
+		t.Fatalf("attempt 4 = %v, want ErrLockedOut", err)
+	}
+	// The gate counts the refused attempt too, so the attacker's counter is 4.
+	if n := r.limiter.counts["login:u1@x.io|203.0.113.9"]; n != 4 {
+		t.Errorf("attacker's counter = %d, want 4", n)
+	}
+
+	// The owner, from another address, still signs in.
+	if _, err := r.svc.Authenticate(ctx, "u1@x.io", "pw", owner); err != nil {
+		t.Fatalf("owner from another address = %v, want a sign-in", err)
+	}
+	// That success reset the owner's own counter and left the attacker's spent.
+	if n := r.limiter.counts["login:u1@x.io|198.51.100.7"]; n != 0 {
+		t.Errorf("owner's counter = %d, want 0", n)
+	}
+	if n := r.limiter.counts["login:u1@x.io|203.0.113.9"]; n != 4 {
+		t.Errorf("attacker's counter after the owner's sign-in = %d, want 4", n)
+	}
+	// And the attacker is still locked out.
+	if _, err := r.svc.Authenticate(ctx, "u1@x.io", "pw", attacker); !errors.Is(err, ErrLockedOut) {
+		t.Errorf("attacker after the owner's sign-in = %v, want ErrLockedOut", err)
 	}
 }
 

@@ -2,17 +2,34 @@ package auth
 
 import "strings"
 
-// Limiter key namespaces. They keep a password-login counter (keyed by email)
-// from colliding with a per-user second-factor counter (keyed by user ID).
+// Limiter key namespaces. They keep a password-login counter (keyed by address
+// and client IP) from colliding with a per-user second-factor counter (keyed by
+// user ID).
 const (
 	twoFAKeyPrefix = "2fa:"
 	loginKeyPrefix = "login:"
+	// loginKeySeparator joins the address and the client IP in a login key. A
+	// client IP never contains it, so the pair cannot collide with another.
+	loginKeySeparator = "|"
 )
 
-// loginKey is the limiter key for password logins, case-folded and trimmed so
-// "Alice@x.io" and " alice@x.io " share one counter.
-func loginKey(email string) string {
-	return loginKeyPrefix + strings.ToLower(strings.TrimSpace(email))
+// loginKey is the limiter key for a password login: the address, case-folded
+// and trimmed so "Alice@x.io" and " alice@x.io " share one counter, and the
+// client IP the attempt came from.
+//
+// The IP is what keeps a third party from locking an account out: with the
+// address alone, anyone who knows it could spend the failure budget from
+// anywhere and leave the owner out until the window ends. The IP must be
+// trustworthy (behind a proxy, only the proxy's forwarding header counts), or
+// an attacker rotates it and the key with it. An empty IP falls back to the
+// address alone, the account-wide counter of earlier versions.
+func loginKey(email, ip string) string {
+	key := loginKeyPrefix + strings.ToLower(strings.TrimSpace(email))
+	if ip == "" {
+		return key
+	}
+
+	return key + loginKeySeparator + ip
 }
 
 // twoFAKey is the limiter key for a user's second-factor attempts.

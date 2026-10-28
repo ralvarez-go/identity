@@ -45,6 +45,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-28 | [Optional slices own their schema; migrate applies them](changes/2026-10-28-migration-contract.md) | done |
 | 2026-10-28 | [Passkey sign-ins fire the login hooks](changes/2026-10-28-passkey-login-hooks.md) | done |
 | 2026-10-28 | [Passkey management routes; the passkey logins fire the hooks](changes/2026-10-28-identitygin-passkey-routes.md) | done |
+| 2026-10-28 | [The login lockout key includes the client IP](changes/2026-10-28-login-lockout-key.md) | done |
 
 ## designs/
 

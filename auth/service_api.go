@@ -126,16 +126,18 @@ type PasswordManagement interface {
 	OTTIssuer
 }
 
-// LoginThrottle rate-limits failed login attempts.
+// LoginThrottle rate-limits failed login attempts by address and client IP.
 type LoginThrottle interface {
-	// CheckAttempts returns ErrLockedOut when the key has exceeded its limit.
-	CheckAttempts(ctx context.Context, key string) error
+	// CheckAttempts returns ErrLockedOut when the attempts for email from ip
+	// have exceeded their limit.
+	CheckAttempts(ctx context.Context, email, ip string) error
 
-	// RecordFailure increments the failure counter for key.
-	RecordFailure(ctx context.Context, key string) error
+	// RecordFailure increments the failure counter for email from ip.
+	RecordFailure(ctx context.Context, email, ip string) error
 
-	// ResetAttempts clears the counter for key on successful authentication.
-	ResetAttempts(ctx context.Context, key string) error
+	// ResetAttempts clears the counter for email from ip on a successful
+	// authentication.
+	ResetAttempts(ctx context.Context, email, ip string) error
 }
 
 // PermissionResolver resolves and invalidates a user's cached permission set.
