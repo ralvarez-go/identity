@@ -34,12 +34,12 @@ false), and the tests moved to the `Fresh`/`For` paths.
 
 ## What stayed, and why
 
-- **Tenancy's deprecated methods** (`DeletePool`, `RepointApplication`, `DeleteApplication`,
-  `SuspendMembership`): no consumer calls them (verified across the workspace on 2026-10-28), so
-  their notes are accurate, but they have **no replacement** — there is no pool or application
-  deletion workflow and no membership-suspension alternative — so removing them would remove
-  functionality, not a duplicate. They stay until that decision is made. The tenancy methods
-  consumers do call (`CreateApplication`, `GrantMembership`, `GetPool`) are not deprecated.
+- **Tenancy's lifecycle methods** (`DeletePool`, `RepointApplication`, `DeleteApplication`,
+  `SuspendMembership`): no consumer calls them, but they have **no replacement** — they are how a
+  pool or application is retired, an application moves between pools, and a membership is suspended
+  without revoking it. They are no longer deprecated (2026-10-28): keeping a capability and
+  documenting it is better than removing it for lack of a caller. The methods consumers do call
+  (`CreateApplication`, `GrantMembership`, `GetPool`) were never deprecated.
 - **Adapter constructors** (`auth/postgres.NewThrottle`, `user/postgres.NewStore`, …): consumers
   call them; `deadcode` only sees this module.
 - **Legacy data readers**: the unversioned TOTP secret, `enc:v1`, `h2:` backup codes, bare SHA-256
