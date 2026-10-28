@@ -65,3 +65,9 @@ version = 1
   version = "1.0.0"
   source = "registry"
   path = "/home/ralvarezdev/.config/rsk/cache/registry/observability-architect/1.0.0"
+
+[[skills]]
+  name = "rsk-guide"
+  version = "0.4.0"
+  source = "registry"
+  path = "/home/ralvarezdev/.config/rsk/cache/registry/rsk-guide/0.4.0"
