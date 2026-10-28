@@ -17,12 +17,13 @@ under a vanity import path (ADR 0005), which starts with a few decisions, and th
 the consumers then adopt the new features. Everything since v2.15.0 is unreleased, and so is everything
 in `identitygin` since its last tag: its `go.mod` still pins `identity` v2.13.0 while the code uses
 newer APIs, so it builds only inside the temporary `libraries/go/go.work` (delete it and its
-`go.work.sum` when done) until identity is released.
+`go.work.sum` when done) until identity is released. The `mcpkit` impersonation-actor item and the
+`identityclient` remote-actor item live in their own backlogs and are not identity work.
 
 - [ ] Decide the publication questions that block the release and accept ADR 0005: the first version of the new path (recommended `/v3` at v3.0.0; the path change already breaks imports, so `New` can ride on it), personal account or organization and its name (recommended `ralvarez-go` if one is created), whether the notifier is a service or a library, and whether the README mentions AI assistance  #identity  P1
   adr: [ADR 0005](../adr/0005-vanity-import-path-and-publication.md)
   plan: [publish the ecosystem](../plans/2026-10-27-publish-the-ecosystem.md)
-- [ ] Release the work since v2.15.0 under the new path (the 2.15.0 section is backfilled); check the public API with `git diff v2.15.0`, cut it with `task tag`; waits for the decision above and for the migration items. Then release `identitygin` (bump its `require` to the new identity first), and list the changes consumers must act on in the release notes: `Cookies` are `Secure` by default (`Insecure` is the opt-out; finance passes `Secure: cookieSecure`, so a development value of false now needs `Insecure: !cookieSecure`), an email-change request now sends two mails (the notice to the old address first), the length error of `ValidatePasswordPolicy` gains a wrapping prefix, `RequestEmailChange` is deprecated for `RequestEmailChangeFresh`, migration 028 must be run, the password lockout is keyed by address **and client IP** (`CheckAttempts`/`RecordFailure`/`ResetAttempts` take the IP; `DeviceInfo.IP` must come from a trusted source), `migrate.Status` returns one segment per schema area and `migrate.Up` accepts slices, and `WithAfterLogin` now fires for passkey sign-ins  #identity  P1
+- [ ] Release the work since v2.15.0 under the new path (the 2.15.0 section is backfilled); check the public API with `git diff v2.15.0`, cut it with `task tag`; waits for the decision above and for the migration items. Then release `identitygin` (bump its `require` to the new identity first), and list the changes consumers must act on in the release notes: `Cookies` are `Secure` by default (`Insecure` is the opt-out; finance passes `Secure: cookieSecure`, so a development value of false now needs `Insecure: !cookieSecure`), an email-change request now sends two mails (the notice to the old address first), the length error of `ValidatePasswordPolicy` gains a wrapping prefix, `RequestEmailChange` is deprecated for `RequestEmailChangeFresh`, migration 028 must be run, the password lockout is keyed by address **and client IP** (`CheckAttempts`/`RecordFailure`/`ResetAttempts` take the IP; `DeviceInfo.IP` must come from a trusted source), `migrate.Status` returns one segment per schema area and `migrate.Up` accepts slices, and `WithAfterLogin` now fires for passkey sign-ins. Mention the opt-in additions too (step-up challenge, suspension sweep/filter/hook, the three configurable settings); they need no action  #identity  P1
   change: [options constructor](../changes/2026-10-27-options-constructor.md)
   plan: [publish the ecosystem](../plans/2026-10-27-publish-the-ecosystem.md)
 - [ ] Protect the `ralvarez.dev` domain and deploy the `go.ralvarez.dev` Worker with an allowlist of modules: auto-renewal for years, registrar lock, 2FA, DNSSEC, a second recovery contact; prove it from a clean directory with `GOFLAGS=-mod=mod GOPROXY=direct go get`  #identity  P1
@@ -80,8 +81,6 @@ Phase D, developer experience and structure.
   plan: [adoption plan, D2](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Correct the app-scoped RBAC design: migration is 023 not 019, and update its status  #identity  P3
   review: [Better Auth comparison](../reviews/2026-10-26-better-auth-comparison.md)
-- [ ] Refresh `AGENTS.md` and `doc.go`: add `tenancy`, `serviceaccount` and `scope` to the slices, and state the six consuming projects instead of finance and ralvagym  #identity  P3
-  idea: [kit strategy](../ideas/2026-10-26-kit-strategy.md)
 - [ ] Design the module contract and transport-neutral endpoint definitions, after hooks and the options constructor have landed  #identity  P3
   idea: [identity as a framework](../ideas/2026-10-26-identity-as-a-framework.md)
 - [ ] Decide where cross-kit docs and the extraction ledger live (the platform queue in `identity-service`, or elsewhere) and move the kit strategy there  #identity  P3
