@@ -1,0 +1,80 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/ralvarezdev/identity/v2/auth"
+	adb "github.com/ralvarezdev/identity/v2/auth/postgres/db"
+)
+
+// TrustedDevices implements auth.TrustedDeviceStore and
+// auth.TrustedDeviceRevoker.
+var (
+	_ auth.TrustedDeviceStore   = (*Store)(nil)
+	_ auth.TrustedDeviceRevoker = (*Store)(nil)
+)
+
+// Save implements auth.TrustedDeviceStore.
+func (s *Store) Save(ctx context.Context, d auth.TrustedDevice) error {
+	err := s.q.SaveTrustedDevice(ctx, adb.SaveTrustedDeviceParams{
+		ID: d.ID, UserID: d.UserID, TokenHash: d.TokenHash,
+		UserAgent: d.UserAgent, Ip: d.IP,
+		CreatedAt: pgtype.Timestamptz{Time: d.CreatedAt, Valid: true},
+		ExpiresAt: pgtype.Timestamptz{Time: d.ExpiresAt, Valid: true},
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: save trusted device: %w", err)
+	}
+
+	return nil
+}
+
+// FindByTokenHash implements auth.TrustedDeviceStore. The query filters expired
+// rows, so a miss is ErrNotFound.
+func (s *Store) FindByTokenHash(ctx context.Context, hash string) (auth.TrustedDevice, error) {
+	row, err := s.q.FindTrustedDeviceByTokenHash(ctx, hash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return auth.TrustedDevice{}, auth.ErrNotFound
+	}
+	if err != nil {
+		return auth.TrustedDevice{}, fmt.Errorf("postgres: find trusted device: %w", err)
+	}
+	d := auth.TrustedDevice{
+		ID: row.ID, UserID: row.UserID, TokenHash: row.TokenHash,
+		UserAgent: row.UserAgent, IP: row.Ip,
+		CreatedAt: row.CreatedAt.Time, ExpiresAt: row.ExpiresAt.Time,
+	}
+	if row.LastUsedAt.Valid {
+		t := row.LastUsedAt.Time
+		d.LastUsedAt = &t
+	}
+
+	return d, nil
+}
+
+// Revoke implements auth.TrustedDeviceStore.
+func (s *Store) Revoke(ctx context.Context, userID, id string) error {
+	n, err := s.q.RevokeTrustedDevice(ctx, adb.RevokeTrustedDeviceParams{ID: id, UserID: userID})
+	if err != nil {
+		return fmt.Errorf("postgres: revoke trusted device: %w", err)
+	}
+	if n == 0 {
+		return auth.ErrNotFound
+	}
+
+	return nil
+}
+
+// RevokeAllTrustedDevices implements auth.TrustedDeviceRevoker.
+func (s *Store) RevokeAllTrustedDevices(ctx context.Context, userID string) error {
+	if err := s.q.RevokeAllTrustedDevices(ctx, userID); err != nil {
+		return fmt.Errorf("postgres: revoke trusted devices: %w", err)
+	}
+
+	return nil
+}
