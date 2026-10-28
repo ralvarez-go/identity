@@ -42,6 +42,7 @@ func (a *Service) login(
 	device auth.DeviceInfo,
 ) (result auth.Result, err error) {
 	start := time.Now()
+	emailAddr = canonicalEmail(emailAddr)
 	defer func() {
 		a.observe(ctx, func(o Observer) {
 			o.Login(ctx, LoginObservation{

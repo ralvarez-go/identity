@@ -73,6 +73,7 @@ func (a *Service) VerifyEmail(ctx context.Context, rawToken string) error {
 // the email does not match any pending account to avoid user enumeration. See
 // Config.AsyncMail for removing the remaining timing difference.
 func (a *Service) ResendVerification(ctx context.Context, emailAddr string) error {
+	emailAddr = canonicalEmail(emailAddr)
 	if err := a.allowFlow(ctx, FlowResendVerification, emailAddr); err != nil {
 		return fmt.Errorf("app: resend verification: %w", err)
 	}

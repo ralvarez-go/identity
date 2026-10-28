@@ -75,7 +75,7 @@ func (a *Service) DeleteWebAuthnCredential(ctx context.Context, userID, credenti
 // emailAddr. Returns auth.ErrInvalidCredentials when no account matches, and
 // auth.ErrCredentialNotFound when the account has no registered credentials.
 func (a *Service) BeginWebAuthnLogin(ctx context.Context, emailAddr string) ([]byte, auth.LoginCeremony, error) {
-	options, ceremony, err := a.authn.BeginWebAuthnLogin(ctx, emailAddr)
+	options, ceremony, err := a.authn.BeginWebAuthnLogin(ctx, canonicalEmail(emailAddr))
 	if err != nil {
 		return nil, auth.LoginCeremony{}, fmt.Errorf("app: begin webauthn login: %w", err)
 	}

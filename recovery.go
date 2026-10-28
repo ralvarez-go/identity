@@ -19,6 +19,7 @@ import (
 // cases cost one user lookup; delivery errors then go to Config.MailErrorHook. Issuing
 // a new token invalidates earlier unused reset tokens of the account.
 func (a *Service) RequestPasswordReset(ctx context.Context, emailAddr string) error {
+	emailAddr = canonicalEmail(emailAddr)
 	if err := a.allowFlow(ctx, FlowPasswordReset, emailAddr); err != nil {
 		return fmt.Errorf("app: request password reset: %w", err)
 	}

@@ -14,7 +14,7 @@ import (
 // features that resolve a user from an email — e.g. sharing a resource with
 // another account — so callers need not depend on the user service directly.
 func (a *Service) FindUserByEmail(ctx context.Context, emailAddr string) (user.User, error) {
-	u, err := a.users.GetByEmail(ctx, emailAddr)
+	u, err := a.users.GetByEmail(ctx, canonicalEmail(emailAddr))
 	if err != nil {
 		return user.User{}, fmt.Errorf("app: find user by email: %w", err)
 	}

@@ -109,10 +109,15 @@ func (a *Service) requestEmailChange(ctx context.Context, userID, newEmailAddr s
 	if err := a.allowFlow(ctx, FlowEmailChange, userID); err != nil {
 		return fmt.Errorf("app: request email change: %w", err)
 	}
-	// Reject a malformed address before touching any state.
-	if _, err := user.NewEmail(newEmailAddr); err != nil {
+	// Reject a malformed address before touching any state, and carry the
+	// canonical one from here on: the pending column, the notice to the old
+	// address and the verification mail must agree with what a later sign-in
+	// looks up.
+	em, err := user.NewEmail(newEmailAddr)
+	if err != nil {
 		return fmt.Errorf("app: request email change: invalid email: %w", err)
 	}
+	newEmailAddr = em.String()
 	u, err := a.users.GetByID(ctx, userID)
 	if err != nil {
 		return fmt.Errorf("app: request email change: get user: %w", err)

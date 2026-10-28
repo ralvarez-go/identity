@@ -171,6 +171,7 @@ func (a *Service) requestEmailSignIn(
 	op, emailAddr string,
 	issue func(ctx context.Context, u user.User) error,
 ) error {
+	emailAddr = canonicalEmail(emailAddr)
 	if err := a.allowFlow(ctx, flow, emailAddr); err != nil {
 		return fmt.Errorf("app: %s: %w", op, err)
 	}
@@ -228,6 +229,7 @@ func (a *Service) FinishEmailCode(
 	if !ok {
 		return auth.Result{}, auth.ErrUnsupported
 	}
+	emailAddr = canonicalEmail(emailAddr)
 	userID, err := verifier.VerifyEmailCode(ctx, emailAddr, code, es.EmailCodeMaxAttempts)
 	if err != nil {
 		return auth.Result{}, fmt.Errorf("app: finish email code: %w", err)
