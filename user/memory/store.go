@@ -21,9 +21,12 @@ import (
 
 // Compile-time checks: Store offers every port user/postgres.Store does.
 var (
-	_ user.Store              = (*Store)(nil)
-	_ user.FieldUpdater       = (*Store)(nil)
-	_ user.DeleteFieldUpdater = (*Store)(nil)
+	_ user.Store                  = (*Store)(nil)
+	_ user.FieldUpdater           = (*Store)(nil)
+	_ user.DeleteFieldUpdater     = (*Store)(nil)
+	_ user.SuspensionFieldUpdater = (*Store)(nil)
+	_ user.SuspensionSweeper      = (*Store)(nil)
+	_ user.FilteredLister         = (*Store)(nil)
 )
 
 // Store is a concurrency-safe in-memory user store. The zero value is not
@@ -123,16 +126,46 @@ func (s *Store) ListUsers(ctx context.Context, limit int, after user.Cursor) ([]
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
+	return page(s.live(scope.Pool(ctx)), limit, after), nil
+}
+
+// ListFiltered implements user.FilteredLister.
+func (s *Store) ListFiltered(
+	ctx context.Context, filter user.ListFilter, limit int, after user.Cursor,
+) ([]user.User, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	now := time.Now()
 	live := s.live(scope.Pool(ctx))
-	slices.SortFunc(live, func(a, b user.User) int {
+	matching := make([]user.User, 0, len(live))
+	for _, u := range live {
+		if filter.ExpiredSuspensions {
+			if u.SuspensionExpired(now) {
+				matching = append(matching, u)
+			}
+
+			continue
+		}
+		if filter.Status == "" || u.Status == filter.Status {
+			matching = append(matching, u)
+		}
+	}
+
+	return page(matching, limit, after), nil
+}
+
+// page sorts users newest-first and returns the page that starts after after.
+func page(users []user.User, limit int, after user.Cursor) []user.User {
+	slices.SortFunc(users, func(a, b user.User) int {
 		if c := b.CreatedAt.Compare(a.CreatedAt); c != 0 {
 			return c
 		}
 
 		return cmp.Compare(b.ID, a.ID)
 	})
-	out := make([]user.User, 0, min(limit, len(live)))
-	for _, u := range live {
+	out := make([]user.User, 0, min(limit, len(users)))
+	for _, u := range users {
 		if len(out) >= limit {
 			break
 		}
@@ -142,7 +175,28 @@ func (s *Store) ListUsers(ctx context.Context, limit int, after user.Cursor) ([]
 		out = append(out, clone(u))
 	}
 
-	return out, nil
+	return out
+}
+
+// ReactivateExpired implements user.SuspensionSweeper.
+func (s *Store) ReactivateExpired(ctx context.Context, now time.Time) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	pool := scope.Pool(ctx)
+	lifted := 0
+	for id, u := range s.users {
+		if u.PoolID != pool || !u.SuspensionExpired(now) {
+			continue
+		}
+		u.Status = user.StatusActive
+		u.Suspension = nil
+		u.UpdatedAt = now
+		s.users[id] = u
+		lifted++
+	}
+
+	return lifted, nil
 }
 
 // CountUsers implements user.RecordQuery.

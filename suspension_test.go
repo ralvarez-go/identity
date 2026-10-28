@@ -190,3 +190,50 @@ func TestSuspension_AnOpenEndedOneNeverElapses(t *testing.T) {
 		t.Errorf("plain suspension login = %v, want ErrUserInactive", err)
 	}
 }
+
+func TestReactivateExpired_LiftsOnlyElapsedSuspensions(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	svc := identitytest.NewTestService(t)
+	elapsed := svc.CreateUser(t, "elapsed@example.com")
+	upcoming := svc.CreateUser(t, "later@example.com")
+	open := svc.CreateUser(t, "open@example.com")
+	for _, u := range []user.User{elapsed, upcoming, open} {
+		if err := svc.SuspendAccount(ctx, u.ID); err != nil {
+			t.Fatalf("suspend %s: %v", u.Email, err)
+		}
+	}
+
+	past := time.Now().Add(-time.Hour)
+	later := time.Now().Add(time.Hour)
+	if err := svc.Users.SetSuspension(
+		ctx, elapsed.ID, user.Suspension{Until: &past, Reason: "elapsed", By: "admin"}, time.Now(),
+	); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Users.SetSuspension(
+		ctx, upcoming.ID, user.Suspension{Until: &later, Reason: "later", By: "admin"}, time.Now(),
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	lifted, err := svc.ReactivateExpired(ctx)
+	if err != nil {
+		t.Fatalf("ReactivateExpired: %v", err)
+	}
+	if lifted != 1 {
+		t.Fatalf("lifted %d accounts, want 1", lifted)
+	}
+	got, err := svc.Users.FindByID(ctx, elapsed.ID)
+	if err != nil || got.Status != user.StatusActive || got.Suspension != nil {
+		t.Errorf("elapsed suspension: %s, %+v, %v; want active with no details", got.Status, got.Suspension, err)
+	}
+	for _, id := range []string{upcoming.ID, open.ID} {
+		if u, err := svc.Users.FindByID(ctx, id); err != nil || u.Status != user.StatusSuspended {
+			t.Errorf("user %s: %s, %v; want still suspended", id, u.Status, err)
+		}
+	}
+	if again, err := svc.ReactivateExpired(ctx); err != nil || again != 0 {
+		t.Errorf("second sweep = %d, %v; want 0, nil", again, err)
+	}
+}

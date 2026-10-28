@@ -56,6 +56,10 @@ var (
 	// too long.
 	ErrInvalidSuspension = errors.New("user: invalid suspension")
 
+	// ErrUnsupported is returned by the optional Service operations whose store
+	// does not implement the capability they need (a sweep or a filtered list).
+	ErrUnsupported = errors.New("user: operation not supported by the configured store")
+
 	emailRE = regexp.MustCompile(`(?i)^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$`)
 )
 

@@ -135,6 +135,10 @@ type Service struct {
 	deleter DeleteFieldUpdater
 	// suspender is non-nil when the store implements SuspensionFieldUpdater.
 	suspender SuspensionFieldUpdater
+	// sweeper is non-nil when the store implements SuspensionSweeper.
+	sweeper SuspensionSweeper
+	// filterer is non-nil when the store implements FilteredLister.
+	filterer FilteredLister
 }
 
 // NewService constructs a Service backed by the given UserStore. When the store
@@ -150,6 +154,12 @@ func NewService(store Store) *Service {
 	}
 	if su, ok := store.(SuspensionFieldUpdater); ok {
 		s.suspender = su
+	}
+	if sw, ok := store.(SuspensionSweeper); ok {
+		s.sweeper = sw
+	}
+	if fl, ok := store.(FilteredLister); ok {
+		s.filterer = fl
 	}
 	return s
 }
@@ -210,6 +220,21 @@ func (s *Service) List(ctx context.Context, limit int, after Cursor) ([]User, er
 	users, err := s.store.ListUsers(ctx, limit, after)
 	if err != nil {
 		return nil, fmt.Errorf("user: list users: %w", err)
+	}
+	return users, nil
+}
+
+// ListFiltered is List narrowed by filter. It returns ErrUnsupported when the
+// store cannot filter.
+func (s *Service) ListFiltered(
+	ctx context.Context, filter ListFilter, limit int, after Cursor,
+) ([]User, error) {
+	if s.filterer == nil {
+		return nil, ErrUnsupported
+	}
+	users, err := s.filterer.ListFiltered(ctx, filter, limit, after)
+	if err != nil {
+		return nil, fmt.Errorf("user: list users filtered: %w", err)
 	}
 	return users, nil
 }
@@ -499,6 +524,20 @@ func (s *Service) Reactivate(ctx context.Context, id string) error {
 		return fmt.Errorf("user: reactivate: update: %w", err)
 	}
 	return nil
+}
+
+// ReactivateExpired lifts every suspension of the pool whose end has passed and
+// returns how many accounts it reactivated. It returns ErrUnsupported when the
+// store cannot sweep.
+func (s *Service) ReactivateExpired(ctx context.Context, now time.Time) (int, error) {
+	if s.sweeper == nil {
+		return 0, ErrUnsupported
+	}
+	n, err := s.sweeper.ReactivateExpired(ctx, now)
+	if err != nil {
+		return 0, fmt.Errorf("user: reactivate expired: %w", err)
+	}
+	return n, nil
 }
 
 // Delete soft-deletes the user and scrubs PII.

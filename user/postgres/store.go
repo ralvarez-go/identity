@@ -139,6 +139,29 @@ func (s *Store) ListUsers(ctx context.Context, limit int, after user.Cursor) ([]
 	return rowsToUsers(rows)
 }
 
+// ListFiltered implements user.FilteredLister.
+func (s *Store) ListFiltered(
+	ctx context.Context, filter user.ListFilter, limit int, after user.Cursor,
+) ([]user.User, error) {
+	var status udb.NullUserStatus
+	if !filter.ExpiredSuspensions && filter.Status != "" {
+		status = udb.NullUserStatus{UserStatus: udb.UserStatus(filter.Status), Valid: true}
+	}
+	rows, err := s.q.ListUsersFiltered(ctx, udb.ListUsersFilteredParams{
+		PoolID:             scope.Pool(ctx),
+		Status:             status,
+		ExpiredSuspensions: filter.ExpiredSuspensions,
+		Now:                pgkit.Timestamptz(time.Now()),
+		AfterCreatedAt:     pgtype.Timestamptz{Time: after.CreatedAt, Valid: !after.CreatedAt.IsZero()},
+		AfterID:            pgkit.UUID(after.ID),
+		PageLimit:          int32(limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("postgres: list users filtered: %w", err)
+	}
+	return rowsToUsers(rows)
+}
+
 // CountUsers implements user.UserStore.
 func (s *Store) CountUsers(ctx context.Context) (int, error) {
 	n, err := s.q.CountUsers(ctx, scope.Pool(ctx))
@@ -299,6 +322,18 @@ func (s *Store) SetSuspension(ctx context.Context, id string, details user.Suspe
 		SuspendedBy:     pgkit.OptText(&details.By),
 	})
 	return affected(n, err, user.ErrStateConflict, "set suspension")
+}
+
+// ReactivateExpired implements user.SuspensionSweeper.
+func (s *Store) ReactivateExpired(ctx context.Context, now time.Time) (int, error) {
+	n, err := s.q.ReactivateExpiredSuspensions(ctx, udb.ReactivateExpiredSuspensionsParams{
+		Now:    pgkit.Timestamptz(now),
+		PoolID: scope.Pool(ctx),
+	})
+	if err != nil {
+		return 0, fmt.Errorf("postgres: reactivate expired suspensions: %w", err)
+	}
+	return int(n), nil
 }
 
 // SetDeleted implements user.DeleteFieldUpdater.

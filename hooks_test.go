@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ralvarezdev/identity/v2"
 	"github.com/ralvarezdev/identity/v2/auth"
@@ -218,5 +219,47 @@ func TestHooks_DeleteAccount(t *testing.T) {
 	}
 	if inputs[1].Email != "other@example.com" || !inputs[1].ByAdmin {
 		t.Errorf("before input = %+v", inputs[1])
+	}
+}
+
+func TestHooks_AfterSuspendReportsTheDetailsAndReplacement(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	var events []identity.SuspendEvent
+	svc := identitytest.NewTestService(t, identitytest.WithOptions(
+		identity.WithAfterSuspend(func(_ context.Context, ev identity.SuspendEvent) {
+			events = append(events, ev)
+		}),
+	))
+	first := svc.CreateUser(t, "first@example.com")
+	second := svc.CreateUser(t, "second@example.com")
+
+	until := time.Now().Add(24 * time.Hour).Truncate(time.Second)
+	if err := svc.SuspendAccountFor(ctx, first.ID, identity.SuspendOptions{
+		Until: until, Reason: "abuse", By: "admin-1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SuspendAccountFor(ctx, first.ID, identity.SuspendOptions{
+		Reason: "extended", By: "admin-2",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SuspendAccount(ctx, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 3 {
+		t.Fatalf("events = %+v, want 3", events)
+	}
+	got := events[0]
+	if got.UserID != first.ID || got.Email != "first@example.com" || got.Reason != "abuse" ||
+		got.By != "admin-1" || got.Until == nil || !got.Until.Equal(until) || got.Replaced {
+		t.Errorf("first event = %+v, want the details of a fresh suspension", got)
+	}
+	if again := events[1]; !again.Replaced || again.Reason != "extended" || again.Until != nil {
+		t.Errorf("replacement event = %+v, want Replaced with the new details", again)
+	}
+	if plain := events[2]; plain.UserID != second.ID || plain.Reason != "" || plain.By != "" || plain.Until != nil {
+		t.Errorf("plain event = %+v, want no details", plain)
 	}
 }

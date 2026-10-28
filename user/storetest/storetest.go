@@ -20,6 +20,8 @@ const (
 	listed      = 5
 	pageSize    = 2
 	searchLimit = 10
+	// filterLimit sizes the ListFiltered case.
+	filterLimit = 10
 )
 
 // ctx is the unscoped context: it acts in the default pool.
@@ -28,7 +30,15 @@ var ctx = context.Background()
 // Store is the full surface the suite exercises.
 type Store interface {
 	user.Store
+	capabilities
+}
+
+// capabilities are the optional store surfaces the suite exercises besides the
+// required ports.
+type capabilities interface {
 	fieldUpdaters
+	user.SuspensionSweeper
+	user.FilteredLister
 }
 
 // fieldUpdaters are the targeted writes a store implements besides the basics.
@@ -72,6 +82,8 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{totpFlow, "TOTPFlow"},
 		{setDeletedScrubs, "SetDeletedScrubs"},
 		{suspensionDetails, "SuspensionDetails"},
+		{expiredSuspensionsSweep, "ExpiredSuspensionsSweep"},
+		{listFiltered, "ListFiltered"},
 		{missingUser, "MissingUser"},
 	}
 	for _, c := range cases {
@@ -472,4 +484,98 @@ func suspensionDetails(t *testing.T, h Harness) {
 	}
 	wantErr(t, "SetSuspension on a deleted user",
 		h.Store.SetSuspension(ctx, u.ID, user.Suspension{Reason: "x"}, now()), user.ErrStateConflict)
+}
+
+// suspendWith stores u as suspended with until (nil for open-ended), through
+// the targeted write so the status and the details land together.
+func suspendWith(t *testing.T, h Harness, u user.User, until *time.Time) {
+	t.Helper()
+	mustSave(t, h, ctx, u)
+	if err := h.Store.SetSuspension(
+		ctx, u.ID, user.Suspension{Until: until, Reason: "test", By: "admin"},
+		now(),
+	); err != nil {
+		t.Fatalf("SetSuspension %s: %v", u.Email, err)
+	}
+}
+
+func expiredSuspensionsSweep(t *testing.T, h Harness) {
+	t.Helper()
+
+	elapsed := now().Add(-time.Hour)
+	later := now().Add(time.Hour)
+	expired := newUser(t, uuid.New().String()+"@example.com", now())
+	suspendWith(t, h, expired, &elapsed)
+	upcoming := newUser(t, uuid.New().String()+"@example.com", now())
+	suspendWith(t, h, upcoming, &later)
+	open := newUser(t, uuid.New().String()+"@example.com", now())
+	suspendWith(t, h, open, nil)
+	other := newUser(t, uuid.New().String()+"@example.com", now())
+	mustSave(t, h, scope.WithPool(ctx, h.NewPool()), other)
+	if err := h.Store.SetSuspension(
+		ctx, other.ID, user.Suspension{Until: &elapsed, Reason: "other pool"}, now(),
+	); err != nil {
+		t.Fatalf("SetSuspension in another pool: %v", err)
+	}
+
+	n, err := h.Store.ReactivateExpired(ctx, now())
+	if err != nil {
+		t.Fatalf("ReactivateExpired: %v", err)
+	}
+	if n != 1 {
+		t.Fatalf("ReactivateExpired lifted %d, want 1", n)
+	}
+	got, err := h.Store.FindByID(ctx, expired.ID)
+	if err != nil || got.Status != user.StatusActive || got.Suspension != nil {
+		t.Errorf("elapsed suspension: %s, %+v, %v; want active with no details", got.Status, got.Suspension, err)
+	}
+	for _, u := range []user.User{upcoming, open, other} {
+		if again, err := h.Store.FindByID(ctx, u.ID); err != nil || again.Status != user.StatusSuspended {
+			t.Errorf("%s: %s, %v; want still suspended", u.Email, again.Status, err)
+		}
+	}
+
+	// A second sweep finds nothing: the write is idempotent.
+	if n, err = h.Store.ReactivateExpired(ctx, now()); err != nil || n != 0 {
+		t.Errorf("second ReactivateExpired = %d, %v; want 0, nil", n, err)
+	}
+}
+
+func listFiltered(t *testing.T, h Harness) {
+	t.Helper()
+
+	active := newUser(t, uuid.New().String()+"@example.com", now())
+	mustSave(t, h, ctx, active)
+	later := now().Add(time.Hour)
+	upcoming := newUser(t, uuid.New().String()+"@example.com", now())
+	suspendWith(t, h, upcoming, &later)
+	elapsed := now().Add(-time.Hour)
+	expired := newUser(t, uuid.New().String()+"@example.com", now())
+	suspendWith(t, h, expired, &elapsed)
+
+	wantIDs := func(op string, filter user.ListFilter, want ...string) {
+		t.Helper()
+		got, err := h.Store.ListFiltered(ctx, filter, filterLimit, user.Cursor{})
+		if err != nil {
+			t.Fatalf("%s: %v", op, err)
+		}
+		ids := map[string]bool{}
+		for _, u := range got {
+			ids[u.ID] = true
+		}
+		if len(got) != len(want) {
+			t.Fatalf("%s returned %d users, want %d", op, len(got), len(want))
+		}
+		for _, id := range want {
+			if !ids[id] {
+				t.Errorf("%s is missing %s", op, id)
+			}
+		}
+	}
+
+	wantIDs("no filter", user.ListFilter{}, active.ID, upcoming.ID, expired.ID)
+	wantIDs("suspended", user.ListFilter{Status: user.StatusSuspended}, upcoming.ID, expired.ID)
+	wantIDs("active", user.ListFilter{Status: user.StatusActive}, active.ID)
+	wantIDs("none", user.ListFilter{Status: user.StatusPending})
+	wantIDs("expired", user.ListFilter{ExpiredSuspensions: true}, expired.ID)
 }

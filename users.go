@@ -2,8 +2,10 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/ralvarezdev/identity/v2/auth"
 	"github.com/ralvarezdev/identity/v2/user"
 )
 
@@ -50,6 +52,28 @@ func (a *Service) ListUsers(ctx context.Context, limit int, after user.Cursor) (
 		return nil, fmt.Errorf("app: list users: %w", err)
 	}
 	return users, nil
+}
+
+// ListUsersFiltered is ListUsers narrowed by filter: the zero value is every
+// non-deleted account, Status keeps one lifecycle state, and ExpiredSuspensions
+// keeps the suspended accounts whose end has passed (the rows
+// ReactivateExpired lifts), ignoring Status. limit is clamped like ListUsers.
+// It returns auth.ErrUnsupported when the configured Accounts cannot filter.
+func (a *Service) ListUsersFiltered(
+	ctx context.Context, filter user.ListFilter, limit int, after user.Cursor,
+) ([]user.User, error) {
+	lister, ok := a.users.(user.FilteredLister)
+	if !ok {
+		return nil, auth.ErrUnsupported
+	}
+	found, err := lister.ListFiltered(ctx, filter, clampLimit(limit, DefaultUserPageSize), after)
+	if err != nil {
+		if errors.Is(err, user.ErrUnsupported) {
+			return nil, auth.ErrUnsupported
+		}
+		return nil, fmt.Errorf("app: list users filtered: %w", err)
+	}
+	return found, nil
 }
 
 // CountUsers returns the total number of non-deleted accounts.

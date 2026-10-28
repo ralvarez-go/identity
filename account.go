@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -241,7 +242,13 @@ func (a *Service) SuspendAccount(ctx context.Context, userID string) error {
 	if err := a.users.Suspend(ctx, userID); err != nil {
 		return fmt.Errorf("app: suspend account: %w", err)
 	}
+	a.fireAfterSuspend(ctx, SuspendEvent{UserID: userID, Email: u.Email.String()})
 	return nil
+}
+
+// fireAfterSuspend runs the After suspend hooks for a suspension that landed.
+func (a *Service) fireAfterSuspend(ctx context.Context, ev SuspendEvent) {
+	runAfter(ctx, a.logger(), "suspend", a.cfg.hooks.afterSuspend, ev)
 }
 
 // SuspendAccountFor is SuspendAccount with a reason, an optional end and the
@@ -268,6 +275,7 @@ func (a *Service) SuspendAccountFor(ctx context.Context, userID string, opts Sus
 	if err != nil {
 		return fmt.Errorf("app: suspend account: %w", err)
 	}
+	replaced := u.Status == user.StatusSuspended
 	switch u.Status {
 	case user.StatusActive:
 		if err := a.guardLastActiveAdmin(ctx, u); err != nil {
@@ -284,6 +292,10 @@ func (a *Service) SuspendAccountFor(ctx context.Context, userID string, opts Sus
 	if err := manager.SuspendWith(ctx, userID, details); err != nil {
 		return fmt.Errorf("app: suspend account: %w", err)
 	}
+	a.fireAfterSuspend(ctx, SuspendEvent{
+		UserID: userID, Email: u.Email.String(),
+		Reason: details.Reason, By: details.By, Until: details.Until, Replaced: replaced,
+	})
 
 	return nil
 }
@@ -294,6 +306,26 @@ func (a *Service) ReactivateAccount(ctx context.Context, userID string) error {
 		return fmt.Errorf("app: reactivate account: %w", err)
 	}
 	return nil
+}
+
+// ReactivateExpired lifts every suspension whose end has passed and returns how
+// many accounts it reactivated: the backstop for the accounts nobody signs in
+// to, which the login and refresh lookups only settle when their owner comes
+// back. It returns auth.ErrUnsupported when the configured Accounts cannot
+// sweep. Run it from a scheduled job; the library does not start one.
+func (a *Service) ReactivateExpired(ctx context.Context) (int, error) {
+	sweeper, ok := a.users.(user.SuspensionSweeper)
+	if !ok {
+		return 0, auth.ErrUnsupported
+	}
+	lifted, err := sweeper.ReactivateExpired(ctx, time.Now())
+	if err != nil {
+		if errors.Is(err, user.ErrUnsupported) {
+			return 0, auth.ErrUnsupported
+		}
+		return 0, fmt.Errorf("app: reactivate expired suspensions: %w", err)
+	}
+	return lifted, nil
 }
 
 // DeleteAccount verifies the user's password, revokes all sessions and

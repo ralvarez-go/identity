@@ -118,3 +118,15 @@ type SuspensionManager interface {
 	// SuspendWith suspends the user with details s (see User.SuspendWith).
 	SuspendWith(ctx context.Context, id string, s Suspension) error
 }
+
+// SuspensionSweeper lifts every suspension of the pool whose end has passed, in
+// one write, for the accounts nobody signs in to (the login and refresh lookups
+// only settle one when its owner comes back). A store may implement it; Service
+// implements it for Accounts and returns ErrUnsupported when the store does not.
+type SuspensionSweeper interface {
+	// ReactivateExpired sets every suspended user of the pool whose Until is at
+	// or before now back to active, clearing the suspension details and bumping
+	// updated_at, and returns how many accounts it lifted. Open-ended suspensions
+	// and the ones still in the future stay put.
+	ReactivateExpired(ctx context.Context, now time.Time) (int, error)
+}

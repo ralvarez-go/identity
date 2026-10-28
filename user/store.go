@@ -51,3 +51,24 @@ type Store interface {
 	RecordReader
 	RecordQuery
 }
+
+// ListFilter narrows FilteredLister. The zero value is every non-deleted user,
+// which is what ListUsers returns.
+type ListFilter struct {
+	// Status, when set, keeps only the users in that status.
+	Status Status
+	// ExpiredSuspensions keeps only suspended users whose Until has passed, the
+	// rows SuspensionSweeper lifts. When set, Status is ignored.
+	ExpiredSuspensions bool
+}
+
+// FilteredLister is an optional Store capability: ListFiltered pages users by
+// criteria ListUsers does not support (a status, an elapsed suspension). Both
+// shipped stores implement it; Service implements it for Accounts and returns
+// ErrUnsupported when the store does not.
+type FilteredLister interface {
+	// ListFiltered returns up to limit non-deleted users matching filter,
+	// ordered newest first, starting after the given cursor. A zero-value cursor
+	// starts from the first page.
+	ListFiltered(ctx context.Context, filter ListFilter, limit int, after Cursor) ([]User, error)
+}

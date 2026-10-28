@@ -116,6 +116,21 @@ type EndImpersonationEvent struct {
 	TokenID  string
 }
 
+// SuspendEvent is what an After hook sees for SuspendAccount and
+// SuspendAccountFor, once the credentials are revoked and the suspension is
+// stored. Reason, By and Until are empty for SuspendAccount, which records no
+// details; Replaced distinguishes a fresh suspension from the details of an
+// already suspended account being replaced (an extension or a new reason).
+type SuspendEvent struct {
+	// Until is the end the suspension was recorded with; nil is open-ended.
+	Until    *time.Time
+	UserID   string
+	Email    string
+	Reason   string
+	By       string
+	Replaced bool
+}
+
 // hooks holds what the With... options registered. It lives in Config so New
 // can apply options before wiring; only options write to it.
 type hooks struct {
@@ -126,6 +141,7 @@ type hooks struct {
 	afterResetPassword  []After[ResetPasswordEvent]
 	beforeDeleteAccount []Before[DeleteAccountInput]
 	afterDeleteAccount  []After[DeleteAccountEvent]
+	afterSuspend        []After[SuspendEvent]
 
 	beforeImpersonate []Before[ImpersonateInput]
 	afterImpersonate  []After[ImpersonateEvent]
@@ -199,6 +215,18 @@ func WithAfterDeleteAccount(fn After[DeleteAccountEvent]) Option {
 	return func(c *Config) {
 		if fn != nil {
 			c.hooks.afterDeleteAccount = append(c.hooks.afterDeleteAccount, fn)
+		}
+	}
+}
+
+// WithAfterSuspend registers a hook that runs once an account is suspended
+// (SuspendAccount) or its suspension details are replaced (SuspendAccountFor),
+// after its credentials are revoked and the change is stored. A nil hook is
+// ignored.
+func WithAfterSuspend(fn After[SuspendEvent]) Option {
+	return func(c *Config) {
+		if fn != nil {
+			c.hooks.afterSuspend = append(c.hooks.afterSuspend, fn)
 		}
 	}
 }
