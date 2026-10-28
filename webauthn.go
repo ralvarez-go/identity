@@ -26,22 +26,6 @@ func (a *Service) BeginWebAuthnRegistration(
 	return options, ceremony, nil
 }
 
-// FinishWebAuthnRegistration verifies attestationResponse against ceremony
-// and, on success, persists the new credential.
-//
-// Deprecated: use FinishWebAuthnRegistrationFor, which also checks that the
-// ceremony belongs to the authenticated user.
-func (a *Service) FinishWebAuthnRegistration(
-	ctx context.Context,
-	ceremony auth.RegistrationCeremony,
-	attestationResponse []byte,
-) error {
-	if err := a.authn.FinishWebAuthnRegistration(ctx, ceremony, attestationResponse); err != nil {
-		return fmt.Errorf("app: finish webauthn registration: %w", err)
-	}
-	return nil
-}
-
 // FinishWebAuthnRegistrationFor is FinishWebAuthnRegistration requiring the
 // ceremony to belong to userID, the authenticated user. A mismatch (or an
 // empty userID) yields auth.ErrCeremonyUserMismatch. It returns
@@ -96,27 +80,6 @@ func (a *Service) BeginWebAuthnLogin(ctx context.Context, emailAddr string) ([]b
 		return nil, auth.LoginCeremony{}, fmt.Errorf("app: begin webauthn login: %w", err)
 	}
 	return options, ceremony, nil
-}
-
-// FinishWebAuthnLogin verifies assertionResponse against ceremony and, on
-// success, issues a TokenPair the same way Login does — WebAuthn only
-// replaces how the user proves identity.
-//
-// Deprecated: use FinishWebAuthnLoginFor, which can check that the ceremony
-// belongs to the expected user.
-func (a *Service) FinishWebAuthnLogin(
-	ctx context.Context,
-	ceremony auth.LoginCeremony,
-	assertionResponse []byte,
-	device auth.DeviceInfo,
-) (auth.Result, error) {
-	result, err := a.authn.FinishWebAuthnLogin(ctx, ceremony, assertionResponse, device)
-	if err != nil {
-		return auth.Result{}, fmt.Errorf("app: finish webauthn login: %w", err)
-	}
-	a.fireAfterLogin(ctx, result, "", device, false)
-
-	return result, nil
 }
 
 // FinishWebAuthnLoginFor is FinishWebAuthnLogin requiring the ceremony to

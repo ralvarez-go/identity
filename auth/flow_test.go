@@ -637,7 +637,7 @@ func TestWebAuthnFinishLogin(t *testing.T) {
 	t.Parallel()
 	r := newRig(Config{}, activeUser("u"))
 	regUser(r)
-	res, err := r.svc.FinishWebAuthnLogin(ctx, LoginCeremony{UserID: "u", State: []byte("s")}, nil, DeviceInfo{})
+	res, err := r.svc.FinishWebAuthnLoginFor(ctx, "", LoginCeremony{UserID: "u", State: []byte("s")}, nil, DeviceInfo{})
 	if err != nil || res.Pair == nil {
 		t.Fatalf("res %+v err %v", res, err)
 	}
@@ -646,8 +646,8 @@ func TestWebAuthnFinishLogin(t *testing.T) {
 	}
 
 	r.webauthn.finishLoginErr = ErrWebAuthnVerificationFailed
-	if _, err = r.svc.FinishWebAuthnLogin(
-		ctx,
+	if _, err = r.svc.FinishWebAuthnLoginFor(
+		ctx, "",
 		LoginCeremony{UserID: "u"},
 		nil,
 		DeviceInfo{},
@@ -665,8 +665,8 @@ func TestWebAuthnFinishLogin(t *testing.T) {
 		u := activeUser("u")
 		mut(&u)
 		r.lookup.byID["u"] = u
-		if _, err = r.svc.FinishWebAuthnLogin(
-			ctx,
+		if _, err = r.svc.FinishWebAuthnLoginFor(
+			ctx, "",
 			LoginCeremony{UserID: "u"},
 			nil,
 			DeviceInfo{},
@@ -678,8 +678,8 @@ func TestWebAuthnFinishLogin(t *testing.T) {
 		}
 	}
 	delete(r.lookup.byID, "u")
-	if _, err = r.svc.FinishWebAuthnLogin(
-		ctx,
+	if _, err = r.svc.FinishWebAuthnLoginFor(
+		ctx, "",
 		LoginCeremony{UserID: "u"},
 		nil,
 		DeviceInfo{},
@@ -703,17 +703,17 @@ func TestWebAuthnCeremonyStore_SingleUse(t *testing.T) {
 	}
 	// The caller's copy of state/user is ignored in favor of the store's.
 	forged := LoginCeremony{ID: cer.ID, UserID: "attacker", State: []byte("forged")}
-	if _, err = r.svc.FinishWebAuthnLogin(ctx, forged, nil, DeviceInfo{}); err != nil {
+	if _, err = r.svc.FinishWebAuthnLoginFor(ctx, "", forged, nil, DeviceInfo{}); err != nil {
 		t.Fatalf("finish: %v", err)
 	}
 	if r.webauthn.lastLogin.UserID != "u" || string(r.webauthn.lastLogin.State) != "login-state" {
 		t.Errorf("finish used caller data: %+v", r.webauthn.lastLogin)
 	}
-	if _, err = r.svc.FinishWebAuthnLogin(ctx, cer, nil, DeviceInfo{}); !errors.Is(err, ErrWebAuthnVerificationFailed) {
+	if _, err = r.svc.FinishWebAuthnLoginFor(ctx, "", cer, nil, DeviceInfo{}); !errors.Is(err, ErrWebAuthnVerificationFailed) {
 		t.Errorf("replayed ceremony = %v, want ErrWebAuthnVerificationFailed", err)
 	}
-	if _, err = r.svc.FinishWebAuthnLogin(
-		ctx,
+	if _, err = r.svc.FinishWebAuthnLoginFor(
+		ctx, "",
 		LoginCeremony{UserID: "u"},
 		nil,
 		DeviceInfo{},
@@ -729,8 +729,8 @@ func TestWebAuthnCeremonyStore_SingleUse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = r.svc.FinishWebAuthnLogin(
-		ctx,
+	if _, err = r.svc.FinishWebAuthnLoginFor(
+		ctx, "",
 		LoginCeremony{ID: reg.ID},
 		nil,
 		DeviceInfo{},
@@ -740,10 +740,10 @@ func TestWebAuthnCeremonyStore_SingleUse(t *testing.T) {
 	) {
 		t.Errorf("cross-kind = %v", err)
 	}
-	if err = r.svc.FinishWebAuthnRegistration(ctx, reg, nil); err != nil {
+	if err = r.svc.FinishWebAuthnRegistrationFor(ctx, reg.UserID, reg, nil); err != nil {
 		t.Fatalf("finish registration: %v", err)
 	}
-	if err = r.svc.FinishWebAuthnRegistration(ctx, reg, nil); !errors.Is(err, ErrWebAuthnVerificationFailed) {
+	if err = r.svc.FinishWebAuthnRegistrationFor(ctx, reg.UserID, reg, nil); !errors.Is(err, ErrWebAuthnVerificationFailed) {
 		t.Errorf("registration replay = %v", err)
 	}
 }
@@ -755,7 +755,7 @@ func TestWebAuthnRegistration_NoStoreKeepsBehaviour(t *testing.T) {
 	if err != nil || cer.ID != "" {
 		t.Fatalf("cer = %+v, %v", cer, err)
 	}
-	if err = r.svc.FinishWebAuthnRegistration(ctx, cer, nil); err != nil {
+	if err = r.svc.FinishWebAuthnRegistrationFor(ctx, cer.UserID, cer, nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(r.creds.list) != 1 || r.creds.list[0].UserID != "u" {
@@ -768,14 +768,14 @@ func TestWebAuthnRegistration_MaxCredentials(t *testing.T) {
 	r := newRig(Config{MaxCredentialsPerUser: 1}, activeUser("u"))
 	if _, cer, err := r.svc.BeginWebAuthnRegistration(ctx, "u", "n", "d"); err != nil {
 		t.Fatal(err)
-	} else if err = r.svc.FinishWebAuthnRegistration(ctx, cer, nil); err != nil {
+	} else if err = r.svc.FinishWebAuthnRegistrationFor(ctx, cer.UserID, cer, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := r.svc.BeginWebAuthnRegistration(ctx, "u", "n", "d"); !errors.Is(err, ErrTooManyCredentials) {
 		t.Errorf("begin at cap = %v, want ErrTooManyCredentials", err)
 	}
-	if err := r.svc.FinishWebAuthnRegistration(
-		ctx,
+	if err := r.svc.FinishWebAuthnRegistrationFor(
+		ctx, "u",
 		RegistrationCeremony{UserID: "u"},
 		nil,
 	); !errors.Is(

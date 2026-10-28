@@ -202,8 +202,8 @@ func TestCeremony_RequireStoreFailsClosed(t *testing.T) {
 	if _, _, err := r.svc.BeginWebAuthnRegistration(ctx, "u", "n", "N"); !errors.Is(err, ErrCeremonyStoreRequired) {
 		t.Fatalf("BeginReg = %v", err)
 	}
-	if err := r.svc.FinishWebAuthnRegistration(
-		ctx,
+	if err := r.svc.FinishWebAuthnRegistrationFor(
+		ctx, "u",
 		RegistrationCeremony{UserID: "u"},
 		nil,
 	); !errors.Is(
@@ -212,8 +212,8 @@ func TestCeremony_RequireStoreFailsClosed(t *testing.T) {
 	) {
 		t.Fatalf("FinishReg = %v", err)
 	}
-	if _, err := r.svc.FinishWebAuthnLogin(
-		ctx,
+	if _, err := r.svc.FinishWebAuthnLoginFor(
+		ctx, "",
 		LoginCeremony{UserID: "u"},
 		nil,
 		DeviceInfo{},
@@ -244,7 +244,7 @@ func TestCeremony_DefaultBehaviourUnchanged(t *testing.T) {
 	if err != nil || len(c.Signature) != 0 || !c.ExpiresAt.IsZero() {
 		t.Fatalf("default mode must be unsigned: %+v %v", c, err)
 	}
-	if _, err = r.svc.FinishWebAuthnLogin(ctx, c, nil, DeviceInfo{}); err != nil {
+	if _, err = r.svc.FinishWebAuthnLoginFor(ctx, "", c, nil, DeviceInfo{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -257,7 +257,7 @@ func TestCeremony_SignedLoginRejectsTamperAndExpiry(t *testing.T) {
 	if err != nil || len(c.Signature) == 0 {
 		t.Fatalf("not signed: %+v %v", c, err)
 	}
-	if _, err = r.svc.FinishWebAuthnLogin(ctx, c, nil, DeviceInfo{}); err != nil {
+	if _, err = r.svc.FinishWebAuthnLoginFor(ctx, "", c, nil, DeviceInfo{}); err != nil {
 		t.Fatalf("untouched ceremony rejected: %v", err)
 	}
 
@@ -272,14 +272,14 @@ func TestCeremony_SignedLoginRejectsTamperAndExpiry(t *testing.T) {
 	for name, cer := range map[string]LoginCeremony{
 		"state": tamperedState, "user": tamperedUser, "stripped": unsigned, "expiry": later,
 	} {
-		_, err = r.svc.FinishWebAuthnLogin(ctx, cer, nil, DeviceInfo{})
+		_, err = r.svc.FinishWebAuthnLoginFor(ctx, "", cer, nil, DeviceInfo{})
 		if !errors.Is(err, ErrCeremonyTampered) || !errors.Is(err, ErrWebAuthnVerificationFailed) {
 			t.Errorf("%s: err = %v", name, err)
 		}
 	}
 
 	r.svc.clock = func() time.Time { return time.Now().Add(DefaultCeremonyTTL + time.Minute) }
-	if _, err = r.svc.FinishWebAuthnLogin(ctx, c, nil, DeviceInfo{}); !errors.Is(err, ErrCeremonyTampered) {
+	if _, err = r.svc.FinishWebAuthnLoginFor(ctx, "", c, nil, DeviceInfo{}); !errors.Is(err, ErrCeremonyTampered) {
 		t.Errorf("expired: %v", err)
 	}
 }
@@ -294,7 +294,7 @@ func TestCeremony_SignedRegistrationRejectsTamperAndKindSwap(t *testing.T) {
 	}
 	bad := reg
 	bad.State = append([]byte("x"), reg.State...)
-	if err = r.svc.FinishWebAuthnRegistration(ctx, bad, nil); !errors.Is(err, ErrCeremonyTampered) {
+	if err = r.svc.FinishWebAuthnRegistrationFor(ctx, "u", bad, nil); !errors.Is(err, ErrCeremonyTampered) {
 		t.Fatalf("tampered = %v", err)
 	}
 	// A login ceremony signature must not validate as a registration one.
@@ -305,10 +305,10 @@ func TestCeremony_SignedRegistrationRejectsTamperAndKindSwap(t *testing.T) {
 		ExpiresAt: login.ExpiresAt,
 		Signature: login.Signature,
 	}
-	if err = r.svc.FinishWebAuthnRegistration(ctx, swap, nil); !errors.Is(err, ErrCeremonyTampered) {
+	if err = r.svc.FinishWebAuthnRegistrationFor(ctx, "u", swap, nil); !errors.Is(err, ErrCeremonyTampered) {
 		t.Fatalf("kind swap = %v", err)
 	}
-	if err = r.svc.FinishWebAuthnRegistration(ctx, reg, nil); err != nil {
+	if err = r.svc.FinishWebAuthnRegistrationFor(ctx, "u", reg, nil); err != nil {
 		t.Fatalf("valid = %v", err)
 	}
 }
@@ -334,7 +334,7 @@ func TestCeremony_StoreTakesPrecedenceOverSigning(t *testing.T) {
 	if err != nil || len(c.Signature) != 0 {
 		t.Fatalf("store mode should not sign: %+v %v", c, err)
 	}
-	if _, err = svc.FinishWebAuthnLogin(ctx, c, nil, DeviceInfo{}); err != nil {
+	if _, err = svc.FinishWebAuthnLoginFor(ctx, "", c, nil, DeviceInfo{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -372,14 +372,6 @@ func TestFinishWebAuthnRegistrationFor(t *testing.T) {
 	if len(r.creds.list) != 1 || r.creds.list[0].UserID != "u" {
 		t.Fatalf("creds = %+v", r.creds.list)
 	}
-	// Old method keeps trusting the ceremony.
-	if err := svc.FinishWebAuthnRegistration(
-		ctx,
-		begin(),
-		nil,
-	); err != nil {
-		t.Fatalf("legacy finish = %v", err)
-	}
 }
 
 func TestFinishWebAuthnLoginFor(t *testing.T) {
@@ -404,8 +396,8 @@ func TestFinishWebAuthnLoginFor(t *testing.T) {
 	if _, err = svc.FinishWebAuthnLoginFor(ctx, "", begin(), nil, DeviceInfo{}); err != nil {
 		t.Fatalf("empty expected (discoverable) = %v", err)
 	}
-	if _, err = svc.FinishWebAuthnLogin(
-		ctx,
+	if _, err = svc.FinishWebAuthnLoginFor(
+		ctx, "",
 		begin(),
 		nil,
 		DeviceInfo{},
@@ -444,7 +436,7 @@ func TestCeremony_KeyRotation(t *testing.T) {
 	if err = r.svc.Validate(); err != nil {
 		t.Fatalf("Validate = %v", err)
 	}
-	if _, err = r.svc.FinishWebAuthnLogin(ctx, legacy, nil, DeviceInfo{}); err != nil {
+	if _, err = r.svc.FinishWebAuthnLoginFor(ctx, "", legacy, nil, DeviceInfo{}); err != nil {
 		t.Fatalf("a legacy ceremony must verify during rotation: %v", err)
 	}
 	_, fresh, err := r.svc.BeginWebAuthnLogin(ctx, "u@x.io")
@@ -454,7 +446,7 @@ func TestCeremony_KeyRotation(t *testing.T) {
 	if v := binary.BigEndian.Uint32(fresh.Signature); v != 2 {
 		t.Fatalf("signed with version %d, want 2", v)
 	}
-	if _, err = r.svc.FinishWebAuthnLogin(ctx, fresh, nil, DeviceInfo{}); err != nil {
+	if _, err = r.svc.FinishWebAuthnLoginFor(ctx, "", fresh, nil, DeviceInfo{}); err != nil {
 		t.Fatalf("fresh ceremony rejected: %v", err)
 	}
 
@@ -464,10 +456,10 @@ func TestCeremony_KeyRotation(t *testing.T) {
 		CeremonySigningKeyVersion: 3,
 	}, activeUser("u"))
 	regUser(next)
-	if _, err = next.svc.FinishWebAuthnLogin(ctx, fresh, nil, DeviceInfo{}); err != nil {
+	if _, err = next.svc.FinishWebAuthnLoginFor(ctx, "", fresh, nil, DeviceInfo{}); err != nil {
 		t.Fatalf("v2 ceremony must verify while v2 is in the keyring: %v", err)
 	}
-	if _, err = next.svc.FinishWebAuthnLogin(ctx, legacy, nil, DeviceInfo{}); !errors.Is(err, ErrCeremonyTampered) {
+	if _, err = next.svc.FinishWebAuthnLoginFor(ctx, "", legacy, nil, DeviceInfo{}); !errors.Is(err, ErrCeremonyTampered) {
 		t.Errorf("legacy ceremony without the legacy key: %v, want ErrCeremonyTampered", err)
 	}
 
@@ -488,14 +480,14 @@ func TestCeremony_KeyRotation(t *testing.T) {
 	for name, cer := range map[string]LoginCeremony{
 		"retired version": fresh, "forged version": forgedVersion, "flipped": flipped, "truncated": truncated,
 	} {
-		_, err = retired.svc.FinishWebAuthnLogin(ctx, cer, nil, DeviceInfo{})
+		_, err = retired.svc.FinishWebAuthnLoginFor(ctx, "", cer, nil, DeviceInfo{})
 		if !errors.Is(err, ErrCeremonyTampered) || !errors.Is(err, ErrWebAuthnVerificationFailed) {
 			t.Errorf("%s: err = %v", name, err)
 		}
 	}
 	forgedVersion.UserID = "someone-else"
-	if _, err = next.svc.FinishWebAuthnLogin(
-		ctx,
+	if _, err = next.svc.FinishWebAuthnLoginFor(
+		ctx, "",
 		forgedVersion,
 		nil,
 		DeviceInfo{},

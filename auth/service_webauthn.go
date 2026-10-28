@@ -68,21 +68,6 @@ func (s *Service) takeCeremony(ctx context.Context, id, prefix string) (userID s
 	return userID, state, nil
 }
 
-// FinishWebAuthnRegistration implements Authenticator. With a CeremonyStore
-// the ceremony (state and user) is taken from the store and is single-use.
-//
-// Deprecated: use FinishWebAuthnRegistrationFor, which also checks that the
-// ceremony belongs to the authenticated user. This method trusts the ceremony
-// alone, so with a leaked ceremony ID a registration can be completed into
-// another account's credential list.
-func (s *Service) FinishWebAuthnRegistration(
-	ctx context.Context,
-	ceremony RegistrationCeremony,
-	attestationResponse []byte,
-) error {
-	return s.finishWebAuthnRegistration(ctx, "", false, ceremony, attestationResponse)
-}
-
 // FinishWebAuthnRegistrationFor is FinishWebAuthnRegistration that additionally
 // requires the ceremony to belong to userID, the authenticated user making the
 // request (never a value taken from the request body). A different user, or an
@@ -94,13 +79,12 @@ func (s *Service) FinishWebAuthnRegistrationFor(
 	ceremony RegistrationCeremony,
 	attestationResponse []byte,
 ) error {
-	return s.finishWebAuthnRegistration(ctx, userID, true, ceremony, attestationResponse)
+	return s.finishWebAuthnRegistration(ctx, userID, ceremony, attestationResponse)
 }
 
 func (s *Service) finishWebAuthnRegistration(
 	ctx context.Context,
 	expectedUserID string,
-	bind bool,
 	ceremony RegistrationCeremony,
 	attestationResponse []byte,
 ) error {
@@ -120,7 +104,7 @@ func (s *Service) finishWebAuthnRegistration(
 			return err
 		}
 	}
-	if bind && (expectedUserID == "" || ceremony.UserID != expectedUserID) {
+	if expectedUserID == "" || ceremony.UserID != expectedUserID {
 		return errCeremonyUserMismatch()
 	}
 	if s.cfg.MaxCredentialsPerUser > 0 {
@@ -207,21 +191,6 @@ func (s *Service) BeginWebAuthnLogin(ctx context.Context, email string) ([]byte,
 		ceremony.Signature = s.signCeremony(ceremonyKindLogin, ceremony.UserID, ceremony.State, ceremony.ExpiresAt)
 	}
 	return options, ceremony, nil
-}
-
-// FinishWebAuthnLogin implements Authenticator. The account is re-checked and
-// ErrUserInactive returned when disabled or unverified. With a CeremonyStore
-// the ceremony is taken from the store and is single-use.
-//
-// Deprecated: use FinishWebAuthnLoginFor, which can additionally check that
-// the ceremony belongs to the expected user.
-func (s *Service) FinishWebAuthnLogin(
-	ctx context.Context,
-	ceremony LoginCeremony,
-	assertionResponse []byte,
-	device DeviceInfo,
-) (Result, error) {
-	return s.finishWebAuthnLogin(ctx, "", ceremony, assertionResponse, device)
 }
 
 // FinishWebAuthnLoginFor is FinishWebAuthnLogin that additionally requires the

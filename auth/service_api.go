@@ -211,10 +211,6 @@ type WebAuthnEnroller interface {
 		ctx context.Context,
 		userID, userName, userDisplayName string,
 	) (options []byte, ceremony RegistrationCeremony, err error)
-
-	// FinishWebAuthnRegistration verifies attestationResponse against
-	// ceremony and, on success, persists the new credential.
-	FinishWebAuthnRegistration(ctx context.Context, ceremony RegistrationCeremony, attestationResponse []byte) error
 }
 
 // WebAuthnCredentialManager lists and removes a user's enrolled WebAuthn
@@ -233,16 +229,6 @@ type WebAuthnAuthenticator interface {
 	// email. Returns ErrInvalidCredentials when no account matches, and
 	// ErrCredentialNotFound when the account has no registered credentials.
 	BeginWebAuthnLogin(ctx context.Context, email string) (options []byte, ceremony LoginCeremony, err error)
-
-	// FinishWebAuthnLogin verifies assertionResponse against ceremony and, on
-	// success, issues a TokenPair the same way password login does —
-	// WebAuthn only replaces how the user proves identity.
-	FinishWebAuthnLogin(
-		ctx context.Context,
-		ceremony LoginCeremony,
-		assertionResponse []byte,
-		device DeviceInfo,
-	) (Result, error)
 }
 
 // WebAuthnCeremonies groups WebAuthn enrollment, credential management, and
