@@ -14,6 +14,18 @@ import (
 	"github.com/ralvarezdev/identity/v2/auth/argon2id"
 )
 
+// referenceHash was produced on 2026-10-28 by argon2-cffi 25.1.0, which wraps
+// the reference C implementation (phc-winner-argon2), with
+// PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1, hash_len=32,
+// salt_len=16) and the password "correct horse battery staple". It pins the
+// format an implementation other than x/crypto writes and reads.
+//
+// The reverse direction was checked by hand the same day: argon2-cffi verified
+// this adapter's output ($argon2id$v=19$m=64,t=1,p=1$x69W…$ATPz…), so both ends
+// of the encoding agree.
+const referenceHash = "$argon2id$v=19$m=19456,t=2,p=1$" +
+	"pLNvFOuGjXOPtdagLsLNig$XYphoNM3CTWHQRTHAvJvLKcWC6sFD3xm76K2UNFsRC4"
+
 var (
 	_ auth.PasswordHasher        = (*argon2id.Hasher)(nil)
 	_ auth.PasswordLengthLimiter = (*argon2id.Hasher)(nil)
@@ -66,6 +78,19 @@ func TestHasher_MatchesTheReferenceDerivation(t *testing.T) {
 	hash := "$argon2id$v=19$m=128,t=3,p=2$" + b64.EncodeToString(salt) + "$" + b64.EncodeToString(key)
 	if err := fast(t, nil).Verify("hunter2-hunter2", hash); err != nil {
 		t.Errorf("a standard PHC hash with other parameters: %v", err)
+	}
+}
+
+func TestHasher_VerifiesAHashFromTheReferenceImplementation(t *testing.T) {
+	t.Parallel()
+	if err := fast(t, nil).Verify("correct horse battery staple", referenceHash); err != nil {
+		t.Errorf("a hash from the reference implementation: %v", err)
+	}
+	if err := fast(t, nil).Verify(
+		"correct horse battery stapl",
+		referenceHash,
+	); !errors.Is(err, auth.ErrInvalidCredentials) {
+		t.Errorf("a wrong password: %v, want ErrInvalidCredentials", err)
 	}
 }
 
