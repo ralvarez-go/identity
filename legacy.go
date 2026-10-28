@@ -8,18 +8,6 @@ import (
 	"github.com/ralvarezdev/identity/v2/user"
 )
 
-// legacyBackupCodeCounter is the auth service's report surface: how many stored
-// backup codes are outside the keyring form.
-type legacyBackupCodeCounter interface {
-	CountLegacyBackupCodes(ctx context.Context) (int, error)
-}
-
-// plaintextTOTPSecretCounter is the user service's count of TOTP secrets that
-// are not sealed.
-type plaintextTOTPSecretCounter interface {
-	CountPlaintextTOTPSecrets(ctx context.Context) (int, error)
-}
-
 // LegacyDataReport counts the stored values a newer format supersedes, so the
 // retirement of the readers behind them is decided with data instead of a date.
 type LegacyDataReport struct {
@@ -45,7 +33,7 @@ func (a *Service) LegacyDataReport(ctx context.Context) (LegacyDataReport, error
 	if err != nil {
 		return LegacyDataReport{}, fmt.Errorf("app: legacy data report: %w", err)
 	}
-	totpCounter, ok := a.users.(plaintextTOTPSecretCounter)
+	totpCounter, ok := a.users.(user.PlaintextTOTPSecretCounter)
 	if !ok {
 		return LegacyDataReport{}, fmt.Errorf("app: legacy data report: %w", auth.ErrUnsupported)
 	}
@@ -53,7 +41,7 @@ func (a *Service) LegacyDataReport(ctx context.Context) (LegacyDataReport, error
 	if err != nil {
 		return LegacyDataReport{}, fmt.Errorf("app: legacy data report: totp secrets: %w", err)
 	}
-	codeCounter, ok := a.authn.(legacyBackupCodeCounter)
+	codeCounter, ok := a.authn.(auth.LegacyBackupCodeCounter)
 	if !ok {
 		return LegacyDataReport{}, fmt.Errorf("app: legacy data report: %w", auth.ErrUnsupported)
 	}
