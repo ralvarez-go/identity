@@ -49,9 +49,8 @@ func (s *Service) IssueImpersonation(ctx context.Context, actorID, userID string
 	if identity.Disabled || !identity.Verified {
 		return AccessToken{}, ErrUserInactive
 	}
-	access, err := s.issuer.IssueAccess(ctx, userID, Claims{
-		Subject: userID, UserID: userID, Actor: actorID, AuthTime: time.Now(),
-	})
+	claims := Claims{Subject: userID, UserID: userID, Actor: actorID, AuthTime: time.Now()}
+	access, err := s.issueImpersonationAccess(ctx, userID, claims)
 	if err != nil {
 		return AccessToken{}, fmt.Errorf("auth: issue impersonation: %w", err)
 	}
@@ -60,4 +59,48 @@ func (s *Service) IssueImpersonation(ctx context.Context, actorID, userID string
 	}
 
 	return access, nil
+}
+
+// issueImpersonationAccess mints the impersonation token through the shorter
+// Config.ImpersonationTTL when set, the issuer's access lifetime otherwise.
+func (s *Service) issueImpersonationAccess(
+	ctx context.Context,
+	userID string,
+	claims Claims,
+) (AccessToken, error) {
+	if s.cfg.ImpersonationTTL <= 0 {
+		access, err := s.issuer.IssueAccess(ctx, userID, claims)
+		if err != nil {
+			return AccessToken{}, fmt.Errorf("auth: issue access: %w", err)
+		}
+
+		return access, nil
+	}
+	issuer, ok := s.issuer.(AccessTokenTTLIssuer)
+	if !ok {
+		return AccessToken{}, fmt.Errorf(
+			"%w: Config.ImpersonationTTL needs an issuer implementing IssueAccessFor", ErrUnsupported)
+	}
+
+	access, err := issuer.IssueAccessFor(ctx, userID, claims, s.cfg.ImpersonationTTL)
+	if err != nil {
+		return AccessToken{}, fmt.Errorf("auth: issue access with ttl: %w", err)
+	}
+
+	return access, nil
+}
+
+// checkImpersonationTTL is the startup gate for Config.ImpersonationTTL.
+func (s *Service) checkImpersonationTTL() error {
+	switch {
+	case s.cfg.ImpersonationTTL < 0:
+		return fmt.Errorf("%w: Config.ImpersonationTTL must not be negative", ErrUnsupported)
+	case s.cfg.ImpersonationTTL > 0:
+		if _, ok := s.issuer.(AccessTokenTTLIssuer); !ok {
+			return fmt.Errorf(
+				"%w: Config.ImpersonationTTL needs an issuer implementing IssueAccessFor", ErrUnsupported)
+		}
+	}
+
+	return nil
 }

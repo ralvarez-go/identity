@@ -75,6 +75,9 @@ func (s *Service) Validate() error {
 	if err := s.checkStepUpConfig(); err != nil {
 		errs = append(errs, err)
 	}
+	if err := s.checkImpersonationTTL(); err != nil {
+		errs = append(errs, err)
+	}
 	if len(errs) == 0 {
 		return nil
 	}

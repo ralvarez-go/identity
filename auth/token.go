@@ -1,6 +1,9 @@
 package auth
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // TokenIssuer issues and validates access/refresh credentials.
 // The signing algorithm, format, and internal storage strategy are entirely
@@ -32,4 +35,18 @@ type TokenIssuer interface {
 	// Does NOT check revocation — that is the caller's responsibility via
 	// AccessTokenStore.IsActive.
 	ValidateAccess(ctx context.Context, raw string) (Claims, error)
+}
+
+// AccessTokenTTLIssuer is an optional extension of TokenIssuer: the same signed
+// access token with an explicit lifetime instead of the configured one. The
+// impersonation path uses it when Config.ImpersonationTTL is set, and
+// Service.Validate refuses that setting when the issuer does not offer it.
+// Callers type-assert for it, as for the other optional capabilities; both
+// auth/jwt issuers implement it.
+type AccessTokenTTLIssuer interface {
+	// IssueAccessFor creates a signed access token for subject that expires ttl
+	// from now. A ttl that is not positive, or longer than the issuer's own
+	// access lifetime, falls back to that lifetime, so an impersonation token
+	// never outlives a normal access token.
+	IssueAccessFor(ctx context.Context, subject string, claims Claims, ttl time.Duration) (AccessToken, error)
 }

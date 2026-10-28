@@ -104,6 +104,14 @@ type Config struct {
 	// Zero means unlimited.
 	MaxCredentialsPerUser int
 
+	// ImpersonationTTL shortens the lifetime of an impersonation token below
+	// the access token's. Zero (the default) keeps the issuer's access lifetime;
+	// a positive value needs an issuer that implements AccessTokenTTLIssuer
+	// (both auth/jwt issuers do) or Service.Validate fails with ErrUnsupported.
+	// A value above the issuer's access lifetime is capped to it, so an
+	// impersonation never outlives a normal session. Negative is rejected.
+	ImpersonationTTL time.Duration
+
 	// CeremonyTTL is how long a WebAuthn ceremony lives in a CeremonyStore.
 	// Zero selects DefaultCeremonyTTL. Ignored without a CeremonyStore.
 	CeremonyTTL time.Duration

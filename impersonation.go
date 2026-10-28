@@ -14,14 +14,26 @@ import (
 const MaxImpersonationReasonLen = 500
 
 // Impersonation is an access token that acts as another user. It has no refresh
-// token: it ends when Access expires (the access token lifetime), or sooner with
-// EndImpersonation.
+// token: it ends when Access expires — the access token lifetime, or
+// Config.ImpersonationTTL when set — or sooner with EndImpersonation.
 type Impersonation struct {
 	ExpiresAt time.Time
 	// Access is the signed token. Hand it to the administrator's client like any
 	// access token.
 	Access  string
 	TokenID string
+}
+
+// WithImpersonationTTL shortens the lifetime of an impersonation token below
+// the access token's (Config.ImpersonationTTL). Zero, the default, keeps the
+// issuer's access lifetime. A value above it is capped to the access lifetime
+// by the issuer, so an impersonation never outlives a normal session. Needs an
+// issuer that implements auth.AccessTokenTTLIssuer — both auth/jwt issuers do;
+// New reports auth.ErrUnsupported otherwise.
+func WithImpersonationTTL(ttl time.Duration) Option {
+	return func(cfg *Config) {
+		cfg.Auth.ImpersonationTTL = ttl
+	}
 }
 
 // Impersonate lets an administrator act as another user, for support. actor is

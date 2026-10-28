@@ -25,6 +25,12 @@ const MinSecretLen = 32
 // MinSecretLen bytes.
 var ErrWeakSecret = errors.New("jwt: signing secret shorter than 32 bytes")
 
+// Issuer implements auth.TokenIssuer and auth.AccessTokenTTLIssuer.
+var (
+	_ auth.TokenIssuer          = (*Issuer)(nil)
+	_ auth.AccessTokenTTLIssuer = (*Issuer)(nil)
+)
+
 // jwtClaims is the internal JWT payload.
 type jwtClaims struct {
 	// AuthTime is the standard auth_time claim: when the user authenticated.
@@ -68,7 +74,7 @@ type Config struct {
 	NotBefore bool
 }
 
-// Issuer implements auth.TokenIssuer.
+// Issuer implements auth.TokenIssuer and auth.AccessTokenTTLIssuer.
 type Issuer struct {
 	issuer     string
 	audience   []string
@@ -114,7 +120,26 @@ func NewChecked(cfg Config) (*Issuer, error) {
 // IssueAccess signs a new HS256 JWT. The returned AccessToken.Raw is the
 // signed string; AccessToken.Hash is its SHA-256 hex digest for storage.
 func (i *Issuer) IssueAccess(_ context.Context, subject string, claims auth.Claims) (auth.AccessToken, error) {
-	id, now, exp := i.generateTokenMetadata()
+	return i.issueAccess(subject, claims, i.accessTTL)
+}
+
+// IssueAccessFor implements auth.AccessTokenTTLIssuer.
+func (i *Issuer) IssueAccessFor(
+	_ context.Context,
+	subject string,
+	claims auth.Claims,
+	ttl time.Duration,
+) (auth.AccessToken, error) {
+	return i.issueAccess(subject, claims, cappedTTL(ttl, i.accessTTL))
+}
+
+// issueAccess signs one HS256 JWT that expires ttl from now.
+func (i *Issuer) issueAccess(
+	subject string,
+	claims auth.Claims,
+	ttl time.Duration,
+) (auth.AccessToken, error) {
+	id, now, exp := i.generateTokenMetadata(ttl)
 
 	// Build and sign JWT claims.
 	jc := i.buildAccessClaims(id.String(), subject, claims.UserID, claims.Actor, claims.AuthTime, now, exp)
@@ -130,6 +155,16 @@ func (i *Issuer) IssueAccess(_ context.Context, subject string, claims auth.Clai
 		Hash:      tokenhash.Sum(raw),
 		ExpiresAt: exp,
 	}, nil
+}
+
+// cappedTTL is ttl when it is positive and within accessTTL, accessTTL
+// otherwise: an impersonation token never outlives a normal access token.
+func cappedTTL(ttl, accessTTL time.Duration) time.Duration {
+	if ttl <= 0 || ttl > accessTTL {
+		return accessTTL
+	}
+
+	return ttl
 }
 
 // actorFor builds the "act" claim for actor, nil when there is none.
@@ -151,10 +186,10 @@ func actorOf(jc *jwtClaims) string {
 }
 
 // generateTokenMetadata creates the UUID and expiration time for a new token.
-func (i *Issuer) generateTokenMetadata() (id uuid.UUID, now, exp time.Time) {
+func (i *Issuer) generateTokenMetadata(ttl time.Duration) (id uuid.UUID, now, exp time.Time) {
 	id = uuid.NewV7()
 	now = time.Now()
-	exp = now.Add(i.accessTTL)
+	exp = now.Add(ttl)
 	return
 }
 

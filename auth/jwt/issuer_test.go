@@ -217,3 +217,30 @@ func TestActor_IsTheActClaimAndRoundTrips(t *testing.T) {
 		t.Errorf("Actor = %q on an ordinary token", got.Actor)
 	}
 }
+
+func TestIssueAccessFor_ShortensAndCapsTheTTL(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	i := newIssuer(t, nil) // AccessTTL one minute
+
+	short := 10 * time.Second
+	tok, err := i.IssueAccessFor(ctx, "sub", auth.Claims{UserID: "u1"}, short)
+	if err != nil {
+		t.Fatalf("IssueAccessFor: %v", err)
+	}
+	if d := time.Until(tok.ExpiresAt); d > short || d < short/2 {
+		t.Errorf("ExpiresAt in %v, want about %v", d, short)
+	}
+
+	// A TTL above the issuer's access lifetime is capped to it.
+	tok, err = i.IssueAccessFor(ctx, "sub", auth.Claims{UserID: "u1"}, time.Hour)
+	if err != nil {
+		t.Fatalf("IssueAccessFor with a long TTL: %v", err)
+	}
+	if d := time.Until(tok.ExpiresAt); d > time.Minute || d < time.Minute-time.Second {
+		t.Errorf("ExpiresAt in %v, want the access lifetime (one minute)", d)
+	}
+	if claims, err := i.ValidateAccess(ctx, tok.Raw); err != nil || claims.UserID != "u1" {
+		t.Errorf("the short token must validate: %+v, %v", claims, err)
+	}
+}

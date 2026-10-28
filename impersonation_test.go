@@ -246,3 +246,31 @@ func TestImpersonate_Hooks(t *testing.T) {
 		t.Errorf("ended = %+v", ended)
 	}
 }
+
+func TestImpersonate_HonorsTheConfiguredTTL(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	k := newImpersonationKit(t, identity.WithImpersonationTTL(time.Minute))
+
+	before := time.Now()
+	imp, err := k.Impersonate(ctx, k.agentClaims, k.userID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := imp.ExpiresAt.Sub(before); d > time.Minute+time.Second || d < 50*time.Second {
+		t.Errorf("the impersonation expires in %v, want about a minute", d)
+	}
+	if _, err = k.ValidateAccessToken(ctx, imp.Access); err != nil {
+		t.Fatalf("the token must validate while it is current: %v", err)
+	}
+
+	// A value above the access lifetime is capped to it, never extended.
+	capped := newImpersonationKit(t, identity.WithImpersonationTTL(24*time.Hour))
+	imp, err = capped.Impersonate(ctx, capped.agentClaims, capped.userID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Until(imp.ExpiresAt); d > 16*time.Minute {
+		t.Errorf("the impersonation expires in %v, want at most the access lifetime", d)
+	}
+}

@@ -22,8 +22,11 @@ const ServiceSubjectPrefix = "sa:"
 // ErrNoSigningKey is returned when a KeyedConfig has no usable Active key.
 var ErrNoSigningKey = errors.New("jwt: an active signing key is required")
 
-// KeyedIssuer implements auth.TokenIssuer.
-var _ auth.TokenIssuer = (*KeyedIssuer)(nil)
+// KeyedIssuer implements auth.TokenIssuer and auth.AccessTokenTTLIssuer.
+var (
+	_ auth.TokenIssuer          = (*KeyedIssuer)(nil)
+	_ auth.AccessTokenTTLIssuer = (*KeyedIssuer)(nil)
+)
 
 // KeyedConfig configures a KeyedIssuer.
 type KeyedConfig struct {
@@ -121,7 +124,18 @@ func (i *KeyedIssuer) JWKS() JWKS {
 
 // IssueAccess signs a new EdDSA JWT whose header carries the active key's id.
 func (i *KeyedIssuer) IssueAccess(ctx context.Context, subject string, claims auth.Claims) (auth.AccessToken, error) {
-	return i.sign(subject, claims.UserID, claims.Actor, claims.AuthTime, i.audienceFor(ctx))
+	return i.sign(subject, claims.UserID, claims.Actor, claims.AuthTime, i.audienceFor(ctx), i.accessTTL)
+}
+
+// IssueAccessFor implements auth.AccessTokenTTLIssuer.
+func (i *KeyedIssuer) IssueAccessFor(
+	ctx context.Context,
+	subject string,
+	claims auth.Claims,
+	ttl time.Duration,
+) (auth.AccessToken, error) {
+	return i.sign(subject, claims.UserID, claims.Actor, claims.AuthTime, i.audienceFor(ctx),
+		cappedTTL(ttl, i.accessTTL))
 }
 
 // IssueServiceAccess signs an access token for a non-human caller: the subject
@@ -132,7 +146,7 @@ func (i *KeyedIssuer) IssueServiceAccess(
 	clientID string,
 	audience []string,
 ) (auth.AccessToken, error) {
-	return i.sign(ServiceSubjectPrefix+clientID, "", "", time.Time{}, audience)
+	return i.sign(ServiceSubjectPrefix+clientID, "", "", time.Time{}, audience, i.accessTTL)
 }
 
 // sign mints one EdDSA access token carrying the active key's id.
@@ -140,10 +154,11 @@ func (i *KeyedIssuer) sign(
 	subject, userID, actor string,
 	authTime time.Time,
 	audience []string,
+	ttl time.Duration,
 ) (auth.AccessToken, error) {
 	id := uuid.NewV7()
 	now := time.Now()
-	exp := now.Add(i.accessTTL)
+	exp := now.Add(ttl)
 
 	jc := jwtClaims{
 		ID:        id.String(),

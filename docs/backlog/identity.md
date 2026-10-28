@@ -6,7 +6,7 @@ Phase letters (A to E) refer to the plan.
 
 ## Doing
 
-D1, A2, A4, A5, C8 (keys), C4, A3a, C3, B1, B2, B3 and most of C closed on 2026-10-27 and 2026-10-28: password policy, Argon2id, suspension details, impersonation, email-change hardening, the refresh grace window, the `govulncheck` and `goleak` gate, usernameless passkey sign-in, and the `identitygin` routes and hardening (see [done/2026-10.md](done/2026-10.md)). On 2026-10-28 the module migration contract (ADR 0001), the `identitygin` passkey management routes and the passkey login hooks, the lockout key split by address and client IP, the step-up challenge that caps guessing per address, the suspension sweep, filter and hook, and the configurability leftovers also closed. Nothing from those days is released or pushed.
+D1, A2, A4, A5, C8 (keys), C4, A3a, C3, B1, B2, B3 and most of C closed on 2026-10-27 and 2026-10-28: password policy, Argon2id, suspension details, impersonation, email-change hardening, the refresh grace window, the `govulncheck` and `goleak` gate, usernameless passkey sign-in, and the `identitygin` routes and hardening (see [done/2026-10.md](done/2026-10.md)). On 2026-10-28 the module migration contract (ADR 0001), the `identitygin` passkey management routes and the passkey login hooks, the lockout key split by address and client IP, the step-up challenge that caps guessing per address, the suspension sweep, filter and hook, the configurability leftovers, and the impersonation token lifetime also closed. Nothing from those days is released or pushed.
 
 ## Next
 
@@ -66,8 +66,9 @@ Phase C follow-ups (from the 2026-10-27 batch).
 - [ ] Adopt the new features in the consumers once released (finance-platform, ralvagym, repuestos-edge-insiders, identity-service, notifier-service, the two `-bus` modules): `TrustProxies` and `CheckTrustedProxies` at startup, a trustworthy client IP in `DeviceInfo` (it is half of the login lockout key), `Insecure` in place of `Secure`, `RejectImpersonation` on the password, TOTP and passkey routes, `RequestEmailChangeFresh`, `RefreshReuseGrace` (a few seconds) with the client retrying on `ErrTokenRotated`, `WithPasswordPolicy` with `hibp` and `denylist`, `SuspendAccountFor`, and a move from bcrypt to `argon2id` (size `MaxConcurrent` x `MemoryKiB` for each process; do not go back to bcrypt once users hold passwords over 72 bytes)  #identity  P2
   change: [Argon2id hasher](../changes/2026-10-27-argon2id-hasher.md)
   change: [impersonation](../changes/2026-10-27-impersonation.md)
-- [ ] Impersonation leftovers: a lifetime shorter than the access token's for the impersonation token, and refusing a target by policy (opted out, a customer tier) through a ready-made option instead of a `Before` hook  #identity  P3
+- [ ] Impersonation policy leftovers: refusing a target by policy (opted out, a customer tier) through a ready-made option instead of a `Before` hook, with the target already loaded and `auth.ErrImpersonationDenied` for a veto  #identity  P3
   change: [impersonation](../changes/2026-10-27-impersonation.md)
+  change: [impersonation TTL](../changes/2026-10-28-impersonation-ttl.md)
 - [ ] Password policy leftovers: refuse a password that contains the user's email or name, check an already-set password against the breach list at login (and ask for a change), and run the `hibp` adapter once against the real API by hand (the tests use a local server)  #identity  P3
   change: [password policy](../changes/2026-10-27-password-policy.md)
 - [ ] Argon2id leftovers: check the PHC strings against the reference `argon2` CLI (the tests build them with the same library), a report of how many users still hold a bcrypt hash, and decide whether v3 makes Argon2id the default hasher  #identity  P3
