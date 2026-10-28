@@ -6,7 +6,7 @@ Phase letters (A to E) refer to the plan.
 
 ## Doing
 
-D1, A2, A4, A5, C8 (keys), C4, A3a, C3, B1, B2, B3 and most of C (password policy, Argon2id, suspension details, impersonation, email-change hardening, the refresh grace window) closed on 2026-10-27, together with the `identitygin` routes and hardening (see [done/2026-10.md](done/2026-10.md)). Nothing from that day is released or pushed.
+D1, A2, A4, A5, C8 (keys), C4, A3a, C3, B1, B2, B3 and most of C closed on 2026-10-27 and 2026-10-28: password policy, Argon2id, suspension details, impersonation, email-change hardening, the refresh grace window, the `govulncheck` and `goleak` gate, usernameless passkey sign-in, and the `identitygin` routes and hardening (see [done/2026-10.md](done/2026-10.md)). Nothing from those days is released or pushed.
 
 ## Next
 
