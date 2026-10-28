@@ -648,6 +648,7 @@ All off by default, so zero-value config behaves as before.
   stays valid until expiry plus `Leeway`, and `ValidateAccess` does not check
   the user's status.
 - `Register` and `Login` reveal whether an account exists, by design.
+- The password lockout is keyed by address **and client IP**: a distributed attacker, or one holding a large IPv6 prefix, gets one failure budget per address, so the account itself has no cross-address cap (2FA and the password policy are the remaining defences). With a spoofable client IP (no trusted proxies configured) the key is bypassable, and an empty `DeviceInfo.IP` falls back to the account-wide key, which anyone who knows the address can spend to lock the owner out.
 - An email-change token confirms whichever address is pending at confirmation
   time, not the one it was mailed for.
 - `New` nil-checks interfaces only; a typed nil pointer passes.
