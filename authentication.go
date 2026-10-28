@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/ralvarezdev/identity/v2/auth"
@@ -58,8 +59,7 @@ func (a *Service) login(
 	if err != nil {
 		return auth.Result{}, fmt.Errorf("app: login: %w", err)
 	}
-	a.rehashPassword(ctx, emailAddr, password)
-	a.schedulePasswordRecheck(ctx, emailAddr, password)
+	a.maintainPassword(ctx, emailAddr, password)
 	if !result.NeedsTwoFA {
 		a.fireAfterLogin(ctx, result, emailAddr, device, false)
 	}
@@ -90,14 +90,33 @@ func (a *Service) authenticate(
 	return result, nil
 }
 
+// maintainPassword runs the two best-effort password tasks a successful
+// credential check enables with one load of the account: rehashing a stale hash
+// and queueing the breach re-check when it is due. Both are silent — the login
+// already succeeded — and an account deleted between the check and here is not
+// an error.
+func (a *Service) maintainPassword(ctx context.Context, emailAddr, password string) {
+	recheck := a.cfg.passwordRecheck != nil && a.recheck != nil
+	u, err := a.users.GetByEmail(ctx, emailAddr)
+	if err != nil {
+		if recheck {
+			a.logger().WarnContext(ctx, "identity: password re-check: load user", slog.Any("error", err))
+		}
+		return
+	}
+	a.rehashPassword(ctx, u, password)
+	if recheck {
+		a.schedulePasswordRecheck(ctx, u, password)
+	}
+}
+
 // rehashPassword re-hashes password and stores it when the user's current
 // hash is stale per the hasher's NeedsRehash. The password has just been
 // verified, so this is the only moment the plain text is available. Every
 // failure is swallowed: the login already succeeded and the upgrade is retried
 // on the next one.
-func (a *Service) rehashPassword(ctx context.Context, emailAddr, password string) {
-	u, err := a.users.GetByEmail(ctx, emailAddr)
-	if err != nil || !a.authn.NeedsRehash(u.PasswordHash) {
+func (a *Service) rehashPassword(ctx context.Context, u user.User, password string) {
+	if !a.authn.NeedsRehash(u.PasswordHash) {
 		return
 	}
 	// The hash may have changed since Authenticate verified password (a

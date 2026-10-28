@@ -892,7 +892,11 @@ func TestLogin_RehashIsCompareAndSwap(t *testing.T) {
 	row := k.store.rows[u.ID]
 	row.PasswordHash = "h:changed"
 	k.store.rows[u.ID] = row
-	k.app.rehashPassword(context.Background(), "l@example.com", "password1")
+	loaded, err := k.app.users.GetByEmail(context.Background(), "l@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	k.app.rehashPassword(context.Background(), loaded, "password1")
 	if got := k.store.rows[u.ID].PasswordHash; got != "h:changed" {
 		t.Errorf("hash = %q, want the concurrent change kept", got)
 	}

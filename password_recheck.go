@@ -85,16 +85,8 @@ func (c *PasswordRecheckConfig) setDefaults() {
 
 // schedulePasswordRecheck queues a background check of plain when the account's
 // stored password is due one. It never blocks the sign-in and never fails it.
-func (a *Service) schedulePasswordRecheck(
-	ctx context.Context,
-	emailAddr, plain string,
-) {
+func (a *Service) schedulePasswordRecheck(ctx context.Context, u user.User, plain string) {
 	if a.cfg.passwordRecheck == nil || a.recheck == nil {
-		return
-	}
-	u, err := a.users.GetByEmail(ctx, emailAddr)
-	if err != nil {
-		a.logger().WarnContext(ctx, "identity: password re-check: load user", slog.Any("error", err))
 		return
 	}
 	if !a.passwordRecheckDue(u, time.Now()) {
