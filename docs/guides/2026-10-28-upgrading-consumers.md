@@ -1,0 +1,88 @@
+---
+status: active
+project: identity
+date: 2026-10-28
+related: [plans/2026-10-27-publish-the-ecosystem.md, changes/2026-10-27-options-constructor.md, changes/2026-10-28-remove-deprecated-apis.md, changes/2026-10-28-trusted-devices.md]
+---
+
+# Upgrading the consumers to identity v3
+
+## Nothing since v2.15.0 is published
+
+The last tags are **identity v2.15.0** and **identitygin v0.6.0**. Everything in
+`done/2026-10.md` after them is unreleased, unpushed and untagged, including the
+path change to `go.ralvarez.dev/identity/v3`. This guide lists what a consumer
+can adopt and what it must change when it moves.
+
+## Required changes (breaking)
+
+| Change | What to do |
+|---|---|
+| `identity.New` takes `Deps` and options | replace the positional constructor; `NewFromDeps` is **removed** |
+| `migrate.Status` returns segments; `Up` takes slices | read `[]migrate.SegmentStatus`; pass optional slices to `Up` |
+| Migrations **028** (`suspended_*`) and **029** (`trusted_devices`) | run `migrate up` (or `cmd/identity migrate up`) |
+| Login lockout is keyed by address **and IP** | `CheckAttempts`/`RecordFailure`/`ResetAttempts` take the IP; `DeviceInfo.IP` must come from a trusted source |
+| Email change requires a fresh session and mails twice | call `RequestEmailChangeFresh`; the old address gets the first notice |
+| Password-taking `DeleteAccount` and `DisableTOTP` are **removed** | use `DeleteAccountFresh`/`DisableTOTPFresh` with the validated claims; map `auth.ErrStaleSession` |
+| `jwt.New` **removed** | use `jwt.NewChecked` |
+| `KeyedConfig.LegacySecret`/HS256 **removed** | move to EdDSA; HS256 tokens no longer verify |
+| `FinishWebAuthnRegistration`/`Login` **removed** | use the `…For` variants (they check the ceremony's user) |
+| `identity.RoleMemberCounter` **removed** | a custom store implements `user.RoleMemberCounter` |
+| `identitygin` cookies are `Secure` by default | pass `Insecure: !cookieSecure` in development; keep `TrustProxies` + `CheckTrustedProxies` |
+| `identitygin` string context keys **removed** | handlers use `Claims`/`AuthMethod`; tests seed with `SetClaimsForTest` |
+| A new password may not contain the account's email or name | expect `auth.ErrPasswordDenied` (422); neutralise fixtures that did |
+| `identitytest.WithoutAccounts` uses `DisableAccounts` | only affects consumer tests |
+| `WithAfterLogin` now fires for passkey sign-ins | no action, but a hook that assumed otherwise changes |
+
+## New features a consumer can adopt (opt-in)
+
+- **Accounts, OAuth and email sign-in, passkey sign-up/sign-in** (sessions,
+  linking, last-method guard, magic link and email code), with the `identitygin`
+  routes: `OAuthRoutes`, `EmailSignInRoutes`, `AccountRoutes`, `PasskeyRoutes`,
+  `PasskeyLoginRoutes`, `ImpersonationRoutes`, `EmailChangeRoutes`.
+- **Step-up challenge** (`WithStepUp`, `LoginWithChallenge`, 428): caps guessing
+  per address across IPs.
+- **Suspension**: `SuspendAccountFor`, `ReactivateExpired` (schedule it),
+  `ListUsersFiltered`, `WithAfterSuspend`.
+- **Impersonation**: `Impersonate`/`EndImpersonation`, `WithImpersonationTTL`,
+  `WithImpersonationPolicy`, `identitygin.RejectImpersonation`.
+- **Password policy**: `WithPasswordPolicy` with `hibp` and `denylist`; the new
+  identity check; Argon2id as the recommended hasher (`argon2id.New`), with
+  bcrypt still verifying and rehashing.
+- **Settings**: `BackupCodeCount`, `MaxUserPageSize`, `MaxUserSearchResults`,
+  `authvalkey.NewPermCacheWithVersionTTL`.
+- **Key rotation**: `BackupCodePeppers`/`BackupCodePepperVersion`.
+- **Operations**: `PasswordHashReport` (migration off bcrypt), `cmd/identity`
+  (`migrate`, `keys generate`), `Observer` + the `identityotel` module.
+- **Trusted devices** (partial): `TrustDevice`/`TrustedDeviceLogin`,
+  `RevokeTrustedDevices` and the `identitygin` `__Host-trusted_device` cookie
+  helpers. The list/revoke routes and the end-to-end TOTP test are pending.
+
+## Per consumer
+
+- **finance-platform** and **finance-platform-bus**: `DisableTOTP` →
+  `DisableTOTPFresh`; tests that seed `ContextClaimsKey` → `SetClaimsForTest`.
+- **ralvagym** and **ralvagym-bus**: the same `DisableTOTP` change.
+- **repuestos-edge-insiders**: the same `DisableTOTP` change.
+- **identity-service**: `NewFromDeps` → `New`; `RequestEmailChange`,
+  `DeleteAccount`, `DisableTOTP` → `…Fresh`; its tenancy calls stay. It is also
+  the place to fill `actor` for `identityclient` (the owner's work).
+- **notifier-service**: none of the removed symbols; only the path/import
+  migration.
+- **uns-platform**: `jwt.New` → `NewChecked`.
+- **identity client**: the owner's implementation; not touched.
+
+## Order
+
+1. Migrate the module path (script from outside the repo) and run migrations 028
+   and 029.
+2. Apply the required changes per repo, starting with `New` and the `…Fresh`
+   methods; compile with `GOWORK=off`.
+3. Add `TrustProxies`/`CheckTrustedProxies` and a trustworthy `DeviceInfo.IP`
+   before relying on the lockout.
+4. Adopt the opt-in features one by one; each has its change record under
+   `docs/changes/`.
+
+The consumer queues already carry these items: finance (`finance.md`), ralvagym
+(`ralvagym.md`), identity-service (`platform.md`, which covers notifier and the
+`-bus` modules) and repuestos (uncommitted there).
