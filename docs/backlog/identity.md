@@ -53,9 +53,7 @@ Phase C, hardening.
 
 - [ ] Add trusted-device 2FA (none exists, a grep finds nothing; read the 2FA flow first) ("remember this device" for a bounded time)  #identity  P3
   plan: [adoption plan, C6](../plans/2026-10-26-better-auth-adoption.md)
-- [ ] Emit spans and metrics for login, refresh, lockout and token reuse through hooks and events  #identity  P3
-  plan: [adoption plan, C9](../plans/2026-10-26-better-auth-adoption.md)
-- [ ] Add an `Observer` port in `identity` (narrow methods such as login outcome and duration, lockout, token refresh and reuse, 2FA outcome, hash duration) and an `identityotel` adapter on the OpenTelemetry API only, so the library imports no exporter or Prometheus client; extends the C9 item, builds on the hooks and events item  #identity  P3
+- [ ] Add an `Observer` port in `identity` (narrow methods such as login outcome and duration, lockout, token refresh and reuse, 2FA outcome, hash duration) and an `identityotel` adapter on the OpenTelemetry API only, so the library imports no exporter or Prometheus client. The existing hooks/events are the seam to emit from, and the port also serves a deployment without OTel; design the metric and span names before code  #identity  P3
   plan: [adoption plan, C9](../plans/2026-10-26-better-auth-adoption.md)
 
 Phase C follow-ups (from the 2026-10-27 batch).
