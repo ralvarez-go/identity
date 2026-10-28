@@ -48,11 +48,10 @@ to [Semantic Versioning](https://semver.org/).
 - **Breaking:** `identity.New` now takes `identity.Deps` and `identity.Option` values (`New(deps, opts...)`) and returns `(*Service, error)` instead of eighteen positional arguments that panicked on a nil port. `identity.With(fn)` adjusts the configuration before the service is wired; options are the registration seam the hooks work builds on.
 - Developer tooling: `task vuln` (`govulncheck`) is part of `task check`, a `goleak` `TestMain` guards the root package, `mise.toml` pins Go 1.27.3 (12 standard-library advisories in 1.27.1) and betteralign 0.15.4 (0.15.1 cannot read Go 1.27.3 export data), and `golang.org/x/net` is 0.62.0. `go.mod` still says Go 1.27.1.
 
-### Deprecated
+### Removed
 
-- `identity.NewFromDeps(deps)` in favor of `identity.New(deps)`, which takes the same value and also accepts options.
-- `identity.Service.RequestEmailChange` in favor of `RequestEmailChangeFresh`, which requires a fresh session and also mails a notice to the current address.
-- `identity.Service.DisableTOTP` and `identity.Service.DeleteAccount` in favor of `DisableTOTPFresh` and `DeleteAccountFresh`, which authorize with a fresh session instead of re-asking the password.
+- **Breaking:** the deprecated forms, in favor of their replacements: `identity.NewFromDeps` (`New`), `Service.RequestEmailChange` (`RequestEmailChangeFresh`), `Service.DisableTOTP` and `Service.DeleteAccount` (`DisableTOTPFresh`, `DeleteAccountFresh`, which authorize with the access token's `auth_time`), `authjwt.New` (`NewChecked`), `KeyedConfig.LegacySecret` and the HS256 verification path (an asymmetric issuer and the verifier reject HS256), and `Service.FinishWebAuthnRegistration`/`FinishWebAuthnLogin` on `auth.Service` and `identity.Service` (the `For` variants, which check that the ceremony belongs to the user).
+- `auth.TOTPBackupCodeLength` and `scope.WithApplicationName`, which had no caller.
 
 ## [2.15.0] - 2026-10-23
 
