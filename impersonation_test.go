@@ -3,6 +3,7 @@ package identity_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -272,5 +273,57 @@ func TestImpersonate_HonorsTheConfiguredTTL(t *testing.T) {
 	}
 	if d := time.Until(imp.ExpiresAt); d > 16*time.Minute {
 		t.Errorf("the impersonation expires in %v, want at most the access lifetime", d)
+	}
+}
+
+func TestImpersonate_PolicyCanRefuseATarget(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	var refused string
+	var infra bool
+	var events []identity.ImpersonateEvent
+	k := newImpersonationKit(t,
+		identity.WithImpersonationPolicy(func(_ context.Context, in identity.ImpersonationTarget) error {
+			switch {
+			case infra:
+				return errors.New("policy backend down")
+			case in.Target.ID == refused:
+				return fmt.Errorf("%w: opted out", auth.ErrImpersonationDenied)
+			default:
+				return nil
+			}
+		}),
+		identity.WithAfterImpersonate(func(_ context.Context, ev identity.ImpersonateEvent) {
+			events = append(events, ev)
+		}),
+	)
+	refused = k.userID
+
+	// A veto is a denial: no token and no audit event.
+	if _, err := k.Impersonate(ctx, k.agentClaims, k.userID, ""); !errors.Is(err, auth.ErrImpersonationDenied) {
+		t.Fatalf("vetoed target = %v, want ErrImpersonationDenied", err)
+	}
+	if len(events) != 0 {
+		t.Fatalf("audit event for a vetoed target: %+v", events)
+	}
+
+	// Another target that the policy allows goes through.
+	other := k.CreateUser(t, "other@example.com")
+	if _, err := k.Impersonate(ctx, k.agentClaims, other.ID, ""); err != nil {
+		t.Fatalf("allowed target: %v", err)
+	}
+	if len(events) != 1 || events[0].TargetID != other.ID {
+		t.Fatalf("events = %+v, want one for the allowed target", events)
+	}
+
+	// A failure of the policy's own backend is not a denial: it must not become
+	// a 403 or a token.
+	infra = true
+	if _, err := k.Impersonate(ctx, k.agentClaims, other.ID, ""); err == nil ||
+		errors.Is(err, auth.ErrImpersonationDenied) {
+		t.Errorf("infrastructure error = %v, want a non-denial error", err)
+	}
+	if len(events) != 1 {
+		t.Errorf("an audit event fired for a failed policy: %+v", events)
 	}
 }

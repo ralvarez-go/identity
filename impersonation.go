@@ -24,6 +24,35 @@ type Impersonation struct {
 	TokenID string
 }
 
+// ImpersonationTarget is what WithImpersonationPolicy sees: the target account
+// already loaded and validated (it exists, is active and is not an
+// administrator), so a policy adds no query of its own.
+type ImpersonationTarget struct {
+	ActorID  string
+	TargetID string
+	Reason   string
+	// Target is the account the administrator wants to act as.
+	Target user.User
+}
+
+// ImpersonationPolicy is the last check before an impersonation token is
+// minted, after the built-in rules and before the Before hooks. Return an error
+// wrapping auth.ErrImpersonationDenied to refuse the target (the caller maps it
+// to 403); any other error is an infrastructure failure and maps to 500.
+type ImpersonationPolicy func(ctx context.Context, target ImpersonationTarget) error
+
+// WithImpersonationPolicy registers the target policy: an opt-out, a customer
+// tier, a support contract. It runs after the built-in checks (not oneself, an
+// active target, not an administrator) and before WithBeforeImpersonate, with
+// the account already loaded. A nil policy is ignored.
+func WithImpersonationPolicy(fn ImpersonationPolicy) Option {
+	return func(cfg *Config) {
+		if fn != nil {
+			cfg.impersonationPolicy = fn
+		}
+	}
+}
+
 // WithImpersonationTTL shortens the lifetime of an impersonation token below
 // the access token's (Config.ImpersonationTTL). Zero, the default, keeps the
 // issuer's access lifetime. A value above it is capped to the access lifetime
@@ -111,6 +140,12 @@ func (a *Service) checkImpersonationTarget(ctx context.Context, actorID, targetI
 	}
 	if admin {
 		return fmt.Errorf("%w: the target is an administrator", auth.ErrImpersonationDenied)
+	}
+	if a.cfg.impersonationPolicy != nil {
+		in := ImpersonationTarget{Target: target, ActorID: actorID, TargetID: targetID, Reason: reason}
+		if err := a.cfg.impersonationPolicy(ctx, in); err != nil {
+			return fmt.Errorf("policy: %w", err)
+		}
 	}
 
 	return nil

@@ -44,6 +44,9 @@ type Config struct {
 	AdminRole auth.RoleCode
 	// hooks are the before/after hooks the With... options registered.
 	hooks hooks
+	// impersonationPolicy is the target policy WithImpersonationPolicy
+	// registered; nil when no policy was set.
+	impersonationPolicy ImpersonationPolicy
 	// oauth is the sign-in through external providers WithOAuth enabled.
 	oauth *OAuthConfig
 	// emailSignIn is what WithEmailSignIn enabled.
