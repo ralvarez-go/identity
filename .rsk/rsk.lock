@@ -44,18 +44,24 @@ version = 1
 
 [[skills]]
   name = "secrets-architect"
-  version = "1.1.0"
+  version = "1.1.1"
   source = "registry"
-  path = "/home/ralvarezdev/.config/rsk/cache/registry/secrets-architect/1.1.0"
+  path = "/home/ralvarezdev/.config/rsk/cache/registry/secrets-architect/1.1.1"
 
 [[skills]]
   name = "ci-cd-architect"
-  version = "1.1.0"
+  version = "1.2.0"
   source = "registry"
-  path = "/home/ralvarezdev/.config/rsk/cache/registry/ci-cd-architect/1.1.0"
+  path = "/home/ralvarezdev/.config/rsk/cache/registry/ci-cd-architect/1.2.0"
 
 [[skills]]
   name = "docs-architect"
   version = "1.0.0"
   source = "registry"
   path = "/home/ralvarezdev/.config/rsk/cache/registry/docs-architect/1.0.0"
+
+[[skills]]
+  name = "observability-architect"
+  version = "1.0.0"
+  source = "registry"
+  path = "/home/ralvarezdev/.config/rsk/cache/registry/observability-architect/1.0.0"
