@@ -15,6 +15,15 @@ import (
 
 const secretKeyBytes = 32
 
+const (
+	keyJWT       keyKind = "jwt"
+	keySecretBox keyKind = "secretbox"
+	keyPepper    keyKind = "pepper"
+)
+
+// keyKind is the kind of key `keys generate` prints.
+type keyKind string
+
 func newKeysCommand() *cobra.Command {
 	cmd := &cobra.Command{Use: "keys", Short: "Generate deployment keys"}
 	cmd.AddCommand(&cobra.Command{
@@ -22,11 +31,11 @@ func newKeysCommand() *cobra.Command {
 		Short: "Print a key to stdout (never to a file)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			switch args[0] {
-			case "jwt":
+			switch kind := keyKind(args[0]); kind {
+			case keyJWT:
 				return generateJWT(cmd)
-			case "secretbox", "pepper":
-				return generateSecret(cmd, args[0])
+			case keySecretBox, keyPepper:
+				return generateSecret(cmd, kind)
 			default:
 				return fmt.Errorf("unknown key kind %q (want jwt, secretbox or pepper)", args[0])
 			}
@@ -58,12 +67,17 @@ func generateJWT(cmd *cobra.Command) error {
 
 // generateSecret prints 32 random bytes in base64, for SecretBox or the
 // backup-code pepper.
-func generateSecret(cmd *cobra.Command, kind string) error {
+func generateSecret(cmd *cobra.Command, kind keyKind) error {
 	buf := make([]byte, secretKeyBytes)
 	if _, err := rand.Read(buf); err != nil {
 		return fmt.Errorf("read random bytes: %w", err)
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "%s_BASE64=%s\n", strings.ToUpper(kind), base64.StdEncoding.EncodeToString(buf))
+	fmt.Fprintf(
+		cmd.OutOrStdout(),
+		"%s_BASE64=%s\n",
+		strings.ToUpper(string(kind)),
+		base64.StdEncoding.EncodeToString(buf),
+	)
 
 	return nil
 }

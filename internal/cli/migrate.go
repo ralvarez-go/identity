@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"strings"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
@@ -76,7 +75,7 @@ func newMigrateDown(opts *options) *cobra.Command {
 		Use:   "down",
 		Short: "Roll back the last core migration (slices are forward-only)",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if strings.TrimSpace(strings.Join(opts.slices, "")) != "" {
+			if len(opts.slices) > 0 {
 				return errors.New("slices are forward-only: roll one back with goose against its own table")
 			}
 			db, err := opts.openDB(cmd.Context())
