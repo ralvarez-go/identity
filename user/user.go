@@ -8,7 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 const (
@@ -185,10 +188,23 @@ func (s Status) canTransitionTo(next Status) bool {
 
 // NewEmail returns an Email, or ErrInvalidEmail if raw fails format validation.
 func NewEmail(raw string) (Email, error) {
-	if !emailRE.MatchString(raw) {
+	normalized := normalizeEmail(raw)
+	if !emailRE.MatchString(normalized) {
 		return Email{}, fmt.Errorf("%w: %q", ErrInvalidEmail, raw)
 	}
-	return Email{value: raw}, nil
+	return Email{value: normalized}, nil
+}
+
+// normalizeEmail is the single form identity stores: surrounding whitespace
+// dropped, Unicode composed (NFC) and lower-cased, so two spellings of one
+// address do not become two accounts and a token or a response carries the same
+// string. The format check still accepts ASCII only, so NFC changes nothing
+// today and is there for the day that widens. Provider-specific rewriting —
+// Gmail's dots and +tags — is deliberately not done: it would merge addresses
+// the provider keeps distinct for some domains, and nothing stops a user from
+// claiming another's mail.
+func normalizeEmail(raw string) string {
+	return strings.ToLower(norm.NFC.String(strings.TrimSpace(raw)))
 }
 
 func (e Email) String() string {

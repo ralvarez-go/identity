@@ -448,3 +448,27 @@ func TestSuspension_ExpiredAndUser(t *testing.T) {
 		t.Errorf("pending: %v, want ErrInvalidTransition", err)
 	}
 }
+
+func TestNewEmail_NormalizesTheStoredForm(t *testing.T) {
+	t.Parallel()
+	cases := []struct{ raw, want string }{
+		{"  Ana.Perez@Example.COM ", "ana.perez@example.com"},
+		{"ana@example.com\t", "ana@example.com"},
+		{"ANA@EXAMPLE.ORG", "ana@example.org"},
+	}
+	for _, c := range cases {
+		raw, want := c.raw, c.want
+		em, err := user.NewEmail(raw)
+		if err != nil {
+			t.Fatalf("NewEmail(%q): %v", raw, err)
+		}
+		if got := em.String(); got != want {
+			t.Errorf("NewEmail(%q) = %q, want %q", raw, got, want)
+		}
+	}
+	for _, raw := range []string{"", "  ", "no-at", "a@b", "ana@example.com extra"} {
+		if _, err := user.NewEmail(raw); !errors.Is(err, user.ErrInvalidEmail) {
+			t.Errorf("NewEmail(%q) = %v, want ErrInvalidEmail", raw, err)
+		}
+	}
+}
