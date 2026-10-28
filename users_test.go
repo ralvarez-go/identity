@@ -71,3 +71,30 @@ func TestUserListCapsAreConfigurable(t *testing.T) {
 		t.Errorf("SearchUsersByEmail = %d users, %v; want 1", len(got), err)
 	}
 }
+
+func TestPasswordHashReport_CountsByAlgorithm(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	svc := identitytest.NewTestService(t)
+	argon := svc.CreateUser(t, "argon@example.com")
+	svc.CreateUser(t, "bcrypt@example.com")
+	empty := svc.CreateUser(t, "empty@example.com")
+
+	if err := svc.Users.SetPasswordHash(
+		ctx, argon.ID, "$argon2id$v=19$m=65536,t=1,p=1$c2FsdA$aGFzaA", time.Now(),
+	); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Users.SetPasswordHash(ctx, empty.ID, "", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	report, err := svc.PasswordHashReport(ctx)
+	if err != nil {
+		t.Fatalf("PasswordHashReport: %v", err)
+	}
+	want := user.PasswordHashReport{Argon2id: 1, Bcrypt: 1, Other: 1}
+	if report != want {
+		t.Errorf("PasswordHashReport = %+v, want %+v", report, want)
+	}
+}

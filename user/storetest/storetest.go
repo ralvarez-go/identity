@@ -31,6 +31,7 @@ var ctx = context.Background()
 type Store interface {
 	user.Store
 	capabilities
+	user.PasswordHashCounter
 }
 
 // capabilities are the optional store surfaces the suite exercises besides the
@@ -84,6 +85,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{suspensionDetails, "SuspensionDetails"},
 		{expiredSuspensionsSweep, "ExpiredSuspensionsSweep"},
 		{listFiltered, "ListFiltered"},
+		{countPasswordHashes, "CountPasswordHashes"},
 		{missingUser, "MissingUser"},
 	}
 	for _, c := range cases {
@@ -578,4 +580,31 @@ func listFiltered(t *testing.T, h Harness) {
 	wantIDs("active", user.ListFilter{Status: user.StatusActive}, active.ID)
 	wantIDs("none", user.ListFilter{Status: user.StatusPending})
 	wantIDs("expired", user.ListFilter{ExpiredSuspensions: true}, expired.ID)
+}
+
+func countPasswordHashes(t *testing.T, h Harness) {
+	t.Helper()
+
+	argon := newUser(t, uuid.New().String()+"@example.com", now())
+	argon.PasswordHash = "$argon2id$v=19$m=65536,t=1,p=1$c2FsdA$aGFzaA"
+	bcryptUser := newUser(t, uuid.New().String()+"@example.com", now())
+	bcryptUser.PasswordHash = "$2b$10$abcdefghijklmnopqrstuv"
+	empty := newUser(t, uuid.New().String()+"@example.com", now())
+	empty.PasswordHash = ""
+	for _, u := range []user.User{argon, bcryptUser, empty} {
+		mustSave(t, h, ctx, u)
+	}
+	// Another pool is not counted.
+	other := newUser(t, uuid.New().String()+"@example.com", now())
+	other.PasswordHash = "$2b$10$abcdefghijklmnopqrstuv"
+	mustSave(t, h, scope.WithPool(ctx, h.NewPool()), other)
+
+	got, err := h.Store.CountPasswordHashes(ctx)
+	if err != nil {
+		t.Fatalf("CountPasswordHashes: %v", err)
+	}
+	want := user.PasswordHashReport{Argon2id: 1, Bcrypt: 1, Other: 1}
+	if got != want {
+		t.Errorf("CountPasswordHashes = %+v, want %+v", got, want)
+	}
 }

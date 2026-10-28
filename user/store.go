@@ -72,3 +72,22 @@ type FilteredLister interface {
 	// starts from the first page.
 	ListFiltered(ctx context.Context, filter ListFilter, limit int, after Cursor) ([]User, error)
 }
+
+// PasswordHashReport counts the stored password hashes of a pool by algorithm.
+// Other holds the empty hash of a passkey-only account, a malformed one and any
+// future algorithm.
+type PasswordHashReport struct {
+	Argon2id int
+	Bcrypt   int
+	Other    int
+}
+
+// PasswordHashCounter is an optional Store capability: how many accounts still
+// hold each kind of password hash, for the migration off bcrypt. Both shipped
+// stores implement it; Service implements it for Accounts and returns
+// ErrUnsupported when the store does not.
+type PasswordHashCounter interface {
+	// CountPasswordHashes counts the non-deleted users of the pool whose
+	// password_hash is Argon2id, bcrypt, or neither.
+	CountPasswordHashes(ctx context.Context) (PasswordHashReport, error)
+}

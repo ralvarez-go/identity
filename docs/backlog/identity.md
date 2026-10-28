@@ -6,7 +6,7 @@ Phase letters (A to E) refer to the plan.
 
 ## Doing
 
-D1, A2, A4, A5, C8 (keys), C4, A3a, C3, B1, B2, B3 and most of C closed on 2026-10-27 and 2026-10-28: password policy, Argon2id, suspension details, impersonation, email-change hardening, the refresh grace window, the `govulncheck` and `goleak` gate, usernameless passkey sign-in, and the `identitygin` routes and hardening (see [done/2026-10.md](done/2026-10.md)). On 2026-10-28 the module migration contract (ADR 0001), the `identitygin` passkey management routes and the passkey login hooks, the lockout key split by address and client IP, the step-up challenge that caps guessing per address, the suspension sweep, filter and hook, the configurability leftovers, the impersonation token lifetime and the impersonation target policy also closed. Nothing from those days is released or pushed.
+D1, A2, A4, A5, C8 (keys), C4, A3a, C3, B1, B2, B3 and most of C closed on 2026-10-27 and 2026-10-28: password policy, Argon2id, suspension details, impersonation, email-change hardening, the refresh grace window, the `govulncheck` and `goleak` gate, usernameless passkey sign-in, and the `identitygin` routes and hardening (see [done/2026-10.md](done/2026-10.md)). On 2026-10-28 the module migration contract (ADR 0001), the `identitygin` passkey management routes and the passkey login hooks, the lockout key split by address and client IP, the step-up challenge that caps guessing per address, the suspension sweep, filter and hook, the configurability leftovers, the impersonation token lifetime and target policy, and the password-hash report also closed. Nothing from those days is released or pushed.
 
 ## Next
 
@@ -68,8 +68,9 @@ Phase C follow-ups (from the 2026-10-27 batch).
   change: [impersonation](../changes/2026-10-27-impersonation.md)
 - [ ] Password policy leftovers: refuse a password that contains the user's email or name, check an already-set password against the breach list at login (and ask for a change), and run the `hibp` adapter once against the real API by hand (the tests use a local server)  #identity  P3
   change: [password policy](../changes/2026-10-27-password-policy.md)
-- [ ] Argon2id leftovers: check the PHC strings against the reference `argon2` CLI (the tests build them with the same library), a report of how many users still hold a bcrypt hash, and decide whether v3 makes Argon2id the default hasher  #identity  P3
+- [ ] Argon2id leftovers: check the PHC strings against the reference `argon2` CLI (the tests build them with the same library) and decide whether v3 makes Argon2id the default hasher; the bcrypt-hash report is `Service.PasswordHashReport` (see `done/2026-10.md`)  #identity  P3
   change: [Argon2id hasher](../changes/2026-10-27-argon2id-hasher.md)
+  change: [password hash report](../changes/2026-10-28-password-hash-report.md)
 - [ ] Move the repos other than `identity` and `identitygin` (`ginkit`, `mcpkit`, ...) to Go 1.27.3 and betteralign 0.15.4 in their `mise.toml`, together: betteralign 0.15.1 cannot read Go 1.27.3 export data. Reinstall the other `go:` tools if they fail the same way. When running tools by hand in a shell that exports `GOROOT` for an older Go, override it (a mismatch shows as "go1.27.1 does not match go tool version go1.27.3"). The only remaining advisory, GO-2026-5932 (`x/crypto/openpgp` is unmaintained), has no fix and is not imported. `identityclient` is excluded until the owner's own implementation lands (2026-10-28)  #identity  P2
   change: [vulnerability scan and leak check](../changes/2026-10-27-vuln-and-leak-gate.md)
 

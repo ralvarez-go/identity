@@ -172,6 +172,19 @@ func (s *Store) CountUsers(ctx context.Context) (int, error) {
 	return int(n), nil
 }
 
+// CountPasswordHashes implements user.PasswordHashCounter.
+func (s *Store) CountPasswordHashes(ctx context.Context) (user.PasswordHashReport, error) {
+	row, err := s.q.CountPasswordHashes(ctx, scope.Pool(ctx))
+	if err != nil {
+		return user.PasswordHashReport{}, fmt.Errorf("postgres: count password hashes: %w", err)
+	}
+	return user.PasswordHashReport{
+		Argon2id: int(row.Argon2id),
+		Bcrypt:   int(row.Bcrypt),
+		Other:    int(row.Other),
+	}, nil
+}
+
 // SearchByEmail implements user.UserStore.
 func (s *Store) SearchByEmail(ctx context.Context, prefix string, limit int) ([]user.User, error) {
 	rows, err := s.q.SearchUsersByEmail(ctx, udb.SearchUsersByEmailParams{

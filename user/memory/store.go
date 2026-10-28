@@ -27,6 +27,7 @@ var (
 	_ user.SuspensionFieldUpdater = (*Store)(nil)
 	_ user.SuspensionSweeper      = (*Store)(nil)
 	_ user.FilteredLister         = (*Store)(nil)
+	_ user.PasswordHashCounter    = (*Store)(nil)
 )
 
 // Store is a concurrency-safe in-memory user store. The zero value is not
@@ -205,6 +206,26 @@ func (s *Store) CountUsers(ctx context.Context) (int, error) {
 	defer s.mu.RUnlock()
 
 	return len(s.live(scope.Pool(ctx))), nil
+}
+
+// CountPasswordHashes implements user.PasswordHashCounter.
+func (s *Store) CountPasswordHashes(ctx context.Context) (user.PasswordHashReport, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	var report user.PasswordHashReport
+	for _, u := range s.live(scope.Pool(ctx)) {
+		switch {
+		case strings.HasPrefix(u.PasswordHash, "$argon2id$"):
+			report.Argon2id++
+		case strings.HasPrefix(u.PasswordHash, "$2"):
+			report.Bcrypt++
+		default:
+			report.Other++
+		}
+	}
+
+	return report, nil
 }
 
 // SearchByEmail implements user.RecordQuery: a case-insensitive prefix match

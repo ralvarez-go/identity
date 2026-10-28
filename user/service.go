@@ -139,6 +139,8 @@ type Service struct {
 	sweeper SuspensionSweeper
 	// filterer is non-nil when the store implements FilteredLister.
 	filterer FilteredLister
+	// counter is non-nil when the store implements PasswordHashCounter.
+	counter PasswordHashCounter
 }
 
 // NewService constructs a Service backed by the given UserStore. When the store
@@ -160,6 +162,9 @@ func NewService(store Store) *Service {
 	}
 	if fl, ok := store.(FilteredLister); ok {
 		s.filterer = fl
+	}
+	if pc, ok := store.(PasswordHashCounter); ok {
+		s.counter = pc
 	}
 	return s
 }
@@ -246,6 +251,19 @@ func (s *Service) Count(ctx context.Context) (int, error) {
 		return 0, fmt.Errorf("user: count users: %w", err)
 	}
 	return count, nil
+}
+
+// CountPasswordHashes counts the stored password hashes of the pool by
+// algorithm. It returns ErrUnsupported when the store cannot count them.
+func (s *Service) CountPasswordHashes(ctx context.Context) (PasswordHashReport, error) {
+	if s.counter == nil {
+		return PasswordHashReport{}, ErrUnsupported
+	}
+	report, err := s.counter.CountPasswordHashes(ctx)
+	if err != nil {
+		return PasswordHashReport{}, fmt.Errorf("user: count password hashes: %w", err)
+	}
+	return report, nil
 }
 
 // SearchByEmail returns non-deleted users whose email starts with the given
