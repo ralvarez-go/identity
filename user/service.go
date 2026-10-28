@@ -331,16 +331,26 @@ func (s *Service) SetPasswordHash(ctx context.Context, id, hash string) error {
 		}
 		return nil
 	}
+	now := time.Now()
+	return s.mutateUser(ctx, id, "set password hash", now, func(u *User) {
+		u.PasswordHash = hash
+		// A new password is no longer the one the breach check flagged.
+		u.MustChangePassword = false
+	})
+}
+
+// mutateUser is the fallback for a store without the targeted write a
+// capability wants: load the row, apply fn, stamp UpdatedAt and write it back.
+// op names the caller's error prefix.
+func (s *Service) mutateUser(ctx context.Context, id, op string, now time.Time, fn func(*User)) error {
 	u, err := s.store.FindByID(ctx, id)
 	if err != nil {
-		return fmt.Errorf("user: set password hash: find user: %w", err)
+		return fmt.Errorf("user: %s: find user: %w", op, err)
 	}
-	u.PasswordHash = hash
-	// A new password is no longer the one the breach check flagged.
-	u.MustChangePassword = false
-	u.UpdatedAt = time.Now()
+	fn(&u)
+	u.UpdatedAt = now
 	if err := s.store.Update(ctx, u); err != nil {
-		return fmt.Errorf("user: set password hash: update: %w", err)
+		return fmt.Errorf("user: %s: update: %w", op, err)
 	}
 	return nil
 }
@@ -375,17 +385,10 @@ func (s *Service) SetPasswordRecheck(
 		}
 		return nil
 	}
-	u, err := s.store.FindByID(ctx, id)
-	if err != nil {
-		return fmt.Errorf("user: set password recheck: find user: %w", err)
-	}
-	u.PasswordRecheckedAt = &recheckedAt
-	u.MustChangePassword = compromised
-	u.UpdatedAt = recheckedAt
-	if err := s.store.Update(ctx, u); err != nil {
-		return fmt.Errorf("user: set password recheck: update: %w", err)
-	}
-	return nil
+	return s.mutateUser(ctx, id, "set password recheck", recheckedAt, func(u *User) {
+		u.PasswordRecheckedAt = &recheckedAt
+		u.MustChangePassword = compromised
+	})
 }
 
 // SwapPasswordHash stores hash only while the stored hash still equals
