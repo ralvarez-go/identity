@@ -3,8 +3,10 @@ package migrate_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/pressly/goose/v3"
 
@@ -87,7 +89,13 @@ func TestDown_RollsBackLatestMigration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to get status after Down: %v", err)
 	}
-	for _, m := range status {
+	if len(status) != 1 || status[0].Name != migrate.CoreSlice {
+		t.Fatalf("expected only the core segment, got %d", len(status))
+	}
+	if status[0].TableName != migrate.TableName {
+		t.Errorf("core table name = %q, want %q", status[0].TableName, migrate.TableName)
+	}
+	for _, m := range status[0].Migrations {
 		wantApplied := m.Source.Version <= after
 		gotApplied := m.State == goose.StateApplied
 		if gotApplied != wantApplied {
@@ -121,10 +129,16 @@ func TestStatus_PendingThenApplied(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to get status before Up: %v", err)
 	}
-	if len(before) == 0 {
+	if len(before) != 1 {
+		t.Fatalf("expected only the core segment, got %d", len(before))
+	}
+	if len(before[0].Migrations) == 0 {
 		t.Fatal("expected at least one migration to be reported")
 	}
-	for _, m := range before {
+	if before[0].Version != 0 {
+		t.Errorf("core version before Up = %d, want 0", before[0].Version)
+	}
+	for _, m := range before[0].Migrations {
 		if m.State != goose.StatePending {
 			t.Errorf("expected all migrations pending before Up, got %q", m.State)
 		}
@@ -138,7 +152,10 @@ func TestStatus_PendingThenApplied(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to get status after Up: %v", err)
 	}
-	for _, m := range after {
+	if after[0].Version == 0 {
+		t.Error("expected a non-zero core version after Up")
+	}
+	for _, m := range after[0].Migrations {
 		if m.State != goose.StateApplied {
 			t.Errorf("expected all migrations applied after Up, got %q", m.State)
 		}
@@ -338,5 +355,154 @@ func TestTokenExpiryIndexes_ExistAfter026AndGoOnRollback(t *testing.T) {
 	}
 	if n := countIndexes(); n != 0 {
 		t.Errorf("expiry indexes survive Down: %d", n)
+	}
+}
+
+// sliceFS returns a one-migration slice FS that creates table. With coreTable
+// set, the table holds a foreign key into a core table, which only works when
+// the core schema was applied first.
+func sliceFS(table, coreTable string) fstest.MapFS {
+	columns := "id int PRIMARY KEY"
+	if coreTable != "" {
+		columns = "user_id uuid REFERENCES " + coreTable + "(id)"
+	}
+
+	return fstest.MapFS{
+		"00001_create.sql": {
+			Data: []byte("-- +goose Up\nCREATE TABLE " + table + " (" + columns + ");\n" +
+				"-- +goose Down\nDROP TABLE " + table + ";\n"),
+		},
+	}
+}
+
+// relationExists reports whether name resolves to a table or another relation.
+func relationExists(ctx context.Context, t *testing.T, db *sql.DB, name string) bool {
+	t.Helper()
+
+	var found sql.NullString
+	if err := db.QueryRowContext(ctx, `SELECT to_regclass($1)::text`, name).Scan(&found); err != nil {
+		t.Fatalf("to_regclass(%q): %v", name, err)
+	}
+
+	return found.Valid
+}
+
+// TestUp_AppliesSlicesAfterCore checks a slice passed on its own gets the core
+// schema first (its foreign key into users proves it) and its own version table.
+func TestUp_AppliesSlicesAfterCore(t *testing.T) {
+	t.Parallel()
+	db := setupRawDB(t)
+	ctx, cancel := context.WithTimeout(context.Background(), testhelper.DBOperationTimeout)
+	defer cancel()
+
+	org := migrate.Slice{Name: "org", FS: sliceFS("org_items", "users")}
+	if err := migrate.Up(ctx, db, org); err != nil {
+		t.Fatalf("Up with a slice failed: %v", err)
+	}
+	tables := []string{
+		"users", "org_items", migrate.TableName,
+		"identity_org_schema_version",
+	}
+	for _, table := range tables {
+		if !relationExists(ctx, t, db, table) {
+			t.Errorf("%s was not created", table)
+		}
+	}
+
+	report, err := migrate.Status(ctx, db, org)
+	if err != nil {
+		t.Fatalf("Status: %v", err)
+	}
+	if len(report) != 2 {
+		t.Fatalf("Status reported %d segments, want core and org", len(report))
+	}
+	if report[0].Name != migrate.CoreSlice || report[1].Name != "org" {
+		t.Fatalf("Status segments = %v, %v; want core, org", report[0].Name, report[1].Name)
+	}
+	if report[1].TableName != "identity_org_schema_version" {
+		t.Errorf("slice table name = %q", report[1].TableName)
+	}
+	if report[1].Version != 1 {
+		t.Errorf("slice version = %d, want 1", report[1].Version)
+	}
+}
+
+// TestUp_RejectsAMissingPrerequisiteBeforeMigrating checks the dependency list
+// is refused up front: the error names the missing slice and the core schema is
+// left untouched, so the caller fixes the list instead of reading a foreign key
+// violation later.
+func TestUp_RejectsAMissingPrerequisiteBeforeMigrating(t *testing.T) {
+	t.Parallel()
+	db := setupRawDB(t)
+	ctx, cancel := context.WithTimeout(context.Background(), testhelper.DBOperationTimeout)
+	defer cancel()
+
+	teams := migrate.Slice{Name: "teams", FS: sliceFS("team_items", ""), After: []string{"org"}}
+	err := migrate.Up(ctx, db, teams)
+	if !errors.Is(err, migrate.ErrMissingSlice) {
+		t.Fatalf("Up error = %v, want ErrMissingSlice", err)
+	}
+	if !strings.Contains(err.Error(), `"teams"`) || !strings.Contains(err.Error(), `"org"`) {
+		t.Errorf("error does not name the slices: %v", err)
+	}
+	if relationExists(ctx, t, db, migrate.TableName) {
+		t.Error("core migrations ran despite the rejected slice list")
+	}
+}
+
+// TestStatus_ReportsSlicesInDependencyOrder checks the report lists core first
+// and then the slices in dependency order, whichever order they were passed in.
+func TestStatus_ReportsSlicesInDependencyOrder(t *testing.T) {
+	t.Parallel()
+	db := setupRawDB(t)
+	ctx, cancel := context.WithTimeout(context.Background(), testhelper.DBOperationTimeout)
+	defer cancel()
+
+	org := migrate.Slice{Name: "org", FS: sliceFS("org_items", "users")}
+	teams := migrate.Slice{Name: "teams", FS: sliceFS("team_items", ""), After: []string{"org"}}
+	if err := migrate.Up(ctx, db, teams, org); err != nil {
+		t.Fatalf("Up: %v", err)
+	}
+
+	report, err := migrate.Status(ctx, db, teams, org)
+	if err != nil {
+		t.Fatalf("Status: %v", err)
+	}
+	want := []string{migrate.CoreSlice, "org", "teams"}
+	if len(report) != len(want) {
+		t.Fatalf("Status reported %d segments, want %d", len(report), len(want))
+	}
+	for i, name := range want {
+		if report[i].Name != name {
+			t.Fatalf("segment %d = %q, want %q", i, report[i].Name, name)
+		}
+		if report[i].Version == 0 {
+			t.Errorf("segment %q has no applied version", name)
+		}
+		for _, m := range report[i].Migrations {
+			if m.State != goose.StateApplied {
+				t.Errorf("segment %q migration %d is %q", name, m.Source.Version, m.State)
+			}
+		}
+	}
+}
+
+// TestUp_NamesTheFailingSlice checks a broken slice migration is reported with
+// the slice's name, so a consumer knows which feature's schema failed.
+func TestUp_NamesTheFailingSlice(t *testing.T) {
+	t.Parallel()
+	db := setupRawDB(t)
+	ctx, cancel := context.WithTimeout(context.Background(), testhelper.DBOperationTimeout)
+	defer cancel()
+
+	bad := migrate.Slice{Name: "broken", FS: fstest.MapFS{
+		"00001_broken.sql": {Data: []byte("-- +goose Up\nSELECT no_such_function();\n-- +goose Down\nSELECT 1;\n")},
+	}}
+	err := migrate.Up(ctx, db, bad)
+	if err == nil {
+		t.Fatal("Up accepted a broken migration")
+	}
+	if !strings.Contains(err.Error(), `"broken"`) {
+		t.Errorf("error does not name the slice: %v", err)
 	}
 }

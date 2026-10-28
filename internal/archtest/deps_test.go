@@ -55,6 +55,9 @@ type edge struct {
 //     root package wires them);
 //   - an adapter imports its own slice and nothing from another adapter;
 //   - tokenhash imports nothing from the module;
+//   - a migrations package (core's or a slice's) is a leaf: it embeds SQL and
+//     imports nothing from the module;
+//   - a slice does not import the core migrations; each slice owns its own;
 //   - the module root (package identity) imports slice roots, never an adapter;
 //   - only tests import identitytest, the test-support package.
 func TestImportDirection(t *testing.T) {
@@ -117,8 +120,12 @@ func internalViolation(from, to string) string {
 	switch {
 	case from == "tokenhash":
 		return "tokenhash is a leaf and imports nothing from the module"
+	case isMigrations(from):
+		return "a migrations package is a leaf: it embeds SQL and imports nothing from the module"
 	case from != testSupport && (to == testSupport || strings.HasPrefix(to, testSupport+"/")):
 		return "identitytest is test support; production packages must not import it"
+	case to == "migrations" && fromSlice != "":
+		return "a slice must not import the core migrations; each slice ships its own"
 	case from == ".":
 		if isAdapter(to) {
 			return "the root package wires slice roots and must not import an adapter"
@@ -163,6 +170,33 @@ func TestInternalViolation_IdentitytestIsTestOnly(t *testing.T) {
 	}
 }
 
+// TestInternalViolation_MigrationsAreLeaves covers the migration rules a slice
+// and the core add (ADR 0001): a migrations package holds only embedded SQL, and
+// a slice ships its own instead of importing the core's.
+func TestInternalViolation_MigrationsAreLeaves(t *testing.T) {
+	t.Parallel()
+
+	for _, from := range []string{"migrations", "user/migrations"} {
+		if reason := internalViolation(from, "user"); reason == "" {
+			t.Errorf("%s may import a slice root", from)
+		}
+		if reason := internalViolation(from, "."); reason == "" {
+			t.Errorf("%s may import the module root", from)
+		}
+	}
+	for _, from := range []string{"user", "user/postgres", "auth"} {
+		if reason := internalViolation(from, "migrations"); reason == "" {
+			t.Errorf("%s may import the core migrations", from)
+		}
+	}
+	if reason := internalViolation("migrate", "migrations"); reason != "" {
+		t.Errorf("migrate must be able to import the core migrations: %s", reason)
+	}
+	if reason := internalViolation(".", "user/migrations"); reason == "" {
+		t.Error("the root may import a slice's migrations; the consumer wires them")
+	}
+}
+
 // sliceOf returns the slice a package belongs to, or "".
 func sliceOf(pkg string) string {
 	first, _, _ := strings.Cut(pkg, "/")
@@ -182,6 +216,11 @@ func isSliceRoot(pkg string) bool {
 // isAdapter reports whether pkg is a package below a slice root.
 func isAdapter(pkg string) bool {
 	return sliceOf(pkg) != "" && !isSliceRoot(pkg)
+}
+
+// isMigrations reports whether pkg is a migrations package: core's or a slice's.
+func isMigrations(pkg string) bool {
+	return pkg == "migrations" || strings.HasSuffix(pkg, "/migrations")
 }
 
 // packageDirs lists every Go package directory of the module, relative to the

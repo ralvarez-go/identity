@@ -86,8 +86,6 @@ Phase C follow-ups (from the 2026-10-27 batch).
 
 Phase D, developer experience and structure.
 
-- [ ] Implement the module migration contract: variadic `migrate.Up`, per-slice version tables, dependency order, `Status` for all, archtest rules  #identity  P2
-  adr: [ADR 0001](../adr/0001-feature-modules-own-slice-ports-and-migrations.md)
 - [ ] `cmd/identity` CLI on `termkit`: `migrate`, `ensure-admin`, `keys generate`, configuration check via `Service.Validate`  #identity  P3
   plan: [adoption plan, D2](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Correct the app-scoped RBAC design: migration is 023 not 019, and update its status  #identity  P3

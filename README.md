@@ -23,7 +23,34 @@ A reusable Go module owning a single bounded context: who a user is and how they
 - **`pat/`** — Personal Access Tokens: long-lived Bearer credentials that resolve to the same `auth.Claims` as a cookie session.
 - **the module root (`package identity`)** — cross-domain use cases (Register, Login, ResetPassword, CreatePAT, AuthenticatePAT, ...), built with `identity.New` (or the deprecated `identity.NewFromDeps`).
 - **`tokenhash/`** — the digest persisted for a bearer secret (`tokenhash.Sum`).
-- **`migrate/`** — the schema migrations.
+- **`migrate/`** — applies the schema: the core and, opt-in, the optional slices, each in its own version table.
+
+## Schema migrations
+
+`migrate.Up` applies the core schema, which is what most consumers need:
+
+```go
+if err := migrate.Up(ctx, db); err != nil { ... } // core only
+```
+
+An optional feature ships its schema as a `migrate.Slice` — its own embedded goose files, its own
+version table (`identity_<name>_schema_version`) and the slices it runs after. Build it from the
+slice's own `migrations` package (which holds only the embedded SQL) and pass the ones you use; the
+core always runs first and the slices follow in dependency order:
+
+```go
+import orgmigrations "github.com/ralvarezdev/identity/v2/org/migrations"
+
+org := migrate.Slice{Name: "org", FS: orgmigrations.FS}
+if err := migrate.Up(ctx, db, org); err != nil { ... }
+// or: migrate.Up(ctx, db, org, migrate.Slice{Name: "teams", FS: teamsmigrations.FS, After: []string{"org"}})
+```
+
+A slice's tables may hold foreign keys into core tables, never into another slice's (cross-slice
+links are plain ids). A prerequisite left out of the call is `migrate.ErrMissingSlice` before
+anything runs, not a foreign key violation halfway. `migrate.Status(ctx, db, slices...)` reports
+every segment, core first. Nothing moves out of the core history: the tables of the slices that
+exist today stay in `identity_schema_version` (ADR 0001).
 
 ## Quick start (in-process)
 
