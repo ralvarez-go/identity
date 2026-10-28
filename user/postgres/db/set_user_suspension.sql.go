@@ -9,36 +9,41 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/ralvarezdev/identity/v2/user"
 )
 
 const setUserSuspension = `-- name: SetUserSuspension :execrows
 UPDATE users
-   SET status           = 'suspended',
-       updated_at       = $1,
-       suspended_at     = $1,
-       suspended_until  = $2,
-       suspended_reason = $3,
-       suspended_by     = $4
- WHERE id         = $5
-   AND status     IN ('active', 'suspended')
+   SET status           = $1,
+       updated_at       = $2,
+       suspended_at     = $2,
+       suspended_until  = $3,
+       suspended_reason = $4,
+       suspended_by     = $5
+ WHERE id         = $6
+   AND (status = $7 OR status = $1)
    AND deleted_at IS NULL
 `
 
 type SetUserSuspensionParams struct {
+	SuspendedStatus user.Status
 	Now             pgtype.Timestamptz
 	SuspendedUntil  pgtype.Timestamptz
 	SuspendedReason pgtype.Text
 	SuspendedBy     pgtype.Text
 	ID              string
+	ActiveStatus    user.Status
 }
 
 func (q *Queries) SetUserSuspension(ctx context.Context, arg SetUserSuspensionParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setUserSuspension,
+		arg.SuspendedStatus,
 		arg.Now,
 		arg.SuspendedUntil,
 		arg.SuspendedReason,
 		arg.SuspendedBy,
 		arg.ID,
+		arg.ActiveStatus,
 	)
 	if err != nil {
 		return 0, err

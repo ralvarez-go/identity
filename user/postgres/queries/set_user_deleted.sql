@@ -1,6 +1,6 @@
 -- name: SetUserDeleted :execrows
 UPDATE users
-   SET status        = 'deleted',
+   SET status        = sqlc.arg(deleted_status),
        email         = '',
        name          = '',
        password_hash = '',

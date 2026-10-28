@@ -318,6 +318,8 @@ func (s *Store) SetSuspension(ctx context.Context, id string, details user.Suspe
 	n, err := s.q.SetUserSuspension(ctx, udb.SetUserSuspensionParams{
 		ID:              id,
 		Now:             pgkit.Timestamptz(now),
+		SuspendedStatus: user.StatusSuspended,
+		ActiveStatus:    user.StatusActive,
 		SuspendedUntil:  pgkit.OptTimestamptz(details.Until),
 		SuspendedReason: pgkit.OptText(&details.Reason),
 		SuspendedBy:     pgkit.OptText(&details.By),
@@ -341,7 +343,11 @@ func (s *Store) ReactivateExpired(ctx context.Context, now time.Time) (int, erro
 
 // SetDeleted implements user.DeleteFieldUpdater.
 func (s *Store) SetDeleted(ctx context.Context, id string, now time.Time) error {
-	n, err := s.q.SetUserDeleted(ctx, udb.SetUserDeletedParams{ID: id, Now: pgkit.Timestamptz(now)})
+	n, err := s.q.SetUserDeleted(ctx, udb.SetUserDeletedParams{
+		ID:            id,
+		Now:           pgkit.Timestamptz(now),
+		DeletedStatus: user.StatusDeleted,
+	})
 	return affected(n, err, user.ErrNotFound, "set deleted")
 }
 

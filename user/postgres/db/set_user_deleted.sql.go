@@ -9,11 +9,12 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/ralvarezdev/identity/v2/user"
 )
 
 const setUserDeleted = `-- name: SetUserDeleted :execrows
 UPDATE users
-   SET status        = 'deleted',
+   SET status        = $1,
        email         = '',
        name          = '',
        password_hash = '',
@@ -24,19 +25,20 @@ UPDATE users
        suspended_until  = NULL,
        suspended_reason = NULL,
        suspended_by     = NULL,
-       updated_at    = $1,
-       deleted_at    = $1
- WHERE id         = $2
+       updated_at    = $2,
+       deleted_at    = $2
+ WHERE id         = $3
    AND deleted_at IS NULL
 `
 
 type SetUserDeletedParams struct {
-	Now pgtype.Timestamptz
-	ID  string
+	DeletedStatus user.Status
+	Now           pgtype.Timestamptz
+	ID            string
 }
 
 func (q *Queries) SetUserDeleted(ctx context.Context, arg SetUserDeletedParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setUserDeleted, arg.Now, arg.ID)
+	result, err := q.db.Exec(ctx, setUserDeleted, arg.DeletedStatus, arg.Now, arg.ID)
 	if err != nil {
 		return 0, err
 	}
