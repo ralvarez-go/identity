@@ -71,10 +71,6 @@ Phase C follow-ups (from the 2026-10-27 batch).
 - [ ] Adopt the new features in the consumers once released (finance-platform, ralvagym, repuestos-edge-insiders, identity-service, notifier-service, the two `-bus` modules): `TrustProxies` and `CheckTrustedProxies` at startup, `Insecure` in place of `Secure`, `RejectImpersonation` on the password, TOTP and passkey routes, `RequestEmailChangeFresh`, `RefreshReuseGrace` (a few seconds) with the client retrying on `ErrTokenRotated`, `WithPasswordPolicy` with `hibp` and `denylist`, `SuspendAccountFor`, and a move from bcrypt to `argon2id` (size `MaxConcurrent` x `MemoryKiB` for each process; do not go back to bcrypt once users hold passwords over 72 bytes)  #identity  P2
   change: [Argon2id hasher](../changes/2026-10-27-argon2id-hasher.md)
   change: [impersonation](../changes/2026-10-27-impersonation.md)
-- [ ] identitygin: impersonation routes (start with a reason, end), written as the access cookie so leaving restores the administrator through their refresh cookie, and give `Audit` the actor as a detail so an impersonated request is recorded with both ids  #identitygin  P2
-  change: [impersonation](../changes/2026-10-27-impersonation.md)
-- [ ] identitygin: the email-change routes on `RequestEmailChangeFresh` (stale session is a 401, an impersonation a 403); the use case had no route before  #identitygin  P2
-  change: [email change hardening](../changes/2026-10-27-email-change-hardening.md)
 - [ ] identityclient and mcpkit: expose `Claims.Actor`. A service that validates the JWT itself sees an impersonation token as the user's unless it reads the `act` claim, and decides for its own sensitive actions  #identity  P2
   change: [impersonation](../changes/2026-10-27-impersonation.md)
 - [ ] Impersonation leftovers: a lifetime shorter than the access token's for the impersonation token, and refusing a target by policy (opted out, a customer tier) through a ready-made option instead of a `Before` hook  #identity  P3
