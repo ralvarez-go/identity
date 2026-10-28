@@ -69,7 +69,9 @@ Phase C follow-ups (from the 2026-10-27 batch).
 - [ ] Adopt the new features in the consumers once released (finance-platform, ralvagym, repuestos-edge-insiders, identity-service, notifier-service, the two `-bus` modules): `TrustProxies` and `CheckTrustedProxies` at startup, `Insecure` in place of `Secure`, `RejectImpersonation` on the password, TOTP and passkey routes, `RequestEmailChangeFresh`, `RefreshReuseGrace` (a few seconds) with the client retrying on `ErrTokenRotated`, `WithPasswordPolicy` with `hibp` and `denylist`, `SuspendAccountFor`, and a move from bcrypt to `argon2id` (size `MaxConcurrent` x `MemoryKiB` for each process; do not go back to bcrypt once users hold passwords over 72 bytes)  #identity  P2
   change: [Argon2id hasher](../changes/2026-10-27-argon2id-hasher.md)
   change: [impersonation](../changes/2026-10-27-impersonation.md)
-- [ ] identityclient and mcpkit: expose `Claims.Actor`. A service that validates the JWT itself sees an impersonation token as the user's unless it reads the `act` claim, and decides for its own sensitive actions  #identity  P2
+- [ ] mcpkit: expose the impersonation actor to an MCP server. A service that validates the JWT itself sees an impersonation token as the user's unless it reads the `act` claim, and decides for its own sensitive actions  #identity  P2
+  change: [impersonation](../changes/2026-10-27-impersonation.md)
+- [ ] identityclient: expose `Claims.Actor` in `RemoteValidation`; the local verifier path already returns it. Needs an `actor` field in `contracts`' `Claims` message and identity-service filling it before the client can map it. **Deferred to the owner (2026-10-28), who takes it with their own implementation**  #identity  P2
   change: [impersonation](../changes/2026-10-27-impersonation.md)
 - [ ] Impersonation leftovers: a lifetime shorter than the access token's for the impersonation token, and refusing a target by policy (opted out, a customer tier) through a ready-made option instead of a `Before` hook  #identity  P3
   change: [impersonation](../changes/2026-10-27-impersonation.md)
@@ -79,7 +81,7 @@ Phase C follow-ups (from the 2026-10-27 batch).
   change: [password policy](../changes/2026-10-27-password-policy.md)
 - [ ] Argon2id leftovers: check the PHC strings against the reference `argon2` CLI (the tests build them with the same library), a report of how many users still hold a bcrypt hash, and decide whether v3 makes Argon2id the default hasher  #identity  P3
   change: [Argon2id hasher](../changes/2026-10-27-argon2id-hasher.md)
-- [ ] Move the repos other than `identity` and `identitygin` (`ginkit`, `mcpkit`, `identityclient`, ...) to Go 1.27.3 and betteralign 0.15.4 in their `mise.toml`, together: betteralign 0.15.1 cannot read Go 1.27.3 export data. Reinstall the other `go:` tools if they fail the same way. When running tools by hand in a shell that exports `GOROOT` for an older Go, override it (a mismatch shows as "go1.27.1 does not match go tool version go1.27.3"). The only remaining advisory, GO-2026-5932 (`x/crypto/openpgp` is unmaintained), has no fix and is not imported  #identity  P2
+- [ ] Move the repos other than `identity` and `identitygin` (`ginkit`, `mcpkit`, ...) to Go 1.27.3 and betteralign 0.15.4 in their `mise.toml`, together: betteralign 0.15.1 cannot read Go 1.27.3 export data. Reinstall the other `go:` tools if they fail the same way. When running tools by hand in a shell that exports `GOROOT` for an older Go, override it (a mismatch shows as "go1.27.1 does not match go tool version go1.27.3"). The only remaining advisory, GO-2026-5932 (`x/crypto/openpgp` is unmaintained), has no fix and is not imported. `identityclient` is excluded until the owner's own implementation lands (2026-10-28)  #identity  P2
   change: [vulnerability scan and leak check](../changes/2026-10-27-vuln-and-leak-gate.md)
 
 Phase D, developer experience and structure.
