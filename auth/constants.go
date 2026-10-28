@@ -15,7 +15,6 @@ const (
 const (
 	TOTPIssuer             = "identity"
 	DefaultBackupCodeCount = 10
-	TOTPBackupCodeLength   = 8
 	TOTPPeriodSeconds      = 30
 	TOTPCodeDigits         = 6
 )

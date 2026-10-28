@@ -132,22 +132,3 @@ func BeginTx(t *testing.T, pool *pgxpool.Pool) pgx.Tx { //nolint:ireturn // pgx 
 
 	return tx
 }
-
-// GetConnection returns a single connection from the pool
-func GetConnection(t *testing.T, pool *pgxpool.Pool) *pgx.Conn {
-	t.Helper()
-
-	ctx, cancel := context.WithTimeout(context.Background(), DBOperationTimeout)
-	defer cancel()
-
-	conn, err := pool.Acquire(ctx)
-	if err != nil {
-		t.Fatalf("failed to acquire connection: %v", err)
-	}
-
-	t.Cleanup(func() {
-		conn.Release()
-	})
-
-	return conn.Conn()
-}

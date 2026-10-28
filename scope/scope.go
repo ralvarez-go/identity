@@ -48,24 +48,6 @@ func WithApplicationNamed(ctx context.Context, id, code, name string) context.Co
 	return context.WithValue(ctx, applicationKey{}, application{id: id, code: code, name: name})
 }
 
-// WithApplicationName sets the display name of the application already on ctx.
-// It leaves ctx unchanged when no application is scoped or name is empty.
-func WithApplicationName(ctx context.Context, name string) context.Context {
-	app, ok := ctx.Value(applicationKey{}).(application)
-	if !ok {
-		app = application{}
-	}
-	if name != "" {
-		app.name = name
-	}
-	if app.id == "" {
-		// nothing to attach to; store name on a best-effort basis is not
-		// possible without an id, so leave ctx unchanged.
-		return ctx
-	}
-	return context.WithValue(ctx, applicationKey{}, app)
-}
-
 // Pool returns the pool id on ctx, or DefaultPoolID when none is set.
 func Pool(ctx context.Context) string {
 	if id, ok := ctx.Value(poolKey{}).(string); ok {
