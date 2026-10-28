@@ -17,13 +17,25 @@ import (
 // auth never imports user.
 type userLookup struct {
 	svc user.Accounts
+	// log receives the warning for an elapsed suspension it could not lift; nil
+	// means slog.Default().
+	log *slog.Logger
 }
 
 // userLookupFrom adapts a user.Accounts to the auth.UserLookup port.
 // It translates user domain errors to auth domain errors and projects
 // user.User to the narrower auth.UserIdentity value object.
-func userLookupFrom(svc user.Accounts) *userLookup {
-	return &userLookup{svc: svc}
+func userLookupFrom(svc user.Accounts, log *slog.Logger) *userLookup {
+	return &userLookup{svc: svc, log: log}
+}
+
+// logger is the configured logger, or the default one.
+func (a *userLookup) logger() *slog.Logger {
+	if a.log != nil {
+		return a.log
+	}
+
+	return slog.Default()
 }
 
 func (a *userLookup) FindByEmail(ctx context.Context, email string) (auth.UserIdentity, error) {
@@ -72,7 +84,7 @@ func (a *userLookup) settle(ctx context.Context, u user.User) user.User {
 		u.ID,
 	); err != nil && !errors.Is(err, user.ErrInvalidTransition) &&
 		!errors.Is(err, user.ErrStateConflict) {
-		slog.WarnContext(ctx, "identity: could not lift an elapsed suspension", "user_id", u.ID, "error", err)
+		a.logger().WarnContext(ctx, "identity: could not lift an elapsed suspension", "user_id", u.ID, "error", err)
 	}
 	u.Status = user.StatusActive
 	u.Suspension = nil

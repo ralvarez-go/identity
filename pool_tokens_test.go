@@ -107,7 +107,7 @@ func newPoolKit(t *testing.T) *poolKit {
 	wipes := &revokeAllStub{}
 	otts := &ottMem{byHash: map[string]auth.OneTimeToken{}}
 	authn := auth.NewService(
-		wipes, wipes, otts, nil, nil, nil, nil, nil, nil, nil, plainHasher{}, userLookupFrom(k.users),
+		wipes, wipes, otts, nil, nil, nil, nil, nil, nil, nil, plainHasher{}, userLookupFrom(k.users, nil),
 		nil, nil, nil, nil, auth.Config{},
 	)
 	k.app.authn = authn

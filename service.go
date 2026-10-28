@@ -166,7 +166,7 @@ func newService(d Deps) *Service {
 		cfg.AuthExtensions.Accounts = d.Accounts
 	}
 	cfg.setDefaults()
-	lookup := userLookupFrom(d.Users)
+	lookup := userLookupFrom(d.Users, cfg.Logger)
 	authn := auth.NewService(
 		d.Store, d.Store, d.Store, d.Store,
 		d.Store, d.Store, d.Store,

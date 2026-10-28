@@ -2,7 +2,11 @@ package identity
 
 import (
 	"context"
+	"errors"
+	"log/slog"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/ralvarezdev/identity/v2/auth"
 	"github.com/ralvarezdev/identity/v2/scope"
@@ -13,6 +17,14 @@ import (
 
 // oneUser is the only account a user.Accounts fake needs: GetByID.
 type oneUser struct {
+	user.Accounts
+
+	u user.User
+}
+
+// expiredSuspension is an Accounts holding one user whose suspension has ended
+// and whose reactivation fails.
+type expiredSuspension struct {
 	user.Accounts
 
 	u user.User
@@ -43,6 +55,7 @@ func TestUserLookupFindByID_actsInTheScopedPool(t *testing.T) {
 
 			lookup := userLookupFrom(
 				oneUser{u: user.User{ID: "u1", PoolID: tt.poolID}}, //nolint:exhaustruct // only the pool matters
+				nil,
 			)
 			ctx := scope.WithPool(t.Context(), tt.scoped)
 
@@ -56,4 +69,27 @@ func TestUserLookupFindByID_actsInTheScopedPool(t *testing.T) {
 			require.Equal(t, "u1", got.ID)
 		})
 	}
+}
+
+func (e expiredSuspension) GetByID(context.Context, string) (user.User, error) { return e.u, nil }
+
+func (expiredSuspension) Reactivate(context.Context, string) error {
+	return errors.New("store down")
+}
+
+func TestUserLookup_ReportsAFailedLiftThroughTheConfiguredLogger(t *testing.T) {
+	t.Parallel()
+
+	ended := time.Now().Add(-time.Minute)
+	accounts := expiredSuspension{u: user.User{
+		ID: "u1", Status: user.StatusSuspended, Suspension: &user.Suspension{Until: &ended},
+	}}
+	var out strings.Builder
+	lookup := userLookupFrom(accounts, slog.New(slog.NewTextHandler(&out, nil)))
+
+	got, err := lookup.FindByID(t.Context(), "u1")
+	require.NoError(t, err)
+	require.False(t, got.Disabled, "an elapsed suspension is treated as lifted even when the write fails")
+	require.Contains(t, out.String(), "could not lift an elapsed suspension")
+	require.Contains(t, out.String(), "store down")
 }

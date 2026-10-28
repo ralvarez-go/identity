@@ -161,7 +161,9 @@ func New(cfg Config) (*Hasher, error) {
 }
 
 // MaxPasswordBytes implements auth.PasswordLengthLimiter.
-func (h *Hasher) MaxPasswordBytes() int { return h.maxPassword }
+func (h *Hasher) MaxPasswordBytes() int {
+	return h.maxPassword
+}
 
 // Hash derives an Argon2id hash of plain with a fresh random salt, as a PHC
 // string.
@@ -237,8 +239,13 @@ func (h *Hasher) NeedsRehash(hash string) bool {
 		uint32(len(salt)) < h.saltLen || uint32(len(key)) < h.keyLen
 }
 
-func (h *Hasher) acquire() { h.slots <- struct{}{} }
-func (h *Hasher) release() { <-h.slots }
+func (h *Hasher) acquire() {
+	h.slots <- struct{}{}
+}
+
+func (h *Hasher) release() {
+	<-h.slots
+}
 
 func isBcrypt(hash string) bool {
 	return strings.HasPrefix(hash, "$2a$") || strings.HasPrefix(hash, "$2b$") ||

@@ -19,7 +19,7 @@ func enroll(t *testing.T, svc *identitytest.Service, userID string) *identitytes
 	if err != nil {
 		t.Fatalf("begin registration: %v", err)
 	}
-	pk := identitytest.NewPasskey()
+	pk := identitytest.NewPasskey(t)
 	attestation, err := pk.Register(options)
 	if err != nil {
 		t.Fatal(err)
@@ -130,7 +130,7 @@ func TestDiscoverableLogin_Refusals(t *testing.T) {
 		t.Errorf("empty handle = %v, want ErrWebAuthnVerificationFailed", err)
 	}
 	// An authenticator the service never enrolled, with a valid-looking handle.
-	stranger := identitytest.NewPasskey()
+	stranger := identitytest.NewPasskey(t)
 	strangerOpts, _, err := svc.BeginWebAuthnRegistration(ctx, victim.ID)
 	if err != nil {
 		t.Fatal(err)
