@@ -151,6 +151,7 @@ func (s *Store) ListFiltered(
 		PoolID:             scope.Pool(ctx),
 		Status:             status,
 		ExpiredSuspensions: filter.ExpiredSuspensions,
+		SuspendedStatus:    user.StatusSuspended,
 		Now:                pgkit.Timestamptz(time.Now()),
 		AfterCreatedAt:     pgtype.Timestamptz{Time: after.CreatedAt, Valid: !after.CreatedAt.IsZero()},
 		AfterID:            pgkit.UUID(after.ID),
@@ -327,8 +328,10 @@ func (s *Store) SetSuspension(ctx context.Context, id string, details user.Suspe
 // ReactivateExpired implements user.SuspensionSweeper.
 func (s *Store) ReactivateExpired(ctx context.Context, now time.Time) (int, error) {
 	n, err := s.q.ReactivateExpiredSuspensions(ctx, udb.ReactivateExpiredSuspensionsParams{
-		Now:    pgkit.Timestamptz(now),
-		PoolID: scope.Pool(ctx),
+		NextStatus: user.StatusActive,
+		Now:        pgkit.Timestamptz(now),
+		PoolID:     scope.Pool(ctx),
+		FromStatus: user.StatusSuspended,
 	})
 	if err != nil {
 		return 0, fmt.Errorf("postgres: reactivate expired suspensions: %w", err)

@@ -7,7 +7,7 @@ SELECT id, email, name, password_hash, totp_secret, totp_enabled,
    AND pool_id = sqlc.arg(pool_id)::uuid
    AND (sqlc.narg(status)::user_status IS NULL OR status = sqlc.narg(status)::user_status)
    AND (NOT sqlc.arg(expired_suspensions)::boolean
-        OR (status = 'suspended'
+        OR (status = sqlc.arg(suspended_status)
             AND suspended_until IS NOT NULL
             AND suspended_until <= sqlc.arg(now)))
    AND (created_at, id) < (

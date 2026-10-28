@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/ralvarezdev/identity/v2/user"
 )
 
 const listUsersFiltered = `-- name: ListUsersFiltered :many
@@ -20,21 +21,22 @@ SELECT id, email, name, password_hash, totp_secret, totp_enabled,
    AND pool_id = $1::uuid
    AND ($2::user_status IS NULL OR status = $2::user_status)
    AND (NOT $3::boolean
-        OR (status = 'suspended'
+        OR (status = $4
             AND suspended_until IS NOT NULL
-            AND suspended_until <= $4))
+            AND suspended_until <= $5))
    AND (created_at, id) < (
-         COALESCE($5::timestamptz, 'infinity'::timestamptz),
-         COALESCE($6::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+         COALESCE($6::timestamptz, 'infinity'::timestamptz),
+         COALESCE($7::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
        )
  ORDER BY created_at DESC, id DESC
- LIMIT $7
+ LIMIT $8
 `
 
 type ListUsersFilteredParams struct {
 	PoolID             string
 	Status             NullUserStatus
 	ExpiredSuspensions bool
+	SuspendedStatus    user.Status
 	Now                pgtype.Timestamptz
 	AfterCreatedAt     pgtype.Timestamptz
 	AfterID            pgtype.UUID
@@ -46,6 +48,7 @@ func (q *Queries) ListUsersFiltered(ctx context.Context, arg ListUsersFilteredPa
 		arg.PoolID,
 		arg.Status,
 		arg.ExpiredSuspensions,
+		arg.SuspendedStatus,
 		arg.Now,
 		arg.AfterCreatedAt,
 		arg.AfterID,

@@ -9,29 +9,37 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/ralvarezdev/identity/v2/user"
 )
 
 const reactivateExpiredSuspensions = `-- name: ReactivateExpiredSuspensions :execrows
 UPDATE users
-   SET status           = 'active',
-       updated_at       = $1,
+   SET status           = $1,
+       updated_at       = $2,
        suspended_at     = NULL,
        suspended_until  = NULL,
        suspended_reason = NULL,
        suspended_by     = NULL
- WHERE pool_id = $2::uuid
-   AND status = 'suspended'
+ WHERE pool_id = $3::uuid
+   AND status = $4
    AND suspended_until IS NOT NULL
-   AND suspended_until <= $1
+   AND suspended_until <= $2
 `
 
 type ReactivateExpiredSuspensionsParams struct {
-	Now    pgtype.Timestamptz
-	PoolID string
+	NextStatus user.Status
+	Now        pgtype.Timestamptz
+	PoolID     string
+	FromStatus user.Status
 }
 
 func (q *Queries) ReactivateExpiredSuspensions(ctx context.Context, arg ReactivateExpiredSuspensionsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, reactivateExpiredSuspensions, arg.Now, arg.PoolID)
+	result, err := q.db.Exec(ctx, reactivateExpiredSuspensions,
+		arg.NextStatus,
+		arg.Now,
+		arg.PoolID,
+		arg.FromStatus,
+	)
 	if err != nil {
 		return 0, err
 	}
