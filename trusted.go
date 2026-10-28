@@ -85,13 +85,11 @@ func (a *Service) revokeTrustedDevices(ctx context.Context, userID string) {
 
 // ListTrustedDevices returns the signed-in user's remembered devices.
 func (a *Service) ListTrustedDevices(ctx context.Context, userID string) ([]auth.TrustedDevice, error) {
-	manager, ok := a.authn.(interface {
-		ListTrustedDevices(context.Context, string) ([]auth.TrustedDevice, error)
-	})
+	lister, ok := a.authn.(auth.TrustedDeviceLister)
 	if !ok {
 		return nil, auth.ErrUnsupported
 	}
-	devices, err := manager.ListTrustedDevices(ctx, userID)
+	devices, err := lister.ListTrustedDevices(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("app: list trusted devices: %w", err)
 	}

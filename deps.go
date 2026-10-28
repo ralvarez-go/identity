@@ -14,6 +14,13 @@ import (
 // The error message names the missing field.
 var ErrMissingDependency = errors.New("app: missing dependency")
 
+// validator is the optional capability an EmailComposer or the auth service has
+// when it can report a configuration problem once, at construction, instead of
+// on the first request.
+type validator interface {
+	Validate() error
+}
+
 // AuthStore groups the eight persistence ports of the auth domain. A single
 // *auth/postgres.Store satisfies it, so one value wires all eight.
 //
@@ -88,7 +95,7 @@ func New(d Deps, opts ...Option) (*Service, error) {
 			d.Accounts = accounts
 		}
 	}
-	if v, ok := d.Config.EmailComposer.(interface{ Validate() error }); ok {
+	if v, ok := d.Config.EmailComposer.(validator); ok {
 		if err := v.Validate(); err != nil {
 			return nil, fmt.Errorf("app: Deps.Config.EmailComposer: %w", err)
 		}
@@ -100,7 +107,7 @@ func New(d Deps, opts ...Option) (*Service, error) {
 	if err := app.initEmailSignIn(); err != nil {
 		return nil, err
 	}
-	if v, ok := app.authn.(interface{ Validate() error }); ok {
+	if v, ok := app.authn.(validator); ok {
 		if err := v.Validate(); err != nil {
 			return nil, fmt.Errorf("app: Deps.Config.Auth: %w", err)
 		}
