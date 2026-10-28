@@ -85,9 +85,8 @@ Phase C follow-ups (from the 2026-10-27 batch).
   change: [password policy](../changes/2026-10-27-password-policy.md)
 - [ ] Argon2id leftovers: check the PHC strings against the reference `argon2` CLI (the tests build them with the same library), a report of how many users still hold a bcrypt hash, and decide whether v3 makes Argon2id the default hasher  #identity  P3
   change: [Argon2id hasher](../changes/2026-10-27-argon2id-hasher.md)
-- [ ] Move the other repos to the toolchain identity now uses (Go 1.27.3 and betteralign 0.15.4 in `mise.toml`; `identitygin`'s `mise.toml` pins Go 1.27.1, which `govulncheck` reports for 12 standard-library advisories, 9 reachable). Betteralign 0.15.1 cannot read Go 1.27.3 export data, so bump both together, and reinstall the other `go:` tools if they fail the same way. The only remaining advisory, GO-2026-5932 (`x/crypto/openpgp` is unmaintained), has no fix and is not imported  #identitygin  P2
+- [ ] Move the repos other than `identity` and `identitygin` (`ginkit`, `mcpkit`, `identityclient`, ...) to Go 1.27.3 and betteralign 0.15.4 in their `mise.toml`, together: betteralign 0.15.1 cannot read Go 1.27.3 export data. Reinstall the other `go:` tools if they fail the same way. When running tools by hand in a shell that exports `GOROOT` for an older Go, override it (a mismatch shows as "go1.27.1 does not match go tool version go1.27.3"). The only remaining advisory, GO-2026-5932 (`x/crypto/openpgp` is unmaintained), has no fix and is not imported  #identity  P2
   change: [vulnerability scan and leak check](../changes/2026-10-27-vuln-and-leak-gate.md)
-- [ ] identitygin: `task check` fails on `betteralign` for `errorRule` (it has since before 2026-10-27; the fix is keyed literals in `errorRules`)  #identitygin  P3
 
 Phase D, developer experience and structure.
 
