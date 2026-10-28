@@ -5,12 +5,29 @@ package webauthn
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 
 	"github.com/ralvarezdev/identity/v2/auth"
+)
+
+const (
+	// ResidentKeyPreferred asks for a discoverable credential when the
+	// authenticator can make one.
+	ResidentKeyPreferred ResidentKeyRequirement = "preferred"
+	// ResidentKeyRequired fails registration on an authenticator that cannot.
+	ResidentKeyRequired ResidentKeyRequirement = "required"
+)
+
+// ErrConfig is returned, wrapped, by New for a setting it does not accept.
+var ErrConfig = errors.New("webauthn: invalid config")
+
+var (
+	_ auth.WebAuthnPort          = (*Adapter)(nil)
+	_ auth.DiscoverableLoginPort = (*Adapter)(nil)
 )
 
 // Config is the relying-party configuration, supplied by the consuming app
@@ -29,7 +46,15 @@ import (
 type Config struct {
 	RPID          string
 	RPDisplayName string
-	RPOrigins     []string
+
+	// ResidentKey asks authenticators to create discoverable credentials
+	// (passkeys) at registration, which sign-in with no email needs. Use
+	// ResidentKeyPreferred to get them where the authenticator can make them, or
+	// ResidentKeyRequired to refuse an authenticator that cannot. Empty keeps the
+	// library default, which does not ask for one. Credentials registered before
+	// it was set may not be discoverable.
+	ResidentKey ResidentKeyRequirement
+	RPOrigins   []string
 
 	// RequireUserVerification makes login ceremonies demand user verification
 	// (PIN/biometric) from the authenticator, which is what makes a passkey
@@ -38,10 +63,15 @@ type Config struct {
 	RequireUserVerification bool
 }
 
-// Adapter implements auth.WebAuthnPort.
+// ResidentKeyRequirement is how strongly registration asks for a discoverable
+// credential.
+type ResidentKeyRequirement string
+
+// Adapter implements auth.WebAuthnPort and auth.DiscoverableLoginPort.
 type Adapter struct {
-	wan       *webauthn.WebAuthn
-	requireUV bool
+	wan         *webauthn.WebAuthn
+	residentKey ResidentKeyRequirement
+	requireUV   bool
 }
 
 // ceremonyUser adapts a plain userID/credential set to webauthn.User for the
@@ -69,7 +99,12 @@ func New(cfg Config) (*Adapter, error) {
 	if err != nil {
 		return nil, fmt.Errorf("webauthn: configure relying party: %w", err)
 	}
-	return &Adapter{wan: wan, requireUV: cfg.RequireUserVerification}, nil
+	switch cfg.ResidentKey {
+	case "", ResidentKeyPreferred, ResidentKeyRequired:
+	default:
+		return nil, fmt.Errorf("%w: ResidentKey %q", ErrConfig, cfg.ResidentKey)
+	}
+	return &Adapter{wan: wan, requireUV: cfg.RequireUserVerification, residentKey: cfg.ResidentKey}, nil
 }
 
 // BeginRegistration implements auth.WebAuthnPort.
@@ -93,7 +128,11 @@ func (a *Adapter) BeginRegistration(
 		exclusions[i] = c.Descriptor()
 	}
 
-	creation, session, err := a.wan.BeginRegistration(u, webauthn.WithExclusions(exclusions))
+	opts := []webauthn.RegistrationOption{webauthn.WithExclusions(exclusions)}
+	if a.residentKey != "" {
+		opts = append(opts, webauthn.WithResidentKeyRequirement(protocol.ResidentKeyRequirement(a.residentKey)))
+	}
+	creation, session, err := a.wan.BeginRegistration(u, opts...)
 	if err != nil {
 		return nil, auth.RegistrationCeremony{}, fmt.Errorf("webauthn: begin registration: %w", err)
 	}
@@ -182,6 +221,64 @@ func (a *Adapter) FinishLogin(
 	}
 
 	return encodeCredentialID(cred.ID), cred.Authenticator.SignCount, nil
+}
+
+// BeginDiscoverableLogin implements auth.DiscoverableLoginPort. User
+// verification is required whatever RequireUserVerification says: with no
+// username, the passkey is the whole proof.
+func (a *Adapter) BeginDiscoverableLogin() ([]byte, auth.LoginCeremony, error) {
+	assertion, session, err := a.wan.BeginDiscoverableLogin(
+		webauthn.WithUserVerification(protocol.VerificationRequired),
+	)
+	if err != nil {
+		return nil, auth.LoginCeremony{}, fmt.Errorf("webauthn: begin discoverable login: %w", err)
+	}
+	options, state, err := marshalCeremony("", assertion, session)
+	if err != nil {
+		return nil, auth.LoginCeremony{}, err
+	}
+
+	return options, auth.LoginCeremony{State: state}, nil
+}
+
+// FinishDiscoverableLogin implements auth.DiscoverableLoginPort. The library
+// checks that the user handle in the assertion is the one resolve returns the
+// user for, and that the credential belongs to that user.
+func (a *Adapter) FinishDiscoverableLogin(
+	ceremony auth.LoginCeremony,
+	assertionResponse []byte,
+	resolve auth.UserHandleResolver,
+) (userID, credentialID string, newSignCount uint32, err error) {
+	var session webauthn.SessionData
+	if err = json.Unmarshal(ceremony.State, &session); err != nil {
+		return "", "", 0, fmt.Errorf("%w: decode ceremony state: %w", auth.ErrWebAuthnVerificationFailed, err)
+	}
+	parsed, err := protocol.ParseCredentialRequestResponseBytes(assertionResponse)
+	if err != nil {
+		return "", "", 0, fmt.Errorf("%w: parse assertion: %w", auth.ErrWebAuthnVerificationFailed, err)
+	}
+
+	handler := func(_, userHandle []byte) (webauthn.User, error) {
+		id, credentials, resolveErr := resolve(userHandle)
+		if resolveErr != nil {
+			return nil, resolveErr
+		}
+		libCreds, convErr := toLibraryCredentials(credentials)
+		if convErr != nil {
+			return nil, convErr
+		}
+
+		return ceremonyUser{id: id, credentials: libCreds}, nil
+	}
+	user, cred, err := a.wan.ValidatePasskeyLogin(handler, session, parsed)
+	if err != nil {
+		return "", "", 0, fmt.Errorf("%w: %w", auth.ErrWebAuthnVerificationFailed, err)
+	}
+	if cred.Authenticator.CloneWarning {
+		return "", "", 0, fmt.Errorf("%w: %w", auth.ErrWebAuthnVerificationFailed, auth.ErrWebAuthnCloneDetected)
+	}
+
+	return string(user.WebAuthnID()), encodeCredentialID(cred.ID), cred.Authenticator.SignCount, nil
 }
 
 // WebAuthnID implements webauthn.User.

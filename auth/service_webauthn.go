@@ -300,3 +300,115 @@ func (s *Service) finishWebAuthnLogin(
 	}
 	return Result{Pair: &pair, User: userInfoFrom(identity)}, nil
 }
+
+// BeginDiscoverableWebAuthnLogin implements DiscoverableWebAuthnAuthenticator.
+// It returns ErrUnsupported when the configured WebAuthnPort cannot do
+// discoverable logins.
+func (s *Service) BeginDiscoverableWebAuthnLogin(ctx context.Context) ([]byte, LoginCeremony, error) {
+	port, ok := s.webauthn.(DiscoverableLoginPort)
+	if !ok {
+		return nil, LoginCeremony{}, ErrUnsupported
+	}
+	if err := s.checkCeremonyConfig(); err != nil {
+		return nil, LoginCeremony{}, err
+	}
+	s.warnWebAuthnWithoutCeremonies()
+
+	options, ceremony, err := port.BeginDiscoverableLogin()
+	if err != nil {
+		return nil, LoginCeremony{}, fmt.Errorf("auth: begin discoverable webauthn login: %w", err)
+	}
+	if s.ceremonies != nil {
+		ceremony.ID = ceremonyIDPrefixLogin + generateToken(TokenLength)
+		if err = s.ceremonies.SaveCeremony(ctx, ceremony.ID, "", ceremony.State, s.cfg.CeremonyTTL); err != nil {
+			return nil, LoginCeremony{}, fmt.Errorf("auth: save webauthn ceremony: %w", err)
+		}
+	} else if s.ceremonySigningActive() {
+		ceremony.ExpiresAt = s.ceremonyExpiry()
+		ceremony.Signature = s.signCeremony(ceremonyKindLogin, "", ceremony.State, ceremony.ExpiresAt)
+	}
+
+	return options, ceremony, nil
+}
+
+// FinishDiscoverableWebAuthnLogin implements DiscoverableWebAuthnAuthenticator.
+// The ceremony is consumed whatever the outcome. An unknown credential, a user
+// handle that names nobody and a bad signature are all
+// ErrWebAuthnVerificationFailed; an account that cannot sign in is told
+// ErrUserInactive only after the assertion has been verified.
+func (s *Service) FinishDiscoverableWebAuthnLogin(
+	ctx context.Context,
+	ceremony LoginCeremony,
+	assertionResponse []byte,
+	device DeviceInfo,
+) (Result, error) {
+	port, ok := s.webauthn.(DiscoverableLoginPort)
+	if !ok {
+		return Result{}, ErrUnsupported
+	}
+	if err := s.checkCeremonyConfig(); err != nil {
+		return Result{}, err
+	}
+	if err := s.openDiscoverableCeremony(ctx, &ceremony); err != nil {
+		return Result{}, err
+	}
+
+	var identity UserIdentity
+	resolve := func(handle []byte) (string, []Credential, error) {
+		found, err := s.lookup.FindByID(ctx, string(handle))
+		if err != nil {
+			return "", nil, fmt.Errorf("find user for handle: %w", err)
+		}
+		identity = found
+		credentials, err := s.credentials.FindCredentialsByUserID(ctx, found.ID)
+		if err != nil {
+			return "", nil, fmt.Errorf("list credentials: %w", err)
+		}
+
+		return found.ID, credentials, nil
+	}
+	userID, credentialID, newSignCount, err := port.FinishDiscoverableLogin(ceremony, assertionResponse, resolve)
+	if err != nil {
+		return Result{}, fmt.Errorf("auth: finish discoverable webauthn login: %w", err)
+	}
+	if identity.ID != userID {
+		return Result{}, ErrWebAuthnVerificationFailed
+	}
+	if identity.Disabled || !identity.Verified {
+		return Result{}, ErrUserInactive
+	}
+	if err = s.credentials.UpdateCredentialSignCount(ctx, credentialID, newSignCount); err != nil {
+		return Result{}, fmt.Errorf("auth: update credential sign count: %w", err)
+	}
+	pair, err := s.IssueTokenPair(ctx, userID, device)
+	if err != nil {
+		return Result{}, fmt.Errorf("auth: finish discoverable webauthn login: issue token pair: %w", err)
+	}
+
+	return Result{Pair: &pair, User: userInfoFrom(identity)}, nil
+}
+
+// openDiscoverableCeremony takes the ceremony from the store, or verifies its
+// signature, and requires it to have been begun with no user.
+func (s *Service) openDiscoverableCeremony(ctx context.Context, ceremony *LoginCeremony) error {
+	if s.ceremonies != nil {
+		userID, state, err := s.takeCeremony(ctx, ceremony.ID, ceremonyIDPrefixLogin)
+		if err != nil {
+			return err
+		}
+		ceremony.UserID, ceremony.State = userID, state
+	} else if s.ceremonySigningActive() {
+		if err := s.verifyCeremony(
+			ceremonyKindLogin, ceremony.UserID, ceremony.State, ceremony.ExpiresAt, ceremony.Signature,
+		); err != nil {
+			return err
+		}
+	}
+	// A ceremony begun for a known user is not a discoverable one; letting it
+	// finish here would skip the credential list that user's login was limited to.
+	if ceremony.UserID != "" {
+		return fmt.Errorf("%w: the ceremony names a user", ErrWebAuthnVerificationFailed)
+	}
+
+	return nil
+}

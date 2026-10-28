@@ -150,9 +150,10 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 		tb.Fatalf("identitytest: build issuer: %v", err)
 	}
 	webauthnPort, err := webauthn.New(webauthn.Config{
-		RPID:          "localhost",
+		RPID:          WebAuthnRPID,
 		RPDisplayName: "identitytest",
-		RPOrigins:     []string{"http://localhost"},
+		RPOrigins:     []string{WebAuthnOrigin},
+		ResidentKey:   webauthn.ResidentKeyPreferred,
 	})
 	if err != nil {
 		tb.Fatalf("identitytest: build webauthn: %v", err)

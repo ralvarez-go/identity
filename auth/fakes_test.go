@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"sync"
@@ -638,4 +639,30 @@ func newRig(cfg Config, users ...UserIdentity) *rig {
 
 func activeUser(id string) UserIdentity {
 	return UserIdentity{ID: id, Email: id + "@x.io", Name: id, PasswordHash: "h:pw", Verified: true}
+}
+
+// BeginDiscoverableLogin makes fakeWebAuthn an auth.DiscoverableLoginPort.
+func (f *fakeWebAuthn) BeginDiscoverableLogin() ([]byte, LoginCeremony, error) {
+	return []byte(`{"discoverable":1}`), LoginCeremony{State: []byte("discoverable-state")}, nil
+}
+
+// FinishDiscoverableLogin treats the assertion bytes as the user handle.
+func (f *fakeWebAuthn) FinishDiscoverableLogin(
+	c LoginCeremony,
+	assertion []byte,
+	resolve UserHandleResolver,
+) (userID, credentialID string, newSignCount uint32, _ error) {
+	f.lastLogin = c
+	if f.finishLoginErr != nil {
+		return "", "", 0, f.finishLoginErr
+	}
+	id, creds, err := resolve(assertion)
+	if err != nil {
+		return "", "", 0, fmt.Errorf("%w: %w", ErrWebAuthnVerificationFailed, err)
+	}
+	if len(creds) == 0 {
+		return "", "", 0, ErrWebAuthnVerificationFailed
+	}
+
+	return id, creds[0].ID, 9, nil
 }

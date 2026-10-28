@@ -129,3 +129,52 @@ type WebAuthnPort interface {
 	WebAuthnRegistrationCeremony
 	WebAuthnLoginCeremony
 }
+
+// UserHandleResolver finds, for the user handle an authenticator returned in a
+// discoverable (usernameless) assertion, the user it names and that user's
+// credentials. The handle is the WebAuthn user id the credential was registered
+// with, which identity sets to the user's id. It reports a handle that names no
+// user as an error, and must not reveal whether an account is inactive: the
+// check runs after the signature is verified.
+type UserHandleResolver func(userHandle []byte) (userID string, credentials []Credential, err error)
+
+// DiscoverableLoginPort is an OPTIONAL capability of a WebAuthnPort: sign-in
+// with a passkey the user picks without typing an email first. auth/webauthn
+// implements it. The credentials must have been registered as discoverable (the
+// adapter's ResidentKey setting), or an authenticator will not offer them.
+type DiscoverableLoginPort interface {
+	// BeginDiscoverableLogin starts a login with no user: the assertion options
+	// carry no allowed credentials, and the ceremony has an empty UserID. User
+	// verification is always required, because without a username the passkey
+	// is the only factor and possession alone must not be enough.
+	BeginDiscoverableLogin() (options []byte, ceremony LoginCeremony, err error)
+
+	// FinishDiscoverableLogin verifies assertionResponse against ceremony,
+	// asking resolve who the user handle names. It returns that user's id, the
+	// matched credential's id and its new signature counter, or
+	// ErrWebAuthnVerificationFailed.
+	FinishDiscoverableLogin(
+		ceremony LoginCeremony,
+		assertionResponse []byte,
+		resolve UserHandleResolver,
+	) (userID, credentialID string, newSignCount uint32, err error)
+}
+
+// DiscoverableWebAuthnAuthenticator is an OPTIONAL capability of an
+// Authenticator, implemented by *Service when its WebAuthnPort is a
+// DiscoverableLoginPort. Callers type-assert, as for the other capabilities.
+type DiscoverableWebAuthnAuthenticator interface {
+	// BeginDiscoverableWebAuthnLogin starts a passkey login with no email. The
+	// ceremony is kept and protected exactly as BeginWebAuthnLogin's.
+	BeginDiscoverableWebAuthnLogin(ctx context.Context) (options []byte, ceremony LoginCeremony, err error)
+
+	// FinishDiscoverableWebAuthnLogin verifies the assertion, learns the user from
+	// it, and issues a TokenPair like FinishWebAuthnLogin. A passkey is a complete
+	// proof (with user verification), so a second factor is not asked for.
+	FinishDiscoverableWebAuthnLogin(
+		ctx context.Context,
+		ceremony LoginCeremony,
+		assertionResponse []byte,
+		device DeviceInfo,
+	) (Result, error)
+}

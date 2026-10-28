@@ -145,3 +145,108 @@ func TestBegin_StampsEnforcedExpiry(t *testing.T) {
 		}
 	}
 }
+
+func TestResidentKey_ShapesTheRegistrationOptions(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		want string
+		rk   ResidentKeyRequirement
+	}{{`"residentKey":"preferred"`, ResidentKeyPreferred}, {`"residentKey":"required"`, ResidentKeyRequired}} {
+		a, err := New(
+			Config{RPID: "localhost", RPDisplayName: "T", RPOrigins: []string{"http://localhost"}, ResidentKey: tc.rk},
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opts, _, err := a.BeginRegistration("u", "n", "d", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Contains(opts, []byte(tc.want)) {
+			t.Errorf("ResidentKey %q: options %s lack %s", tc.rk, opts, tc.want)
+		}
+	}
+	// Unset keeps the library default, which does not ask for a discoverable credential.
+	opts, _, err := newAdapter(t, false).BeginRegistration("u", "n", "d", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(opts, []byte(`"residentKey":"required"`)) ||
+		bytes.Contains(opts, []byte(`"residentKey":"preferred"`)) {
+		t.Errorf("default options ask for a resident key: %s", opts)
+	}
+	if _, err = New(
+		Config{RPID: "localhost", RPDisplayName: "T", RPOrigins: []string{"http://localhost"}, ResidentKey: "always"},
+	); !errors.Is(
+		err,
+		ErrConfig,
+	) {
+		t.Errorf("unknown ResidentKey: %v, want ErrConfig", err)
+	}
+}
+
+func TestBeginDiscoverableLogin_AlwaysRequiresUserVerification(t *testing.T) {
+	t.Parallel()
+	for _, requireUV := range []bool{false, true} {
+		opts, c, err := newAdapter(t, requireUV).BeginDiscoverableLogin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Contains(opts, []byte(`"userVerification":"required"`)) ||
+			bytes.Contains(opts, []byte("allowCredentials")) {
+			t.Errorf(
+				"requireUV=%v: options %s, want user verification required and no allowed credentials",
+				requireUV,
+				opts,
+			)
+		}
+		if c.UserID != "" || len(c.State) == 0 {
+			t.Errorf("ceremony = %+v, want state and no user", c)
+		}
+	}
+}
+
+func TestFinishDiscoverableLogin_InvalidInputIsVerificationFailure(t *testing.T) {
+	t.Parallel()
+	a := newAdapter(t, false)
+	_, c, err := a.BeginDiscoverableLogin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolve := func([]byte) (string, []auth.Credential, error) { return "u", []auth.Credential{cred(goodID)}, nil }
+	if _, _, _, err = a.FinishDiscoverableLogin(
+		auth.LoginCeremony{State: []byte("nope")},
+		nil,
+		resolve,
+	); !errors.Is(
+		err,
+		auth.ErrWebAuthnVerificationFailed,
+	) {
+		t.Errorf("bad state = %v", err)
+	}
+	if _, _, _, err = a.FinishDiscoverableLogin(
+		c,
+		[]byte("garbage"),
+		resolve,
+	); !errors.Is(
+		err,
+		auth.ErrWebAuthnVerificationFailed,
+	) {
+		t.Errorf("bad assertion = %v", err)
+	}
+	// A ceremony begun for a user is not a discoverable one: the library refuses it.
+	_, bound, err := a.BeginLogin("u", []auth.Credential{cred(goodID)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err = a.FinishDiscoverableLogin(
+		bound,
+		[]byte("{}"),
+		resolve,
+	); !errors.Is(
+		err,
+		auth.ErrWebAuthnVerificationFailed,
+	) {
+		t.Errorf("user-bound ceremony = %v", err)
+	}
+}

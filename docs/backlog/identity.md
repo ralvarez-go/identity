@@ -55,8 +55,6 @@ Phase C, hardening.
 
 - [ ] Add trusted-device 2FA (none exists, a grep finds nothing; read the 2FA flow first) ("remember this device" for a bounded time)  #identity  P3
   plan: [adoption plan, C6](../plans/2026-10-26-better-auth-adoption.md)
-- [ ] Usernameless passkey sign-in: the ceremony finish already accepts discoverable credentials, `BeginWebAuthnLogin` still takes an email; add the begin step and the route  #identity  P2
-  plan: [adoption plan, C7](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Rotation for `BackupCodePepper`: it is one key today, so changing it invalidates every peppered backup code; add a versioned keyring the way `SecretBox` and `CeremonySigningKey` have one (C8c, deferred until a consumer needs it)  #identity  P3
   plan: [adoption plan, C8](../plans/2026-10-26-better-auth-adoption.md)
   change: [key versions](../changes/2026-10-27-key-versions.md)
@@ -73,6 +71,8 @@ Phase C follow-ups (from the 2026-10-27 batch).
   change: [impersonation](../changes/2026-10-27-impersonation.md)
 - [ ] identityclient and mcpkit: expose `Claims.Actor`. A service that validates the JWT itself sees an impersonation token as the user's unless it reads the `act` claim, and decides for its own sensitive actions  #identity  P2
   change: [impersonation](../changes/2026-10-27-impersonation.md)
+- [ ] identitygin: passkey registration, listing and deletion routes (only the usernameless login exists), and a login hook for passkey sign-in (neither passkey login fires `AfterLogin`)  #identitygin  P2
+  change: [discoverable passkey login](../changes/2026-10-28-discoverable-passkey-login.md)
 - [ ] Impersonation leftovers: a lifetime shorter than the access token's for the impersonation token, and refusing a target by policy (opted out, a customer tier) through a ready-made option instead of a `Before` hook  #identity  P3
   change: [impersonation](../changes/2026-10-27-impersonation.md)
 - [ ] Suspension leftovers: a sweep (`ReactivateExpired`) for accounts nobody signs in to, whose stored status stays `suspended` after the end passes; `ListUsers` filters by suspended and expired; a hook on suspend  #identity  P3

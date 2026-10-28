@@ -1,0 +1,264 @@
+package identitytest
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+)
+
+const (
+	// WebAuthnRPID is the relying-party id the test service is configured with;
+	// a Passkey signs for it.
+	WebAuthnRPID = "localhost"
+	// WebAuthnOrigin is the origin the test service accepts; a Passkey signs
+	// client data for it.
+	WebAuthnOrigin = "http://localhost"
+
+	flagUserPresent  = 0x01
+	flagUserVerified = 0x04
+	flagAttested     = 0x40
+
+	credentialIDBytes = 16
+	coordinateBytes   = 32
+	aaguidBytes       = 16
+
+	publicKeyType = "public-key"
+
+	// CBOR (RFC 8949) headers for the few shapes a passkey writes.
+	cborMapOf3      = 0xa3
+	cborMapOf5      = 0xa5
+	cborEmptyMap    = 0xa0
+	cborTextHeader  = 0x60 // plus the length, for strings under 24 bytes
+	cborBytes1Len   = 0x58 // a byte string with a one-byte length
+	coseKeyType     = 0x01
+	coseKTYEC2      = 0x02
+	coseAlgorithm   = 0x03
+	coseES256       = 0x26 // -7
+	coseCurve       = 0x20 // -1
+	coseP256        = 0x01
+	coseXCoordinate = 0x21 // -2
+	coseYCoordinate = 0x22 // -3
+)
+
+// errNoChallenge is the cause of options that carry no challenge.
+var errNoChallenge = errors.New("no challenge")
+
+// ErrPasskey is returned, wrapped, when a Passkey cannot read the options it
+// was given.
+var ErrPasskey = errors.New("identitytest: passkey")
+
+// Passkey is a software authenticator for tests: it makes the registration and
+// assertion responses a browser would, so a flow can be driven end to end
+// against the real WebAuthn verification, with no browser and no hardware. It
+// holds one discoverable credential, always signs with user verification, and
+// uses a "none" attestation. It is not for production and not safe for
+// concurrent use.
+type Passkey struct {
+	key          *ecdsa.PrivateKey
+	credentialID []byte
+	userHandle   []byte
+	signCount    uint32
+}
+
+// credentialJSON is the PublicKeyCredential a browser hands to the server.
+type credentialJSON struct {
+	Response map[string]string `json:"response"`
+	ID       string            `json:"id"`
+	RawID    string            `json:"rawId"`
+	Type     string            `json:"type"`
+}
+
+// clientDataJSON is the collected client data the authenticator signs over.
+type clientDataJSON struct {
+	Type        string `json:"type"`
+	Challenge   string `json:"challenge"`
+	Origin      string `json:"origin"`
+	CrossOrigin bool   `json:"crossOrigin"`
+}
+
+// NewPasskey returns an authenticator with a fresh key and credential id. Call
+// Register to enroll it, then Assert to sign in.
+func NewPasskey() *Passkey {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		panic(fmt.Sprintf("identitytest: generate passkey key: %v", err)) // only a broken system fails here
+	}
+	id := make([]byte, credentialIDBytes)
+	if _, err = rand.Read(id); err != nil {
+		panic(fmt.Sprintf("identitytest: generate credential id: %v", err))
+	}
+
+	return &Passkey{key: key, credentialID: id}
+}
+
+// CredentialID is the credential id as identity stores it (base64url).
+func (p *Passkey) CredentialID() string {
+	return base64.RawURLEncoding.EncodeToString(p.credentialID)
+}
+
+// UserHandle is the user handle the credential was registered with; it is empty
+// until Register has run.
+func (p *Passkey) UserHandle() []byte { return p.userHandle }
+
+// Register answers the registration options a Begin call returned with the
+// attestation response to hand to the Finish call, and remembers the user
+// handle from them.
+func (p *Passkey) Register(options []byte) ([]byte, error) {
+	var opts struct {
+		PublicKey struct {
+			Challenge string `json:"challenge"`
+			RP        struct {
+				ID string `json:"id"`
+			} `json:"rp"`
+			User struct {
+				ID string `json:"id"`
+			} `json:"user"`
+		} `json:"publicKey"`
+	}
+	if err := json.Unmarshal(options, &opts); err != nil || opts.PublicKey.Challenge == "" {
+		return nil, fmt.Errorf("%w: registration options: %w", ErrPasskey, errors.Join(err, errNoChallenge))
+	}
+	handle, err := base64.RawURLEncoding.DecodeString(opts.PublicKey.User.ID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: user id: %w", ErrPasskey, err)
+	}
+	p.userHandle = handle
+
+	authData := append(rpIDHash(opts.PublicKey.RP.ID), flagUserPresent|flagUserVerified|flagAttested)
+	authData = binary.BigEndian.AppendUint32(authData, 0)
+	authData = append(authData, make([]byte, aaguidBytes)...)
+	authData = binary.BigEndian.AppendUint16(authData, uint16(len(p.credentialID)))
+	authData = append(authData, p.credentialID...)
+	authData = append(authData, p.coseKey()...)
+
+	clientData := clientData("webauthn.create", opts.PublicKey.Challenge)
+	response := p.credential(map[string]string{
+		"clientDataJSON":    b64(clientData),
+		"attestationObject": b64(attestationObject(authData)),
+	})
+
+	return marshal(response)
+}
+
+// Assert answers the assertion options a Begin call returned with the response
+// to hand to the Finish call, signing with the credential and returning the user
+// handle the credential was registered with.
+func (p *Passkey) Assert(options []byte) ([]byte, error) {
+	return p.AssertAs(options, p.userHandle)
+}
+
+// AssertAs is Assert returning userHandle instead of the registered one, to
+// test what happens when the handle does not match.
+func (p *Passkey) AssertAs(options, userHandle []byte) ([]byte, error) {
+	var opts struct {
+		PublicKey struct {
+			Challenge string `json:"challenge"`
+			RPID      string `json:"rpId"`
+		} `json:"publicKey"`
+	}
+	if err := json.Unmarshal(options, &opts); err != nil || opts.PublicKey.Challenge == "" {
+		return nil, fmt.Errorf("%w: assertion options: %w", ErrPasskey, errors.Join(err, errNoChallenge))
+	}
+	p.signCount++
+
+	authData := append(rpIDHash(opts.PublicKey.RPID), flagUserPresent|flagUserVerified)
+	authData = binary.BigEndian.AppendUint32(authData, p.signCount)
+	clientData := clientData("webauthn.get", opts.PublicKey.Challenge)
+	digest := sha256.Sum256(append(append([]byte{}, authData...), sha256Sum(clientData)...))
+	signature, err := ecdsa.SignASN1(rand.Reader, p.key, digest[:])
+	if err != nil {
+		return nil, fmt.Errorf("%w: sign: %w", ErrPasskey, err)
+	}
+	response := p.credential(map[string]string{
+		"clientDataJSON":    b64(clientData),
+		"authenticatorData": b64(authData),
+		"signature":         b64(signature),
+		"userHandle":        b64(userHandle),
+	})
+
+	return marshal(response)
+}
+
+// credential wraps a response in the credential envelope.
+func (p *Passkey) credential(response map[string]string) credentialJSON {
+	return credentialJSON{ID: p.CredentialID(), RawID: p.CredentialID(), Type: publicKeyType, Response: response}
+}
+
+// coseKey is the credential public key as a COSE_Key map (ES256, P-256).
+func (p *Passkey) coseKey() []byte {
+	x := p.key.X.FillBytes(make([]byte, coordinateBytes))
+	y := p.key.Y.FillBytes(make([]byte, coordinateBytes))
+	out := []byte{
+		cborMapOf5,
+		coseKeyType, coseKTYEC2,
+		coseAlgorithm, coseES256,
+		coseCurve, coseP256,
+		coseXCoordinate,
+	}
+	out = append(out, cborBytes(x)...)
+	out = append(out, coseYCoordinate)
+
+	return append(out, cborBytes(y)...)
+}
+
+// attestationObject is the CBOR map {"fmt":"none","attStmt":{},"authData":...}.
+func attestationObject(authData []byte) []byte {
+	out := []byte{cborMapOf3}
+	out = append(out, cborText("fmt")...)
+	out = append(out, cborText("none")...)
+	out = append(out, cborText("attStmt")...)
+	out = append(out, cborEmptyMap)
+	out = append(out, cborText("authData")...)
+
+	return append(out, cborBytes(authData)...)
+}
+
+// cborText encodes a short text string.
+func cborText(s string) []byte {
+	return append([]byte{cborTextHeader | byte(len(s))}, s...)
+}
+
+// cborBytes encodes a byte string shorter than 256 bytes.
+func cborBytes(b []byte) []byte {
+	return append([]byte{cborBytes1Len, byte(len(b))}, b...)
+}
+
+func marshal(v any) ([]byte, error) {
+	out, err := json.Marshal(v)
+	if err != nil {
+		return nil, fmt.Errorf("%w: marshal: %w", ErrPasskey, err)
+	}
+
+	return out, nil
+}
+
+func clientData(kind, challenge string) []byte {
+	out, err := json.Marshal(clientDataJSON{Type: kind, Challenge: challenge, Origin: WebAuthnOrigin})
+	if err != nil {
+		panic(fmt.Sprintf("identitytest: marshal client data: %v", err))
+	}
+
+	return out
+}
+
+func rpIDHash(rpID string) []byte {
+	if rpID == "" {
+		rpID = WebAuthnRPID
+	}
+
+	return sha256Sum([]byte(rpID))
+}
+
+func sha256Sum(b []byte) []byte {
+	sum := sha256.Sum256(b)
+
+	return sum[:]
+}
+
+func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }

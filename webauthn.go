@@ -141,6 +141,48 @@ func (a *Service) FinishWebAuthnLoginFor(
 	return result, nil
 }
 
+// BeginDiscoverableWebAuthnLogin starts a passkey sign-in with no email: the
+// browser offers the passkeys it holds for this site and the user picks one. It
+// needs credentials registered as discoverable (webauthn.Config.ResidentKey)
+// and always requires user verification. It returns auth.ErrUnsupported when
+// the configured authenticator or WebAuthn adapter cannot do it.
+func (a *Service) BeginDiscoverableWebAuthnLogin(ctx context.Context) ([]byte, auth.LoginCeremony, error) {
+	d, ok := a.authn.(auth.DiscoverableWebAuthnAuthenticator)
+	if !ok {
+		return nil, auth.LoginCeremony{}, auth.ErrUnsupported
+	}
+	options, ceremony, err := d.BeginDiscoverableWebAuthnLogin(ctx)
+	if err != nil {
+		return nil, auth.LoginCeremony{}, fmt.Errorf("app: begin discoverable webauthn login: %w", err)
+	}
+
+	return options, ceremony, nil
+}
+
+// FinishDiscoverableWebAuthnLogin verifies the assertion, learns the user from
+// it and issues a TokenPair the way FinishWebAuthnLogin does. A passkey with
+// user verification is a complete proof, so a second factor is not asked for.
+// Any failure to prove the credential is auth.ErrWebAuthnVerificationFailed; an
+// account that cannot sign in is auth.ErrUserInactive, said only once the
+// assertion checked out. Like the other passkey login it fires no login hook.
+func (a *Service) FinishDiscoverableWebAuthnLogin(
+	ctx context.Context,
+	ceremony auth.LoginCeremony,
+	assertionResponse []byte,
+	device auth.DeviceInfo,
+) (auth.Result, error) {
+	d, ok := a.authn.(auth.DiscoverableWebAuthnAuthenticator)
+	if !ok {
+		return auth.Result{}, auth.ErrUnsupported
+	}
+	result, err := d.FinishDiscoverableWebAuthnLogin(ctx, ceremony, assertionResponse, device)
+	if err != nil {
+		return auth.Result{}, fmt.Errorf("app: finish discoverable webauthn login: %w", err)
+	}
+
+	return result, nil
+}
+
 // displayName prefers the account's name, falling back to its email when no
 // name has been set.
 func displayName(u user.User) string {
