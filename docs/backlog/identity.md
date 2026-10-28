@@ -31,7 +31,7 @@ newer APIs, so it builds only inside the temporary `libraries/go/go.work` (delet
   plan: [publish the ecosystem](../plans/2026-10-27-publish-the-ecosystem.md)
 - [ ] Protect the `ralvarez.dev` domain and deploy the `go.ralvarez.dev` Worker with an allowlist of modules: auto-renewal for years, registrar lock, 2FA, DNSSEC, a second recovery contact; prove it from a clean directory with `GOFLAGS=-mod=mod GOPROXY=direct go get`  #identity  P1
   adr: [ADR 0005](../adr/0005-vanity-import-path-and-publication.md)
-- [ ] Prepare the ecosystem for public: scan the full git history of every repository for secrets, generalize the docs that name private projects (`finance`, `ralvagym`, the notifier), add `SECURITY.md`, `CONTRIBUTING`, a code of conduct and a threat model, state that the code is single-maintainer and unaudited, and add the README attribution to Better Auth linking the [comparison review](../reviews/2026-10-26-better-auth-comparison.md)  #identity  P1
+- [ ] Prepare the ecosystem for public: scan the full git history of every repository for secrets, generalize the docs that name private projects (`finance`, `ralvagym`, the notifier), add `SECURITY.md`, `CONTRIBUTING`, a code of conduct and a threat model, state that the code is single-maintainer and unaudited, add the README attribution to Better Auth linking the [comparison review](../reviews/2026-10-26-better-auth-comparison.md), and, if third parties are to consume it, publish an SBOM with signed tags and artifacts (provenance)  #identity  P1
   plan: [publish the ecosystem](../plans/2026-10-27-publish-the-ecosystem.md)
 - [ ] Migrate the module path to `go.ralvarez.dev/<module>` in dependency order (corekit; email, pgkit, ratelimit, restkit; ginkit, mcpkit, identity; identitygin, identityclient; then the applications), updating `go.work`, Taskfiles and docs, with `GOWORK=off` builds as the check  #identity  P1
   adr: [ADR 0005](../adr/0005-vanity-import-path-and-publication.md)
@@ -67,6 +67,12 @@ v3 structural consolidations (evaluated on 2026-10-28; the cheap ones are done).
 - [ ] Retire the legacy data readers once `LegacyDataReport` reaches zero in every pool: plain-text TOTP secrets, `h2:`/bare SHA-256 backup codes and bcrypt verification. Decided 2026-10-28: the readers stay until the data is migrated; the report is the gate (unversioned ceremony signatures live minutes and need no count)  #identity  P3
   change: [legacy data report](../changes/2026-10-28-legacy-data-report.md)
 
+Enterprise readiness (evaluated on 2026-10-28; none of these blocks the current consumers, they are what a larger buyer asks).
+
+- [ ] Give the database a role per schema: today one application role holds grants on every identity table, so the codegen boundary is the only wall; a role per slice (its own credentials or `SET LOCAL ROLE` per transaction) with grants only to its schema would make the base refuse a cross-slice read even if a query slipped through. Decide the connection model first (pool per slice vs role per transaction)  #identity  P3
+- [ ] Decide tenant isolation for a compliance boundary: pools are one row in a shared database and scoping is application code plus FKs, so one missing `scope.Pool` is a cross-tenant read. Write the threat model and choose row-level security (a session `app.pool_id` set per transaction) or, only if compliance demands it, a database per pool; measure the cost on the pooled connections  #identity  P3
+- [ ] Decide the durability of asynchronous work: `asyncQueue` is in memory, so a crash loses queued mail and password re-checks (a token can be requested again; a re-check retries on the next login). When a consumer needs retries, move the jobs to the outbox/Relay (ADR 0003/0006) or a queue, and consider splitting the worker into its own process; the API keeps the fast path  #identity  P3
+
 Phase D, developer experience and structure.
 
 - [ ] `ralvaskills` leftovers from the 1.12.0 publish: the registry tarball strips the executable bit of every skill `assets/*.sh` (installed copies are 644, so they run through `bash` or a task target); teach `cmd/generate-registry` to keep the modes, and run `rsk update --global` when the global copies should leave `go-architect` 1.10.0 and `repo-tooling-architect` 1.4.0  #global  P3
@@ -81,7 +87,7 @@ Phase D, developer experience and structure.
 
 Performance.
 
-- [ ] Benchmark `identitygin` against a plain `net/http` handler set over the same use cases: (1) handler-level with `httptest` and stubbed ports to isolate framework overhead (`b.ReportAllocs`), (2) end to end with real Postgres, Valkey and argon2/bcrypt on `POST /login` and token refresh; write the numbers up as a review and use them to decide whether an `identityhttp` adapter is worth building  #identity  P3
+- [ ] Benchmark `identitygin` against a plain `net/http` handler set over the same use cases: (1) handler-level with `httptest` and stubbed ports to isolate framework overhead (`b.ReportAllocs`), (2) end to end with real Postgres, Valkey and argon2/bcrypt on `POST /login` and token refresh; write the numbers up as a review, add the Argon2id capacity model (`MaxConcurrent` x `MemoryKiB` per process) and a p95 target for login and refresh, and use them to decide whether an `identityhttp` adapter is worth building  #identity  P3
 
 Phase E, when a consumer asks (listed here while it is wanted but unscheduled).
 
