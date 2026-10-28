@@ -6,7 +6,7 @@ Phase letters (A to E) refer to the plan.
 
 ## Doing
 
-D1, A2, A4, A5, C8 (keys), C4, A3a, C3, B1, B2 and B3 closed on 2026-10-27 (see [done/2026-10.md](done/2026-10.md)).
+D1, A2, A4, A5, C8 (keys), C4, A3a, C3, B1, B2, B3 and most of C (password policy, Argon2id, suspension details, impersonation, email-change hardening, the refresh grace window) closed on 2026-10-27, together with the `identitygin` routes and hardening (see [done/2026-10.md](done/2026-10.md)). Nothing from that day is released or pushed.
 
 ## Next
 
@@ -14,12 +14,15 @@ Phase B is done in this repo: OAuth sign-in, account linking and email sign-in, 
 foundations (accounts, options constructor, session freshness), the key versions, the hooks and
 the per-flow limits. What is left is publishing the ecosystem
 under a vanity import path (ADR 0005), which starts with a few decisions, and then the release;
-the `identitygin` routes follow. Everything since v2.15.0 is unreleased.
+the consumers then adopt the new features. Everything since v2.15.0 is unreleased, and so is everything
+in `identitygin` since its last tag: its `go.mod` still pins `identity` v2.13.0 while the code uses
+newer APIs, so it builds only inside the temporary `libraries/go/go.work` (delete it and its
+`go.work.sum` when done) until identity is released.
 
 - [ ] Decide the publication questions that block the release and accept ADR 0005: the first version of the new path (recommended `/v3` at v3.0.0; the path change already breaks imports, so `New` can ride on it), personal account or organization and its name (recommended `ralvarez-go` if one is created), whether the notifier is a service or a library, and whether the README mentions AI assistance  #identity  P1
   adr: [ADR 0005](../adr/0005-vanity-import-path-and-publication.md)
   plan: [publish the ecosystem](../plans/2026-10-27-publish-the-ecosystem.md)
-- [ ] Release the work since v2.15.0 under the new path (the CHANGELOG has no 2.15.0 section: fold what that tag shipped out of Unreleased first); check the public API with `git diff v2.15.0`, cut it with `task tag`; waits for the decision above and for the migration items  #identity  P1
+- [ ] Release the work since v2.15.0 under the new path (the CHANGELOG has no 2.15.0 section: fold what that tag shipped out of Unreleased first); check the public API with `git diff v2.15.0`, cut it with `task tag`; waits for the decision above and for the migration items. Then release `identitygin` (bump its `require` to the new identity first), and list the changes consumers must act on in the release notes: `Cookies` are `Secure` by default (`Insecure` is the opt-out; finance passes `Secure: cookieSecure`, so a development value of false now needs `Insecure: !cookieSecure`), an email-change request now sends two mails (the notice to the old address first), the length error of `ValidatePasswordPolicy` gains a wrapping prefix, `RequestEmailChange` is deprecated for `RequestEmailChangeFresh`, and migration 028 must be run  #identity  P1
   change: [options constructor](../changes/2026-10-27-options-constructor.md)
   plan: [publish the ecosystem](../plans/2026-10-27-publish-the-ecosystem.md)
 - [ ] Protect the `ralvarez.dev` domain and deploy the `go.ralvarez.dev` Worker with an allowlist of modules: auto-renewal for years, registrar lock, 2FA, DNSSEC, a second recovery contact; prove it from a clean directory with `GOFLAGS=-mod=mod GOPROXY=direct go get`  #identity  P1
@@ -62,6 +65,27 @@ Phase C, hardening.
   plan: [adoption plan, C9](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Add an `Observer` port in `identity` (narrow methods such as login outcome and duration, lockout, token refresh and reuse, 2FA outcome, hash duration) and an `identityotel` adapter on the OpenTelemetry API only, so the library imports no exporter or Prometheus client; extends the C9 item, builds on the hooks and events item  #identity  P3
   plan: [adoption plan, C9](../plans/2026-10-26-better-auth-adoption.md)
+
+Phase C follow-ups (from the 2026-10-27 batch).
+
+- [ ] Adopt the new features in the consumers once released (finance-platform, ralvagym, repuestos-edge-insiders, identity-service, notifier-service, the two `-bus` modules): `TrustProxies` and `CheckTrustedProxies` at startup, `Insecure` in place of `Secure`, `RejectImpersonation` on the password, TOTP and passkey routes, `RequestEmailChangeFresh`, `RefreshReuseGrace` (a few seconds) with the client retrying on `ErrTokenRotated`, `WithPasswordPolicy` with `hibp` and `denylist`, `SuspendAccountFor`, and a move from bcrypt to `argon2id` (size `MaxConcurrent` x `MemoryKiB` for each process; do not go back to bcrypt once users hold passwords over 72 bytes)  #identity  P2
+  change: [Argon2id hasher](../changes/2026-10-27-argon2id-hasher.md)
+  change: [impersonation](../changes/2026-10-27-impersonation.md)
+- [ ] identitygin: impersonation routes (start with a reason, end), written as the access cookie so leaving restores the administrator through their refresh cookie, and give `Audit` the actor as a detail so an impersonated request is recorded with both ids  #identitygin  P2
+  change: [impersonation](../changes/2026-10-27-impersonation.md)
+- [ ] identitygin: the email-change routes on `RequestEmailChangeFresh` (stale session is a 401, an impersonation a 403); the use case had no route before  #identitygin  P2
+  change: [email change hardening](../changes/2026-10-27-email-change-hardening.md)
+- [ ] identityclient and mcpkit: expose `Claims.Actor`. A service that validates the JWT itself sees an impersonation token as the user's unless it reads the `act` claim, and decides for its own sensitive actions  #identity  P2
+  change: [impersonation](../changes/2026-10-27-impersonation.md)
+- [ ] Impersonation leftovers: a lifetime shorter than the access token's for the impersonation token, and refusing a target by policy (opted out, a customer tier) through a ready-made option instead of a `Before` hook  #identity  P3
+  change: [impersonation](../changes/2026-10-27-impersonation.md)
+- [ ] Suspension leftovers: a sweep (`ReactivateExpired`) for accounts nobody signs in to, whose stored status stays `suspended` after the end passes; `ListUsers` filters by suspended and expired; a hook on suspend  #identity  P3
+  change: [suspension details](../changes/2026-10-27-suspension-details.md)
+- [ ] Password policy leftovers: refuse a password that contains the user's email or name, check an already-set password against the breach list at login (and ask for a change), and run the `hibp` adapter once against the real API by hand (the tests use a local server)  #identity  P3
+  change: [password policy](../changes/2026-10-27-password-policy.md)
+- [ ] Argon2id leftovers: check the PHC strings against the reference `argon2` CLI (the tests build them with the same library), a report of how many users still hold a bcrypt hash, and decide whether v3 makes Argon2id the default hasher  #identity  P3
+  change: [Argon2id hasher](../changes/2026-10-27-argon2id-hasher.md)
+- [ ] identitygin: `task check` fails on `betteralign` for `errorRule` (it has since before 2026-10-27; the fix is keyed literals in `errorRules`)  #identitygin  P3
 
 Phase D, developer experience and structure.
 
