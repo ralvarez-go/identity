@@ -571,14 +571,21 @@ func TestEmailChangeFlow(t *testing.T) {
 	ctx := context.Background()
 	u := k.seedUser(t, "old@example.com", user.StatusActive)
 
-	if err := k.app.RequestEmailChange(ctx, u.ID, "not-an-email"); !errors.Is(err, user.ErrInvalidEmail) {
+	if err := k.app.RequestEmailChangeFresh(
+		ctx,
+		freshClaims(u.ID),
+		"not-an-email",
+	); !errors.Is(
+		err,
+		user.ErrInvalidEmail,
+	) {
 		t.Fatalf("invalid new address = %v, want ErrInvalidEmail", err)
 	}
 	if k.store.rows[u.ID].PendingEmail != nil || len(k.authn.issued) != 0 || k.mailer.count() != 0 {
 		t.Fatal("invalid address must not record a pending change, issue a token or send mail")
 	}
 
-	if err := k.app.RequestEmailChange(ctx, u.ID, "new@example.com"); err != nil {
+	if err := k.app.RequestEmailChangeFresh(ctx, freshClaims(u.ID), "new@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	if got := k.mailer.sent[0].To[0].String(); !strings.Contains(got, "old@example.com") {
@@ -669,17 +676,14 @@ func TestTOTPEnableDisable(t *testing.T) {
 	if _, err := k.app.GenerateTOTP(ctx, u.ID); !errors.Is(err, auth.ErrTOTPAlreadyEnabled) {
 		t.Errorf("regenerate while enabled = %v, want ErrTOTPAlreadyEnabled", err)
 	}
-	if err := k.app.DisableTOTP(ctx, u.ID, "wrong"); !errors.Is(err, auth.ErrInvalidCredentials) {
-		t.Errorf("disable with bad password = %v", err)
-	}
-	if err := k.app.DisableTOTP(ctx, u.ID, "password1"); err != nil {
-		t.Fatalf("DisableTOTP: %v", err)
+	if err := k.app.DisableTOTPFresh(ctx, freshClaims(u.ID)); err != nil {
+		t.Fatalf("DisableTOTPFresh: %v", err)
 	}
 	row := k.store.rows[u.ID]
 	if row.TOTPEnabled || row.TOTPSecret != "" || !k.authn.backupDeleted {
 		t.Errorf("after disable: %+v backupDeleted=%v", row, k.authn.backupDeleted)
 	}
-	if err := k.app.DisableTOTP(ctx, u.ID, "password1"); !errors.Is(err, auth.ErrTOTPNotEnabled) {
+	if err := k.app.DisableTOTPFresh(ctx, freshClaims(u.ID)); !errors.Is(err, auth.ErrTOTPNotEnabled) {
 		t.Errorf("disable twice = %v, want ErrTOTPNotEnabled", err)
 	}
 }
@@ -1001,17 +1005,6 @@ func TestNew_RequiresEveryDependency(t *testing.T) {
 		if got != nil || !errors.Is(err, ErrMissingDependency) || !strings.Contains(err.Error(), "Deps."+name) {
 			t.Errorf("%s nil: app=%v err=%v", name, got, err)
 		}
-	}
-}
-
-func TestNewFromDeps_IsNewWithoutOptions(t *testing.T) {
-	t.Parallel()
-	k := newFlowKit(Config{})
-	full := newFlowDeps(k)
-
-	got, err := NewFromDeps(full)
-	if err != nil || got == nil || got.cfg.AdminRole != DefaultAdminRole {
-		t.Fatalf("NewFromDeps(full) = %v, %v", got, err)
 	}
 }
 

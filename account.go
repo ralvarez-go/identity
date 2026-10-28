@@ -92,24 +92,7 @@ func (a *Service) updatePasswordHash(ctx context.Context, userID, newPassword st
 	return nil
 }
 
-// RequestEmailChange records newEmailAddr as a pending change and sends a
-// verification link to the new address, after a notice to the current one (see
-// EmailChangeNoticeComposer). Returns user.ErrInvalidEmail for a malformed
-// address.
-//
-// Earlier unused email-change tokens are invalidated when a new one is issued,
-// provided the auth service supports revocation (auth.ErrUnsupported is
-// ignored). Known limitation: a token confirms whichever address is pending at
-// confirmation time, it is not bound to the address it was mailed for.
-//
-// Deprecated: prefer RequestEmailChangeFresh, which also requires a fresh
-// session: a stolen session can otherwise move the account to the attacker's
-// mailbox.
-func (a *Service) RequestEmailChange(ctx context.Context, userID, newEmailAddr string) error {
-	return a.requestEmailChange(ctx, userID, newEmailAddr)
-}
-
-// RequestEmailChangeFresh is RequestEmailChange for the signed-in user in
+// RequestEmailChangeFresh starts an email change for the signed-in user in
 // claims, authorized with the access token's auth_time. It reports
 // auth.ErrStaleSession when the last authentication is older than
 // Config.FreshSessionAge; the caller should ask the user to sign in again.
@@ -335,32 +318,11 @@ func (a *Service) ReactivateExpired(ctx context.Context) (int, error) {
 	return lifted, nil
 }
 
-// DeleteAccount verifies the user's password, revokes all sessions and
-// personal access tokens, then soft-deletes the account (which scrubs PII).
-// Credentials are revoked first so a failed revocation leaves the account
-// intact and the call retryable. Pending accounts may be deleted too.
-//
-// With Config.ProtectLastAdmin, deleting the last active admin returns
-// ErrLastAdmin (best-effort, see Config.ProtectLastAdmin).
-//
-// Deprecated: prefer DeleteAccountFresh, which authorizes with a fresh session
-// instead of re-asking the password.
-func (a *Service) DeleteAccount(ctx context.Context, userID, password string) error {
-	u, err := a.users.GetByID(ctx, userID)
-	if err != nil {
-		return fmt.Errorf("app: delete account: get user: %w", err)
-	}
-	if err := a.authn.VerifyPassword(password, u.PasswordHash); err != nil {
-		return fmt.Errorf("app: delete account: verify password: %w", err)
-	}
-	return a.eraseAccount(ctx, u, "app: delete account", false)
-}
-
 // DeleteAccountFresh revokes every credential and soft-deletes the account,
 // authorizing the action with the access token's auth_time instead of a
 // password. It reports auth.ErrStaleSession when the last authentication is
 // older than Config.FreshSessionAge. The last-admin guard and the revocation
-// order are the same as DeleteAccount's.
+// order are unchanged.
 func (a *Service) DeleteAccountFresh(ctx context.Context, claims auth.Claims) error {
 	if err := auth.RequireFresh(claims, a.cfg.FreshSessionAge); err != nil {
 		return fmt.Errorf("app: delete account: %w", err)

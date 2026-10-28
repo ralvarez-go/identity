@@ -160,8 +160,8 @@ func TestLinking_NeedsAnAccountStore(t *testing.T) {
 func TestDeleteAccount_RemovesLinkedAccountsFirst(t *testing.T) {
 	t.Parallel()
 	for name, erase := range map[string]func(*identitytest.Service, string) error{
-		"DeleteAccount": func(s *identitytest.Service, id string) error {
-			return s.DeleteAccount(context.Background(), id, s.Password)
+		"DeleteAccountFresh": func(s *identitytest.Service, id string) error {
+			return s.DeleteAccountFresh(context.Background(), auth.Claims{UserID: id, AuthTime: time.Now()})
 		},
 		"AdminDeleteUser": func(s *identitytest.Service, id string) error {
 			return s.AdminDeleteUser(context.Background(), id)

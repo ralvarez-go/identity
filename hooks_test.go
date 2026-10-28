@@ -205,7 +205,7 @@ func TestHooks_DeleteAccount(t *testing.T) {
 	if err := svc.AdminDeleteUser(ctx, other.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.DeleteAccount(ctx, self.ID, svc.Password); err != nil {
+	if err := svc.DeleteAccountFresh(ctx, auth.Claims{UserID: self.ID, AuthTime: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	if len(events) != 2 {

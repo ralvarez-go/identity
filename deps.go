@@ -71,7 +71,6 @@ func With(fn func(*Config)) Option {
 // Deps.
 //
 // New supersedes the old eighteen-argument constructor, which it replaces.
-// NewFromDeps is the same call without options and is deprecated.
 func New(d Deps, opts ...Option) (*Service, error) {
 	for _, opt := range opts {
 		if opt != nil {
@@ -99,13 +98,6 @@ func New(d Deps, opts ...Option) (*Service, error) {
 		}
 	}
 	return app, nil
-}
-
-// NewFromDeps wires the ports in d into a Service. It is New without options.
-//
-// Deprecated: use New, which takes the same Deps and also accepts options.
-func NewFromDeps(d Deps) (*Service, error) {
-	return New(d)
 }
 
 // validate reports the first nil required dependency.

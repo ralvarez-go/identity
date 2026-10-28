@@ -281,7 +281,7 @@ func TestDeleteAccounts_RetryAfterFailedRevocation(t *testing.T) {
 	if err := k.app.AdminDeleteUser(ctx, a.ID); err == nil {
 		t.Fatal("AdminDeleteUser: want the revocation error")
 	}
-	if err := k.app.DeleteAccount(ctx, b.ID, "password1"); err == nil {
+	if err := k.app.DeleteAccountFresh(ctx, freshClaims(b.ID)); err == nil {
 		t.Fatal("DeleteAccount: want the revocation error")
 	}
 	for _, id := range []string{a.ID, b.ID} {
@@ -293,7 +293,7 @@ func TestDeleteAccounts_RetryAfterFailedRevocation(t *testing.T) {
 	if err := k.app.AdminDeleteUser(ctx, a.ID); err != nil {
 		t.Errorf("AdminDeleteUser retry: %v", err)
 	}
-	if err := k.app.DeleteAccount(ctx, b.ID, "password1"); err != nil {
+	if err := k.app.DeleteAccountFresh(ctx, freshClaims(b.ID)); err != nil {
 		t.Errorf("DeleteAccount retry: %v", err)
 	}
 }
@@ -302,7 +302,7 @@ func TestDeleteAccount_PendingAccount(t *testing.T) {
 	t.Parallel()
 	k := newFlowKit(Config{})
 	u := k.seedUser(t, "p@example.com", user.StatusPending)
-	if err := k.app.DeleteAccount(context.Background(), u.ID, "password1"); err != nil {
+	if err := k.app.DeleteAccountFresh(context.Background(), freshClaims(u.ID)); err != nil {
 		t.Fatalf("delete pending: %v", err)
 	}
 	if k.store.rows[u.ID].Status != user.StatusDeleted {
@@ -317,7 +317,7 @@ func TestProtectLastAdmin_SuspendAndDelete(t *testing.T) {
 	ctx := context.Background()
 	ops := map[string]func(*flowKit, string) error{
 		"SuspendAccount": func(k *flowKit, id string) error { return k.app.SuspendAccount(ctx, id) },
-		"DeleteAccount":  func(k *flowKit, id string) error { return k.app.DeleteAccount(ctx, id, "password1") },
+		"DeleteAccount":  func(k *flowKit, id string) error { return k.app.DeleteAccountFresh(ctx, freshClaims(id)) },
 		"AdminDeleteUser": func(k *flowKit, id string) error {
 			return k.app.AdminDeleteUser(ctx, id)
 		},
@@ -434,9 +434,9 @@ func TestStaleOTTs_AreInvalidated(t *testing.T) {
 		t.Parallel()
 		k := newFlowKit(Config{})
 		u := k.seedUser(t, "old@example.com", user.StatusActive)
-		_ = k.app.RequestEmailChange(ctx, u.ID, "abandoned@example.com")
+		_ = k.app.RequestEmailChangeFresh(ctx, freshClaims(u.ID), "abandoned@example.com")
 		first := lastToken(t, k.mailer)
-		_ = k.app.RequestEmailChange(ctx, u.ID, "new@example.com")
+		_ = k.app.RequestEmailChangeFresh(ctx, freshClaims(u.ID), "new@example.com")
 		if err := k.app.ConfirmEmailChange(ctx, first); !errors.Is(err, auth.ErrTokenUsed) {
 			t.Errorf("stale email-change token = %v, want rejected", err)
 		}
@@ -469,7 +469,7 @@ func TestStaleOTTRevocation_IsBestEffort(t *testing.T) {
 			if err := k.app.ChangePassword(ctx, u.ID, "password1", "brandnew1", ""); err != nil {
 				t.Errorf("ChangePassword = %v, want success", err)
 			}
-			if err := k.app.RequestEmailChange(ctx, u.ID, "new@example.com"); err != nil {
+			if err := k.app.RequestEmailChangeFresh(ctx, freshClaims(u.ID), "new@example.com"); err != nil {
 				t.Errorf("RequestEmailChange = %v, want success", err)
 			}
 		})
@@ -514,13 +514,13 @@ func TestLinkEmailComposer_Validate(t *testing.T) {
 		}
 	}
 	k := newFlowKit(Config{})
-	_, err := NewFromDeps(Deps{
+	_, err := New(Deps{
 		Users: k.users, Store: fullAuthStore{}, PermCache: nilPermCache{}, PreAuth: nilPreAuth{},
 		Issuer: nilIssuer{}, Hasher: nilHasher{}, Limiter: nilLimiter{}, TOTP: nilTOTP{},
 		WebAuthn: nilWebAuthn{}, Mailer: k.mailer,
 		Config: Config{EmailComposer: LinkEmailComposer{BaseURL: "app.example.com"}},
 	})
 	if !errors.Is(err, ErrInvalidBaseURL) {
-		t.Errorf("NewFromDeps = %v, want ErrInvalidBaseURL", err)
+		t.Errorf("New = %v, want ErrInvalidBaseURL", err)
 	}
 }

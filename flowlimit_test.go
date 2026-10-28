@@ -10,6 +10,7 @@ import (
 	"github.com/ralvarezdev/ratelimit/memory"
 
 	"github.com/ralvarezdev/identity/v2"
+	"github.com/ralvarezdev/identity/v2/auth"
 	"github.com/ralvarezdev/identity/v2/identitytest"
 )
 
@@ -96,7 +97,11 @@ func TestFlowLimit_RegisterResendAndEmailChange(t *testing.T) {
 		if err := svc.ResendVerification(ctx, "new@example.com"); err != nil {
 			t.Fatalf("resend %d: %v", i+1, err)
 		}
-		if err := svc.RequestEmailChange(ctx, u.ID, "moved@example.com"); err != nil {
+		if err := svc.RequestEmailChangeFresh(
+			ctx,
+			auth.Claims{UserID: u.ID, AuthTime: time.Now()},
+			"moved@example.com",
+		); err != nil {
 			t.Fatalf("email change %d: %v", i+1, err)
 		}
 	}
@@ -114,7 +119,14 @@ func TestFlowLimit_RegisterResendAndEmailChange(t *testing.T) {
 	if err := svc.ResendVerification(ctx, "new@example.com"); !errors.Is(err, identity.ErrRateLimited) {
 		t.Errorf("resend = %v, want ErrRateLimited", err)
 	}
-	if err := svc.RequestEmailChange(ctx, u.ID, "moved@example.com"); !errors.Is(err, identity.ErrRateLimited) {
+	if err := svc.RequestEmailChangeFresh(
+		ctx,
+		auth.Claims{UserID: u.ID, AuthTime: time.Now()},
+		"moved@example.com",
+	); !errors.Is(
+		err,
+		identity.ErrRateLimited,
+	) {
 		t.Errorf("email change = %v, want ErrRateLimited", err)
 	}
 	// The flows do not share a budget with each other.

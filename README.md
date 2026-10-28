@@ -21,7 +21,7 @@ A reusable Go module owning a single bounded context: who a user is and how they
 - **`serviceaccount/`** — an application backend's machine credentials (client id and secret, rotation, revocation).
 - **`scope/`** — the pool and application a call acts in, carried on the context.
 - **`pat/`** — Personal Access Tokens: long-lived Bearer credentials that resolve to the same `auth.Claims` as a cookie session.
-- **the module root (`package identity`)** — cross-domain use cases (Register, Login, ResetPassword, CreatePAT, AuthenticatePAT, ...), built with `identity.New` (or the deprecated `identity.NewFromDeps`).
+- **the module root (`package identity`)** — cross-domain use cases (Register, Login, ResetPassword, CreatePAT, AuthenticatePAT, ...), built with `identity.New`.
 - **`tokenhash/`** — the digest persisted for a bearer secret (`tokenhash.Sum`).
 - **`migrate/`** — applies the schema: the core and, opt-in, the optional slices, each in its own version table.
 
@@ -104,8 +104,7 @@ identityApp, err := identity.New(identity.Deps{
 ```
 
 `identity.New` takes options after `Deps`; `identity.With(fn)` changes the
-configuration before the service is wired, and `identity.NewFromDeps(deps)` is
-the deprecated one-argument form.
+configuration before the service is wired.
 
 Session endpoints take the caller's **raw refresh token** (the cookie value),
 never a hash: `identityApp.ListSessions(ctx, userID, rawRefresh)` marks the
@@ -538,9 +537,9 @@ sequenceDiagram
     end
 ```
 
-### Verify-only service via JWKS, with the HS256 cutover
+### Verify-only service via JWKS
 
-A service holding only a `Verifier` checks EdDSA tokens against the issuer's published keys; HS256 tokens are accepted solely by the issuing side while `KeyedConfig.LegacySecret` is set.
+A service holding only a `Verifier` checks EdDSA tokens against the issuer's published keys. HS256 tokens are rejected on both sides.
 
 ```mermaid
 sequenceDiagram
@@ -572,11 +571,6 @@ sequenceDiagram
         R-->>C: 401
     end
 
-    Note over C,KI: Cutover window: tokens minted before the switch are still HS256
-    C->>KI: legacy HS256 token (presented to the issuing service)
-    KI->>KI: methods = EdDSA + HS256 when LegacySecret is set
-    KI-->>C: auth.Claims (verify only, never signs HS256)
-    Note over KI: Remove LegacySecret once the longest-lived HS256 access token has expired
 ```
 
 ## Hardening options
@@ -608,13 +602,13 @@ All off by default, so zero-value config behaves as before.
 - **`CeremonySigningKey`** (>= 32 bytes) — without a store, ceremonies carry an HMAC `Signature` and expiry; `Finish*` rejects tampered or expired state (`ErrCeremonyTampered`). `CeremonySigningKeys` (version to key) and `CeremonySigningKeyVersion` add rotation: a signature names its key, and `CeremonySigningKey` stays the key of unversioned signatures until they expire.
 - **`SecretBox` key versions** — `totp.NewKeyringSecretBox(current, keys)` writes TOTP secrets as `enc:v<N>:` and reads any version still in the keyring (`enc:v1:` stays readable); `auth.TOTPSealer.Reseal` re-seals a stored secret with the current version, and an unknown or retired version fails closed with `auth.ErrUnknownKeyVersion`.
 
-`FinishWebAuthnRegistrationFor` and `FinishWebAuthnLoginFor` (on `auth.Service` and `identity.Service`) additionally reject a ceremony that belongs to another user (`ErrCeremonyUserMismatch`); the old `FinishWebAuthn*` methods are deprecated.
+`FinishWebAuthnRegistrationFor` and `FinishWebAuthnLoginFor` (on `auth.Service` and `identity.Service`) reject a ceremony that belongs to another user (`ErrCeremonyUserMismatch`); they are the only finish methods.
 
 ### Security recommendations
 
 - Configure a `CeremonyStore` (`identity.Config.AuthExtensions.CeremonyStore`) and set `RequireCeremonyStore`; if you cannot, set `CeremonySigningKey`. The unsigned caller-held ceremony mode is deprecated: it is replayable and lets the client downgrade `UserVerification`.
 - Set `BackupCodePepper` (keep it in a secret manager, not the database) and have users regenerate their backup codes so old unsalted hashes disappear.
-- Call `FinishWebAuthnRegistrationFor(ctx, authenticatedUserID, ...)` and `FinishWebAuthnLoginFor(ctx, expectedUserID, ...)` instead of the old methods. `expectedUserID` may be empty only for discoverable (usernameless) logins.
+- Call `FinishWebAuthnRegistrationFor(ctx, authenticatedUserID, ...)` and `FinishWebAuthnLoginFor(ctx, expectedUserID, ...)`. `expectedUserID` may be empty only for discoverable (usernameless) logins.
 
 `authjwt.NewChecked` also accepts `Issuer`, `Audience`, `NotBefore` and `Leeway`. `Leeway` applies to `exp`/`nbf` only; `iat` is never validated.
 
@@ -627,15 +621,14 @@ All off by default, so zero-value config behaves as before.
   unassigned) requires the password to match (`ErrAdminPasswordMismatch`) and
   never reactivates a suspended account (`ErrAdminAccountInactive`). Call it
   before serving traffic.
-- `SuspendAccount`, `DeleteAccount` and `AdminDeleteUser` revoke credentials
+- `SuspendAccount`, `DeleteAccountFresh` and `AdminDeleteUser` revoke credentials
   first and write the status second, so a failed revocation is retryable;
   suspending a suspended account is idempotent.
 - `DisableTOTPFresh` and `DeleteAccountFresh` authorize with the access token's
   `auth_time` instead of re-asking the password: validate the token, pass its
   claims, and handle `auth.ErrStaleSession` by asking the user to sign in again.
   `identity.Config.FreshSessionAge` (default 15 minutes, negative disables) sets
-  the limit. The password-taking `DisableTOTP` and `DeleteAccount` are
-  deprecated. `auth_time` is carried across refresh rotations.
+  the limit. `auth_time` is carried across refresh rotations.
 - Password change/reset, email-change request/confirm, resend-verification and
   verify-email invalidate earlier unused one-time tokens (best-effort, needs
   an OTT store that supports revocation).
