@@ -93,14 +93,16 @@ func (s *Service) ValidateBackupCode(ctx context.Context, userID, code string) e
 	return nil
 }
 
-// findBackupCode looks up code by its peppered hash (when a pepper is
-// configured), then its normalized plain hash, then its literal one.
+// findBackupCode looks up code by the hash of every keyring version, then the
+// unversioned peppered hash, then its normalized plain hash, then its literal
+// one.
 func (s *Service) findBackupCode(ctx context.Context, userID, code string) (BackupCode, error) {
 	if err := s.checkBackupPepper(); err != nil {
 		return BackupCode{}, err
 	}
-	if len(s.cfg.BackupCodePepper) > 0 {
-		bc, err := s.backup.FindBackupCodeByHash(ctx, userID, s.hashBackupCode(normalizeBackupCode(code)))
+	normalized := normalizeBackupCode(code)
+	for _, hash := range s.pepperedBackupHashes(normalized) {
+		bc, err := s.backup.FindBackupCodeByHash(ctx, userID, hash)
 		if err == nil {
 			return bc, nil
 		}
@@ -108,7 +110,7 @@ func (s *Service) findBackupCode(ctx context.Context, userID, code string) (Back
 			return BackupCode{}, fmt.Errorf("auth: find backup code: %w", err)
 		}
 	}
-	forms := []string{normalizeBackupCode(code)}
+	forms := []string{normalized}
 	if forms[0] != code {
 		forms = append(forms, code)
 	}

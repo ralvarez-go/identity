@@ -6,7 +6,7 @@ Phase letters (A to E) refer to the plan.
 
 ## Doing
 
-D1, A2, A4, A5, C8 (keys), C4, A3a, C3, B1, B2, B3 and most of C closed on 2026-10-27 and 2026-10-28: password policy, Argon2id, suspension details, impersonation, email-change hardening, the refresh grace window, the `govulncheck` and `goleak` gate, usernameless passkey sign-in, and the `identitygin` routes and hardening (see [done/2026-10.md](done/2026-10.md)). On 2026-10-28 the module migration contract (ADR 0001), the `identitygin` passkey management routes and the passkey login hooks, the lockout key split by address and client IP, the step-up challenge that caps guessing per address, the suspension sweep, filter and hook, the configurability leftovers, the impersonation token lifetime and target policy, and the password-hash report also closed. Nothing from those days is released or pushed.
+D1, A2, A4, A5, C8 (keys), C4, A3a, C3, B1, B2, B3 and most of C closed on 2026-10-27 and 2026-10-28: password policy, Argon2id, suspension details, impersonation, email-change hardening, the refresh grace window, the `govulncheck` and `goleak` gate, usernameless passkey sign-in, and the `identitygin` routes and hardening (see [done/2026-10.md](done/2026-10.md)). On 2026-10-28 the module migration contract (ADR 0001), the `identitygin` passkey management routes and the passkey login hooks, the lockout key split by address and client IP, the step-up challenge that caps guessing per address, the suspension sweep, filter and hook, the configurability leftovers, the impersonation token lifetime and target policy, the password-hash report, and the backup-code pepper rotation also closed. Nothing from those days is released or pushed.
 
 ## Next
 
@@ -53,9 +53,6 @@ Phase C, hardening.
 
 - [ ] Add trusted-device 2FA (none exists, a grep finds nothing; read the 2FA flow first) ("remember this device" for a bounded time)  #identity  P3
   plan: [adoption plan, C6](../plans/2026-10-26-better-auth-adoption.md)
-- [ ] Rotation for `BackupCodePepper`: it is one key today, so changing it invalidates every peppered backup code; add a versioned keyring the way `SecretBox` and `CeremonySigningKey` have one (C8c, deferred until a consumer needs it)  #identity  P3
-  plan: [adoption plan, C8](../plans/2026-10-26-better-auth-adoption.md)
-  change: [key versions](../changes/2026-10-27-key-versions.md)
 - [ ] Emit spans and metrics for login, refresh, lockout and token reuse through hooks and events  #identity  P3
   plan: [adoption plan, C9](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Add an `Observer` port in `identity` (narrow methods such as login outcome and duration, lockout, token refresh and reuse, 2FA outcome, hash duration) and an `identityotel` adapter on the OpenTelemetry API only, so the library imports no exporter or Prometheus client; extends the C9 item, builds on the hooks and events item  #identity  P3

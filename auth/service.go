@@ -29,6 +29,15 @@ type Config struct {
 	// ErrCeremonyTampered. Ignored when a CeremonyStore is configured.
 	CeremonySigningKeys map[int][]byte
 
+	// BackupCodePeppers is the versioned keyring for the same HMAC, for
+	// rotation: new codes are written as "h3:v<N>:" with
+	// BackupCodePepperVersion, and a code stored under any version still in the
+	// map keeps validating. Versions are positive and every key is at least
+	// MinSecretKeyBytes. A one-way hash cannot be re-sealed, so keep the version
+	// of an old code until it is used or regenerated. Empty (the default) falls
+	// back to BackupCodePepper and then to the legacy SHA-256.
+	BackupCodePeppers map[int][]byte
+
 	// BackupCodePepper, when set (at least MinSecretKeyBytes bytes), makes new
 	// backup codes be stored as "h2:" + hex(HMAC-SHA256(pepper, code)) instead
 	// of an unsalted SHA-256, so a leaked table cannot be brute-forced offline
@@ -36,7 +45,7 @@ type Config struct {
 	// legacy plain SHA-256, so existing codes keep working until regenerated.
 	// Keep the pepper out of the database (environment or secret manager);
 	// losing or changing it invalidates every peppered code. Zero keeps the
-	// legacy hashing.
+	// legacy hashing. See BackupCodePeppers for a versioned, rotatable keyring.
 	BackupCodePepper []byte
 
 	// CeremonySigningKey, when set (at least MinSecretKeyBytes bytes) and no
@@ -46,6 +55,10 @@ type Config struct {
 	// caller-held and therefore replayable until it expires; a CeremonyStore
 	// is stronger. Ignored when a CeremonyStore is configured.
 	CeremonySigningKey []byte
+
+	// BackupCodePepperVersion is the BackupCodePeppers version new codes are
+	// written with. It must name a key in the map when the map is not empty.
+	BackupCodePepperVersion int
 
 	// CeremonySigningKeyVersion is the CeremonySigningKeys version new
 	// ceremonies are signed with. It must name a key in the keyring.
