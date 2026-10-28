@@ -48,8 +48,11 @@ type Harness struct {
 	// Store starts empty as far as the test can see.
 	Store Store
 	// NewUser creates the user row a store with foreign keys needs and
-	// returns its id. The store does not check users itself.
+	// returns its id, in the default pool. The store does not check users
+	// itself.
 	NewUser func() string
+	// NewUserInPool creates the user row in pool, for the counts scoped to one.
+	NewUserInPool func(pool string) string
 	// NewApplication creates an application and returns its id, for the
 	// RBAC scoping cases, which act in it through scope.WithApplication.
 	NewApplication func() string
@@ -396,8 +399,11 @@ func ottRevokeByUser(t *testing.T, h Harness) {
 func legacyBackupCodeCount(t *testing.T, h Harness) {
 	t.Helper()
 
-	ctx := context.Background()
-	user := h.NewUser()
+	// A pool of its own: the count is pool-wide, and another test may have
+	// committed legacy codes in the default one.
+	pool := h.NewPool()
+	ctx := scope.WithPool(context.Background(), pool)
+	user := h.NewUserInPool(pool)
 	if err := h.Store.SaveBackupCodes(ctx, user, []string{
 		"h3:v1:" + hash(), // the keyring form, not counted
 		"h2:" + hash(),    // the unversioned pepper

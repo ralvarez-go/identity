@@ -33,6 +33,7 @@ func TestStore_Conformance(t *testing.T) {
 		return storetest.Harness{
 			Store:          store,
 			NewUser:        func() string { return insertTestUser(t, tx) },
+			NewUserInPool:  func(pool string) string { return insertTestUserInPool(t, tx, pool) },
 			NewApplication: func() string { return newApp(t, tx, "conf-"+uuid.New().String()[:8]) },
 			NewPool:        func() string { return insertTestPool(t, tx) },
 		}

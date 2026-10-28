@@ -35,6 +35,19 @@ func insertTestUser(t *testing.T, tx pgx.Tx) string {
 	return id
 }
 
+// insertTestUserInPool seeds a bare user row in pool.
+func insertTestUserInPool(t *testing.T, tx pgx.Tx, pool string) string {
+	t.Helper()
+	id := uuid.New().String()
+	if _, err := tx.Exec(context.Background(),
+		`INSERT INTO users (id, email, password_hash, pool_id) VALUES ($1, $2, 'x', $3)`,
+		id, id+"@example.com", pool); err != nil {
+		t.Fatalf("seed user in pool: %v", err)
+	}
+
+	return id
+}
+
 func TestRefreshToken_RoundTripAndNotFound(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
