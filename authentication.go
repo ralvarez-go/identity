@@ -13,12 +13,38 @@ import (
 // On success the stored password hash is silently upgraded when it was made at
 // a weaker cost than the current hasher (best effort; a failure never fails
 // the login).
+//
+// It is LoginWithChallenge without the step-up proof.
 func (a *Service) Login(ctx context.Context, emailAddr, password string, device auth.DeviceInfo) (auth.Result, error) {
+	return a.login(ctx, emailAddr, password, "", device)
+}
+
+// LoginWithChallenge is Login carrying the proof a step-up challenge demanded
+// (identity.WithStepUp): challenge is the value the client obtained from its
+// provider, such as a CAPTCHA response token. While the address is within the
+// configured budget, and when no challenge is configured, it is ignored, so a
+// route may always pass it. Over the budget, Login returns
+// auth.ErrChallengeRequired.
+func (a *Service) LoginWithChallenge(
+	ctx context.Context,
+	emailAddr, password string,
+	device auth.DeviceInfo,
+	challenge string,
+) (auth.Result, error) {
+	return a.login(ctx, emailAddr, password, challenge, device)
+}
+
+// login is the shared body of Login and LoginWithChallenge.
+func (a *Service) login(
+	ctx context.Context,
+	emailAddr, password, challenge string,
+	device auth.DeviceInfo,
+) (auth.Result, error) {
 	if err := runBefore(ctx, "app: login", a.cfg.hooks.beforeLogin,
 		LoginInput{Email: emailAddr, Device: device}); err != nil {
 		return auth.Result{}, err
 	}
-	result, err := a.authn.Authenticate(ctx, emailAddr, password, device)
+	result, err := a.authenticate(ctx, emailAddr, password, challenge, device)
 	if err != nil {
 		return auth.Result{}, fmt.Errorf("app: login: %w", err)
 	}
@@ -26,6 +52,30 @@ func (a *Service) Login(ctx context.Context, emailAddr, password string, device 
 	if !result.NeedsTwoFA {
 		a.fireAfterLogin(ctx, result, emailAddr, device, false)
 	}
+	return result, nil
+}
+
+// authenticate runs the credentials through the authenticator, carrying the
+// step-up proof when it offers the optional challenge surface.
+func (a *Service) authenticate(
+	ctx context.Context,
+	emailAddr, password, challenge string,
+	device auth.DeviceInfo,
+) (auth.Result, error) {
+	if c, ok := a.authn.(auth.ChallengeAuthenticator); ok {
+		result, err := c.AuthenticateWithChallenge(ctx, emailAddr, password, challenge, device)
+		if err != nil {
+			return auth.Result{}, fmt.Errorf("app: authenticate with challenge: %w", err)
+		}
+
+		return result, nil
+	}
+
+	result, err := a.authn.Authenticate(ctx, emailAddr, password, device)
+	if err != nil {
+		return auth.Result{}, fmt.Errorf("app: authenticate: %w", err)
+	}
+
 	return result, nil
 }
 

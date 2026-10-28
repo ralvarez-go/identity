@@ -14,8 +14,35 @@ import (
 // email is registered or what state it is in to a caller without the password.
 //
 // The attempt counter is keyed by the address and the client IP, so failures
-// from one address cannot lock the account out for another.
+// from one address cannot lock the account out for another. With a step-up
+// challenge configured (Config.StepUpAfter), an address whose unproven
+// failures have been spent must pass the challenge first; see
+// AuthenticateWithChallenge.
 func (s *Service) Authenticate(ctx context.Context, email, password string, device DeviceInfo) (Result, error) {
+	return s.authenticate(ctx, email, password, "", device)
+}
+
+// AuthenticateWithChallenge implements ChallengeAuthenticator: Authenticate
+// carrying the proof a step-up challenge demanded. While the address is within
+// Config.StepUpAfter, or no challenge is configured, challenge is ignored.
+func (s *Service) AuthenticateWithChallenge(
+	ctx context.Context,
+	email, password, challenge string,
+	device DeviceInfo,
+) (Result, error) {
+	return s.authenticate(ctx, email, password, challenge, device)
+}
+
+// authenticate is the shared body of Authenticate and
+// AuthenticateWithChallenge.
+func (s *Service) authenticate(
+	ctx context.Context,
+	email, password, challenge string,
+	device DeviceInfo,
+) (Result, error) {
+	if err := s.checkStepUp(ctx, email, challenge, device.IP); err != nil {
+		return Result{}, err
+	}
 	key := loginKey(email, device.IP)
 	if err := s.beginLoginAttempt(ctx, key); err != nil {
 		return Result{}, err
@@ -23,7 +50,7 @@ func (s *Service) Authenticate(ctx context.Context, email, password string, devi
 
 	identity, err := s.lookup.FindByEmail(ctx, email)
 	if err != nil {
-		s.failLoginAttempt(ctx, key)
+		s.failLoginAttempt(ctx, email, key)
 		if errors.Is(err, ErrNotFound) {
 			s.dummyVerify(password)
 			return Result{}, ErrInvalidCredentials
@@ -32,9 +59,11 @@ func (s *Service) Authenticate(ctx context.Context, email, password string, devi
 	}
 
 	if verifyErr := s.hasher.Verify(password, identity.PasswordHash); verifyErr != nil {
-		s.failLoginAttempt(ctx, key)
+		s.failLoginAttempt(ctx, email, key)
 		return Result{}, ErrInvalidCredentials
 	}
+
+	s.resetStepUp(ctx, email)
 
 	if identity.Disabled || !identity.Verified {
 		// The password was right, so the attempt the gate counted is not a failure.
@@ -79,11 +108,12 @@ func (s *Service) beginLoginAttempt(ctx context.Context, key string) error {
 }
 
 // failLoginAttempt records a failed password attempt unless beginLoginAttempt
-// already counted it.
-func (s *Service) failLoginAttempt(ctx context.Context, key string) {
+// already counted it, and always grows the address-wide step-up budget.
+func (s *Service) failLoginAttempt(ctx context.Context, email, key string) {
 	if s.gate == nil {
 		_ = s.limiter.RecordFailure(ctx, key)
 	}
+	s.recordStepUpFailure(ctx, email)
 }
 
 // dummyVerify burns one password verification to equalize timing.

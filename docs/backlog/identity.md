@@ -6,7 +6,7 @@ Phase letters (A to E) refer to the plan.
 
 ## Doing
 
-D1, A2, A4, A5, C8 (keys), C4, A3a, C3, B1, B2, B3 and most of C closed on 2026-10-27 and 2026-10-28: password policy, Argon2id, suspension details, impersonation, email-change hardening, the refresh grace window, the `govulncheck` and `goleak` gate, usernameless passkey sign-in, and the `identitygin` routes and hardening (see [done/2026-10.md](done/2026-10.md)). On 2026-10-28 the module migration contract (ADR 0001), the `identitygin` passkey management routes and the passkey login hooks, and the lockout key split by address and client IP also closed. Nothing from those days is released or pushed.
+D1, A2, A4, A5, C8 (keys), C4, A3a, C3, B1, B2, B3 and most of C closed on 2026-10-27 and 2026-10-28: password policy, Argon2id, suspension details, impersonation, email-change hardening, the refresh grace window, the `govulncheck` and `goleak` gate, usernameless passkey sign-in, and the `identitygin` routes and hardening (see [done/2026-10.md](done/2026-10.md)). On 2026-10-28 the module migration contract (ADR 0001), the `identitygin` passkey management routes and the passkey login hooks, the lockout key split by address and client IP, and the step-up challenge that caps guessing per address also closed. Nothing from those days is released or pushed.
 
 ## Next
 
@@ -49,9 +49,6 @@ Phase B, federated and passwordless sign-in.
   change: [OAuth sign-in](../changes/2026-10-27-oauth-sign-in.md)
 
 Phase C, hardening.
-
-- [ ] Add a step-up (CAPTCHA) before a login lockout, for the case a per-client key does not cover: a distributed attacker, or one with a large IPv6 prefix, gets one failure budget per address, so the account has no address-wide cap left. Needs a small port (verify a proof the front end obtained), a sentinel the caller can map, and a decision on when it is demanded (after N failures per address)  #identity  P3
-  change: [login lockout key](../changes/2026-10-28-login-lockout-key.md)
 
 - [ ] Add trusted-device 2FA (none exists, a grep finds nothing; read the 2FA flow first) ("remember this device" for a bounded time)  #identity  P3
   plan: [adoption plan, C6](../plans/2026-10-26-better-auth-adoption.md)

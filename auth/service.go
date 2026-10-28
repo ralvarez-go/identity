@@ -69,6 +69,18 @@ type Config struct {
 	// implements AttemptCounter; otherwise the limiter's own threshold applies.
 	MaxTwoFAAttempts int
 
+	// StepUpAfter is the number of wrong passwords tolerated for one address
+	// across client IPs before Authenticate demands a step-up challenge (see
+	// Extensions.Challenge). The per-IP lockout cannot cap a distributed
+	// attacker, or one holding a large IPv6 prefix, because each address
+	// brings its own budget; this address-wide budget does, at the cost of
+	// asking a legitimate user to solve a challenge. Zero (the default)
+	// disables it, and a positive value needs a ChallengeVerifier or
+	// Service.Validate fails with ErrChallengeConfig. The counter shares the
+	// AttemptLimiter and its window with the per-IP lockout; a successful
+	// login resets it. It applies to password logins only.
+	StepUpAfter int
+
 	// MaxSessionAge caps how long a session may keep rotating refresh tokens,
 	// measured from the session's first token: the absolute lifetime. Zero means
 	// unlimited. Idleness is bounded by the refresh token lifetime (the issuer's
@@ -136,6 +148,7 @@ type Service struct {
 	counter     AttemptCounter
 	incrementer AttemptIncrementer
 	gate        AttemptGate
+	challenge   ChallengeVerifier
 	permEpoch   PermCacheEpoch
 	warned      *warnings
 	ceremonies  CeremonyStore

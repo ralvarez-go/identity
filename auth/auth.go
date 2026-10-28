@@ -30,7 +30,18 @@ var (
 	// cookie now holds, which the winning request set.
 	ErrTokenRotated = errors.New("auth: refresh token was just rotated")
 	ErrLockedOut    = errors.New("auth: too many failed attempts")
-	ErrUserInactive = errors.New("auth: account inactive or unverified")
+	// ErrChallengeRequired is returned by Authenticate (and
+	// AuthenticateWithChallenge) when an address has spent its unproven login
+	// budget (Config.StepUpAfter wrong passwords across client IPs) and the
+	// request carried no acceptable proof. It is not a credential failure: ask
+	// the client for a fresh proof (a CAPTCHA response token, say) and retry.
+	// A rejected proof is wrapped with it, and nothing was verified or counted.
+	ErrChallengeRequired = errors.New("auth: step-up challenge required")
+	// ErrChallengeConfig is returned by Service.Validate for a step-up setting
+	// that cannot work: a negative Config.StepUpAfter, or a positive one with
+	// no ChallengeVerifier wired through WithExtensions.
+	ErrChallengeConfig = errors.New("auth: invalid step-up challenge configuration")
+	ErrUserInactive    = errors.New("auth: account inactive or unverified")
 	// ErrUnavailable signals that a backing store or dependency could not be
 	// reached, so a verifier answers retry (5xx), never a credential failure
 	// (401).

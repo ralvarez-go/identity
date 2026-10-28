@@ -51,6 +51,10 @@ type Extensions struct {
 	TOTPReplayGuard TOTPReplayGuard
 	CeremonyStore   CeremonyStore
 	SecretBox       SecretBox
+	// Challenge verifies the proof a client presents once Config.StepUpAfter
+	// wrong passwords have been spent for its address; nil disables the step-up
+	// challenge. See Config.StepUpAfter.
+	Challenge ChallengeVerifier
 	// Accounts backs the linked-account half of the sign-in-methods view. Nil
 	// keeps the view password-and-passkeys only, which is the case until a
 	// consumer enables federated sign-in.
@@ -87,6 +91,9 @@ func (s *Service) WithExtensions(ext Extensions) *Service {
 	}
 	if ext.SecretBox != nil {
 		c.box = ext.SecretBox
+	}
+	if ext.Challenge != nil {
+		c.challenge = ext.Challenge
 	}
 	if ext.Accounts != nil {
 		c.accounts = ext.Accounts

@@ -8,6 +8,10 @@ import "strings"
 const (
 	twoFAKeyPrefix = "2fa:"
 	loginKeyPrefix = "login:"
+	// stepUpKeyPrefix namespaces the per-address budget of unproven login
+	// failures, counted across every client IP. It is what a step-up challenge
+	// refills, so it must not collide with the per-IP lockout counters.
+	stepUpKeyPrefix = "stepup:"
 	// loginKeySeparator joins the address and the client IP in a login key. A
 	// client IP never contains it, so the pair cannot collide with another.
 	loginKeySeparator = "|"
@@ -34,3 +38,11 @@ func loginKey(email, ip string) string {
 
 // twoFAKey is the limiter key for a user's second-factor attempts.
 func twoFAKey(userID string) string { return twoFAKeyPrefix + userID }
+
+// stepUpKey is the limiter key for an address's unproven login failures across
+// every client IP: the budget Config.StepUpAfter lets it spend before a step-up
+// challenge is demanded. It is folded like loginKey so the case variants of one
+// address share it.
+func stepUpKey(email string) string {
+	return stepUpKeyPrefix + strings.ToLower(strings.TrimSpace(email))
+}

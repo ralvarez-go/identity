@@ -72,6 +72,9 @@ func (s *Service) Validate() error {
 	if err := s.checkSigningKey(); err != nil {
 		errs = append(errs, err)
 	}
+	if err := s.checkStepUpConfig(); err != nil {
+		errs = append(errs, err)
+	}
 	if len(errs) == 0 {
 		return nil
 	}
