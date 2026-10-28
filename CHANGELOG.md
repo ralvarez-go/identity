@@ -7,7 +7,7 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- `identity.Observer` and `identity.WithObserver`: best-effort telemetry for sign-ins (`LoginObservation` with method, outcome, duration and 2FA), refreshes (`RefreshObservation`: success, rotated, reuse, expired, invalid, failed) and impersonation start/end. Outcomes are typed enums and carry no email, IP or user id. A panicking observer is recovered and logged and never fails the request. The `identityotel` adapter is still pending a module decision.
+- `identity.Observer` and `identity.WithObserver`: best-effort telemetry for sign-ins (`LoginObservation` with method, outcome, duration and 2FA), refreshes (`RefreshObservation`: success, rotated, reuse, expired, invalid, failed) and impersonation start/end. Outcomes are typed enums and carry no email, IP or user id. A panicking observer is recovered and logged and never fails the request. The adapter lives in the separate `identityotel` module (`go.opentelemetry.io/otel` API only).
 
 
 - In-memory adapters for the whole auth store surface (`auth/memory`), the user store (`user/memory`), personal access tokens (`pat/memory`) and tenancy (`tenancy/memory`), plus an in-memory `auth.AttemptLimiter`, so a consumer can run identity without Postgres, Valkey or a cache. Each mirrors its Postgres adapter, including the soft-delete, scoping and guarded-write rules.

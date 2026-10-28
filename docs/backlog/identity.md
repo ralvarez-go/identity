@@ -53,9 +53,7 @@ Phase C, hardening.
 
 - [ ] Add trusted-device 2FA (none exists, a grep finds nothing; read the 2FA flow first) ("remember this device" for a bounded time)  #identity  P3
   plan: [adoption plan, C6](../plans/2026-10-26-better-auth-adoption.md)
-- [ ] Add the `identityotel` adapter for the `Observer` port (login, refresh, impersonation) on the OpenTelemetry API only, so the library imports no exporter or Prometheus client; the metric and span names are in `docs/changes/2026-10-28-observer.md`. Decide whether it is a separate module (like `identitygin`) or a subpackage, since it drags `go.opentelemetry.io/otel`  #identity  P3
-  plan: [adoption plan, C9](../plans/2026-10-26-better-auth-adoption.md)
-  change: [observer port](../changes/2026-10-28-observer.md)
+
 
 Phase C follow-ups (from the 2026-10-27 batch).
 
