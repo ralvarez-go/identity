@@ -8,9 +8,9 @@ import (
 	"github.com/ralvarezdev/identity/v2/user"
 )
 
-// legacyCounter is the optional report surface the user and auth services
-// share: one count of the stored values still in an older format.
-type legacyCounter interface {
+// legacyBackupCodeCounter is the auth service's report surface: how many stored
+// backup codes are outside the keyring form.
+type legacyBackupCodeCounter interface {
 	CountLegacyBackupCodes(ctx context.Context) (int, error)
 }
 
@@ -53,7 +53,7 @@ func (a *Service) LegacyDataReport(ctx context.Context) (LegacyDataReport, error
 	if err != nil {
 		return LegacyDataReport{}, fmt.Errorf("app: legacy data report: totp secrets: %w", err)
 	}
-	codeCounter, ok := a.authn.(legacyCounter)
+	codeCounter, ok := a.authn.(legacyBackupCodeCounter)
 	if !ok {
 		return LegacyDataReport{}, fmt.Errorf("app: legacy data report: %w", auth.ErrUnsupported)
 	}
