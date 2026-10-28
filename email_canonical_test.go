@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -64,7 +63,7 @@ func TestRequestEmailChangeStoresTheCanonicalAddress(t *testing.T) {
 	var to []string
 	for _, m := range msgs {
 		for _, a := range m.To {
-			to = append(to, strings.Trim(a.String(), "<>"))
+			to = append(to, a.Addr())
 		}
 	}
 	if !slices.Contains(to, "new@example.com") {
@@ -82,7 +81,7 @@ func TestRequestPasswordResetUsesTheCanonicalAddress(t *testing.T) {
 		t.Fatalf("request password reset: %v", err)
 	}
 	msg, ok := svc.Mailer.Last()
-	if !ok || len(msg.To) != 1 || strings.Trim(msg.To[0].String(), "<>") != "reset@example.com" {
+	if !ok || len(msg.To) != 1 || msg.To[0].Addr() != "reset@example.com" {
 		t.Fatalf("mail = %+v, want one message to reset@example.com", msg)
 	}
 	if _, err := svc.FindUserByEmail(ctx, "  RESET@example.com "); err != nil {
