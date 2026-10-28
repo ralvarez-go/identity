@@ -49,16 +49,6 @@ Phase C, hardening.
 
 - [ ] Rework the login lockout key: `loginKey(email)` lets anyone who knows an address lock its owner out; consider email plus client IP, or a step-up (CAPTCHA) before the lockout, once trusted-proxy IP is dependable  #identity  P3
   review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
-- [ ] identitygin: make `Secure` the default for the cookies (plain HTTP an explicit opt-out), and decide "HTTPS" from the connection, not from a client-sent `X-Forwarded-Proto`  #identitygin  P2
-  review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
-- [ ] identitygin: fail at startup, or warn loudly, when the gin engine has no trusted proxies configured, since `ClientIP` then trusts any `X-Forwarded-For`  #identitygin  P2
-  review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
-- [ ] identitygin: give the refresh cookie the `__Secure-` prefix (it cannot take `__Host-`, its path is not `/`), and flag a `Domain` set without the `__Host-` prefix in `Cookies.Validate`  #identitygin  P3
-  review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
-- [ ] identitygin: drop the default port from allowed origins in `normalizeOrigin` so `https://app.example.com:443` matches what browsers send; document that only origins you control belong in the list  #identitygin  P3
-  review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
-- [ ] identitygin: a route-group helper or README example that mounts `RequireSameOrigin` on the cookie-authenticated routes without `RequireAuth` (refresh, logout)  #identitygin  P3
-  review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
 
 - [ ] `PasswordPolicy` port with a breach-list check (Have I Been Pwned range API) and a denylist  #identity  P2
   plan: [adoption plan, C1](../plans/2026-10-26-better-auth-adoption.md)
