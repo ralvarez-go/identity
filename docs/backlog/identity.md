@@ -73,7 +73,7 @@ Phase C follow-ups (from the 2026-10-27 batch).
 v3 structural consolidations (evaluated on 2026-10-28; the cheap ones are done).
 
 - [ ] Restrict each `sqlc.yaml` config to its slice's tables. Evaluated on 2026-10-28: several queries join another slice's tables (`auth` counting users, `pat` resolving users), so a schema subset needs splitting the shared tables first; the `ott_kind` override cleanup removed the only cross-slice generated import  #identity  P3
-- [ ] Remove `identitygin`'s string context keys (`ContextClaimsKey`, `ContextMethodKey`) and the `Claims` fallback: finance, finance-bus and identitygin's own tests seed claims through them, and there is no exported replacement, so first add a test helper (or an exported setter) and migrate the consumers; keep them until then  #identitygin  P3
+
 - [ ] Decide the four unused deprecated tenancy methods (`DeletePool`, `RepointApplication`, `DeleteApplication`, `SuspendMembership`): no consumer calls them, but they are not replaced (no pool/application delete workflow, no membership-suspension alternative), so removing them removes functionality; either give them a replacement and remove them or drop the deprecation  #identity  P3
 
 - [ ] Decide the retirement of the legacy data readers: unversioned TOTP secrets, `h2:`/bare SHA-256 backup codes, unversioned ceremony signatures and bcrypt hashes. Readers stay until the data is migrated; only the writers are already clean  #identity  P3
