@@ -43,7 +43,14 @@ to [Semantic Versioning](https://semver.org/).
 ### Deprecated
 
 - `identity.NewFromDeps(deps)` in favor of `identity.New(deps)`, which takes the same value and also accepts options.
+- `identity.Service.RequestEmailChange` in favor of `RequestEmailChangeFresh`, which requires a fresh session and also mails a notice to the current address.
 - `identity.Service.DisableTOTP` and `identity.Service.DeleteAccount` in favor of `DisableTOTPFresh` and `DeleteAccountFresh`, which authorize with a fresh session instead of re-asking the password.
+
+## [2.15.0] - 2026-10-23
+
+### Changed
+
+- `GenerateTOTPSetup` derives the authenticator's issuer from the scoped application's name (`scope.ApplicationName`), falling back to `TOTPIssuer` when the context carries none, so a user who belongs to several applications gets a label per application instead of one shared issuer.
 
 ## [2.14.0] - 2026-10-23
 

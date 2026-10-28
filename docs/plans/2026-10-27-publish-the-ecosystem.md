@@ -30,8 +30,8 @@ and independent (see ADR 0005); new features.
 3. **Prepare for public** — scan the git history of every repository (the working-tree scan in
    `task check` is not enough), generalize the documents that name private projects, add the
    community files and a threat model, write the README attribution to Better Auth linking the
-   comparison review, and fold the missing 2.15.0 section out of the changelog. Outcome: each repo
-   passes a publication checklist.
+   comparison review, and confirm the changelog sections (the 2.15.0 one was backfilled on
+   2026-10-28). Outcome: each repo passes a publication checklist.
 4. **Migrate the path** — rewrite `module` and imports in dependency order, update `go.work`,
    Taskfiles and docs, tag each module under its new path, and update the consumers last. Outcome:
    everything builds with `GOWORK=off` against the new paths.
