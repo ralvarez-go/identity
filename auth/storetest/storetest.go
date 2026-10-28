@@ -576,6 +576,11 @@ func userRoles(t *testing.T, h Harness) {
 		t.Errorf("remove an unknown role = %v, want auth.ErrRoleNotFound", err)
 	}
 
+	// A user who was never granted anything has no roles, though roles exist.
+	if got, err := h.Store.ListRolesForUser(c, h.NewUser()); err != nil || len(got) != 0 {
+		t.Errorf("a user with no grants has roles %+v, %v", got, err)
+	}
+
 	// A role from another application cannot be granted.
 	other := appCtx(h.NewApplication())
 	foreign := newRole(other, t, h, "Foreign")

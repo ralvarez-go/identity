@@ -133,7 +133,14 @@ func (s *Store) ListRolesForUser(ctx context.Context, userID string) ([]auth.Rol
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return s.sortedRoles(scope.ApplicationID(ctx), s.userRoles[userID]), nil
+	// A user with no grants has no map; sortedRoles reads a nil one as "no filter"
+	// and would list every role.
+	granted := s.userRoles[userID]
+	if granted == nil {
+		granted = map[string]struct{}{}
+	}
+
+	return s.sortedRoles(scope.ApplicationID(ctx), granted), nil
 }
 
 // CreatePermission implements auth.PermissionStore: codes are unique per
