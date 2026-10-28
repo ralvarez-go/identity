@@ -709,7 +709,16 @@ func TestWebAuthnCeremonyStore_SingleUse(t *testing.T) {
 	if r.webauthn.lastLogin.UserID != "u" || string(r.webauthn.lastLogin.State) != "login-state" {
 		t.Errorf("finish used caller data: %+v", r.webauthn.lastLogin)
 	}
-	if _, err = r.svc.FinishWebAuthnLoginFor(ctx, "", cer, nil, DeviceInfo{}); !errors.Is(err, ErrWebAuthnVerificationFailed) {
+	if _, err = r.svc.FinishWebAuthnLoginFor(
+		ctx,
+		"",
+		cer,
+		nil,
+		DeviceInfo{},
+	); !errors.Is(
+		err,
+		ErrWebAuthnVerificationFailed,
+	) {
 		t.Errorf("replayed ceremony = %v, want ErrWebAuthnVerificationFailed", err)
 	}
 	if _, err = r.svc.FinishWebAuthnLoginFor(
@@ -743,7 +752,15 @@ func TestWebAuthnCeremonyStore_SingleUse(t *testing.T) {
 	if err = r.svc.FinishWebAuthnRegistrationFor(ctx, reg.UserID, reg, nil); err != nil {
 		t.Fatalf("finish registration: %v", err)
 	}
-	if err = r.svc.FinishWebAuthnRegistrationFor(ctx, reg.UserID, reg, nil); !errors.Is(err, ErrWebAuthnVerificationFailed) {
+	if err = r.svc.FinishWebAuthnRegistrationFor(
+		ctx,
+		reg.UserID,
+		reg,
+		nil,
+	); !errors.Is(
+		err,
+		ErrWebAuthnVerificationFailed,
+	) {
 		t.Errorf("registration replay = %v", err)
 	}
 }

@@ -459,7 +459,16 @@ func TestCeremony_KeyRotation(t *testing.T) {
 	if _, err = next.svc.FinishWebAuthnLoginFor(ctx, "", fresh, nil, DeviceInfo{}); err != nil {
 		t.Fatalf("v2 ceremony must verify while v2 is in the keyring: %v", err)
 	}
-	if _, err = next.svc.FinishWebAuthnLoginFor(ctx, "", legacy, nil, DeviceInfo{}); !errors.Is(err, ErrCeremonyTampered) {
+	if _, err = next.svc.FinishWebAuthnLoginFor(
+		ctx,
+		"",
+		legacy,
+		nil,
+		DeviceInfo{},
+	); !errors.Is(
+		err,
+		ErrCeremonyTampered,
+	) {
 		t.Errorf("legacy ceremony without the legacy key: %v, want ErrCeremonyTampered", err)
 	}
 
