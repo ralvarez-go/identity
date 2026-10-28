@@ -85,3 +85,18 @@ func (s *TrustedDevices) TouchTrustedDevice(_ context.Context, id string, now ti
 
 	return auth.ErrNotFound
 }
+
+// ListTrustedDevices implements auth.TrustedDeviceLister, current devices first.
+func (s *TrustedDevices) ListTrustedDevices(_ context.Context, userID string) ([]auth.TrustedDevice, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	out := make([]auth.TrustedDevice, 0, len(s.m))
+	for _, d := range s.m {
+		if d.UserID == userID && now.Before(d.ExpiresAt) {
+			out = append(out, d)
+		}
+	}
+
+	return out, nil
+}

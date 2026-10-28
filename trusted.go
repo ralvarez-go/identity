@@ -82,3 +82,19 @@ func (a *Service) revokeTrustedDevices(ctx context.Context, userID string) {
 		a.logger().WarnContext(ctx, "identity: could not revoke trusted devices", "user_id", userID, "error", err)
 	}
 }
+
+// ListTrustedDevices returns the signed-in user's remembered devices.
+func (a *Service) ListTrustedDevices(ctx context.Context, userID string) ([]auth.TrustedDevice, error) {
+	manager, ok := a.authn.(interface {
+		ListTrustedDevices(context.Context, string) ([]auth.TrustedDevice, error)
+	})
+	if !ok {
+		return nil, auth.ErrUnsupported
+	}
+	devices, err := manager.ListTrustedDevices(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("app: list trusted devices: %w", err)
+	}
+
+	return devices, nil
+}

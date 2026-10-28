@@ -46,6 +46,12 @@ type TrustedDeviceStore interface {
 	Revoke(ctx context.Context, userID, deviceID string) error
 }
 
+// TrustedDeviceLister is the optional extension a store implements to show a
+// user the devices they have remembered.
+type TrustedDeviceLister interface {
+	ListTrustedDevices(ctx context.Context, userID string) ([]TrustedDevice, error)
+}
+
 // TrustedDeviceToucher is the optional extension a store implements to record
 // when a remembered device was last used.
 type TrustedDeviceToucher interface {

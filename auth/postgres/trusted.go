@@ -94,3 +94,26 @@ func (s *Store) TouchTrustedDevice(ctx context.Context, id string, now time.Time
 
 	return nil
 }
+
+// ListTrustedDevices implements auth.TrustedDeviceLister.
+func (s *Store) ListTrustedDevices(ctx context.Context, userID string) ([]auth.TrustedDevice, error) {
+	rows, err := s.q.ListTrustedDevices(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: list trusted devices: %w", err)
+	}
+	out := make([]auth.TrustedDevice, 0, len(rows))
+	for _, row := range rows {
+		d := auth.TrustedDevice{
+			ID: row.ID, UserID: row.UserID, TokenHash: row.TokenHash,
+			UserAgent: row.UserAgent, IP: row.Ip,
+			CreatedAt: row.CreatedAt.Time, ExpiresAt: row.ExpiresAt.Time,
+		}
+		if row.LastUsedAt.Valid {
+			t := row.LastUsedAt.Time
+			d.LastUsedAt = &t
+		}
+		out = append(out, d)
+	}
+
+	return out, nil
+}

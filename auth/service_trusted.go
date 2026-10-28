@@ -129,3 +129,18 @@ func (s *Service) trustedTTL() time.Duration {
 
 	return s.cfg.TrustedDeviceTTL
 }
+
+// ListTrustedDevices returns the current devices of userID. A store without the
+// optional lister answers ErrUnsupported.
+func (s *Service) ListTrustedDevices(ctx context.Context, userID string) ([]TrustedDevice, error) {
+	lister, ok := s.trusted.(TrustedDeviceLister)
+	if !ok {
+		return nil, ErrUnsupported
+	}
+	devices, err := lister.ListTrustedDevices(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("auth: list trusted devices: %w", err)
+	}
+
+	return devices, nil
+}
