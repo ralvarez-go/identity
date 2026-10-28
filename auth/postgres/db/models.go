@@ -121,28 +121,6 @@ type Account struct {
 	LastUsedAt    pgtype.Timestamptz
 }
 
-type AppMembership struct {
-	UserID    string
-	AppID     string
-	Status    string
-	GrantedBy string
-	GrantedAt pgtype.Timestamptz
-}
-
-type Application struct {
-	ID                string
-	Code              string
-	Name              string
-	Description       pgtype.Text
-	PoolID            string
-	RequireMembership bool
-	IsSystem          bool
-	CreatedAt         pgtype.Timestamptz
-	UpdatedAt         pgtype.Timestamptz
-	DeletedAt         pgtype.Timestamptz
-	DeletedBy         pgtype.UUID
-}
-
 type AuditEvent struct {
 	ID         string
 	OccurredAt pgtype.Timestamptz
@@ -187,18 +165,6 @@ type Permission struct {
 	AppID       string
 }
 
-type PersonalAccessToken struct {
-	ID          string
-	UserID      string
-	Name        string
-	TokenHash   string
-	TokenPrefix string
-	ExpiresAt   pgtype.Timestamptz
-	RevokedAt   pgtype.Timestamptz
-	LastUsedAt  pgtype.Timestamptz
-	CreatedAt   pgtype.Timestamptz
-}
-
 type RefreshToken struct {
 	ID               string
 	UserID           string
@@ -230,17 +196,6 @@ type RolePermission struct {
 	PermissionID string
 }
 
-type ServiceAccount struct {
-	ID         string
-	ClientID   string
-	Name       string
-	AppID      string
-	SecretHash string
-	CreatedAt  pgtype.Timestamptz
-	LastUsedAt pgtype.Timestamptz
-	RevokedAt  pgtype.Timestamptz
-}
-
 type TrustedDevice struct {
 	ID         string
 	UserID     string
@@ -253,24 +208,18 @@ type TrustedDevice struct {
 }
 
 type User struct {
-	ID                  string
-	Email               string
-	Name                string
-	PasswordHash        string
-	TotpSecret          string
-	TotpEnabled         bool
-	Status              UserStatus
-	PendingEmail        pgtype.Text
-	CreatedAt           pgtype.Timestamptz
-	UpdatedAt           pgtype.Timestamptz
-	DeletedAt           pgtype.Timestamptz
-	PoolID              string
-	SuspendedAt         pgtype.Timestamptz
-	SuspendedUntil      pgtype.Timestamptz
-	SuspendedReason     pgtype.Text
-	SuspendedBy         pgtype.Text
-	MustChangePassword  bool
-	PasswordRecheckedAt pgtype.Timestamptz
+	ID           string
+	Email        string
+	Name         string
+	PasswordHash string
+	TotpSecret   string
+	TotpEnabled  bool
+	Status       UserStatus
+	PendingEmail pgtype.Text
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+	DeletedAt    pgtype.Timestamptz
+	PoolID       string
 }
 
 type UserPool struct {
