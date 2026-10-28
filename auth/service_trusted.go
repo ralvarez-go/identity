@@ -75,6 +75,9 @@ func (s *Service) TrustedDeviceLogin(
 	if stored.UserID != userID {
 		return Result{}, ErrTokenInvalid
 	}
+	if toucher, ok := s.trusted.(TrustedDeviceToucher); ok {
+		_ = toucher.TouchTrustedDevice(ctx, stored.ID, time.Now())
+	}
 	identity, err := s.lookup.FindByID(ctx, userID)
 	if err != nil {
 		return Result{}, fmt.Errorf("auth: find by id: %w", err)

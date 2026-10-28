@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -74,6 +75,21 @@ func (s *Store) Revoke(ctx context.Context, userID, id string) error {
 func (s *Store) RevokeAllTrustedDevices(ctx context.Context, userID string) error {
 	if err := s.q.RevokeAllTrustedDevices(ctx, userID); err != nil {
 		return fmt.Errorf("postgres: revoke trusted devices: %w", err)
+	}
+
+	return nil
+}
+
+// TouchTrustedDevice implements auth.TrustedDeviceToucher.
+func (s *Store) TouchTrustedDevice(ctx context.Context, id string, now time.Time) error {
+	n, err := s.q.TouchTrustedDevice(ctx, adb.TouchTrustedDeviceParams{
+		Now: pgtype.Timestamptz{Time: now, Valid: true}, ID: id,
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: touch trusted device: %w", err)
+	}
+	if n == 0 {
+		return auth.ErrNotFound
 	}
 
 	return nil

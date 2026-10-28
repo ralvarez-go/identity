@@ -46,6 +46,12 @@ type TrustedDeviceStore interface {
 	Revoke(ctx context.Context, userID, deviceID string) error
 }
 
+// TrustedDeviceToucher is the optional extension a store implements to record
+// when a remembered device was last used.
+type TrustedDeviceToucher interface {
+	TouchTrustedDevice(ctx context.Context, id string, now time.Time) error
+}
+
 // TrustedDeviceRevoker is the optional extension a store implements when it can
 // remove every device of a user at once (password change, sign out everywhere).
 type TrustedDeviceRevoker interface {

@@ -69,3 +69,19 @@ func (s *TrustedDevices) RevokeAllTrustedDevices(_ context.Context, userID strin
 
 	return nil
 }
+
+// TouchTrustedDevice implements auth.TrustedDeviceToucher.
+func (s *TrustedDevices) TouchTrustedDevice(_ context.Context, id string, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for hash, d := range s.m {
+		if d.ID == id {
+			d.LastUsedAt = &now
+			s.m[hash] = d
+
+			return nil
+		}
+	}
+
+	return auth.ErrNotFound
+}
