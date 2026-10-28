@@ -75,6 +75,8 @@ v3 structural consolidations (evaluated on 2026-10-28; the cheap ones are done).
 - [ ] Move the role-member count from `auth/postgres` to `user/postgres` (`user.RoleMemberCounter`, read by `rbac.go` from `a.users`): today the SQL joins `users` from the auth slice, which is where the hardcoded `'active'` came from. The in-memory user store cannot count roles, so `ProtectLastAdmin` keeps the scan fallback there; breaking for custom stores  #identity  P2
 - [ ] Restrict each `sqlc.yaml` config to its slice's tables. Evaluated on 2026-10-28: several queries join another slice's tables (`auth` counting users, `pat` resolving users), so a schema subset needs splitting the shared tables first; the `ott_kind` override cleanup removed the only cross-slice generated import  #identity  P3
 - [ ] Remove `identitygin`'s string context keys (`ContextClaimsKey`, `ContextMethodKey`) and the `Claims` fallback; only its own tests seed them, and the typed keys are the real API  #identitygin  P3
+- [ ] Decide the four unused deprecated tenancy methods (`DeletePool`, `RepointApplication`, `DeleteApplication`, `SuspendMembership`): no consumer calls them, but they are not replaced (no pool/application delete workflow, no membership-suspension alternative), so removing them removes functionality; either give them a replacement and remove them or drop the deprecation  #identity  P3
+
 - [ ] Decide the retirement of the legacy data readers: unversioned TOTP secrets, `h2:`/bare SHA-256 backup codes, unversioned ceremony signatures and bcrypt hashes. Readers stay until the data is migrated; only the writers are already clean  #identity  P3
 
 Phase D, developer experience and structure.
