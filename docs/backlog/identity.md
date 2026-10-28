@@ -42,19 +42,11 @@ Phase A leftovers: events, once a consumer names the need.
 
 Phase B, federated and passwordless sign-in.
 
-- [ ] identitygin: the email sign-in routes (request and finish for the link and for the code) and the answers for `ErrRateLimited`, `ErrLockedOut`, `ErrTokenInvalid`, `ErrTokenUsed`, `ErrTokenExpired` and `ErrUserInactive`  #identitygin  P1
-  change: [email sign-in](../changes/2026-10-27-email-sign-in.md)
-- [ ] identitygin: the account routes (list, begin a link, unlink) and the mappings of `ErrLastSignInMethod`, `ErrAccountAlreadyLinked` (409), `ErrAccountNotFound` (404) and `ErrStaleSession`; passkey deletion can now return `ErrLastSignInMethod` too  #identitygin  P1
-  change: [account linking](../changes/2026-10-27-account-linking.md)
-- [ ] identitygin: the OAuth routes (begin and callback), the binding cookie (`__Host-`, `SameSite=Lax`, `HttpOnly`, `Secure`, short-lived) and the mapping of `auth.ErrOAuth...` to responses  #identitygin  P1
-  change: [OAuth sign-in](../changes/2026-10-27-oauth-sign-in.md)
 - [ ] OAuth leftovers: a non-OIDC provider adapter (GitHub), refreshing and updating stored provider tokens, and a per-provider opt-out of the 2FA step if a consumer needs one  #identity  P3
   change: [OAuth sign-in](../changes/2026-10-27-oauth-sign-in.md)
 
 Phase C, hardening.
 
-- [ ] identitygin: map `identity.ErrRateLimited` to 429 and send `Retry-After` from `RateLimitedError.RetryAfter` in `ErrorProblem`/`AbortError`  #identitygin  P1
-  change: [per-flow limits](../changes/2026-10-27-flow-limits.md)
 - [ ] Rework the login lockout key: `loginKey(email)` lets anyone who knows an address lock its owner out; consider email plus client IP, or a step-up (CAPTCHA) before the lockout, once trusted-proxy IP is dependable  #identity  P3
   review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
 - [ ] identitygin: make `Secure` the default for the cookies (plain HTTP an explicit opt-out), and decide "HTTPS" from the connection, not from a client-sent `X-Forwarded-Proto`  #identitygin  P2
