@@ -616,7 +616,7 @@ All off by default, so zero-value config behaves as before.
 - Set `BackupCodePepper` (keep it in a secret manager, not the database) and have users regenerate their backup codes so old unsalted hashes disappear.
 - Call `FinishWebAuthnRegistrationFor(ctx, authenticatedUserID, ...)` and `FinishWebAuthnLoginFor(ctx, expectedUserID, ...)` instead of the old methods. `expectedUserID` may be empty only for discoverable (usernameless) logins.
 
-`authjwt.NewChecked` also accepts `Issuer`, `Audience`, `NotBefore` and `Leeway` (`authjwt.New` is deprecated). `Leeway` applies to `exp`/`nbf` only; `iat` is never validated.
+`authjwt.NewChecked` also accepts `Issuer`, `Audience`, `NotBefore` and `Leeway`. `Leeway` applies to `exp`/`nbf` only; `iat` is never validated.
 
 ### Behaviour worth knowing
 

@@ -85,21 +85,6 @@ type Issuer struct {
 	notBefore  bool
 }
 
-// New constructs an Issuer with no iss/aud/nbf claims. secret must be kept
-// confidential; it is used to sign and verify all access tokens. New does not
-// check the secret's strength — prefer NewChecked, which rejects a secret
-// shorter than MinSecretLen bytes.
-//
-// Deprecated: use NewChecked, which validates the secret and exposes the
-// iss/aud/nbf/leeway options. New keeps working unchanged.
-func New(secret []byte, accessTTL, refreshTTL time.Duration) *Issuer {
-	return &Issuer{
-		secret:     secret,
-		accessTTL:  accessTTL,
-		refreshTTL: refreshTTL,
-	}
-}
-
 // NewChecked constructs an Issuer from cfg, returning ErrWeakSecret when
 // cfg.Secret is shorter than MinSecretLen bytes.
 func NewChecked(cfg Config) (*Issuer, error) {

@@ -35,10 +35,6 @@ type KeyedConfig struct {
 	// Retired are former signing keys, kept so tokens signed before a rotation
 	// still verify and so the JWKS keeps publishing them until they expire.
 	Retired []PublicKey
-	// LegacySecret, when set, lets this issuer still VERIFY HS256 tokens minted
-	// before the asymmetric cutover. It never signs with it. Remove it once the
-	// longest-lived HS256 access token has expired.
-	LegacySecret []byte
 	// Issuer is written to "iss" and required on validation when non-empty.
 	Issuer string
 	// Audience is written to "aud" and required on validation when non-empty.
@@ -57,16 +53,15 @@ type KeyedConfig struct {
 // "kid" header. Rotating means constructing a new issuer with the new Active
 // key and the old one moved to Retired.
 type KeyedIssuer struct {
-	keys         map[string]ed25519.PublicKey
-	issuer       string
-	active       SigningKey
-	legacySecret []byte
-	published    []PublicKey
-	audience     []string
-	rules        claimRules
-	accessTTL    time.Duration
-	refreshTTL   time.Duration
-	notBefore    bool
+	keys       map[string]ed25519.PublicKey
+	issuer     string
+	active     SigningKey
+	published  []PublicKey
+	audience   []string
+	rules      claimRules
+	accessTTL  time.Duration
+	refreshTTL time.Duration
+	notBefore  bool
 }
 
 // NewKeyedIssuer validates cfg and returns the issuer.
@@ -76,9 +71,6 @@ func NewKeyedIssuer(cfg KeyedConfig) (*KeyedIssuer, error) {
 	}
 	if err := cfg.Active.validate(); err != nil {
 		return nil, err
-	}
-	if len(cfg.LegacySecret) > 0 && len(cfg.LegacySecret) < MinSecretLen {
-		return nil, fmt.Errorf("%w (got %d)", ErrWeakSecret, len(cfg.LegacySecret))
 	}
 
 	active := cfg.Active
@@ -100,10 +92,9 @@ func NewKeyedIssuer(cfg KeyedConfig) (*KeyedIssuer, error) {
 	}
 
 	return &KeyedIssuer{
-		keys:         keys,
-		active:       active,
-		legacySecret: cfg.LegacySecret,
-		published:    published,
+		keys:      keys,
+		active:    active,
+		published: published,
 		rules: claimRules{
 			issuer:   cfg.Issuer,
 			audience: append([]string(nil), cfg.Audience...),
@@ -201,9 +192,8 @@ func (i *KeyedIssuer) IssueRefresh(
 	return newRefreshToken(userID, device, i.refreshTTL)
 }
 
-// ValidateAccess verifies an EdDSA token against the active or a retired key,
-// or an HS256 token against LegacySecret when one is configured. It does not
-// check revocation.
+// ValidateAccess verifies an EdDSA token against the active or a retired key.
+// It does not check revocation.
 //
 // When the context is scoped to an application, the token's audience must be
 // that application's code, the same audience IssueAccess writes there: a token
@@ -219,7 +209,7 @@ func (i *KeyedIssuer) ValidateAccess(ctx context.Context, raw string) (auth.Clai
 		key, ok := i.keys[kid]
 
 		return key, ok
-	}, i.legacySecret)
+	})
 	if err != nil {
 		return auth.Claims{}, err
 	}

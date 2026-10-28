@@ -18,19 +18,15 @@ type claimRules struct {
 }
 
 // parse verifies raw against rules. keyFor resolves the verification key for
-// a parsed token; legacySecret is the secret that may verify HS256
-// tokens, or nil when HS256 is rejected outright.
+// a parsed token.
 func (r claimRules) parse(
 	raw string,
 	keyFor func(kid string) (ed25519.PublicKey, bool),
-	legacySecret []byte,
 ) (*jwtClaims, error) {
-	methods := []string{AlgEdDSA}
-	if len(legacySecret) > 0 {
-		methods = append(methods, gojwt.SigningMethodHS256.Alg())
+	opts := []gojwt.ParserOption{
+		gojwt.WithValidMethods([]string{AlgEdDSA}),
+		gojwt.WithExpirationRequired(),
 	}
-
-	opts := []gojwt.ParserOption{gojwt.WithValidMethods(methods), gojwt.WithExpirationRequired()}
 	if r.issuer != "" {
 		opts = append(opts, gojwt.WithIssuer(r.issuer))
 	}
@@ -53,8 +49,6 @@ func (r claimRules) parse(
 			}
 
 			return key, nil
-		case gojwt.SigningMethodHS256.Alg():
-			return legacySecret, nil
 		default:
 			return nil, auth.ErrTokenInvalid
 		}

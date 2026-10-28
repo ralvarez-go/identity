@@ -167,14 +167,6 @@ func TestValidateAccess_IssuerAudienceNotBefore(t *testing.T) {
 	}
 }
 
-func TestNew_LegacyConstructorStillWorks(t *testing.T) {
-	t.Parallel()
-	i := authjwt.New([]byte("tiny"), time.Minute, time.Hour)
-	if _, err := i.ValidateAccess(context.Background(), issue(t, i)); err != nil {
-		t.Errorf("legacy New round trip: %v", err)
-	}
-}
-
 func TestActor_IsTheActClaimAndRoundTrips(t *testing.T) {
 	t.Parallel()
 	i := newIssuer(t, nil)

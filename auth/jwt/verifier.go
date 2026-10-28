@@ -79,7 +79,7 @@ func NewVerifier(cfg VerifierConfig) (*Verifier, error) {
 func (v *Verifier) ValidateAccess(ctx context.Context, raw string) (auth.Claims, error) {
 	jc, err := v.rules.parse(raw, func(kid string) (ed25519.PublicKey, bool) {
 		return v.keys.Key(ctx, kid)
-	}, nil)
+	})
 	if err != nil {
 		return auth.Claims{}, err
 	}
@@ -101,7 +101,7 @@ func (v *Verifier) ValidateAccessFor(ctx context.Context, raw, audience string) 
 
 	jc, err := rules.parse(raw, func(kid string) (ed25519.PublicKey, bool) {
 		return v.keys.Key(ctx, kid)
-	}, nil)
+	})
 	if err != nil {
 		return auth.Claims{}, err
 	}

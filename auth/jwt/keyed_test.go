@@ -177,34 +177,6 @@ func TestKeyedIssuer_rotationKeepsRetiredKeysVerifying(t *testing.T) {
 	require.ErrorIs(t, err, auth.ErrTokenInvalid, "once the retired key is dropped its tokens stop verifying")
 }
 
-func TestKeyedIssuer_legacyHS256IsVerifyOnlyAndOptIn(t *testing.T) {
-	t.Parallel()
-
-	legacy, err := jwt.NewChecked(
-		jwt.Config{Secret: []byte(legacySecret), AccessTTL: time.Minute, RefreshTTL: time.Hour},
-	) //nolint:exhaustruct // optional fields default
-	require.NoError(t, err)
-	hsToken := mintAccess(t, legacy)
-
-	withLegacy, _ := newKeyed(t, func(c *jwt.KeyedConfig) { c.LegacySecret = []byte(legacySecret) })
-	_, err = withLegacy.ValidateAccess(t.Context(), hsToken)
-	require.NoError(t, err, "an HS256 token minted before the cutover still verifies")
-
-	// It never signs HS256: new tokens are EdDSA.
-	parsed, _, err := gojwt.NewParser().ParseUnverified(mintAccess(t, withLegacy), gojwt.MapClaims{})
-	require.NoError(t, err)
-	require.Equal(t, jwt.AlgEdDSA, parsed.Method.Alg())
-
-	withoutLegacy, _ := newKeyed(t, nil)
-	_, err = withoutLegacy.ValidateAccess(t.Context(), hsToken)
-	require.ErrorIs(t, err, auth.ErrTokenInvalid, "HS256 is rejected once the legacy secret is removed")
-
-	_, err = jwt.NewKeyedIssuer(jwt.KeyedConfig{ //nolint:exhaustruct // optional fields default
-		Active: mustKey(t), LegacySecret: []byte("short"), AccessTTL: time.Minute, RefreshTTL: time.Hour,
-	})
-	require.ErrorIs(t, err, jwt.ErrWeakSecret)
-}
-
 func mustKey(t *testing.T) jwt.SigningKey {
 	t.Helper()
 
