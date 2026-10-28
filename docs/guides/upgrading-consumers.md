@@ -53,10 +53,13 @@ can adopt and what it must change when it moves.
   `authvalkey.NewPermCacheWithVersionTTL`.
 - **Key rotation**: `BackupCodePeppers`/`BackupCodePepperVersion`.
 - **Operations**: `PasswordHashReport` (migration off bcrypt), `cmd/identity`
-  (`migrate`, `keys generate`), `Observer` + the `identityotel` module.
-- **Trusted devices** (partial): `TrustDevice`/`TrustedDeviceLogin`,
-  `RevokeTrustedDevices` and the `identitygin` `__Host-trusted_device` cookie
-  helpers. The list/revoke routes and the end-to-end TOTP test are pending.
+  (`migrate`, `keys generate`), `Observer` (sign-ins, refreshes, impersonation)
+  and the optional `PasswordHashObserver` (hash algorithm and duration), with
+  the `identityotel` adapter.
+- **Trusted devices**: `TrustDevice`/`TrustedDeviceLogin`,
+  `ListTrustedDevices`/`RevokeTrustedDevice(s)`, the `identitygin`
+  `TrustedDeviceRoutes` (`GET /trusted-devices`, `DELETE
+  /trusted-devices/:id`) and the `__Host-trusted_device` cookie helpers.
 
 ## Per consumer
 

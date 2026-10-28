@@ -189,11 +189,15 @@ func newService(d Deps) *Service {
 	}
 	cfg.setDefaults()
 	lookup := userLookupFrom(d.Users, cfg.Logger)
+	hasher := d.Hasher
+	if _, ok := cfg.observer.(PasswordHashObserver); ok {
+		hasher = newObservedHasher(d.Hasher, cfg.observer, cfg.Logger)
+	}
 	authn := auth.NewService(
 		d.Store, d.Store, d.Store, d.Store,
 		d.Store, d.Store, d.Store,
 		d.PermCache, d.PreAuth,
-		d.Issuer, d.Hasher, lookup, d.Limiter, d.TOTP,
+		d.Issuer, hasher, lookup, d.Limiter, d.TOTP,
 		d.Store, d.WebAuthn,
 		cfg.Auth,
 	).WithExtensions(cfg.AuthExtensions)

@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
+
+	"github.com/pquerna/otp/totp"
 
 	"github.com/ralvarezdev/identity/v2"
 	"github.com/ralvarezdev/identity/v2/auth"
@@ -13,6 +16,7 @@ import (
 // recordingObserver stores what the service reports.
 type recordingObserver struct {
 	impersonations []identity.ImpersonationObservation
+	hashes         []identity.PasswordHashObservation
 	logins         []identity.LoginObservation
 	refreshes      []identity.RefreshObservation
 	panicOnLogin   bool
@@ -31,6 +35,10 @@ func (o *recordingObserver) Refresh(_ context.Context, ev identity.RefreshObserv
 
 func (o *recordingObserver) Impersonate(_ context.Context, ev identity.ImpersonationObservation) {
 	o.impersonations = append(o.impersonations, ev)
+}
+
+func (o *recordingObserver) PasswordHash(_ context.Context, ev identity.PasswordHashObservation) {
+	o.hashes = append(o.hashes, ev)
 }
 
 func TestObserver_LoginOutcomes(t *testing.T) {
@@ -128,5 +136,105 @@ func TestObserver_PanicDoesNotFailTheRequest(t *testing.T) {
 	}
 	if res.Pair == nil {
 		t.Fatal("no tokens")
+	}
+}
+
+func TestObserver_PasswordHash(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	obs := &recordingObserver{}
+	svc := identitytest.NewTestService(t, identitytest.WithOptions(identity.WithObserver(obs)))
+	u := svc.CreateUser(t, "hash@example.com")
+
+	if _, err := svc.Login(ctx, "hash@example.com", "not-the-password", auth.DeviceInfo{}); !errors.Is(
+		err, auth.ErrInvalidCredentials,
+	) {
+		t.Fatalf("wrong password = %v, want ErrInvalidCredentials", err)
+	}
+	if err := svc.ChangePassword(ctx, u.ID, svc.Password, "a-brand-new-password", ""); err != nil {
+		t.Fatalf("change password: %v", err)
+	}
+
+	// One verification for the refused login, and one verification plus one
+	// hash for the password change. The test service hashes with bcrypt.
+	want := []struct {
+		op      identity.HashOperation
+		outcome identity.PasswordHashOutcome
+	}{
+		{identity.HashOperationVerify, identity.PasswordHashFailed},
+		{identity.HashOperationVerify, identity.PasswordHashSucceeded},
+		{identity.HashOperationHash, identity.PasswordHashSucceeded},
+	}
+	if len(obs.hashes) != len(want) {
+		t.Fatalf("hash observations = %+v, want %d", obs.hashes, len(want))
+	}
+	for i, w := range want {
+		if obs.hashes[i].Operation != w.op || obs.hashes[i].Outcome != w.outcome {
+			t.Errorf("observation %d = %+v, want %s/%s", i, obs.hashes[i], w.op, w.outcome)
+		}
+		if obs.hashes[i].Algorithm != identity.HashAlgorithmBcrypt {
+			t.Errorf("observation %d algorithm = %q, want bcrypt", i, obs.hashes[i].Algorithm)
+		}
+		if obs.hashes[i].Duration <= 0 {
+			t.Errorf("observation %d duration = %v", i, obs.hashes[i].Duration)
+		}
+	}
+}
+
+func TestObserver_TwoFAOutcomes(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	obs := &recordingObserver{}
+	svc := identitytest.NewTestService(t, identitytest.WithOptions(identity.WithObserver(obs)))
+	u := svc.CreateUser(t, "twofa@example.com")
+	const secret = "JBSWY3DPEHPK3PXP"
+	now := time.Now()
+	if err := svc.Users.SetTOTPSecret(ctx, u.ID, secret, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Users.EnableTOTP(ctx, u.ID, now); err != nil {
+		t.Fatal(err)
+	}
+	dev := auth.DeviceInfo{IP: "203.0.113.9"}
+
+	res, err := svc.Login(ctx, "twofa@example.com", svc.Password, dev)
+	if err != nil || !res.NeedsTwoFA || res.PreAuthToken == "" {
+		t.Fatalf("login = %+v, %v; want a pending 2FA", res, err)
+	}
+	if _, err = svc.CompleteTwoFA(ctx, res.PreAuthToken, "000000", dev); !errors.Is(err, auth.ErrTOTPInvalid) {
+		t.Fatalf("wrong code = %v, want ErrTOTPInvalid", err)
+	}
+	code, err := totp.GenerateCode(secret, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = svc.CompleteTwoFA(ctx, res.PreAuthToken, code, dev); err != nil {
+		t.Fatalf("complete 2fa: %v", err)
+	}
+	// The successful step consumed the pre-auth token.
+	if _, err = svc.CompleteTwoFA(ctx, res.PreAuthToken, code, dev); !errors.Is(err, auth.ErrTokenInvalid) {
+		t.Fatalf("spent pre-auth = %v, want ErrTokenInvalid", err)
+	}
+
+	outcomes := make([]identity.LoginOutcome, 0, len(obs.logins))
+	for _, ev := range obs.logins {
+		outcomes = append(outcomes, ev.Outcome)
+	}
+	wantOutcomes := []identity.LoginOutcome{
+		identity.LoginTwoFARequired,
+		identity.LoginTwoFAInvalid,
+		identity.LoginSucceeded,
+		identity.LoginTwoFAExpired,
+	}
+	if len(outcomes) != len(wantOutcomes) {
+		t.Fatalf("outcomes = %v, want %v", outcomes, wantOutcomes)
+	}
+	for i, want := range wantOutcomes {
+		if outcomes[i] != want {
+			t.Errorf("outcome %d = %q, want %q", i, outcomes[i], want)
+		}
+	}
+	if !obs.logins[2].TwoFA {
+		t.Error("the completed sign-in is not marked as two-factor")
 	}
 }

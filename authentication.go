@@ -45,7 +45,7 @@ func (a *Service) login(
 	defer func() {
 		a.observe(ctx, func(o Observer) {
 			o.Login(ctx, LoginObservation{
-				Duration: time.Since(start), Method: LoginMethodPassword, Outcome: loginOutcome(err, result, false),
+				Duration: time.Since(start), Method: LoginMethodPassword, Outcome: loginOutcome(err, result),
 			})
 		})
 	}()
@@ -133,7 +133,7 @@ func (a *Service) CompleteTwoFA(
 					start,
 				),
 				Method:  LoginMethodPassword,
-				Outcome: loginOutcome(err, result, true),
+				Outcome: twoFAOutcome(err),
 				TwoFA:   true,
 			})
 		})
