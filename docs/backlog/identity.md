@@ -85,15 +85,14 @@ Phase C follow-ups (from the 2026-10-27 batch).
   change: [password policy](../changes/2026-10-27-password-policy.md)
 - [ ] Argon2id leftovers: check the PHC strings against the reference `argon2` CLI (the tests build them with the same library), a report of how many users still hold a bcrypt hash, and decide whether v3 makes Argon2id the default hasher  #identity  P3
   change: [Argon2id hasher](../changes/2026-10-27-argon2id-hasher.md)
+- [ ] Move the other repos to the toolchain identity now uses (Go 1.27.3 and betteralign 0.15.4 in `mise.toml`; `identitygin`'s `mise.toml` pins Go 1.27.1, which `govulncheck` reports for 12 standard-library advisories, 9 reachable). Betteralign 0.15.1 cannot read Go 1.27.3 export data, so bump both together, and reinstall the other `go:` tools if they fail the same way. The only remaining advisory, GO-2026-5932 (`x/crypto/openpgp` is unmaintained), has no fix and is not imported  #identitygin  P2
+  change: [vulnerability scan and leak check](../changes/2026-10-27-vuln-and-leak-gate.md)
 - [ ] identitygin: `task check` fails on `betteralign` for `errorRule` (it has since before 2026-10-27; the fix is keyed literals in `errorRules`)  #identitygin  P3
 
 Phase D, developer experience and structure.
 
 - [ ] Implement the module migration contract: variadic `migrate.Up`, per-slice version tables, dependency order, `Status` for all, archtest rules  #identity  P2
   adr: [ADR 0001](../adr/0001-feature-modules-own-slice-ports-and-migrations.md)
-- [ ] Add `govulncheck` (reachability-aware, complements the Trivy `scan:fs`) and `goleak` (`TestMain` in packages that start goroutines) to the quality gate: new `task vuln` wired into `check`, goleak checks in the relevant test packages  #identity  P2
-- [ ] Shared conformance tests for the Postgres and in-memory stores; built together with `identitytest`; the `user`, `auth`, `pat` and `tenancy` suites are done  #identity  P2
-  plan: [adoption plan, D4](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] `cmd/identity` CLI on `termkit`: `migrate`, `ensure-admin`, `keys generate`, configuration check via `Service.Validate`  #identity  P3
   plan: [adoption plan, D2](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Correct the app-scoped RBAC design: migration is 023 not 019, and update its status  #identity  P3

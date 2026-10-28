@@ -33,6 +33,7 @@ to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - **Breaking:** `identity.New` now takes `identity.Deps` and `identity.Option` values (`New(deps, opts...)`) and returns `(*Service, error)` instead of eighteen positional arguments that panicked on a nil port. `identity.With(fn)` adjusts the configuration before the service is wired; options are the registration seam the hooks work builds on.
+- Developer tooling: `task vuln` (`govulncheck`) is part of `task check`, a `goleak` `TestMain` guards the root package, `mise.toml` pins Go 1.27.3 (12 standard-library advisories in 1.27.1) and betteralign 0.15.4 (0.15.1 cannot read Go 1.27.3 export data), and `golang.org/x/net` is 0.62.0. `go.mod` still says Go 1.27.1.
 
 ### Deprecated
 

@@ -162,6 +162,11 @@ tasks:
     cmds:
       - trivy fs --scanners vuln .
 
+  vuln:
+    desc: Report known vulnerabilities in the code the module calls (govulncheck, reachability-aware)
+    cmds:
+      - govulncheck ./...
+
   scan:secrets:
     desc: Scan filesystem for leaked secrets
     cmds:
@@ -171,6 +176,7 @@ tasks:
     desc: Run all Trivy security scans (vulnerabilities + secrets)
     cmds:
       - task: scan:fs
+      - task: vuln
       - task: scan:secrets
 
   # Module Management
