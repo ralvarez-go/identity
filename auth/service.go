@@ -117,6 +117,11 @@ type Config struct {
 	// Zero means unlimited.
 	MaxCredentialsPerUser int
 
+	// TrustedDeviceTTL is how long a remembered device skips the second factor;
+	// zero selects DefaultTrustedDeviceTTL (30 days), a negative value disables
+	// the feature. It needs a TrustedDeviceStore wired through WithExtensions.
+	TrustedDeviceTTL time.Duration
+
 	// ImpersonationTTL shortens the lifetime of an impersonation token below
 	// the access token's. Zero (the default) keeps the issuer's access lifetime;
 	// a positive value needs an issuer that implements AccessTokenTTLIssuer
@@ -167,6 +172,7 @@ type Service struct {
 	totp        TOTPPort
 	credentials CredentialStore
 	accounts    AccountStore
+	trusted     TrustedDeviceStore
 	webauthn    WebAuthnPort
 	replay      TOTPReplayGuard
 	owners      AccessTokenOwnerFinder

@@ -59,6 +59,9 @@ type Extensions struct {
 	// keeps the view password-and-passkeys only, which is the case until a
 	// consumer enables federated sign-in.
 	Accounts AccountStore
+	// TrustedDevices remembers the browsers a user chose for the second factor;
+	// nil disables remembered devices.
+	TrustedDevices TrustedDeviceStore
 }
 
 // dummyVerifier lazily derives a real hash at the configured cost so the
@@ -97,6 +100,9 @@ func (s *Service) WithExtensions(ext Extensions) *Service {
 	}
 	if ext.Accounts != nil {
 		c.accounts = ext.Accounts
+	}
+	if ext.TrustedDevices != nil {
+		c.trusted = ext.TrustedDevices
 	}
 	return &c
 }
