@@ -20,3 +20,8 @@ func TestStore_Conformance(t *testing.T) {
 		}
 	})
 }
+
+func TestTrustedDevices_Conformance(t *testing.T) {
+	t.Parallel()
+	storetest.RunTrustedDevices(t, memory.NewTrustedDevices(), func() string { return uuid.New().String() })
+}

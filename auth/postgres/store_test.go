@@ -11,6 +11,7 @@ import (
 
 	"github.com/ralvarezdev/identity/v2/auth"
 	adb "github.com/ralvarezdev/identity/v2/auth/postgres/db"
+	"github.com/ralvarezdev/identity/v2/auth/storetest"
 	"github.com/ralvarezdev/identity/v2/internal/testhelper"
 )
 
@@ -624,4 +625,10 @@ func TestPruneTokens_DropsOnlyWhatExpiredBeforeTheCutoffAndKeepsTheChainsIntact(
 	if err != nil || again.Total() != 0 {
 		t.Errorf("a second pass = %+v, %v; want nothing left to remove", again, err)
 	}
+}
+
+func TestStore_TrustedDevices(t *testing.T) {
+	t.Parallel()
+	store, tx := newTestStore(t)
+	storetest.RunTrustedDevices(t, store, func() string { return insertTestUser(t, tx) })
 }
