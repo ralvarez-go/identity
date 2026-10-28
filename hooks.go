@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/ralvarezdev/identity/v2/auth"
 )
@@ -85,6 +86,35 @@ type DeleteAccountEvent struct {
 	ByAdmin bool
 }
 
+// ImpersonateInput is what a Before hook sees for Impersonate. It runs after
+// the built-in checks (not oneself, not an administrator, an active target) and
+// before the token is issued, so a veto, which should return an error matching
+// auth.ErrImpersonationDenied, leaves nothing behind. Use it for your own policy:
+// a support role, a ticket id in the reason, a customer who opted out.
+type ImpersonateInput struct {
+	ActorID  string
+	TargetID string
+	Reason   string
+}
+
+// ImpersonateEvent is what an After hook sees once an impersonation token is
+// issued: the place to write the audit record. The token itself is not included.
+type ImpersonateEvent struct {
+	ExpiresAt time.Time
+	ActorID   string
+	TargetID  string
+	TokenID   string
+	Reason    string
+}
+
+// EndImpersonationEvent is what an After hook sees when EndImpersonation revokes
+// an impersonation token, the closing half of the audit record.
+type EndImpersonationEvent struct {
+	ActorID  string
+	TargetID string
+	TokenID  string
+}
+
 // hooks holds what the With... options registered. It lives in Config so New
 // can apply options before wiring; only options write to it.
 type hooks struct {
@@ -95,6 +125,10 @@ type hooks struct {
 	afterResetPassword  []After[ResetPasswordEvent]
 	beforeDeleteAccount []Before[DeleteAccountInput]
 	afterDeleteAccount  []After[DeleteAccountEvent]
+
+	beforeImpersonate []Before[ImpersonateInput]
+	afterImpersonate  []After[ImpersonateEvent]
+	afterEndImperson  []After[EndImpersonationEvent]
 }
 
 // WithBeforeRegister registers a hook that runs first in Register. A nil hook
@@ -164,6 +198,36 @@ func WithAfterDeleteAccount(fn After[DeleteAccountEvent]) Option {
 	return func(c *Config) {
 		if fn != nil {
 			c.hooks.afterDeleteAccount = append(c.hooks.afterDeleteAccount, fn)
+		}
+	}
+}
+
+// WithBeforeImpersonate registers a hook that runs before an impersonation
+// token is issued. A nil hook is ignored.
+func WithBeforeImpersonate(fn Before[ImpersonateInput]) Option {
+	return func(c *Config) {
+		if fn != nil {
+			c.hooks.beforeImpersonate = append(c.hooks.beforeImpersonate, fn)
+		}
+	}
+}
+
+// WithAfterImpersonate registers a hook that runs once an impersonation token
+// is issued. A nil hook is ignored.
+func WithAfterImpersonate(fn After[ImpersonateEvent]) Option {
+	return func(c *Config) {
+		if fn != nil {
+			c.hooks.afterImpersonate = append(c.hooks.afterImpersonate, fn)
+		}
+	}
+}
+
+// WithAfterEndImpersonation registers a hook that runs once EndImpersonation has
+// revoked the token. A nil hook is ignored.
+func WithAfterEndImpersonation(fn After[EndImpersonationEvent]) Option {
+	return func(c *Config) {
+		if fn != nil {
+			c.hooks.afterEndImperson = append(c.hooks.afterEndImperson, fn)
 		}
 	}
 }

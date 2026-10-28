@@ -86,7 +86,7 @@ func (v *Verifier) ValidateAccess(ctx context.Context, raw string) (auth.Claims,
 
 	return auth.Claims{
 		Subject: jc.Subject, UserID: jc.UserID, TokenID: jc.ID,
-		IssuedAt: claimTime(jc.IssuedAt), AuthTime: claimTime(jc.AuthTime),
+		IssuedAt: claimTime(jc.IssuedAt), AuthTime: claimTime(jc.AuthTime), Actor: actorOf(jc),
 	}, nil
 }
 
@@ -108,6 +108,6 @@ func (v *Verifier) ValidateAccessFor(ctx context.Context, raw, audience string) 
 
 	return auth.Claims{
 		Subject: jc.Subject, UserID: jc.UserID, TokenID: jc.ID,
-		IssuedAt: claimTime(jc.IssuedAt), AuthTime: claimTime(jc.AuthTime),
+		IssuedAt: claimTime(jc.IssuedAt), AuthTime: claimTime(jc.AuthTime), Actor: actorOf(jc),
 	}, nil
 }

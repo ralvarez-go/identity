@@ -142,7 +142,12 @@ type Claims struct {
 	AuthTime time.Time
 	Subject  string
 	UserID   string
-	TokenID  string // jti — passed to AccessTokenStore.IsActive
+	// Actor is the id of the administrator acting as UserID under an
+	// impersonation token (the "act" claim of RFC 8693); empty for an ordinary
+	// session. Code that must not run under an impersonation checks it, or gets
+	// ErrImpersonated from RequireFresh.
+	Actor   string
+	TokenID string // jti — passed to AccessTokenStore.IsActive
 }
 
 // AccessToken represents one issued access credential.

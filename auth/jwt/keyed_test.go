@@ -547,3 +547,32 @@ func TestKeyedIssuer_validationRequiresTheScopedApplicationsAudience(t *testing.
 	_, err = issuer.ValidateAccess(t.Context(), unscoped.Raw)
 	require.NoError(t, err, "no scope keeps the configured audience")
 }
+
+func TestKeyedIssuer_carriesTheActorToIssuerAndVerifier(t *testing.T) {
+	t.Parallel()
+
+	issuer, key := newKeyed(t, nil)
+	tok, err := issuer.IssueAccess(t.Context(), "customer", auth.Claims{UserID: "customer", Actor: "admin-1"})
+	require.NoError(t, err)
+
+	claims, err := issuer.ValidateAccess(t.Context(), tok.Raw)
+	require.NoError(t, err)
+	require.Equal(t, "admin-1", claims.Actor)
+
+	// A service that only verifies (JWKS) sees the actor too.
+	verifier, err := jwt.NewVerifier(
+		jwt.VerifierConfig{Keys: jwt.NewStaticKeys(key.Public())},
+	) //nolint:exhaustruct // optional fields default
+	require.NoError(t, err)
+	got, err := verifier.ValidateAccess(t.Context(), tok.Raw)
+	require.NoError(t, err)
+	require.Equal(t, "admin-1", got.Actor)
+	require.Equal(t, "customer", got.UserID)
+
+	// A service-account token has no actor.
+	svc, err := issuer.IssueServiceAccess(t.Context(), "client-1", []string{"app"})
+	require.NoError(t, err)
+	sc, err := verifier.ValidateAccessFor(t.Context(), svc.Raw, "app")
+	require.NoError(t, err)
+	require.Empty(t, sc.Actor)
+}

@@ -30,8 +30,15 @@ type jwtClaims struct {
 	// AuthTime is the standard auth_time claim: when the user authenticated.
 	// Omitted when zero, so a token minted before it existed stays valid.
 	AuthTime *gojwt.NumericDate `json:"auth_time,omitempty"`
+	// Actor is the "act" claim (RFC 8693): who acts as the subject.
+	Actor *actorClaim `json:"act,omitempty"`
 	gojwt.RegisteredClaims
 	UserID string `json:"uid"`
+}
+
+// actorClaim is the value of the "act" claim.
+type actorClaim struct {
+	Subject string `json:"sub"`
 }
 
 // Config configures an Issuer built with NewChecked. The zero value of every
@@ -110,7 +117,7 @@ func (i *Issuer) IssueAccess(_ context.Context, subject string, claims auth.Clai
 	id, now, exp := i.generateTokenMetadata()
 
 	// Build and sign JWT claims.
-	jc := i.buildAccessClaims(id.String(), subject, claims.UserID, claims.AuthTime, now, exp)
+	jc := i.buildAccessClaims(id.String(), subject, claims.UserID, claims.Actor, claims.AuthTime, now, exp)
 	raw, err := i.signAccessClaims(jc)
 	if err != nil {
 		return auth.AccessToken{}, err
@@ -125,6 +132,24 @@ func (i *Issuer) IssueAccess(_ context.Context, subject string, claims auth.Clai
 	}, nil
 }
 
+// actorFor builds the "act" claim for actor, nil when there is none.
+func actorFor(actor string) *actorClaim {
+	if actor == "" {
+		return nil
+	}
+
+	return &actorClaim{Subject: actor}
+}
+
+// actorOf reads the actor out of verified claims.
+func actorOf(jc *jwtClaims) string {
+	if jc.Actor == nil {
+		return ""
+	}
+
+	return jc.Actor.Subject
+}
+
 // generateTokenMetadata creates the UUID and expiration time for a new token.
 func (i *Issuer) generateTokenMetadata() (id uuid.UUID, now, exp time.Time) {
 	id = uuid.NewV7()
@@ -135,7 +160,7 @@ func (i *Issuer) generateTokenMetadata() (id uuid.UUID, now, exp time.Time) {
 
 // buildAccessClaims constructs JWT claims with registered and custom fields.
 func (i *Issuer) buildAccessClaims(
-	id, subject, userID string,
+	id, subject, userID, actor string,
 	authTime, now, exp time.Time,
 ) jwtClaims {
 	jc := jwtClaims{
@@ -146,6 +171,7 @@ func (i *Issuer) buildAccessClaims(
 		IssuedAt:  gojwt.NewNumericDate(now),
 		ExpiresAt: gojwt.NewNumericDate(exp),
 		AuthTime:  numericDate(authTime),
+		Actor:     actorFor(actor),
 		UserID:    userID,
 	}
 	if i.notBefore {
@@ -214,6 +240,7 @@ func (i *Issuer) ValidateAccess(_ context.Context, raw string) (auth.Claims, err
 		TokenID:  jc.ID,
 		IssuedAt: claimTime(jc.IssuedAt),
 		AuthTime: claimTime(jc.AuthTime),
+		Actor:    actorOf(jc),
 	}, nil
 }
 

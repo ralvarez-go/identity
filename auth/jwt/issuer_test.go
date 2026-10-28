@@ -174,3 +174,46 @@ func TestNew_LegacyConstructorStillWorks(t *testing.T) {
 		t.Errorf("legacy New round trip: %v", err)
 	}
 }
+
+func TestActor_IsTheActClaimAndRoundTrips(t *testing.T) {
+	t.Parallel()
+	i := newIssuer(t, nil)
+	ctx := context.Background()
+
+	tok, err := i.IssueAccess(ctx, "customer", auth.Claims{UserID: "customer", Actor: "admin-1"})
+	if err != nil {
+		t.Fatalf("IssueAccess: %v", err)
+	}
+	claims, err := i.ValidateAccess(ctx, tok.Raw)
+	if err != nil || claims.Actor != "admin-1" || claims.UserID != "customer" {
+		t.Fatalf("claims = %+v, %v, want the actor carried", claims, err)
+	}
+
+	// RFC 8693: "act" is an object naming the actor in "sub".
+	parsedTok, _, err := gojwt.NewParser().ParseUnverified(tok.Raw, gojwt.MapClaims{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mapClaims, ok := parsedTok.Claims.(gojwt.MapClaims)
+	if !ok {
+		t.Fatalf("claims = %T, want MapClaims", parsedTok.Claims)
+	}
+	act, ok := mapClaims["act"].(map[string]any)
+	if !ok || act["sub"] != "admin-1" {
+		t.Errorf("act claim = %v, want {sub: admin-1}", mapClaims["act"])
+	}
+
+	// An ordinary token has no act claim and no actor.
+	plain, err := i.IssueAccess(ctx, "u", auth.Claims{UserID: "u"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pt, _, _ := gojwt.NewParser().ParseUnverified(plain.Raw, gojwt.MapClaims{})
+	plainClaims, _ := pt.Claims.(gojwt.MapClaims)
+	if _, present := plainClaims["act"]; present {
+		t.Error("a token without an actor carries an act claim")
+	}
+	if got, _ := i.ValidateAccess(ctx, plain.Raw); got.Actor != "" {
+		t.Errorf("Actor = %q on an ordinary token", got.Actor)
+	}
+}
