@@ -70,10 +70,23 @@ type Config struct {
 	MaxTwoFAAttempts int
 
 	// MaxSessionAge caps how long a session may keep rotating refresh tokens,
-	// measured from the session's first token. Zero means unlimited. Sessions
+	// measured from the session's first token: the absolute lifetime. Zero means
+	// unlimited. Idleness is bounded by the refresh token lifetime (the issuer's
+	// RefreshTTL), because every rotation issues a token with a fresh expiry, so a
+	// session unused for that long dies on its own. Sessions
 	// that predate the session_started_at column are measured from their
 	// latest token (nothing is backfilled).
 	MaxSessionAge time.Duration
+
+	// RefreshReuseGrace tolerates a refresh token being presented again shortly
+	// after it was rotated, which is what two browser tabs refreshing at the
+	// same moment do. Inside the window the second request gets ErrTokenRotated
+	// and nothing is revoked; the client retries with the new token. Past it,
+	// presenting a rotated token is token theft (ErrTokenReuse) and revokes
+	// every session of the user, as before. Zero (the default) has no window.
+	// A few seconds is enough; the window only delays the theft response for
+	// that long, it never lets the replayed token mint a new pair.
+	RefreshReuseGrace time.Duration
 
 	// MaxCredentialsPerUser caps registered WebAuthn credentials per user.
 	// Zero means unlimited.

@@ -64,7 +64,6 @@ Phase C, hardening.
   plan: [adoption plan, C8](../plans/2026-10-26-better-auth-adoption.md)
   change: [key versions](../changes/2026-10-27-key-versions.md)
 - [ ] Make three more values configurable, from the configurability review: the number of backup codes (`DefaultBackupCodeCount` is fixed at 10 while their length is configurable), the user-list and email-search caps (`MaxUserPageSize` 200, `MaxUserSearchResults` 20) and the Valkey permission-version TTL (`permVersionTTL`, 24 h). Leave the TOTP period and digits, token lengths and the minimum secret size fixed  #identity  P3
-- [ ] Check two behaviors before going public, neither verified: whether parallel refreshes of one refresh token (two tabs) are told apart from token theft, since no grace window exists and reuse revokes every session, and whether a session has an idle or absolute lifetime beyond the refresh TTL; then decide whether either needs a parameter  #identity  P2
 - [ ] Emit spans and metrics for login, refresh, lockout and token reuse through hooks and events  #identity  P3
   plan: [adoption plan, C9](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Add an `Observer` port in `identity` (narrow methods such as login outcome and duration, lockout, token refresh and reuse, 2FA outcome, hash duration) and an `identityotel` adapter on the OpenTelemetry API only, so the library imports no exporter or Prometheus client; extends the C9 item, builds on the hooks and events item  #identity  P3

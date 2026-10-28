@@ -785,3 +785,79 @@ func TestWebAuthnRegistration_MaxCredentials(t *testing.T) {
 		t.Errorf("finish at cap = %v, want ErrTooManyCredentials", err)
 	}
 }
+
+func TestRefresh_ReuseInsideTheGraceWindowIsNotTheft(t *testing.T) {
+	t.Parallel()
+	r, raw := refreshRig(t, Config{RefreshReuseGrace: time.Minute})
+	pair, err := r.svc.Refresh(ctx, raw, DeviceInfo{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A second tab presents the token the first one just rotated.
+	if _, err = r.svc.Refresh(
+		ctx,
+		raw,
+		DeviceInfo{},
+	); !errors.Is(err, ErrTokenRotated) ||
+		errors.Is(err, ErrTokenReuse) {
+		t.Fatalf("err = %v, want ErrTokenRotated", err)
+	}
+	if len(r.refresh.revAll) != 0 || r.refresh.activeFor("u") != 1 {
+		t.Fatalf("the session must survive: revAll=%v active=%d", r.refresh.revAll, r.refresh.activeFor("u"))
+	}
+	// The winning request's token keeps working.
+	if _, err = r.svc.Refresh(ctx, pair.Refresh, DeviceInfo{}); err != nil {
+		t.Errorf("new token = %v, want it usable", err)
+	}
+}
+
+func TestRefresh_ReuseAfterTheGraceWindowIsTheft(t *testing.T) {
+	t.Parallel()
+	r, raw := refreshRig(t, Config{RefreshReuseGrace: time.Minute})
+	if _, err := r.svc.Refresh(ctx, raw, DeviceInfo{}); err != nil {
+		t.Fatal(err)
+	}
+	old := r.refresh.tokens[tokenhash.Sum(raw)]
+	rotatedAt := time.Now().Add(-2 * time.Minute)
+	old.RevokedAt = &rotatedAt
+	r.refresh.tokens[tokenhash.Sum(raw)] = old
+
+	if _, err := r.svc.Refresh(ctx, raw, DeviceInfo{}); !errors.Is(err, ErrTokenReuse) {
+		t.Fatalf("err = %v, want ErrTokenReuse", err)
+	}
+	if r.refresh.activeFor("u") != 0 {
+		t.Error("reuse past the window must revoke every session")
+	}
+}
+
+func TestRefresh_NoGraceByDefault(t *testing.T) {
+	t.Parallel()
+	r, raw := refreshRig(t, Config{})
+	if _, err := r.svc.Refresh(ctx, raw, DeviceInfo{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.svc.Refresh(ctx, raw, DeviceInfo{}); !errors.Is(err, ErrTokenReuse) {
+		t.Fatalf("err = %v, want ErrTokenReuse without a window", err)
+	}
+}
+
+func TestRefresh_ConcurrentRotationInsideTheWindow(t *testing.T) {
+	t.Parallel()
+	r, raw := refreshRig(t, Config{RefreshReuseGrace: time.Minute})
+	nested := false
+	r.refresh.rotateFn = func() error { // the other tab wins between our read and our rotation
+		if nested {
+			return nil
+		}
+		nested = true
+		_, err := r.svc.Refresh(ctx, raw, DeviceInfo{})
+
+		return err
+	}
+	if _, err := r.svc.Refresh(ctx, raw, DeviceInfo{}); !errors.Is(err, ErrTokenRotated) {
+		t.Fatalf("err = %v, want ErrTokenRotated for the loser of the race", err)
+	}
+	if len(r.refresh.revAll) != 0 || r.refresh.activeFor("u") != 1 {
+		t.Errorf("the winner's session must survive: revAll=%v active=%d", r.refresh.revAll, r.refresh.activeFor("u"))
+	}
+}

@@ -30,7 +30,9 @@ func (s *Service) ValidateAccess(ctx context.Context, raw string) (Claims, error
 // Refresh implements Authenticator.
 //
 // A revoked token presented here is treated as theft (ErrTokenReuse, every
-// session of the user revoked) only when it was already rotated into a child.
+// session of the user revoked) only when it was already rotated into a child,
+// and not within Config.RefreshReuseGrace of that rotation (ErrTokenRotated,
+// nothing revoked).
 // A token revoked explicitly (Logout, RevokeSession, LogoutOthers) returns
 // ErrTokenRevoked and leaves the user's other sessions alone. The account is
 // re-checked, so disabled or unverified users get ErrUserInactive.
@@ -86,13 +88,9 @@ func (s *Service) Refresh(ctx context.Context, rawRefresh string, device DeviceI
 
 	if err := s.refresh.RotateRefreshToken(ctx, oldHash, newRT); err != nil {
 		if errors.Is(err, ErrTokenReuse) {
-			// Lost a race: re-read to tell a concurrent rotation (theft
-			// signal) from a concurrent explicit revoke.
-			cur, findErr := s.refresh.FindRefreshTokenByHash(ctx, oldHash)
-			if findErr == nil && !cur.Rotated {
-				return TokenPair{}, ErrTokenRevoked
+			if lost := s.rotationLost(ctx, old.UserID, oldHash); lost != nil {
+				return TokenPair{}, lost
 			}
-			s.revokeFamily(ctx, old.UserID)
 		}
 		return TokenPair{}, fmt.Errorf("auth: rotate token: %w", err)
 	}
@@ -104,13 +102,41 @@ func (s *Service) Refresh(ctx context.Context, rawRefresh string, device DeviceI
 	return TokenPair{Access: newAccess.Raw, Refresh: newRT.Raw}, nil
 }
 
+// rotationLost classifies a rotation that lost a race: it re-reads the token to
+// tell a concurrent explicit revoke (ErrTokenRevoked) and a concurrent rotation
+// inside Config.RefreshReuseGrace (ErrTokenRotated), neither of which revokes
+// anything, from a real concurrent rotation, the theft signal, which revokes the
+// user's sessions and returns nil so the caller reports the reuse.
+func (s *Service) rotationLost(ctx context.Context, userID, oldHash string) error {
+	cur, err := s.refresh.FindRefreshTokenByHash(ctx, oldHash)
+	switch {
+	case err == nil && !cur.Rotated:
+		return ErrTokenRevoked
+	case err == nil && s.withinReuseGrace(cur):
+		return ErrTokenRotated
+	}
+	s.revokeFamily(ctx, userID)
+
+	return nil
+}
+
 // revokedRefreshErr classifies a presented revoked refresh token.
 func (s *Service) revokedRefreshErr(ctx context.Context, old RefreshToken) error {
 	if !old.Rotated {
 		return ErrTokenRevoked
 	}
+	if s.withinReuseGrace(old) {
+		return ErrTokenRotated
+	}
 	s.revokeFamily(ctx, old.UserID)
 	return fmt.Errorf("auth: rotate token: %w", ErrTokenReuse)
+}
+
+// withinReuseGrace reports whether t, a rotated token, was rotated no longer ago
+// than Config.RefreshReuseGrace. A rotated token's RevokedAt is its rotation
+// time. Without a window, or without a rotation time, it is false.
+func (s *Service) withinReuseGrace(t RefreshToken) bool {
+	return s.cfg.RefreshReuseGrace > 0 && t.RevokedAt != nil && time.Since(*t.RevokedAt) <= s.cfg.RefreshReuseGrace
 }
 
 // revokeFamily is the token-theft response: drop every session of the user.

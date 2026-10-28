@@ -22,7 +22,13 @@ var (
 	// ErrTokenReuse signals that a refresh token was presented after already
 	// being rotated — a strong signal of token theft. On receipt, the caller
 	// must revoke every token in the user's rotation lineage.
-	ErrTokenReuse   = errors.New("auth: refresh token reuse detected")
+	ErrTokenReuse = errors.New("auth: refresh token reuse detected")
+	// ErrTokenRotated is returned instead of ErrTokenReuse when Config.RefreshReuseGrace
+	// is set and a refresh token that was just rotated is presented again within
+	// the grace window: the usual cause is two tabs refreshing at once, not theft.
+	// Nothing is revoked; the caller should retry with the refresh token its
+	// cookie now holds, which the winning request set.
+	ErrTokenRotated = errors.New("auth: refresh token was just rotated")
 	ErrLockedOut    = errors.New("auth: too many failed attempts")
 	ErrUserInactive = errors.New("auth: account inactive or unverified")
 	// ErrUnavailable signals that a backing store or dependency could not be
