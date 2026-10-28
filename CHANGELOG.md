@@ -7,6 +7,8 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `cmd/identity`, a cobra CLI: `migrate up|status|down` (with `--dsn`/`IDENTITY_DSN` and a repeatable `--slice name=dir`) and `keys generate jwt|secretbox|pepper`, which prints the key id, the PKCS#8 PEM and the public key (or the 32 random bytes in base64) to stdout and never writes a secret to disk. `ensure-admin` and `validate` wait for the shared bootstrap.
+
 - `identity.Observer` and `identity.WithObserver`: best-effort telemetry for sign-ins (`LoginObservation` with method, outcome, duration and 2FA), refreshes (`RefreshObservation`: success, rotated, reuse, expired, invalid, failed) and impersonation start/end. Outcomes are typed enums and carry no email, IP or user id. A panicking observer is recovered and logged and never fails the request. The adapter lives in the separate `identityotel` module (`go.opentelemetry.io/otel` API only).
 
 

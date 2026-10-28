@@ -30,7 +30,7 @@ public API and the use-case layer.
   both run.
 - `scope/` — the pool and application a call acts in, carried on the context; not a slice
 - `tokenhash/` — the stored digest of a bearer secret, imported by `auth`, `pat` and consumers
-- `migrate/` and `migrations/` — goose migrations; `sqlc.yaml` + `generate.go` for generated code;
+- `cmd/identity/` and `internal/cli/` — the cobra CLI (`migrate`, `keys generate`); `migrate/` and `migrations/` — goose migrations; `sqlc.yaml` + `generate.go` for generated code;
   `cmd/gen` is the generator; `internal/testhelper` is test-only
 - `identitytest/` — test support: `NewTestService`, `CreateUser` and `LoginAs` over the in-memory
   adapters, so a consumer's tests need no database. Production packages must not import it
