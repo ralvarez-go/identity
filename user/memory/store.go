@@ -204,6 +204,22 @@ func (s *Store) SetStatus(_ context.Context, id string, from, to user.Status, no
 			return false
 		}
 		u.Status = to
+		u.Suspension = nil // the details belong to the suspension that just ended
+		u.UpdatedAt = now
+
+		return true
+	})
+}
+
+// SetSuspension implements user.SuspensionFieldUpdater.
+func (s *Store) SetSuspension(_ context.Context, id string, details user.Suspension, now time.Time) error {
+	return s.mutate(id, user.ErrStateConflict, func(u *user.User) bool {
+		if u.Status != user.StatusActive && u.Status != user.StatusSuspended {
+			return false
+		}
+		details.At = now
+		u.Status = user.StatusSuspended
+		u.Suspension = &details
 		u.UpdatedAt = now
 
 		return true
@@ -295,6 +311,7 @@ func (s *Store) ClearTOTP(_ context.Context, id string, now time.Time) error {
 func (s *Store) SetDeleted(_ context.Context, id string, now time.Time) error {
 	return s.mutate(id, user.ErrNotFound, func(u *user.User) bool {
 		u.Status = user.StatusDeleted
+		u.Suspension = nil
 		u.Email = user.Email{}
 		u.Name = ""
 		u.PasswordHash = ""
@@ -370,6 +387,14 @@ func clone(u user.User) user.User {
 	if u.DeletedAt != nil {
 		d := *u.DeletedAt
 		u.DeletedAt = &d
+	}
+	if u.Suspension != nil {
+		sp := *u.Suspension
+		if sp.Until != nil {
+			until := *sp.Until
+			sp.Until = &until
+		}
+		u.Suspension = &sp
 	}
 
 	return u

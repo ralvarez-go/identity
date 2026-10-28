@@ -3,10 +3,25 @@ package identity
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/ralvarezdev/identity/v2/auth"
 	"github.com/ralvarezdev/identity/v2/user"
 )
+
+// SuspendOptions are the details SuspendAccountFor records with a suspension.
+type SuspendOptions struct {
+	// Until is when the suspension ends; the zero value is open-ended. It must be
+	// in the future. Once it has passed the account's next sign-in or refresh
+	// reactivates it; no job is needed.
+	Until time.Time
+	// Reason is free text for administrators (at most user.MaxSuspensionReasonLen
+	// bytes). It is not shown to the suspended user.
+	Reason string
+	// By identifies who suspended the account, for the administrators' view
+	// (at most user.MaxSuspensionByLen bytes).
+	By string
+}
 
 // ChangePassword verifies currentPassword, sets newPassword, and revokes every
 // other session and any personal access tokens. The caller's own session,
@@ -226,6 +241,50 @@ func (a *Service) SuspendAccount(ctx context.Context, userID string) error {
 	if err := a.users.Suspend(ctx, userID); err != nil {
 		return fmt.Errorf("app: suspend account: %w", err)
 	}
+	return nil
+}
+
+// SuspendAccountFor is SuspendAccount with a reason, an optional end and the
+// actor, kept on the account (user.User.Suspension). It revokes every credential
+// first, as SuspendAccount does, and applies the same last-admin guard. Calling
+// it on an account that is already suspended replaces the details, to extend the
+// suspension or change its reason. It returns user.ErrInvalidSuspension for an
+// Until that is not in the future or text over the bounds, user.ErrInvalidTransition
+// for a pending account, user.ErrNotFound for a missing or deleted one, and
+// auth.ErrUnsupported when the configured Accounts cannot record the details.
+func (a *Service) SuspendAccountFor(ctx context.Context, userID string, opts SuspendOptions) error {
+	manager, ok := a.users.(user.SuspensionManager)
+	if !ok {
+		return auth.ErrUnsupported
+	}
+	details := user.Suspension{Reason: opts.Reason, By: opts.By}
+	if !opts.Until.IsZero() {
+		details.Until = &opts.Until
+	}
+	if err := details.Validate(time.Now()); err != nil {
+		return fmt.Errorf("app: suspend account: %w", err)
+	}
+	u, err := a.users.GetByID(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("app: suspend account: %w", err)
+	}
+	switch u.Status {
+	case user.StatusActive:
+		if err := a.guardLastActiveAdmin(ctx, u); err != nil {
+			return fmt.Errorf("app: suspend account: %w", err)
+		}
+	case user.StatusSuspended:
+	case user.StatusPending, user.StatusDeleted:
+		return fmt.Errorf("app: suspend account: %w: %s → %s",
+			user.ErrInvalidTransition, u.Status, user.StatusSuspended)
+	}
+	if err := a.revokeAllCredentials(ctx, userID); err != nil {
+		return fmt.Errorf("app: suspend account: logout all: %w", err)
+	}
+	if err := manager.SuspendWith(ctx, userID, details); err != nil {
+		return fmt.Errorf("app: suspend account: %w", err)
+	}
+
 	return nil
 }
 

@@ -20,6 +20,10 @@ UPDATE users
        totp_secret   = '',
        totp_enabled  = false,
        pending_email = NULL,
+       suspended_at     = NULL,
+       suspended_until  = NULL,
+       suspended_reason = NULL,
+       suspended_by     = NULL,
        updated_at    = $1,
        deleted_at    = $1
  WHERE id         = $2

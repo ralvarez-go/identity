@@ -8,5 +8,9 @@ UPDATE users
        status        = sqlc.arg(status),
        pending_email = sqlc.arg(pending_email),
        updated_at    = sqlc.arg(updated_at),
-       deleted_at    = sqlc.arg(deleted_at)
+       deleted_at    = sqlc.arg(deleted_at),
+       suspended_at     = sqlc.arg(suspended_at),
+       suspended_until  = sqlc.arg(suspended_until),
+       suspended_reason = sqlc.arg(suspended_reason),
+       suspended_by     = sqlc.arg(suspended_by)
  WHERE id = sqlc.arg(id);

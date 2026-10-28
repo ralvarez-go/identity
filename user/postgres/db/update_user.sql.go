@@ -22,21 +22,29 @@ UPDATE users
        status        = $6,
        pending_email = $7,
        updated_at    = $8,
-       deleted_at    = $9
- WHERE id = $10
+       deleted_at    = $9,
+       suspended_at     = $10,
+       suspended_until  = $11,
+       suspended_reason = $12,
+       suspended_by     = $13
+ WHERE id = $14
 `
 
 type UpdateUserParams struct {
-	Email        string
-	Name         string
-	PasswordHash string
-	TotpSecret   string
-	TotpEnabled  bool
-	Status       user.Status
-	PendingEmail pgtype.Text
-	UpdatedAt    pgtype.Timestamptz
-	DeletedAt    pgtype.Timestamptz
-	ID           string
+	Email           string
+	Name            string
+	PasswordHash    string
+	TotpSecret      string
+	TotpEnabled     bool
+	Status          user.Status
+	PendingEmail    pgtype.Text
+	UpdatedAt       pgtype.Timestamptz
+	DeletedAt       pgtype.Timestamptz
+	SuspendedAt     pgtype.Timestamptz
+	SuspendedUntil  pgtype.Timestamptz
+	SuspendedReason pgtype.Text
+	SuspendedBy     pgtype.Text
+	ID              string
 }
 
 func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) error {
@@ -50,6 +58,10 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) error {
 		arg.PendingEmail,
 		arg.UpdatedAt,
 		arg.DeletedAt,
+		arg.SuspendedAt,
+		arg.SuspendedUntil,
+		arg.SuspendedReason,
+		arg.SuspendedBy,
 		arg.ID,
 	)
 	return err

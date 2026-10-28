@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"time"
 
 	"github.com/ralvarezdev/identity/v2/auth"
 	"github.com/ralvarezdev/identity/v2/scope"
@@ -32,7 +34,7 @@ func (a *userLookup) FindByEmail(ctx context.Context, email string) (auth.UserId
 		}
 		return auth.UserIdentity{}, fmt.Errorf("identity: find by email: %w", err)
 	}
-	return toIdentity(u), nil
+	return toIdentity(a.settle(ctx, u)), nil
 }
 
 // FindByID finds a user of the scoped pool: an id that belongs to another pool
@@ -54,7 +56,28 @@ func (a *userLookup) FindByID(ctx context.Context, id string) (auth.UserIdentity
 	if pool != scope.Pool(ctx) {
 		return auth.UserIdentity{}, auth.ErrNotFound
 	}
-	return toIdentity(u), nil
+	return toIdentity(a.settle(ctx, u)), nil
+}
+
+// settle ends a suspension whose time has passed: the account is reactivated
+// and returned active, so a sign-in or refresh needs no job to lift it. A failed
+// write (a concurrent change, a store error) is ignored; the account is still
+// treated as active for this call and the next one tries again.
+func (a *userLookup) settle(ctx context.Context, u user.User) user.User {
+	if !u.SuspensionExpired(time.Now()) {
+		return u
+	}
+	if err := a.svc.Reactivate(
+		ctx,
+		u.ID,
+	); err != nil && !errors.Is(err, user.ErrInvalidTransition) &&
+		!errors.Is(err, user.ErrStateConflict) {
+		slog.WarnContext(ctx, "identity: could not lift an elapsed suspension", "user_id", u.ID, "error", err)
+	}
+	u.Status = user.StatusActive
+	u.Suspension = nil
+
+	return u
 }
 
 func toIdentity(u user.User) auth.UserIdentity {

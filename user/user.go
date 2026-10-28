@@ -27,6 +27,12 @@ const (
 	// StatusDeleted means the account has been soft-deleted and PII has been
 	// scrubbed. The row is retained for referential integrity.
 	StatusDeleted Status = "deleted"
+
+	// MaxSuspensionReasonLen bounds a suspension's reason, in bytes.
+	MaxSuspensionReasonLen = 500
+
+	// MaxSuspensionByLen bounds a suspension's actor, in bytes.
+	MaxSuspensionByLen = 200
 )
 
 var (
@@ -44,6 +50,11 @@ var (
 	// ErrInvalidTransition is returned when a state mutation would violate the
 	// allowed lifecycle graph (e.g. pending → suspended is not permitted).
 	ErrInvalidTransition = errors.New("user: invalid status transition")
+
+	// ErrInvalidSuspension is returned when a suspension's details are not
+	// acceptable: an Until that is not in the future, or a reason or actor that is
+	// too long.
+	ErrInvalidSuspension = errors.New("user: invalid suspension")
 
 	emailRE = regexp.MustCompile(`(?i)^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$`)
 )
@@ -71,6 +82,21 @@ type Cursor struct {
 	ID        string
 }
 
+// Suspension records why and until when an account is suspended. A suspension
+// made without details (Service.Suspend) has none, and is open-ended.
+type Suspension struct {
+	// At is when the suspension was recorded.
+	At time.Time
+	// Until is when it ends; nil is open-ended. An elapsed Until is honored the
+	// next time the account signs in or refreshes (see Expired).
+	Until *time.Time
+	// Reason is free text for administrators. It is never shown to the user by
+	// identity: a suspended account is told only that it is inactive.
+	Reason string
+	// By identifies who suspended the account (an administrator's user id, say).
+	By string
+}
+
 // User is the user account entity. It owns its state transitions and never
 // calls a crypto library — password hashing is delegated to auth.PasswordHasher.
 type User struct {
@@ -78,6 +104,9 @@ type User struct {
 	CreatedAt    time.Time
 	DeletedAt    *time.Time
 	PendingEmail *string // non-nil while an email-change flow is in progress
+	// Suspension holds the details of a suspension made with them; nil for an
+	// account that is not suspended and for one suspended without details.
+	Suspension   *Suspension
 	Email        Email
 	ID           string
 	Name         string
@@ -87,6 +116,26 @@ type User struct {
 	TOTPSecret  string
 	Status      Status
 	TOTPEnabled bool
+}
+
+// Expired reports whether the suspension has an end that is not after now.
+func (s Suspension) Expired(now time.Time) bool {
+	return s.Until != nil && !now.Before(*s.Until)
+}
+
+// Validate reports ErrInvalidSuspension for an Until not after now or text over
+// the bounds.
+func (s Suspension) Validate(now time.Time) error {
+	switch {
+	case s.Until != nil && !s.Until.After(now):
+		return fmt.Errorf("%w: until is not in the future", ErrInvalidSuspension)
+	case len(s.Reason) > MaxSuspensionReasonLen:
+		return fmt.Errorf("%w: reason is over %d bytes", ErrInvalidSuspension, MaxSuspensionReasonLen)
+	case len(s.By) > MaxSuspensionByLen:
+		return fmt.Errorf("%w: by is over %d bytes", ErrInvalidSuspension, MaxSuspensionByLen)
+	}
+
+	return nil
 }
 
 // IsZero reports whether c is the zero value (i.e. the first page).
@@ -163,7 +212,34 @@ func (u *User) Suspend(now time.Time) error {
 	return nil
 }
 
-// Reactivate transitions the user from suspended → active.
+// SuspendWith suspends the user with details. Unlike Suspend it is also legal
+// for a user who is already suspended, and then replaces the earlier details
+// (to extend a suspension or change its reason). It rejects invalid details with
+// ErrInvalidSuspension, and a pending or deleted user with ErrInvalidTransition.
+func (u *User) SuspendWith(now time.Time, s Suspension) error {
+	if err := s.Validate(now); err != nil {
+		return err
+	}
+	if u.Status != StatusSuspended {
+		if err := u.transition(StatusSuspended); err != nil {
+			return err
+		}
+	}
+	s.At = now
+	u.Suspension = &s
+	u.UpdatedAt = now
+
+	return nil
+}
+
+// SuspensionExpired reports whether the user is suspended with details whose end
+// has passed, so the account should be treated as active again.
+func (u User) SuspensionExpired(now time.Time) bool {
+	return u.Status == StatusSuspended && u.Suspension != nil && u.Suspension.Expired(now)
+}
+
+// Reactivate transitions the user from suspended → active and drops the
+// suspension details.
 //
 // Only a suspended user can be reactivated; a pending one must verify its email.
 func (u *User) Reactivate(now time.Time) error {
@@ -173,6 +249,7 @@ func (u *User) Reactivate(now time.Time) error {
 	if err := u.transition(StatusActive); err != nil {
 		return err
 	}
+	u.Suspension = nil
 	u.UpdatedAt = now
 	return nil
 }

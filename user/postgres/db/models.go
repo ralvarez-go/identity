@@ -243,18 +243,22 @@ type ServiceAccount struct {
 }
 
 type User struct {
-	ID           string
-	Email        string
-	Name         string
-	PasswordHash string
-	TotpSecret   string
-	TotpEnabled  bool
-	Status       user.Status
-	PendingEmail pgtype.Text
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
-	DeletedAt    pgtype.Timestamptz
-	PoolID       string
+	ID              string
+	Email           string
+	Name            string
+	PasswordHash    string
+	TotpSecret      string
+	TotpEnabled     bool
+	Status          user.Status
+	PendingEmail    pgtype.Text
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+	DeletedAt       pgtype.Timestamptz
+	PoolID          string
+	SuspendedAt     pgtype.Timestamptz
+	SuspendedUntil  pgtype.Timestamptz
+	SuspendedReason pgtype.Text
+	SuspendedBy     pgtype.Text
 }
 
 type UserPool struct {

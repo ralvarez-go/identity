@@ -385,3 +385,66 @@ func TestService_Delete_UsesTargetedWrite(t *testing.T) {
 		t.Errorf("second Delete = %v, want ErrNotFound", err)
 	}
 }
+
+func TestSuspension_Validate(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	soon, past := now.Add(time.Hour), now.Add(-time.Hour)
+	for name, tc := range map[string]struct { //nolint:govet // literal order (input, want) reads better than the packed order
+		s    user.Suspension
+		want error
+	}{
+		"open-ended":      {user.Suspension{Reason: "x"}, nil},
+		"future end":      {user.Suspension{Until: &soon}, nil},
+		"past end":        {user.Suspension{Until: &past}, user.ErrInvalidSuspension},
+		"end is now":      {user.Suspension{Until: &now}, user.ErrInvalidSuspension},
+		"long reason":     {user.Suspension{Reason: string(make([]byte, user.MaxSuspensionReasonLen+1))}, user.ErrInvalidSuspension},
+		"reason at limit": {user.Suspension{Reason: string(make([]byte, user.MaxSuspensionReasonLen))}, nil},
+	} {
+		if err := tc.s.Validate(now); !errors.Is(err, tc.want) && (tc.want != nil || err != nil) {
+			t.Errorf("%s: %v, want %v", name, err, tc.want)
+		}
+	}
+}
+
+func TestSuspension_ExpiredAndUser(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	past, future := now.Add(-time.Second), now.Add(time.Second)
+	if !(user.Suspension{Until: &past}).Expired(now) || (user.Suspension{Until: &future}).Expired(now) ||
+		(user.Suspension{}).Expired(now) {
+		t.Error("Expired: past end true, future end false, open-ended false")
+	}
+	u := user.User{Status: user.StatusSuspended, Suspension: &user.Suspension{Until: &past}}
+	if !u.SuspensionExpired(now) {
+		t.Error("a suspended user whose end passed should report SuspensionExpired")
+	}
+	u.Status = user.StatusActive
+	if u.SuspensionExpired(now) {
+		t.Error("an active user has no suspension to expire")
+	}
+
+	active := user.User{Status: user.StatusActive}
+	if err := active.SuspendWith(
+		now,
+		user.Suspension{Reason: "r"},
+	); err != nil || active.Status != user.StatusSuspended ||
+		active.Suspension == nil ||
+		!active.Suspension.At.Equal(now) {
+		t.Fatalf("SuspendWith: %v %+v", err, active)
+	}
+	if err := active.SuspendWith(
+		now,
+		user.Suspension{Reason: "again"},
+	); err != nil ||
+		active.Suspension.Reason != "again" {
+		t.Errorf("re-suspending replaces the details: %v %+v", err, active.Suspension)
+	}
+	if err := active.Reactivate(now); err != nil || active.Suspension != nil {
+		t.Errorf("Reactivate: %v, details %+v", err, active.Suspension)
+	}
+	pending := user.User{Status: user.StatusPending}
+	if err := pending.SuspendWith(now, user.Suspension{}); !errors.Is(err, user.ErrInvalidTransition) {
+		t.Errorf("pending: %v, want ErrInvalidTransition", err)
+	}
+}

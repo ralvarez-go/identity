@@ -12,7 +12,7 @@ import (
 const findUserByEmail = `-- name: FindUserByEmail :one
 SELECT id, email, name, password_hash, totp_secret, totp_enabled,
        status, pending_email, created_at, updated_at, deleted_at,
-       pool_id
+       pool_id, suspended_at, suspended_until, suspended_reason, suspended_by
   FROM users
  WHERE email      = $1
    AND pool_id    = $2::uuid
@@ -42,6 +42,10 @@ func (q *Queries) FindUserByEmail(ctx context.Context, arg FindUserByEmailParams
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.PoolID,
+		&i.SuspendedAt,
+		&i.SuspendedUntil,
+		&i.SuspendedReason,
+		&i.SuspendedBy,
 	)
 	return i, err
 }

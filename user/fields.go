@@ -98,3 +98,23 @@ type PasswordSwapper interface {
 	// expected; otherwise it returns ErrStateConflict.
 	SwapPasswordHash(ctx context.Context, id, expected, hash string) error
 }
+
+// SuspensionFieldUpdater is an optional UserStore capability: a targeted write
+// of the suspension details together with the status, so a suspension and its
+// reason land in one statement. Service uses it for SuspendWith when the store
+// implements it. SetStatus clears the details, so a reactivation drops them.
+type SuspensionFieldUpdater interface {
+	// SetSuspension suspends the user with s, or replaces the details of one
+	// already suspended, and writes now as updated_at and as the suspension's
+	// start. It returns ErrStateConflict when the user is neither active nor
+	// suspended (or is gone).
+	SetSuspension(ctx context.Context, id string, s Suspension, now time.Time) error
+}
+
+// SuspensionManager is an optional capability of Accounts: suspending with a
+// reason and an end. Service implements it; the root package returns
+// auth.ErrUnsupported when the configured Accounts does not.
+type SuspensionManager interface {
+	// SuspendWith suspends the user with details s (see User.SuspendWith).
+	SuspendWith(ctx context.Context, id string, s Suspension) error
+}

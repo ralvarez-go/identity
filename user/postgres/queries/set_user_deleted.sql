@@ -7,6 +7,10 @@ UPDATE users
        totp_secret   = '',
        totp_enabled  = false,
        pending_email = NULL,
+       suspended_at     = NULL,
+       suspended_until  = NULL,
+       suspended_reason = NULL,
+       suspended_by     = NULL,
        updated_at    = sqlc.arg(now),
        deleted_at    = sqlc.arg(now)
  WHERE id         = sqlc.arg(id)

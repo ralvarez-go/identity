@@ -50,7 +50,7 @@ Phase C, hardening.
 - [ ] Rework the login lockout key: `loginKey(email)` lets anyone who knows an address lock its owner out; consider email plus client IP, or a step-up (CAPTCHA) before the lockout, once trusted-proxy IP is dependable  #identity  P3
   review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
 
-- [ ] Admin ban with reason and expiry, and impersonation with an audit actor and an `act` claim  #identity  P2
+- [ ] Impersonation: an administrator signs in as a user with a short access token carrying an `act` claim (RFC 8693), no refresh token, refused for self, other administrators and inactive accounts, with sensitive actions (password, email, TOTP, passkeys, delete, impersonating again) rejected under it and the real actor audited  #identity  P2
   plan: [adoption plan, C5](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Add trusted-device 2FA (none exists, a grep finds nothing; read the 2FA flow first) ("remember this device" for a bounded time)  #identity  P3
   plan: [adoption plan, C6](../plans/2026-10-26-better-auth-adoption.md)

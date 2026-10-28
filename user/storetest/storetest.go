@@ -28,8 +28,14 @@ var ctx = context.Background()
 // Store is the full surface the suite exercises.
 type Store interface {
 	user.Store
+	fieldUpdaters
+}
+
+// fieldUpdaters are the targeted writes a store implements besides the basics.
+type fieldUpdaters interface {
 	user.FieldUpdater
 	user.DeleteFieldUpdater
+	user.SuspensionFieldUpdater
 }
 
 // Harness is one isolated store for one test. A write that violates a
@@ -65,6 +71,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{pendingEmail, "PendingEmail"},
 		{totpFlow, "TOTPFlow"},
 		{setDeletedScrubs, "SetDeletedScrubs"},
+		{suspensionDetails, "SuspensionDetails"},
 		{missingUser, "MissingUser"},
 	}
 	for _, c := range cases {
@@ -396,4 +403,73 @@ func missingUser(t *testing.T, h Harness) {
 	wantErr(t, "SetTOTPSecret", h.Store.SetTOTPSecret(ctx, id, "s", now()), user.ErrStateConflict)
 	wantErr(t, "SetStatus",
 		h.Store.SetStatus(ctx, id, user.StatusActive, user.StatusSuspended, now()), user.ErrStateConflict)
+}
+
+func suspensionDetails(t *testing.T, h Harness) {
+	t.Helper()
+	u := newUser(t, uuid.New().String()+"@example.com", now())
+	mustSave(t, h, ctx, u)
+	if got, _ := h.Store.FindByID(ctx, u.ID); got.Suspension != nil {
+		t.Fatalf("a fresh user has suspension details: %+v", got.Suspension)
+	}
+
+	// Suspend with details: status and details land together.
+	until := now().Add(time.Hour)
+	if err := h.Store.SetSuspension(
+		ctx,
+		u.ID,
+		user.Suspension{Until: &until, Reason: "spam", By: "admin-1"},
+		now(),
+	); err != nil {
+		t.Fatalf("SetSuspension: %v", err)
+	}
+	got, err := h.Store.FindByID(ctx, u.ID)
+	if err != nil || got.Status != user.StatusSuspended || got.Suspension == nil {
+		t.Fatalf("after SetSuspension: %+v, %v", got, err)
+	}
+	if sp := got.Suspension; sp.Reason != "spam" || sp.By != "admin-1" || sp.Until == nil ||
+		!sp.Until.Equal(until) || sp.At.IsZero() {
+		t.Errorf("suspension = %+v, want the reason, actor, end and a start time", sp)
+	}
+
+	// Replace the details of a suspension: an open-ended one this time.
+	if err = h.Store.SetSuspension(ctx, u.ID, user.Suspension{Reason: "again", By: "admin-2"}, now()); err != nil {
+		t.Fatalf("SetSuspension on a suspended user: %v", err)
+	}
+	got, _ = h.Store.FindByID(ctx, u.ID)
+	if got.Suspension == nil || got.Suspension.Reason != "again" || got.Suspension.Until != nil {
+		t.Errorf("replaced suspension = %+v, want an open-ended one", got.Suspension)
+	}
+
+	// Update round-trips the details like any other field.
+	got.Suspension.Reason = "edited"
+	if err = h.Store.Update(ctx, got); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := h.Store.FindByID(ctx, u.ID); again.Suspension == nil || again.Suspension.Reason != "edited" {
+		t.Errorf("Update lost the details: %+v", again.Suspension)
+	}
+
+	// Lifting the suspension drops them.
+	if err = h.Store.SetStatus(ctx, u.ID, user.StatusSuspended, user.StatusActive, now()); err != nil {
+		t.Fatal(err)
+	}
+	if lifted, _ := h.Store.FindByID(ctx, u.ID); lifted.Status != user.StatusActive || lifted.Suspension != nil {
+		t.Errorf("after reactivation: %s, %+v, want active with no details", lifted.Status, lifted.Suspension)
+	}
+
+	// Only an active or suspended user can be suspended; deleting scrubs the details.
+	pending := newUser(t, uuid.New().String()+"@example.com", now())
+	pending.Status = user.StatusPending
+	mustSave(t, h, ctx, pending)
+	wantErr(t, "SetSuspension on a pending user",
+		h.Store.SetSuspension(ctx, pending.ID, user.Suspension{Reason: "x"}, now()), user.ErrStateConflict)
+	if err = h.Store.SetSuspension(ctx, u.ID, user.Suspension{Reason: "gone soon"}, now()); err != nil {
+		t.Fatal(err)
+	}
+	if err = h.Store.SetDeleted(ctx, u.ID, now()); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, "SetSuspension on a deleted user",
+		h.Store.SetSuspension(ctx, u.ID, user.Suspension{Reason: "x"}, now()), user.ErrStateConflict)
 }

@@ -133,6 +133,8 @@ type Service struct {
 	fields FieldUpdater // non-nil when store implements FieldUpdater
 	// deleter is non-nil when the store implements DeleteFieldUpdater.
 	deleter DeleteFieldUpdater
+	// suspender is non-nil when the store implements SuspensionFieldUpdater.
+	suspender SuspensionFieldUpdater
 }
 
 // NewService constructs a Service backed by the given UserStore. When the store
@@ -145,6 +147,9 @@ func NewService(store Store) *Service {
 	}
 	if d, ok := store.(DeleteFieldUpdater); ok {
 		s.deleter = d
+	}
+	if su, ok := store.(SuspensionFieldUpdater); ok {
+		s.suspender = su
 	}
 	return s
 }
@@ -453,6 +458,30 @@ func (s *Service) Suspend(ctx context.Context, id string) error {
 	if err := s.persistStatus(ctx, u, from); err != nil {
 		return fmt.Errorf("user: suspend: update: %w", err)
 	}
+	return nil
+}
+
+// SuspendWith suspends the user with a reason and an optional end, or replaces
+// the details of an account already suspended. It implements SuspensionManager.
+func (s *Service) SuspendWith(ctx context.Context, id string, details Suspension) error {
+	u, err := s.store.FindByID(ctx, id)
+	if err != nil {
+		return fmt.Errorf("user: suspend: find user: %w", err)
+	}
+	if err := u.SuspendWith(time.Now(), details); err != nil {
+		return fmt.Errorf("user: suspend: %w", err)
+	}
+	if s.suspender != nil {
+		if err := s.suspender.SetSuspension(ctx, id, *u.Suspension, u.UpdatedAt); err != nil {
+			return fmt.Errorf("user: suspend: set suspension: %w", err)
+		}
+
+		return nil
+	}
+	if err := s.store.Update(ctx, u); err != nil {
+		return fmt.Errorf("user: suspend: update: %w", err)
+	}
+
 	return nil
 }
 

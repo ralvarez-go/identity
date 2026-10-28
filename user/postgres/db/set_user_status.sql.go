@@ -15,7 +15,11 @@ import (
 const setUserStatus = `-- name: SetUserStatus :execrows
 UPDATE users
    SET status     = $1,
-       updated_at = $2
+       updated_at = $2,
+       suspended_at     = NULL,
+       suspended_until  = NULL,
+       suspended_reason = NULL,
+       suspended_by     = NULL
  WHERE id         = $3
    AND status     = $4
    AND deleted_at IS NULL

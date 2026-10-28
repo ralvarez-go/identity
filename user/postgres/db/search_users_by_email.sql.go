@@ -12,7 +12,7 @@ import (
 const searchUsersByEmail = `-- name: SearchUsersByEmail :many
 SELECT id, email, name, password_hash, totp_secret, totp_enabled,
        status, pending_email, created_at, updated_at, deleted_at,
-       pool_id
+       pool_id, suspended_at, suspended_until, suspended_reason, suspended_by
   FROM users
  WHERE deleted_at IS NULL
    AND pool_id = $1::uuid
@@ -49,6 +49,10 @@ func (q *Queries) SearchUsersByEmail(ctx context.Context, arg SearchUsersByEmail
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.PoolID,
+			&i.SuspendedAt,
+			&i.SuspendedUntil,
+			&i.SuspendedReason,
+			&i.SuspendedBy,
 		); err != nil {
 			return nil, err
 		}

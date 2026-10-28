@@ -12,7 +12,7 @@ import (
 const findUsersByIDs = `-- name: FindUsersByIDs :many
 SELECT id, email, name, password_hash, totp_secret, totp_enabled,
        status, pending_email, created_at, updated_at, deleted_at,
-       pool_id
+       pool_id, suspended_at, suspended_until, suspended_reason, suspended_by
   FROM users
  WHERE deleted_at IS NULL
    AND id = ANY($1::uuid[])
@@ -40,6 +40,10 @@ func (q *Queries) FindUsersByIDs(ctx context.Context, ids []string) ([]User, err
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.PoolID,
+			&i.SuspendedAt,
+			&i.SuspendedUntil,
+			&i.SuspendedReason,
+			&i.SuspendedBy,
 		); err != nil {
 			return nil, err
 		}

@@ -72,6 +72,11 @@ func (s *Store) Update(ctx context.Context, u user.User) error {
 		PendingEmail: pgkit.OptText(u.PendingEmail),
 		UpdatedAt:    pgkit.Timestamptz(u.UpdatedAt),
 		DeletedAt:    pgkit.OptTimestamptz(u.DeletedAt),
+
+		SuspendedAt:     pgkit.OptTimestamptz(suspensionAt(u.Suspension)),
+		SuspendedUntil:  pgkit.OptTimestamptz(suspensionUntil(u.Suspension)),
+		SuspendedReason: pgkit.OptText(suspensionReason(u.Suspension)),
+		SuspendedBy:     pgkit.OptText(suspensionBy(u.Suspension)),
 	}); err != nil {
 		if pgerr.IsUniqueViolation(err) {
 			return user.ErrEmailTaken
@@ -199,7 +204,57 @@ func rowToUser(r udb.User) (user.User, error) {
 		CreatedAt:    r.CreatedAt.Time,
 		UpdatedAt:    r.UpdatedAt.Time,
 		DeletedAt:    pgkit.TimePtr(r.DeletedAt),
+		Suspension:   suspensionFrom(r.SuspendedAt, r.SuspendedUntil, r.SuspendedReason, r.SuspendedBy),
 	}, nil
+}
+
+// suspensionFrom rebuilds the suspension details of a row; nil when the row
+// carries none (suspended_at is set exactly when it does).
+func suspensionFrom(at, until pgtype.Timestamptz, reason, by pgtype.Text) *user.Suspension {
+	if !at.Valid {
+		return nil
+	}
+	s := &user.Suspension{At: at.Time, Until: pgkit.TimePtr(until)}
+	if r := pgkit.TextPtr(reason); r != nil {
+		s.Reason = *r
+	}
+	if b := pgkit.TextPtr(by); b != nil {
+		s.By = *b
+	}
+
+	return s
+}
+
+func suspensionAt(s *user.Suspension) *time.Time {
+	if s == nil {
+		return nil
+	}
+
+	return &s.At
+}
+
+func suspensionUntil(s *user.Suspension) *time.Time {
+	if s == nil {
+		return nil
+	}
+
+	return s.Until
+}
+
+func suspensionReason(s *user.Suspension) *string {
+	if s == nil {
+		return nil
+	}
+
+	return &s.Reason
+}
+
+func suspensionBy(s *user.Suspension) *string {
+	if s == nil {
+		return nil
+	}
+
+	return &s.By
 }
 
 // SetPasswordHash implements user.FieldUpdater.
@@ -232,6 +287,18 @@ func (s *Store) SetStatus(ctx context.Context, id string, from, to user.Status, 
 		ID: id, ExpectedStatus: from, NextStatus: to, UpdatedAt: pgkit.Timestamptz(now),
 	})
 	return affected(n, err, user.ErrStateConflict, "set status")
+}
+
+// SetSuspension implements user.SuspensionFieldUpdater.
+func (s *Store) SetSuspension(ctx context.Context, id string, details user.Suspension, now time.Time) error {
+	n, err := s.q.SetUserSuspension(ctx, udb.SetUserSuspensionParams{
+		ID:              id,
+		Now:             pgkit.Timestamptz(now),
+		SuspendedUntil:  pgkit.OptTimestamptz(details.Until),
+		SuspendedReason: pgkit.OptText(&details.Reason),
+		SuspendedBy:     pgkit.OptText(&details.By),
+	})
+	return affected(n, err, user.ErrStateConflict, "set suspension")
 }
 
 // SetDeleted implements user.DeleteFieldUpdater.
