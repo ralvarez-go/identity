@@ -85,10 +85,12 @@ type flowKit struct {
 	pats   *fakePATs
 }
 
-// countingRoles adds the optional RoleMemberCounter.
-type countingRoles struct {
-	*flowRoles
-	calls int
+// countingUsers adds the optional user.RoleMemberCounter, counting the
+// assignments the flow role store holds.
+type countingUsers struct {
+	*user.Service
+	members map[string]map[string]bool
+	calls   int
 }
 
 // swapUsers wraps a user.Service and records how the hash was written.
@@ -838,22 +840,11 @@ func TestProtectLastAdmin(t *testing.T) {
 	})
 }
 
-func (c *countingRoles) CountUsersWithRole(_ context.Context, roleID string) (int, error) {
-	c.calls++
-	n := 0
-	for _, m := range c.members {
-		if m[roleID] {
-			n++
-		}
-	}
-	return n, nil
-}
-
 func TestProtectLastAdmin_UsesRoleMemberCounter(t *testing.T) {
 	t.Parallel()
 	k := newFlowKit(Config{ProtectLastAdmin: true})
-	cr := &countingRoles{flowRoles: k.roles}
-	k.app.uroles = cr
+	cu := &countingUsers{Service: k.users, members: k.roles.members}
+	k.app.users = cu
 	ctx := context.Background()
 	a := k.seedUser(t, "a@example.com", user.StatusActive)
 	role, _ := k.app.CreateRole(ctx, string(auth.RoleCodeAdmin), "Admin", nil)
@@ -861,8 +852,8 @@ func TestProtectLastAdmin_UsesRoleMemberCounter(t *testing.T) {
 	if err := k.app.RemoveRoleFromUser(ctx, a.ID, role.ID); !errors.Is(err, ErrLastAdmin) {
 		t.Fatalf("err = %v, want ErrLastAdmin", err)
 	}
-	if cr.calls != 1 {
-		t.Errorf("counter calls = %d, want 1", cr.calls)
+	if cu.calls != 1 {
+		t.Errorf("counter calls = %d, want 1", cu.calls)
 	}
 }
 
@@ -1069,4 +1060,16 @@ func TestGenerateTOTPStoresTheSealedFormNotThePlainSecret(t *testing.T) {
 	if stored.TOTPSecret != "enc:v1:ciphertext" {
 		t.Errorf("stored secret = %q, want the sealed form", stored.TOTPSecret)
 	}
+}
+
+func (u *countingUsers) CountUsersWithRole(_ context.Context, roleID string) (int, error) {
+	u.calls++
+	n := 0
+	for _, m := range u.members {
+		if m[roleID] {
+			n++
+		}
+	}
+
+	return n, nil
 }

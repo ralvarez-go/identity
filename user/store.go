@@ -91,3 +91,12 @@ type PasswordHashCounter interface {
 	// password_hash is Argon2id, bcrypt, or neither.
 	CountPasswordHashes(ctx context.Context) (PasswordHashReport, error)
 }
+
+// RoleMemberCounter is an optional Store capability: how many active users hold
+// a role, in one query. It reads the RBAC tables, so it lives with the users
+// rather than in the auth slice; the root uses it for ProtectLastAdmin and
+// falls back to scanning the user list when the store cannot count.
+type RoleMemberCounter interface {
+	// CountUsersWithRole returns how many active, non-deleted users hold roleID.
+	CountUsersWithRole(ctx context.Context, roleID string) (int, error)
+}

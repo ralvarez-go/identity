@@ -17,16 +17,6 @@ import (
 	"github.com/ralvarezdev/identity/v2/scope"
 )
 
-// CountUsersWithRole returns how many ACTIVE (status active, not soft-deleted)
-// users hold roleID. It satisfies identity.RoleMemberCounter.
-func (s *Store) CountUsersWithRole(ctx context.Context, roleID string) (int, error) {
-	n, err := s.q.CountUsersWithRole(ctx, roleID)
-	if err != nil {
-		return 0, fmt.Errorf("postgres: count users with role: %w", err)
-	}
-	return int(n), nil
-}
-
 // CreateRole implements auth.RoleStore.
 func (s *Store) CreateRole(ctx context.Context, r auth.Role) (auth.Role, error) {
 	now := time.Now()

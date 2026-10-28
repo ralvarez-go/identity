@@ -328,7 +328,7 @@ func TestProtectLastAdmin_SuspendAndDelete(t *testing.T) {
 				t.Parallel()
 				k := newFlowKit(Config{ProtectLastAdmin: true})
 				if counter {
-					k.app.uroles = &countingRoles{flowRoles: k.roles}
+					k.app.users = &countingUsers{Service: k.users, members: k.roles.members}
 				}
 				a1 := k.seedUser(t, "a1@example.com", user.StatusActive)
 				a2 := k.seedUser(t, "a2@example.com", user.StatusActive)
@@ -356,7 +356,7 @@ func TestProtectLastAdmin_SuspendedPeerDoesNotCount(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	k := newFlowKit(Config{ProtectLastAdmin: true})
-	k.app.uroles = &countingRoles{flowRoles: k.roles}
+	k.app.users = &countingUsers{Service: k.users, members: k.roles.members}
 	a1 := k.seedUser(t, "a1@example.com", user.StatusActive)
 	a2 := k.seedUser(t, "a2@example.com", user.StatusSuspended)
 	role, _ := k.app.CreateRole(ctx, string(auth.RoleCodeAdmin), "Admin", nil)

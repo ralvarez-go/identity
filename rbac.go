@@ -14,14 +14,6 @@ import (
 // operations that would leave the admin role without a member.
 var ErrLastAdmin = errors.New("app: would remove the last admin")
 
-// RoleMemberCounter is an optional capability of the auth.UserRoleStore passed
-// to New: it counts the users holding a role in one query. App uses it for
-// Config.ProtectLastAdmin when present and otherwise scans the user list.
-type RoleMemberCounter interface {
-	// CountUsersWithRole returns how many users currently hold roleID.
-	CountUsersWithRole(ctx context.Context, roleID string) (int, error)
-}
-
 // CreateRole creates a new role with the given code, name, and optional
 // description. Returns auth.ErrRoleCodeTaken when code is already in use.
 func (a *Service) CreateRole(ctx context.Context, code, name string, description *string) (auth.Role, error) {
@@ -226,13 +218,13 @@ func (a *Service) guardLastActiveAdmin(ctx context.Context, u user.User) error {
 	}
 	// A counter gives a cheap "nobody else holds it" answer; when others exist
 	// they might all be inactive, so confirm with an active-only scan.
-	if counter, ok := a.uroles.(RoleMemberCounter); ok {
+	if counter, ok := a.users.(user.RoleMemberCounter); ok {
 		others, err := a.countMembers(ctx, counter, role.ID, u.ID)
-		if err != nil {
-			return err
-		}
-		if others == 0 {
+		switch {
+		case err == nil && others == 0:
 			return ErrLastAdmin
+		case err != nil && !errors.Is(err, user.ErrUnsupported):
+			return err
 		}
 	}
 	active, err := a.scanMembers(ctx, role.ID, u.ID)
@@ -269,14 +261,25 @@ func (a *Service) guardAdminRoleDelete(ctx context.Context, roleID string) error
 // ("" excludes nobody). With a RoleMemberCounter it is one query; otherwise it
 // pages through the active users and stops at the first member found.
 func (a *Service) roleMembersExcluding(ctx context.Context, roleID, exclude string) (int, error) {
-	if counter, ok := a.uroles.(RoleMemberCounter); ok {
-		return a.countMembers(ctx, counter, roleID, exclude)
+	if counter, ok := a.users.(user.RoleMemberCounter); ok {
+		total, err := a.countMembers(ctx, counter, roleID, exclude)
+		if err == nil {
+			return total, nil
+		}
+		if !errors.Is(err, user.ErrUnsupported) {
+			return 0, err
+		}
 	}
+
 	return a.scanMembers(ctx, roleID, exclude)
 }
 
 // countMembers counts via the store's RoleMemberCounter.
-func (a *Service) countMembers(ctx context.Context, counter RoleMemberCounter, roleID, exclude string) (int, error) {
+func (a *Service) countMembers(
+	ctx context.Context,
+	counter user.RoleMemberCounter,
+	roleID, exclude string,
+) (int, error) {
 	total, err := counter.CountUsersWithRole(ctx, roleID)
 	if err != nil {
 		return 0, fmt.Errorf("count role members: %w", err)

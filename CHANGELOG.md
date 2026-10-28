@@ -50,6 +50,7 @@ to [Semantic Versioning](https://semver.org/).
 - Developer tooling: `task vuln` (`govulncheck`) is part of `task check`, a `goleak` `TestMain` guards the root package, `mise.toml` pins Go 1.27.3 (12 standard-library advisories in 1.27.1) and betteralign 0.15.4 (0.15.1 cannot read Go 1.27.3 export data), and `golang.org/x/net` is 0.62.0. `go.mod` still says Go 1.27.1.
 
 ### Removed
+- **Breaking:** `identity.RoleMemberCounter`; the role-member count now comes from the user store as `user.RoleMemberCounter` (`CountUsersWithRole` on `user/postgres`, which owns the RBAC join). `ProtectLastAdmin` falls back to scanning the user list when the store cannot count, as the in-memory adapter does. A custom store implements it on the user store instead of the auth one.
 
 - **Breaking:** the deprecated forms, in favor of their replacements: `identity.NewFromDeps` (`New`), `Service.RequestEmailChange` (`RequestEmailChangeFresh`), `Service.DisableTOTP` and `Service.DeleteAccount` (`DisableTOTPFresh`, `DeleteAccountFresh`, which authorize with the access token's `auth_time`), `authjwt.New` (`NewChecked`), `KeyedConfig.LegacySecret` and the HS256 verification path (an asymmetric issuer and the verifier reject HS256), and `Service.FinishWebAuthnRegistration`/`FinishWebAuthnLogin` on `auth.Service` and `identity.Service` (the `For` variants, which check that the ceremony belongs to the user).
 - `auth.TOTPBackupCodeLength` and `scope.WithApplicationName`, which had no caller.

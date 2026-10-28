@@ -408,44 +408,6 @@ func TestRevokeOTTsByUser_OnlyUnusedOfKindAndUser(t *testing.T) {
 	}
 }
 
-func TestCountUsersWithRole_CountsOnlyActiveUsers(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	store, tx := newTestStore(t)
-	role, err := store.CreateRole(ctx, auth.Role{ID: uuid.New().String(), Code: "r-" + uuid.New().String(), Name: "R"})
-	if err != nil {
-		t.Fatalf("create role: %v", err)
-	}
-	granter := insertTestUser(t, tx)
-	mk := func(status string, deleted bool) {
-		t.Helper()
-		id := insertTestUser(t, tx) //nolint:contextcheck // test helper seeds with its own context
-		if _, err := tx.Exec(ctx, `UPDATE users SET status = $2::user_status,
-			deleted_at = CASE WHEN $3 THEN now() END WHERE id = $1`, id, status, deleted); err != nil {
-			t.Fatalf("set status: %v", err)
-		}
-		if err := store.AssignRoleToUser(ctx, id, role.ID, granter); err != nil {
-			t.Fatalf("assign: %v", err)
-		}
-	}
-	mk("active", false)
-	mk("active", false)
-	mk("suspended", false)
-	mk("pending", false)
-	mk("active", true)
-
-	n, err := store.CountUsersWithRole(ctx, role.ID)
-	if err != nil {
-		t.Fatalf("count: %v", err)
-	}
-	if n != 2 {
-		t.Errorf("CountUsersWithRole = %d, want 2 (active, not deleted)", n)
-	}
-	if n, _ = store.CountUsersWithRole(ctx, uuid.New().String()); n != 0 {
-		t.Errorf("unknown role count = %d, want 0", n)
-	}
-}
-
 func TestUpdateCredentialSignCount_OnlyMovesForward(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

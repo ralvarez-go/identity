@@ -323,3 +323,47 @@ func TestStore_FindByIDsMatchesByUUIDAndIgnoresWhatIsNotOne(t *testing.T) {
 		t.Fatalf("malformed ids: users=%d err=%v, want none and no error", len(none), err)
 	}
 }
+
+func TestStore_CountUsersWithRole(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store, tx := newTestStore(t)
+	roleID := uuid.New().String()
+	if _, err := tx.Exec(
+		ctx, `INSERT INTO roles (id, code, name) VALUES ($1, $2, 'R')`, roleID, "r-"+roleID,
+	); err != nil {
+		t.Fatalf("insert role: %v", err)
+	}
+	mk := func(status string, deleted bool) {
+		t.Helper()
+		u := newUser(t, time.Now())
+		if err := store.Save(ctx, u); err != nil {
+			t.Fatalf("save user: %v", err)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE users SET status = $2::user_status,
+			deleted_at = CASE WHEN $3 THEN now() END WHERE id = $1`, u.ID, status, deleted); err != nil {
+			t.Fatalf("set status: %v", err)
+		}
+		if _, err := tx.Exec(
+			ctx, `INSERT INTO user_roles (user_id, role_id, granted_by) VALUES ($1, $2, $1)`, u.ID, roleID,
+		); err != nil {
+			t.Fatalf("assign: %v", err)
+		}
+	}
+	mk("active", false)
+	mk("active", false)
+	mk("suspended", false)
+	mk("pending", false)
+	mk("active", true)
+
+	n, err := store.CountUsersWithRole(ctx, roleID)
+	if err != nil {
+		t.Fatalf("CountUsersWithRole: %v", err)
+	}
+	if n != 2 {
+		t.Errorf("CountUsersWithRole = %d, want 2 (active, not deleted)", n)
+	}
+	if n, err = store.CountUsersWithRole(ctx, uuid.New().String()); err != nil || n != 0 {
+		t.Errorf("unknown role = %d, %v; want 0, nil", n, err)
+	}
+}

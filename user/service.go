@@ -141,6 +141,8 @@ type Service struct {
 	filterer FilteredLister
 	// counter is non-nil when the store implements PasswordHashCounter.
 	counter PasswordHashCounter
+	// roleMembers is non-nil when the store implements RoleMemberCounter.
+	roleMembers RoleMemberCounter
 }
 
 // NewService constructs a Service backed by the given UserStore. When the store
@@ -165,6 +167,9 @@ func NewService(store Store) *Service {
 	}
 	if pc, ok := store.(PasswordHashCounter); ok {
 		s.counter = pc
+	}
+	if rm, ok := store.(RoleMemberCounter); ok {
+		s.roleMembers = rm
 	}
 	return s
 }
@@ -251,6 +256,20 @@ func (s *Service) Count(ctx context.Context) (int, error) {
 		return 0, fmt.Errorf("user: count users: %w", err)
 	}
 	return count, nil
+}
+
+// CountUsersWithRole counts the active, non-deleted users holding roleID. It
+// returns ErrUnsupported when the store cannot count them.
+func (s *Service) CountUsersWithRole(ctx context.Context, roleID string) (int, error) {
+	if s.roleMembers == nil {
+		return 0, ErrUnsupported
+	}
+	n, err := s.roleMembers.CountUsersWithRole(ctx, roleID)
+	if err != nil {
+		return 0, fmt.Errorf("user: count users with role: %w", err)
+	}
+
+	return n, nil
 }
 
 // CountPasswordHashes counts the stored password hashes of the pool by

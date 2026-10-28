@@ -163,6 +163,16 @@ func (s *Store) ListFiltered(
 	return rowsToUsers(rows)
 }
 
+// CountUsersWithRole implements user.RoleMemberCounter.
+func (s *Store) CountUsersWithRole(ctx context.Context, roleID string) (int, error) {
+	n, err := s.q.CountUsersWithRole(ctx, roleID)
+	if err != nil {
+		return 0, fmt.Errorf("postgres: count users with role: %w", err)
+	}
+
+	return int(n), nil
+}
+
 // CountUsers implements user.UserStore.
 func (s *Store) CountUsers(ctx context.Context) (int, error) {
 	n, err := s.q.CountUsers(ctx, scope.Pool(ctx))
