@@ -185,6 +185,16 @@ func (s *Store) CountUsers(ctx context.Context) (int, error) {
 	return int(n), nil
 }
 
+// CountPlaintextTOTPSecrets implements user.PlaintextTOTPSecretCounter.
+func (s *Store) CountPlaintextTOTPSecrets(ctx context.Context) (int, error) {
+	n, err := s.q.CountPlaintextTOTPSecrets(ctx, scope.Pool(ctx))
+	if err != nil {
+		return 0, fmt.Errorf("postgres: count plaintext totp secrets: %w", err)
+	}
+
+	return int(n), nil
+}
+
 // CountPasswordHashes implements user.PasswordHashCounter.
 func (s *Store) CountPasswordHashes(ctx context.Context) (user.PasswordHashReport, error) {
 	row, err := s.q.CountPasswordHashes(ctx, scope.Pool(ctx))

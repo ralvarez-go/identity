@@ -38,6 +38,7 @@ type Store interface {
 	auth.PermissionStore
 	auth.CredentialStore
 	auth.AccountStore
+	auth.LegacyBackupCodeCounter
 }
 
 // Harness is one isolated store for one test. A write that violates a
@@ -74,6 +75,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{oneTimeTokens, "OneTimeTokens"},
 		{ottRevokeByUser, "OTTRevokeByUser"},
 		{backupCodes, "BackupCodes"},
+		{legacyBackupCodeCount, "LegacyBackupCodeCount"},
 		{roles, "Roles"},
 		{roleCodeUniqueOnCreate, "RoleCodeUniqueOnCreate"},
 		{roleCodeUniqueOnUpdate, "RoleCodeUniqueOnUpdate"},
@@ -388,6 +390,24 @@ func ottRevokeByUser(t *testing.T, h Harness) {
 	}
 	if err := revoker.RevokeOTTsByUser(ctx, user, auth.OTTPasswordReset); err != nil {
 		t.Errorf("RevokeOTTsByUser is not idempotent: %v", err)
+	}
+}
+
+func legacyBackupCodeCount(t *testing.T, h Harness) {
+	t.Helper()
+
+	ctx := context.Background()
+	user := h.NewUser()
+	if err := h.Store.SaveBackupCodes(ctx, user, []string{
+		"h3:v1:" + hash(), // the keyring form, not counted
+		"h2:" + hash(),    // the unversioned pepper
+		hash(),            // bare SHA-256
+	}); err != nil {
+		t.Fatalf("SaveBackupCodes: %v", err)
+	}
+	n, err := h.Store.CountLegacyBackupCodes(ctx)
+	if err != nil || n != 2 {
+		t.Fatalf("CountLegacyBackupCodes = %d, %v; want 2", n, err)
 	}
 }
 

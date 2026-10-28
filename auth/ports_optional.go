@@ -199,6 +199,18 @@ type PermCacheAllInvalidator interface {
 	InvalidateAllPermCache(ctx context.Context) error
 }
 
+// LegacyBackupCodeCounter is an optional BackupCodeStore capability: how many
+// stored backup codes are outside the keyring form (h3:v<N>:). A deployment
+// without a pepper stores every code as a bare SHA-256, and one that rotated
+// from the unversioned pepper still has its h2: rows; the count is what tells
+// the operator when the legacy readers can go. Both shipped stores implement
+// it (the in-memory one has no pools, so it counts every code).
+type LegacyBackupCodeCounter interface {
+	// CountLegacyBackupCodes counts the stored codes whose hash does not start
+	// with "h3:v".
+	CountLegacyBackupCodes(ctx context.Context) (int, error)
+}
+
 // Total is the number of rows removed.
 func (r TokenPruneResult) Total() int64 {
 	return r.AccessTokens + r.RefreshTokens + r.OneTimeTokens

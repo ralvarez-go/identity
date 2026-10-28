@@ -11,6 +11,7 @@ import (
 
 	"github.com/ralvarezdev/identity/v2/auth"
 	adb "github.com/ralvarezdev/identity/v2/auth/postgres/db"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 // SaveBackupCodes implements auth.BackupCodeStore. Any existing codes for the
@@ -27,6 +28,16 @@ func (s *Store) SaveBackupCodes(ctx context.Context, userID string, hashes []str
 	return pgkit.RunInTx(ctx, s.pool, func(tx pgx.Tx) error {
 		return s.replaceBackupCodes(ctx, s.q.WithTx(tx), userID, hashes)
 	})
+}
+
+// CountLegacyBackupCodes implements auth.LegacyBackupCodeCounter.
+func (s *Store) CountLegacyBackupCodes(ctx context.Context) (int, error) {
+	n, err := s.q.CountLegacyBackupCodes(ctx, scope.Pool(ctx))
+	if err != nil {
+		return 0, fmt.Errorf("postgres: count legacy backup codes: %w", err)
+	}
+
+	return int(n), nil
 }
 
 // replaceBackupCodes deletes and re-inserts the codes through q.

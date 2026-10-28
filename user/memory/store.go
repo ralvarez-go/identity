@@ -208,6 +208,21 @@ func (s *Store) CountUsers(ctx context.Context) (int, error) {
 	return len(s.live(scope.Pool(ctx))), nil
 }
 
+// CountPlaintextTOTPSecrets implements user.PlaintextTOTPSecretCounter.
+func (s *Store) CountPlaintextTOTPSecrets(ctx context.Context) (int, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	n := 0
+	for _, u := range s.live(scope.Pool(ctx)) {
+		if u.TOTPEnabled && u.TOTPSecret != "" && !strings.HasPrefix(u.TOTPSecret, "enc:v") {
+			n++
+		}
+	}
+
+	return n, nil
+}
+
 // CountPasswordHashes implements user.PasswordHashCounter.
 func (s *Store) CountPasswordHashes(ctx context.Context) (user.PasswordHashReport, error) {
 	s.mu.RLock()

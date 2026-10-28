@@ -31,6 +31,7 @@ can adopt and what it must change when it moves.
 | `identitygin` cookies are `Secure` by default | pass `Insecure: !cookieSecure` in development; keep `TrustProxies` + `CheckTrustedProxies` |
 | `identitygin` string context keys **removed** | handlers use `Claims`/`AuthMethod`; tests seed with `SetClaimsForTest` |
 | A new password may not contain the account's email or name | expect `auth.ErrPasswordDenied` (422); neutralise fixtures that did |
+| Emails are stored trimmed, NFC and lower-cased | no action: `citext` matches the rows written before; a new write normalizes the row |
 | `identitytest.WithoutAccounts` uses `DisableAccounts` | only affects consumer tests |
 | `WithAfterLogin` now fires for passkey sign-ins | no action, but a hook that assumed otherwise changes |
 

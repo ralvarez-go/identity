@@ -92,6 +92,18 @@ type PasswordHashCounter interface {
 	CountPasswordHashes(ctx context.Context) (PasswordHashReport, error)
 }
 
+// PlaintextTOTPSecretCounter is an optional Store capability: how many enabled
+// TOTP secrets are stored outside the enc:v<N>: sealing. A deployment without a
+// SecretBox has all of them; one that adopted it after its users enrolled still
+// has the old rows, and they are what it must reseal before the plaintext reader
+// can go. Both shipped stores implement it; Service implements it for Accounts
+// and returns ErrUnsupported when the store does not.
+type PlaintextTOTPSecretCounter interface {
+	// CountPlaintextTOTPSecrets counts the pool's enabled, non-empty TOTP
+	// secrets that do not start with "enc:v".
+	CountPlaintextTOTPSecrets(ctx context.Context) (int, error)
+}
+
 // RoleMemberCounter is an optional Store capability: how many active users hold
 // a role, in one query. It reads the RBAC tables, so it lives with the users
 // rather than in the auth slice; the root uses it for ProtectLastAdmin and

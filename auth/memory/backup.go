@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"strings"
 	"time"
 	"uuid"
 
@@ -22,6 +23,24 @@ func (s *Store) SaveBackupCodes(_ context.Context, userID string, hashes []strin
 	s.backupCodes[userID] = codes
 
 	return nil
+}
+
+// CountLegacyBackupCodes implements auth.LegacyBackupCodeCounter. The in-memory
+// store has no pools, so it counts every code it holds.
+func (s *Store) CountLegacyBackupCodes(_ context.Context) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	n := 0
+	for _, codes := range s.backupCodes {
+		for _, c := range codes {
+			if !strings.HasPrefix(c.Hash, "h3:v") {
+				n++
+			}
+		}
+	}
+
+	return n, nil
 }
 
 // FindBackupCodeByHash implements auth.BackupCodeStore.

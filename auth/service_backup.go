@@ -125,3 +125,18 @@ func (s *Service) findBackupCode(ctx context.Context, userID, code string) (Back
 	}
 	return BackupCode{}, ErrBackupCodeInvalid
 }
+
+// CountLegacyBackupCodes reports how many of the pool's stored backup codes are
+// outside the keyring form. It returns ErrUnsupported over a store that cannot
+// count them.
+func (s *Service) CountLegacyBackupCodes(ctx context.Context) (int, error) {
+	counter, ok := s.backup.(LegacyBackupCodeCounter)
+	if !ok {
+		return 0, ErrUnsupported
+	}
+	n, err := counter.CountLegacyBackupCodes(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("auth: count legacy backup codes: %w", err)
+	}
+	return n, nil
+}

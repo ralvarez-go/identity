@@ -145,6 +145,9 @@ type Service struct {
 	roleMembers RoleMemberCounter
 	// rechecker is non-nil when the store implements PasswordRecheckStore.
 	rechecker PasswordRecheckStore
+	// totpSecrets is non-nil when the store implements
+	// PlaintextTOTPSecretCounter.
+	totpSecrets PlaintextTOTPSecretCounter
 }
 
 // NewService constructs a Service backed by the given UserStore. When the store
@@ -175,6 +178,9 @@ func NewService(store Store) *Service {
 	}
 	if pr, ok := store.(PasswordRecheckStore); ok {
 		s.rechecker = pr
+	}
+	if pc, ok := store.(PlaintextTOTPSecretCounter); ok {
+		s.totpSecrets = pc
 	}
 	return s
 }
@@ -337,6 +343,20 @@ func (s *Service) SetPasswordHash(ctx context.Context, id, hash string) error {
 		return fmt.Errorf("user: set password hash: update: %w", err)
 	}
 	return nil
+}
+
+// CountPlaintextTOTPSecrets reports how many enabled TOTP secrets are stored
+// without the enc:v<N>: sealing. It returns ErrUnsupported when the store cannot
+// count them.
+func (s *Service) CountPlaintextTOTPSecrets(ctx context.Context) (int, error) {
+	if s.totpSecrets == nil {
+		return 0, ErrUnsupported
+	}
+	n, err := s.totpSecrets.CountPlaintextTOTPSecrets(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("user: count plaintext totp secrets: %w", err)
+	}
+	return n, nil
 }
 
 // SetPasswordRecheck records the outcome of one background breach check of the

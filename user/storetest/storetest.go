@@ -28,10 +28,13 @@ const (
 var ctx = context.Background()
 
 // Store is the full surface the suite exercises.
+//
+//nolint:interfacebloat // a pure aggregation of the store ports one adapter implements
 type Store interface {
 	user.Store
 	capabilities
 	user.PasswordHashCounter
+	user.PlaintextTOTPSecretCounter
 }
 
 // capabilities are the optional store surfaces the suite exercises besides the
@@ -82,6 +85,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{searchByEmail, "SearchByEmail"},
 		{passwordSwap, "PasswordSwap"},
 		{passwordRecheck, "PasswordRecheck"},
+		{plaintextTOTPSecrets, "PlaintextTOTPSecrets"},
 		{statusGuard, "StatusGuard"},
 		{pendingEmail, "PendingEmail"},
 		{totpFlow, "TOTPFlow"},
@@ -330,6 +334,31 @@ func passwordSwap(t *testing.T, h Harness) {
 	}
 	wantErr(t, "SetPasswordHash unknown",
 		h.Store.SetPasswordHash(ctx, uuid.New().String(), "x", now()), user.ErrNotFound)
+}
+
+func plaintextTOTPSecrets(t *testing.T, h Harness) {
+	t.Helper()
+	now := now()
+	plain := newUser(t, uuid.New().String()+"@example.com", now)
+	sealed := newUser(t, uuid.New().String()+"@example.com", now)
+	mustSave(t, h, ctx, plain)
+	mustSave(t, h, ctx, sealed)
+	for _, u := range []user.User{plain, sealed} {
+		secret := "JBSWY3DPEHPK3PXP"
+		if u.ID == sealed.ID {
+			secret = "enc:v1:" + secret
+		}
+		if err := h.Store.SetTOTPSecret(ctx, u.ID, secret, now); err != nil {
+			t.Fatalf("SetTOTPSecret: %v", err)
+		}
+		if err := h.Store.EnableTOTP(ctx, u.ID, now); err != nil {
+			t.Fatalf("EnableTOTP: %v", err)
+		}
+	}
+	n, err := h.Store.CountPlaintextTOTPSecrets(ctx)
+	if err != nil || n != 1 {
+		t.Fatalf("CountPlaintextTOTPSecrets = %d, %v; want 1", n, err)
+	}
 }
 
 func passwordRecheck(t *testing.T, h Harness) {
