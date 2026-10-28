@@ -39,6 +39,8 @@ type Config struct {
 	// impersonationPolicy is the target policy WithImpersonationPolicy
 	// registered; nil when no policy was set.
 	impersonationPolicy ImpersonationPolicy
+	// observer is the telemetry sink WithObserver registered; nil is a no-op.
+	observer Observer
 	// oauth is the sign-in through external providers WithOAuth enabled.
 	oauth *OAuthConfig
 	// emailSignIn is what WithEmailSignIn enabled.

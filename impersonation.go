@@ -112,6 +112,9 @@ func (a *Service) Impersonate(
 	runAfter(ctx, a.logger(), "impersonate", a.cfg.hooks.afterImpersonate, ImpersonateEvent{
 		ActorID: actor.UserID, TargetID: targetUserID, TokenID: token.ID, Reason: reason, ExpiresAt: token.ExpiresAt,
 	})
+	a.observe(ctx, func(o Observer) {
+		o.Impersonate(ctx, ImpersonationObservation{Action: ImpersonationStarted})
+	})
 
 	return Impersonation{Access: token.Raw, TokenID: token.ID, ExpiresAt: token.ExpiresAt}, nil
 }
@@ -179,6 +182,9 @@ func (a *Service) EndImpersonation(ctx context.Context, claims auth.Claims) erro
 	}
 	runAfter(ctx, a.logger(), "end impersonation", a.cfg.hooks.afterEndImperson, EndImpersonationEvent{
 		ActorID: claims.Actor, TargetID: claims.UserID, TokenID: claims.TokenID,
+	})
+	a.observe(ctx, func(o Observer) {
+		o.Impersonate(ctx, ImpersonationObservation{Action: ImpersonationEnded})
 	})
 
 	return nil

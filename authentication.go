@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/ralvarezdev/identity/v2/auth"
 	"github.com/ralvarezdev/identity/v2/user"
@@ -39,12 +40,20 @@ func (a *Service) login(
 	ctx context.Context,
 	emailAddr, password, challenge string,
 	device auth.DeviceInfo,
-) (auth.Result, error) {
+) (result auth.Result, err error) {
+	start := time.Now()
+	defer func() {
+		a.observe(ctx, func(o Observer) {
+			o.Login(ctx, LoginObservation{
+				Duration: time.Since(start), Method: LoginMethodPassword, Outcome: loginOutcome(err, result, false),
+			})
+		})
+	}()
 	if err := runBefore(ctx, "app: login", a.cfg.hooks.beforeLogin,
 		LoginInput{Email: emailAddr, Device: device}); err != nil {
 		return auth.Result{}, err
 	}
-	result, err := a.authenticate(ctx, emailAddr, password, challenge, device)
+	result, err = a.authenticate(ctx, emailAddr, password, challenge, device)
 	if err != nil {
 		return auth.Result{}, fmt.Errorf("app: login: %w", err)
 	}
@@ -115,8 +124,21 @@ func (a *Service) CompleteTwoFA(
 	ctx context.Context,
 	preAuthToken, code string,
 	device auth.DeviceInfo,
-) (auth.Result, error) {
-	result, err := a.authn.CompleteTwoFA(ctx, preAuthToken, code, device)
+) (result auth.Result, err error) {
+	start := time.Now()
+	defer func() {
+		a.observe(ctx, func(o Observer) {
+			o.Login(ctx, LoginObservation{
+				Duration: time.Since(
+					start,
+				),
+				Method:  LoginMethodPassword,
+				Outcome: loginOutcome(err, result, true),
+				TwoFA:   true,
+			})
+		})
+	}()
+	result, err = a.authn.CompleteTwoFA(ctx, preAuthToken, code, device)
 	if err != nil {
 		return auth.Result{}, fmt.Errorf("app: complete two fa: %w", err)
 	}
@@ -153,8 +175,18 @@ func (a *Service) ValidateAccessToken(ctx context.Context, raw string) (auth.Cla
 // RefreshToken rotates the caller's refresh token and returns a new TokenPair.
 // On ErrTokenReuse the auth domain automatically revokes all sessions for the
 // affected user (token-theft defense).
-func (a *Service) RefreshToken(ctx context.Context, rawRefresh string, device auth.DeviceInfo) (auth.TokenPair, error) {
-	pair, err := a.authn.Refresh(ctx, rawRefresh, device)
+func (a *Service) RefreshToken(
+	ctx context.Context,
+	rawRefresh string,
+	device auth.DeviceInfo,
+) (pair auth.TokenPair, err error) {
+	start := time.Now()
+	defer func() {
+		a.observe(ctx, func(o Observer) {
+			o.Refresh(ctx, RefreshObservation{Duration: time.Since(start), Outcome: refreshOutcome(err)})
+		})
+	}()
+	pair, err = a.authn.Refresh(ctx, rawRefresh, device)
 	if err != nil {
 		return auth.TokenPair{}, fmt.Errorf("app: refresh token: %w", err)
 	}
