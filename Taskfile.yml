@@ -140,7 +140,7 @@ tasks:
   # Code Quality Tasks
   check:
     aliases: [quality]
-    desc: Comprehensive quality suite (fmt, vet, lint, types, modern, doccheck, align, scan)
+    desc: Comprehensive quality suite (fmt, vet, lint, types, modern, doccheck, align, sqlc, scan)
     cmds:
       - task: fmt
       - task: vet
@@ -149,6 +149,7 @@ tasks:
       - task: lint:modern
       - task: lint:doccheck
       - task: align:check
+      - task: sqlc:check
       - task: scan
 
   staticcheck:
