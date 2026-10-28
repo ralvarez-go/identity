@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"text/tabwriter"
@@ -9,6 +11,17 @@ import (
 
 	"github.com/ralvarezdev/identity/v2/migrate"
 )
+
+// withDB opens the DSN's database, runs fn with it and closes it.
+func (o *options) withDB(cmd *cobra.Command, fn func(context.Context, *sql.DB) error) error {
+	db, err := o.openDB(cmd.Context())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+
+	return fn(cmd.Context(), db)
+}
 
 func newMigrateCommand(opts *options) *cobra.Command {
 	cmd := &cobra.Command{Use: "migrate", Short: "Apply or inspect the identity schema"}
@@ -26,17 +39,14 @@ func newMigrateUp(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			db, err := opts.openDB(cmd.Context())
-			if err != nil {
-				return err
-			}
-			defer func() { _ = db.Close() }()
-			if err := migrate.Up(cmd.Context(), db, slices...); err != nil {
-				return fmt.Errorf("apply migrations: %w", err)
-			}
-			cmd.Println("migrations applied")
+			return opts.withDB(cmd, func(ctx context.Context, db *sql.DB) error {
+				if err := migrate.Up(ctx, db, slices...); err != nil {
+					return fmt.Errorf("apply migrations: %w", err)
+				}
+				cmd.Println("migrations applied")
 
-			return nil
+				return nil
+			})
 		},
 	}
 }
@@ -50,22 +60,19 @@ func newMigrateStatus(opts *options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			db, err := opts.openDB(cmd.Context())
-			if err != nil {
-				return err
-			}
-			defer func() { _ = db.Close() }()
-			segments, err := migrate.Status(cmd.Context(), db, slices...)
-			if err != nil {
-				return fmt.Errorf("read migration status: %w", err)
-			}
-			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-			fmt.Fprintln(w, "SEGMENT\tTABLE\tVERSION\tMIGRATIONS")
-			for _, s := range segments {
-				fmt.Fprintf(w, "%s\t%s\t%d\t%d\n", s.Name, s.TableName, s.Version, len(s.Migrations))
-			}
+			return opts.withDB(cmd, func(ctx context.Context, db *sql.DB) error {
+				segments, err := migrate.Status(ctx, db, slices...)
+				if err != nil {
+					return fmt.Errorf("read migration status: %w", err)
+				}
+				w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
+				fmt.Fprintln(w, "SEGMENT\tTABLE\tVERSION\tMIGRATIONS")
+				for _, s := range segments {
+					fmt.Fprintf(w, "%s\t%s\t%d\t%d\n", s.Name, s.TableName, s.Version, len(s.Migrations))
+				}
 
-			return w.Flush()
+				return w.Flush()
+			})
 		},
 	}
 }
@@ -78,17 +85,14 @@ func newMigrateDown(opts *options) *cobra.Command {
 			if len(opts.slices) > 0 {
 				return errors.New("slices are forward-only: roll one back with goose against its own table")
 			}
-			db, err := opts.openDB(cmd.Context())
-			if err != nil {
-				return err
-			}
-			defer func() { _ = db.Close() }()
-			if err := migrate.Down(cmd.Context(), db); err != nil {
-				return fmt.Errorf("roll back the core migration: %w", err)
-			}
-			cmd.Println("core migration rolled back")
+			return opts.withDB(cmd, func(ctx context.Context, db *sql.DB) error {
+				if err := migrate.Down(ctx, db); err != nil {
+					return fmt.Errorf("roll back the core migration: %w", err)
+				}
+				cmd.Println("core migration rolled back")
 
-			return nil
+				return nil
+			})
 		},
 	}
 }

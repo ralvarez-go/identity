@@ -56,7 +56,14 @@ func (o *options) openDB(ctx context.Context) (*sql.DB, error) {
 	if o.dsn == "" {
 		return nil, errors.New("a Postgres DSN is required (--dsn or IDENTITY_DSN)")
 	}
-	db, err := sql.Open("pgx", o.dsn)
+
+	return connect(ctx, o.dsn)
+}
+
+// connect opens dsn and pings it, so a bad DSN or an unreachable server fails
+// here instead of on the first query.
+func connect(ctx context.Context, dsn string) (*sql.DB, error) {
+	db, err := sql.Open("pgx", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}

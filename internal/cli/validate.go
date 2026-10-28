@@ -143,13 +143,7 @@ func openValidateDB(
 	dsn string,
 	add func(validationCheck),
 ) (*sql.DB, error) {
-	db, err := sql.Open("pgx", dsn)
-	if err == nil {
-		if pingErr := db.PingContext(ctx); pingErr != nil {
-			_ = db.Close()
-			err = fmt.Errorf("connect: %w", pingErr)
-		}
-	}
+	db, err := connect(ctx, dsn)
 	if err != nil {
 		add(validationCheck{name: databaseCheck, status: checkFailed, detail: err.Error()})
 		add(validationCheck{name: schemaCheck, status: checkSkipped, detail: "needs the database"})
