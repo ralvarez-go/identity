@@ -8,10 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strings"
 	"time"
 
-	"golang.org/x/text/unicode/norm"
+	"github.com/ralvarezdev/email"
 )
 
 const (
@@ -187,24 +186,22 @@ func (s Status) canTransitionTo(next Status) bool {
 }
 
 // NewEmail returns an Email, or ErrInvalidEmail if raw fails format validation.
+//
+// The stored form is email.CanonicalAddress's: surrounding whitespace dropped,
+// Unicode composed (NFC), the domain in ASCII (an internationalized one becomes
+// its punycode form) and everything lower-cased, so two spellings of one address
+// do not become two accounts and a token or a response carries the same string.
+// The format check is identity's own and stricter than the kit's parser — a bare
+// address, an ASCII local part, a dotted domain with a 2+ letter suffix, no
+// display name — because this address is the account's key, not just a
+// recipient. Provider-specific rewriting (Gmail's dots and +tags) is
+// deliberately not done: it would merge addresses some domains keep distinct.
 func NewEmail(raw string) (Email, error) {
-	normalized := normalizeEmail(raw)
-	if !emailRE.MatchString(normalized) {
+	canonical, err := email.CanonicalAddress(raw)
+	if err != nil || !emailRE.MatchString(canonical) {
 		return Email{}, fmt.Errorf("%w: %q", ErrInvalidEmail, raw)
 	}
-	return Email{value: normalized}, nil
-}
-
-// normalizeEmail is the single form identity stores: surrounding whitespace
-// dropped, Unicode composed (NFC) and lower-cased, so two spellings of one
-// address do not become two accounts and a token or a response carries the same
-// string. The format check still accepts ASCII only, so NFC changes nothing
-// today and is there for the day that widens. Provider-specific rewriting —
-// Gmail's dots and +tags — is deliberately not done: it would merge addresses
-// the provider keeps distinct for some domains, and nothing stops a user from
-// claiming another's mail.
-func normalizeEmail(raw string) string {
-	return strings.ToLower(norm.NFC.String(strings.TrimSpace(raw)))
+	return Email{value: canonical}, nil
 }
 
 func (e Email) String() string {

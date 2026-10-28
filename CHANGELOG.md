@@ -51,6 +51,8 @@ to [Semantic Versioning](https://semver.org/).
 - Three more values are configurable, with zero or a negative value keeping today's setting: `auth.Config.BackupCodeCount` (the number of backup codes `GenerateTOTPSetup` and `RegenerateBackupCodes` issue; default 10), `identity.Config.MaxUserPageSize` and `identity.Config.MaxUserSearchResults` (the caps of `ListUsers`, `ListUsersFiltered` and `SearchUsersByEmail`; defaults 200 and 20), and `authvalkey.NewPermCacheWithVersionTTL(client, ttl)` (the lifetime of the permission-cache version keys; default `authvalkey.DefaultPermVersionTTL`, 24 h).
 
 ### Changed
+
+- `user.NewEmail` takes its canonical form from the `email` kit (`email.CanonicalAddress`, v0.5.0): trimmed, NFC, lower-cased and with an internationalized domain in punycode; identity keeps its own stricter format check. A display name, a comment or a quoted local part is refused.
 - Tenancy's lifecycle methods are no longer deprecated: `DeletePool`, `RepointApplication`, `DeleteApplication` and `SuspendMembership` are supported, documented and tested. They are the end of the lifecycle (retire a pool or application, move one between pools, suspend a membership without revoking it); there is no replacement, so keeping them is the honest state.
 - `Deps.Accounts` defaults to `Deps.Store` when it implements `auth.AccountStore`, so a deployment no longer passes the same Postgres store twice; `Config.DisableAccounts` leaves linked accounts out. OAuth still needs an account store, and `New` reports the same error when neither is wired.
 

@@ -455,6 +455,8 @@ func TestNewEmail_NormalizesTheStoredForm(t *testing.T) {
 		{"  Ana.Perez@Example.COM ", "ana.perez@example.com"},
 		{"ana@example.com\t", "ana@example.com"},
 		{"ANA@EXAMPLE.ORG", "ana@example.org"},
+		{"ana+tag@Example.com", "ana+tag@example.com"},
+		{"ana@BÜCHER.de", "ana@xn--bcher-kva.de"},
 	}
 	for _, c := range cases {
 		raw, want := c.raw, c.want
@@ -466,7 +468,10 @@ func TestNewEmail_NormalizesTheStoredForm(t *testing.T) {
 			t.Errorf("NewEmail(%q) = %q, want %q", raw, got, want)
 		}
 	}
-	for _, raw := range []string{"", "  ", "no-at", "a@b", "ana@example.com extra"} {
+	for _, raw := range []string{
+		"", "  ", "no-at", "a@b", "ana@example.com extra",
+		"Foo Bar <ana@example.com>", "ana@example.com (work)", `"ana"@example.com`,
+	} {
 		if _, err := user.NewEmail(raw); !errors.Is(err, user.ErrInvalidEmail) {
 			t.Errorf("NewEmail(%q) = %v, want ErrInvalidEmail", raw, err)
 		}
