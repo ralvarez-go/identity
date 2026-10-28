@@ -17,10 +17,6 @@ sql:
             go_type:
               import: "github.com/ralvarezdev/identity/v2/user"
               type: "Status"
-          - db_type: "ott_kind"
-            go_type:
-              import: "github.com/ralvarezdev/identity/v2/auth"
-              type: "OTTKind"
 
   - engine: "postgresql"
     schema: "migrations"

@@ -9,7 +9,6 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/ralvarezdev/identity/v2/auth"
 	"github.com/ralvarezdev/identity/v2/user"
 )
 
@@ -174,7 +173,7 @@ type BackupCode struct {
 type OneTimeToken struct {
 	ID        string
 	UserID    string
-	Kind      auth.OTTKind
+	Kind      OttKind
 	Hash      string
 	ExpiresAt pgtype.Timestamptz
 	UsedAt    pgtype.Timestamptz

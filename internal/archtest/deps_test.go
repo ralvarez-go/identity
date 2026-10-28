@@ -38,9 +38,7 @@ var driverPrefixes = []string{
 
 // knownViolations is the recorded baseline: it may only shrink, and an entry
 // that no longer matches a real edge fails the test.
-var knownViolations = map[edge]string{
-	{"user/postgres/db", "auth"}: "generated sqlc code names auth.OTTKind in its overrides",
-}
+var knownViolations = map[edge]string{}
 
 // edge is one package-to-import dependency, relative to the module root. The
 // module root package is ".".
