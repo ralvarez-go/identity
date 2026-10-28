@@ -1,11 +1,13 @@
 package identity_test
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"testing"
 
+	"github.com/ralvarezdev/identity/v2"
 	"github.com/ralvarezdev/identity/v2/auth"
 	"github.com/ralvarezdev/identity/v2/identitytest"
 	"github.com/ralvarezdev/identity/v2/user"
@@ -231,5 +233,55 @@ func TestDiscoverableLogin_AnInactiveAccountIsToldOnlyAfterTheProof(t *testing.T
 	}
 	if got, _ := svc.Users.FindByID(ctx, u.ID); got.Status != user.StatusSuspended {
 		t.Errorf("status = %s", got.Status)
+	}
+}
+
+// TestPasskeyLogin_FiresTheAfterLoginHook checks both passkey sign-ins reach the
+// login hooks a consumer audits or provisions from, the way the password and
+// second-factor paths do.
+func TestPasskeyLogin_FiresTheAfterLoginHook(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	var events []identity.LoginEvent
+	svc := identitytest.NewTestService(t, identitytest.WithOptions(
+		identity.WithAfterLogin(func(_ context.Context, ev identity.LoginEvent) {
+			events = append(events, ev)
+		}),
+	))
+	u := svc.CreateUser(t, "hooked@example.com")
+	device := auth.DeviceInfo{UserAgent: "ua", IP: "203.0.113.7"}
+	pk := enroll(t, svc, u.ID)
+
+	options, ceremony, err := svc.BeginWebAuthnLogin(ctx, u.Email.String())
+	if err != nil {
+		t.Fatalf("begin login: %v", err)
+	}
+	assertion, err := pk.Assert(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = svc.FinishWebAuthnLoginFor(ctx, u.ID, ceremony, assertion, device); err != nil {
+		t.Fatalf("finish login: %v", err)
+	}
+
+	options, ceremony, err = svc.BeginDiscoverableWebAuthnLogin(ctx)
+	if err != nil {
+		t.Fatalf("begin discoverable login: %v", err)
+	}
+	assertion, err = pk.Assert(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = svc.FinishDiscoverableWebAuthnLogin(ctx, ceremony, assertion, device); err != nil {
+		t.Fatalf("finish discoverable login: %v", err)
+	}
+
+	if len(events) != 2 {
+		t.Fatalf("login hooks fired %d times, want 2: %+v", len(events), events)
+	}
+	for i, ev := range events {
+		if ev.UserID != u.ID || ev.Email != "hooked@example.com" || ev.Device != device || ev.TwoFA {
+			t.Errorf("event %d = %+v, want the signed-in user with the device", i, ev)
+		}
 	}
 }

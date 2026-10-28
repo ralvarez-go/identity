@@ -114,6 +114,8 @@ func (a *Service) FinishWebAuthnLogin(
 	if err != nil {
 		return auth.Result{}, fmt.Errorf("app: finish webauthn login: %w", err)
 	}
+	a.fireAfterLogin(ctx, result, "", device, false)
+
 	return result, nil
 }
 
@@ -138,6 +140,8 @@ func (a *Service) FinishWebAuthnLoginFor(
 	if err != nil {
 		return auth.Result{}, fmt.Errorf("app: finish webauthn login: %w", err)
 	}
+	a.fireAfterLogin(ctx, result, "", device, false)
+
 	return result, nil
 }
 
@@ -164,7 +168,8 @@ func (a *Service) BeginDiscoverableWebAuthnLogin(ctx context.Context) ([]byte, a
 // user verification is a complete proof, so a second factor is not asked for.
 // Any failure to prove the credential is auth.ErrWebAuthnVerificationFailed; an
 // account that cannot sign in is auth.ErrUserInactive, said only once the
-// assertion checked out. Like the other passkey login it fires no login hook.
+// assertion checked out. Like the other passkey login it fires the After-login
+// hooks once the pair is issued.
 func (a *Service) FinishDiscoverableWebAuthnLogin(
 	ctx context.Context,
 	ceremony auth.LoginCeremony,
@@ -179,6 +184,7 @@ func (a *Service) FinishDiscoverableWebAuthnLogin(
 	if err != nil {
 		return auth.Result{}, fmt.Errorf("app: finish discoverable webauthn login: %w", err)
 	}
+	a.fireAfterLogin(ctx, result, "", device, false)
 
 	return result, nil
 }

@@ -48,10 +48,11 @@ type LoginInput struct {
 }
 
 // LoginEvent is what an After hook sees once a user is signed in. It fires
-// from Login when no second factor is needed, and from CompleteTwoFA when the
-// second factor succeeds (TwoFA is true there). A Login that returns
-// NeedsTwoFA has not signed anyone in and fires nothing. Tokens are not
-// included.
+// from Login when no second factor is needed, from CompleteTwoFA when the
+// second factor succeeds (TwoFA is true there), and from every finished passkey
+// sign-in (FinishWebAuthnLogin, FinishWebAuthnLoginFor and
+// FinishDiscoverableWebAuthnLogin). A Login that returns NeedsTwoFA has not
+// signed anyone in and fires nothing. Tokens are not included.
 type LoginEvent struct {
 	UserID string
 	Email  string
