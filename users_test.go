@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ralvarezdev/identity/v2"
 	"github.com/ralvarezdev/identity/v2/identitytest"
 	"github.com/ralvarezdev/identity/v2/user"
 )
@@ -48,5 +49,25 @@ func TestListUsersFiltered_ByStatusAndElapsedSuspension(t *testing.T) {
 	}
 	if got := ids(user.ListFilter{ExpiredSuspensions: true}); len(got) != 1 || !got[suspended.ID] {
 		t.Errorf("expired = %v, want the account whose end has passed", got)
+	}
+}
+
+func TestUserListCapsAreConfigurable(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	svc := identitytest.NewTestService(t, identitytest.WithConfig(identity.Config{
+		MaxUserPageSize: 1, MaxUserSearchResults: 1,
+	}))
+	svc.CreateUser(t, "a@example.com")
+	svc.CreateUser(t, "b@example.com")
+
+	if got, err := svc.ListUsers(ctx, 50, user.Cursor{}); err != nil || len(got) != 1 {
+		t.Errorf("ListUsers = %d users, %v; want 1 (the configured cap)", len(got), err)
+	}
+	if got, err := svc.ListUsersFiltered(ctx, user.ListFilter{}, 50, user.Cursor{}); err != nil || len(got) != 1 {
+		t.Errorf("ListUsersFiltered = %d users, %v; want 1", len(got), err)
+	}
+	if got, err := svc.SearchUsersByEmail(ctx, ""); err != nil || len(got) != 1 {
+		t.Errorf("SearchUsersByEmail = %d users, %v; want 1", len(got), err)
 	}
 }

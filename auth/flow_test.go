@@ -861,3 +861,25 @@ func TestRefresh_ConcurrentRotationInsideTheWindow(t *testing.T) {
 		t.Errorf("the winner's session must survive: revAll=%v active=%d", r.refresh.revAll, r.refresh.activeFor("u"))
 	}
 }
+
+func TestGenerateTOTPSetup_BackupCodeCountIsConfigurable(t *testing.T) {
+	t.Parallel()
+	r := newRig(Config{BackupCodeCount: 3}, activeUser("u"))
+	setup, err := r.svc.GenerateTOTPSetup(ctx, "u@x.io")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(setup.BackupCodes) != 3 {
+		t.Errorf("backup codes = %d, want 3", len(setup.BackupCodes))
+	}
+
+	// A non-positive value keeps the default.
+	r = newRig(Config{BackupCodeCount: -1}, activeUser("u"))
+	setup, err = r.svc.GenerateTOTPSetup(ctx, "u@x.io")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(setup.BackupCodes) != DefaultBackupCodeCount {
+		t.Errorf("backup codes = %d, want the default %d", len(setup.BackupCodes), DefaultBackupCodeCount)
+	}
+}

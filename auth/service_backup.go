@@ -32,6 +32,16 @@ func normalizeBackupCode(code string) string {
 	return strings.ToUpper(strings.NewReplacer("-", "", " ", "").Replace(strings.TrimSpace(code)))
 }
 
+// backupCodeCount is how many backup codes to generate: Config.BackupCodeCount
+// when positive, DefaultBackupCodeCount otherwise.
+func (s *Service) backupCodeCount() int {
+	if s.cfg.BackupCodeCount <= 0 {
+		return DefaultBackupCodeCount
+	}
+
+	return s.cfg.BackupCodeCount
+}
+
 // RegenerateBackupCodes implements BackupCodeRegenerator. It performs NO
 // authentication of the caller: the CALLER must enforce a fresh re-auth
 // (password or TOTP via VerifyTOTPCode) before invoking it, because the new
@@ -44,7 +54,7 @@ func (s *Service) RegenerateBackupCodes(ctx context.Context, userID string) ([]s
 	if !identity.TOTPEnabled {
 		return nil, ErrTOTPNotEnabled
 	}
-	codes, err := generateBackupCodes(DefaultBackupCodeCount, s.cfg.BackupCodeLength)
+	codes, err := generateBackupCodes(s.backupCodeCount(), s.cfg.BackupCodeLength)
 	if err != nil {
 		return nil, fmt.Errorf("auth: generate backup codes: %w", err)
 	}

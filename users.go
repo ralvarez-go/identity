@@ -44,10 +44,10 @@ func (a *Service) GetUsersByIDs(ctx context.Context, ids []string) ([]user.User,
 }
 
 // ListUsers returns a page of accounts, newest first, starting after cursor.
-// limit is clamped to [1, MaxUserPageSize]. Intended for admin
+// limit is clamped to [1, Config.MaxUserPageSize]. Intended for admin
 // user-management screens using next-page navigation.
 func (a *Service) ListUsers(ctx context.Context, limit int, after user.Cursor) ([]user.User, error) {
-	users, err := a.users.List(ctx, clampLimit(limit, DefaultUserPageSize), after)
+	users, err := a.users.List(ctx, a.clampUserLimit(limit), after)
 	if err != nil {
 		return nil, fmt.Errorf("app: list users: %w", err)
 	}
@@ -66,7 +66,7 @@ func (a *Service) ListUsersFiltered(
 	if !ok {
 		return nil, auth.ErrUnsupported
 	}
-	found, err := lister.ListFiltered(ctx, filter, clampLimit(limit, DefaultUserPageSize), after)
+	found, err := lister.ListFiltered(ctx, filter, a.clampUserLimit(limit), after)
 	if err != nil {
 		if errors.Is(err, user.ErrUnsupported) {
 			return nil, auth.ErrUnsupported
@@ -86,10 +86,11 @@ func (a *Service) CountUsers(ctx context.Context) (int, error) {
 }
 
 // SearchUsersByEmail returns accounts whose email starts with prefix
-// (case-insensitive), capped at MaxUserSearchResults. Intended for "share with"
-// autocompletes. An empty prefix returns the first page of users by email.
+// (case-insensitive), capped at Config.MaxUserSearchResults. Intended for
+// "share with" autocompletes. An empty prefix returns the first page of users
+// by email.
 func (a *Service) SearchUsersByEmail(ctx context.Context, prefix string) ([]user.User, error) {
-	users, err := a.users.SearchByEmail(ctx, prefix, MaxUserSearchResults)
+	users, err := a.users.SearchByEmail(ctx, prefix, a.cfg.MaxUserSearchResults)
 	if err != nil {
 		return nil, fmt.Errorf("app: search users by email: %w", err)
 	}
@@ -153,14 +154,14 @@ func (a *Service) AdminDeleteUser(ctx context.Context, userID string) error {
 	return a.eraseAccount(ctx, u, "app: admin delete user", true)
 }
 
-// clampLimit returns n bounded to [1, MaxUserPageSize], defaulting to fallback
-// when n is non-positive.
-func clampLimit(n, fallback int) int {
+// clampUserLimit returns n bounded to [1, Config.MaxUserPageSize], defaulting
+// to DefaultUserPageSize when n is non-positive.
+func (a *Service) clampUserLimit(n int) int {
 	if n <= 0 {
-		n = fallback
+		n = DefaultUserPageSize
 	}
-	if n > MaxUserPageSize {
-		return MaxUserPageSize
+	if n > a.cfg.MaxUserPageSize {
+		return a.cfg.MaxUserPageSize
 	}
 	return n
 }

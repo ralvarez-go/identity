@@ -116,6 +116,11 @@ type Config struct {
 	// keep working.
 	BackupCodeLength int
 
+	// BackupCodeCount is how many single-use backup codes GenerateTOTPSetup and
+	// RegenerateBackupCodes issue. Zero or negative selects
+	// DefaultBackupCodeCount (10). Their length is BackupCodeLength.
+	BackupCodeCount int
+
 	// RequireCeremonyStore makes every WebAuthn Begin*/Finish* fail with
 	// ErrCeremonyStoreRequired unless a CeremonyStore was wired through
 	// WithExtensions (fail closed). Service.Validate reports the same

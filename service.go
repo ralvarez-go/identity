@@ -69,6 +69,13 @@ type Config struct {
 	// PAT, so a busy token does not write on every request. Defaults to
 	// DefaultPATTouchInterval; a negative value writes on every request.
 	PATTouchInterval time.Duration
+	// MaxUserPageSize caps the number of accounts ListUsers and
+	// ListUsersFiltered return in one page. Zero or negative selects
+	// MaxUserPageSize (200).
+	MaxUserPageSize int
+	// MaxUserSearchResults caps the matches SearchUsersByEmail returns. Zero or
+	// negative selects MaxUserSearchResults (20).
+	MaxUserSearchResults int
 	// AsyncMailTimeout bounds each asynchronous mail job. Defaults to
 	// DefaultAsyncMailTimeout.
 	AsyncMailTimeout time.Duration
@@ -143,6 +150,12 @@ func (c *Config) setDefaults() {
 	}
 	if c.PATPrefix == "" {
 		c.PATPrefix = pat.DefaultTokenPrefix
+	}
+	if c.MaxUserPageSize <= 0 {
+		c.MaxUserPageSize = MaxUserPageSize
+	}
+	if c.MaxUserSearchResults <= 0 {
+		c.MaxUserSearchResults = MaxUserSearchResults
 	}
 	if c.AsyncMailTimeout <= 0 {
 		c.AsyncMailTimeout = DefaultAsyncMailTimeout

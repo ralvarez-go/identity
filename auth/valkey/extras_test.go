@@ -278,3 +278,19 @@ func TestPermCache_SetIfEpoch_RejectsWriteAfterInvalidateAll(t *testing.T) { //n
 		t.Fatalf("SetIfEpoch after InvalidateAll = stored %v, err %v; want rejected", stored, err)
 	}
 }
+
+func TestPermCache_VersionTTLIsConfigurable(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	id := uuid.New().String()
+	cache := NewPermCacheWithVersionTTL(testClient, time.Minute)
+	if err := cache.Invalidate(ctx, id); err != nil {
+		t.Fatalf("Invalidate: %v", err)
+	}
+	if n := ttlOf(t, permVersionKey(id)); n <= 0 || n > 60 {
+		t.Errorf("version key TTL = %d, want at most 60 seconds", n)
+	}
+	if got := NewPermCache(testClient).versionTTL; got != DefaultPermVersionTTL {
+		t.Errorf("default version TTL = %v, want %v", got, DefaultPermVersionTTL)
+	}
+}

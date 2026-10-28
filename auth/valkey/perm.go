@@ -19,9 +19,10 @@ import (
 )
 
 const (
-	// permVersionTTL bounds the version keys. It only has to outlive one
-	// database read between GetWithEpoch and SetIfEpoch.
-	permVersionTTL = 24 * time.Hour
+	// DefaultPermVersionTTL is the default lifetime of the per-user permission
+	// version keys. They only have to outlive one database read between
+	// GetWithEpoch and SetIfEpoch; NewPermCacheWithVersionTTL changes it.
+	DefaultPermVersionTTL = 24 * time.Hour
 
 	// permEpochSep joins the global epoch and the user version in the opaque
 	// epoch token handed to callers.
@@ -49,7 +50,8 @@ return 1`)
 // Resolved permission sets are stored as JSON with a configurable TTL. It also
 // implements auth.PermCacheInvalidator.
 type PermCache struct {
-	client valkey.Client
+	client     valkey.Client
+	versionTTL time.Duration
 }
 
 // permEntry is the stored value: the permission codes plus the epoch they
@@ -59,9 +61,22 @@ type permEntry struct {
 	Perms []string `json:"p"`
 }
 
-// NewPermCache constructs a PermCache.
+// NewPermCache constructs a PermCache whose invalidation version keys live
+// DefaultPermVersionTTL.
 func NewPermCache(client valkey.Client) *PermCache {
-	return &PermCache{client: client}
+	return NewPermCacheWithVersionTTL(client, DefaultPermVersionTTL)
+}
+
+// NewPermCacheWithVersionTTL is NewPermCache with a custom lifetime for the
+// invalidation version keys (DefaultPermVersionTTL when ttl is not positive).
+// They only have to outlive one database read between GetWithEpoch and
+// SetIfEpoch, so a deployment that wants them shorter can say so.
+func NewPermCacheWithVersionTTL(client valkey.Client, ttl time.Duration) *PermCache {
+	if ttl <= 0 {
+		ttl = DefaultPermVersionTTL
+	}
+
+	return &PermCache{client: client, versionTTL: ttl}
 }
 
 // epoch reads the current invalidation epoch ("" when never bumped).
@@ -196,7 +211,7 @@ func (c *PermCache) Get(ctx context.Context, userID string) (result []string, ok
 func (c *PermCache) Invalidate(ctx context.Context, userID string) error {
 	err := invalidateUserScript.Exec(ctx, c.client,
 		[]string{permVersionKey(userID), permKey(userID)},
-		[]string{strconv.FormatInt(int64(permVersionTTL/time.Second), 10)}).Error()
+		[]string{strconv.FormatInt(int64(c.versionTTL/time.Second), 10)}).Error()
 	if err != nil {
 		return fmt.Errorf("valkey: invalidate perms: %w", err)
 	}

@@ -18,7 +18,7 @@ func (s *Service) GenerateTOTPSetup(ctx context.Context, accountName string) (TO
 	if err != nil {
 		return TOTPSetup{}, fmt.Errorf("auth: generate TOTP key: %w", err)
 	}
-	codes, err := generateBackupCodes(DefaultBackupCodeCount, s.cfg.BackupCodeLength)
+	codes, err := generateBackupCodes(s.backupCodeCount(), s.cfg.BackupCodeLength)
 	if err != nil {
 		return TOTPSetup{}, fmt.Errorf("auth: generate backup codes: %w", err)
 	}
