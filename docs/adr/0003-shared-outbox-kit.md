@@ -79,7 +79,7 @@ Choose **B**, starting with the Relay only.
   stores and the root imports no driver, so the open question is a transaction port that
   carries the transaction without exposing `pgx.Tx`. The same applies to `Relay.Append`, whose
   package has no third-party imports. That port is plan item A6 and needs its own ADR before
-  this one is accepted.
+  this one is accepted; it is [ADR 0006](0006-transaction-port-for-use-cases.md) (proposed).
 - The notifier's `Outbox` carries delivery concerns (`SentSince` rate limits, paused
   applications). Those stay in the notifier and wrap the generic queue; separating them is
   the main design risk of the extraction.
