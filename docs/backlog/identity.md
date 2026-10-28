@@ -52,13 +52,6 @@ Phase B, federated and passwordless sign-in.
 
 Phase C, hardening.
 
-- [ ] Trusted devices, remaining half: `identitygin` list/revoke routes (and the service listing they need), the `auth/storetest` case, and an end-to-end TOTP test with a remembered device. The core (migration 029, Postgres and memory stores, `TrustDevice`/`TrustedDeviceLogin`, revocation, `last_used_at`, the `__Host-` cookie helpers) is done (see `done/2026-10.md`)  #identity  P3
-  plan: [adoption plan, C6](../plans/2026-10-26-better-auth-adoption.md)
-  change: [trusted devices](../changes/2026-10-28-trusted-devices.md)
-
-
-Phase C follow-ups (from the 2026-10-27 batch).
-
 - [ ] Adopt the new features in the consumers once released (finance-platform, ralvagym, repuestos-edge-insiders, identity-service, notifier-service, the two `-bus` modules): `TrustProxies` and `CheckTrustedProxies` at startup, a trustworthy client IP in `DeviceInfo` (it is half of the login lockout key), `Insecure` in place of `Secure`, `RejectImpersonation` on the password, TOTP and passkey routes, `RequestEmailChangeFresh` in place of the removed `RequestEmailChange`, `DeleteAccountFresh`/`DisableTOTPFresh` in place of the removed password-taking forms, `identity.New` in place of `NewFromDeps`, `jwt.NewChecked` in place of `jwt.New`, the `FinishWebAuthn*For` methods in place of the removed ones, `RefreshReuseGrace` (a few seconds) with the client retrying on `ErrTokenRotated`, `WithPasswordPolicy` with `hibp` and `denylist`, `SuspendAccountFor`, and a move from bcrypt to `argon2id` (size `MaxConcurrent` x `MemoryKiB` for each process; do not go back to bcrypt once users hold passwords over 72 bytes). The opt-in additions: `WithStepUp` plus the login body's proof and `LoginWithChallenge`, `ReactivateExpired` on a schedule, `ListUsersFiltered` in the admin screen, `WithAfterSuspend`, `WithImpersonationTTL` and `WithImpersonationPolicy`, `PasswordHashReport` while the hashes migrate, and the `BackupCodePeppers` keyring when rotating the pepper  #identity  P2
   change: [Argon2id hasher](../changes/2026-10-27-argon2id-hasher.md)
   change: [impersonation](../changes/2026-10-27-impersonation.md)

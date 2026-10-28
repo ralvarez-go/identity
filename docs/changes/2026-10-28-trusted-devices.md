@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 project: identity
 date: 2026-10-28
 related: [backlog/identity.md]
@@ -25,17 +25,18 @@ related: [backlog/identity.md]
   a `__Host-trusted_device` cookie (host-only, HttpOnly, Secure, SameSite=Lax)
   with a fallback name for an insecure or domain-scoped configuration.
 
-## What is missing
+## The rest of the feature
 
-- The **list/revoke routes** in `identitygin` and the service listing that needs
-  a new port method.
-- The **storetest** case that holds Postgres and memory to the same behavior.
-- The **end-to-end TOTP test**: the current tests cover issuance, an invalid
-  pre-auth token and revocation, not a user with TOTP signing in through a
-  remembered device.
-- The `trusted_device` cookie is a **test seam** today: the app's 2FA finish must
-  call `TrustDevice` and `SetTrustedDevice`, and its login must try
-  `TrustedDeviceLogin` before `CompleteTwoFA`.
+- `TrustedDeviceLister` (`ListTrustedDevices`) in auth and the root; the memory
+  and Postgres adapters list only current devices.
+- `identitygin.TrustedDeviceRoutes`: `GET /trusted-devices` (never the token
+  hash) and `DELETE /trusted-devices/:id`, behind `RequireAuth` and
+  `RequireSession`.
+- `auth/storetest.RunTrustedDevices` holds both stores to the same behavior:
+  save/find, an expired device, the list, `last_used_at`, revoking another
+  user's device, revoke and revoke-all.
+- An end-to-end test with a TOTP-enabled user signs in through
+  `TrustedDeviceLogin` without a code.
 
 ## Decisions
 

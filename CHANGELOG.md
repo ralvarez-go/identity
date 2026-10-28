@@ -7,7 +7,7 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- Remembered devices for the second factor (migration 029): `auth.TrustedDeviceStore` (Postgres and memory), `auth.Service.TrustDevice`/`TrustedDeviceLogin`, the `identity` wrappers and `identitygin`'s `__Host-trusted_device` cookie helpers (HttpOnly, Secure, SameSite=Lax). 30-day TTL; a device is revoked on password change, TOTP disable, sign-out everywhere and erasure. The list/revoke routes, the storetest case and the end-to-end TOTP test are pending (`docs/changes/2026-10-28-trusted-devices.md`).
+- Remembered devices for the second factor (migration 029): `auth.TrustedDeviceStore` (Postgres and memory), `auth.Service.TrustDevice`/`TrustedDeviceLogin`, the `identity` wrappers and `identitygin`'s `__Host-trusted_device` cookie helpers (HttpOnly, Secure, SameSite=Lax). 30-day TTL; a device is revoked on password change, TOTP disable, sign-out everywhere and erasure. The `identitygin` routes (`GET /trusted-devices`, `DELETE /trusted-devices/:id`), the storetest suite and the end-to-end TOTP test are in.
 
 - `cmd/identity`, a cobra CLI: `migrate up|status|down` (with `--dsn`/`IDENTITY_DSN` and a repeatable `--slice name=dir`) and `keys generate jwt|secretbox|pepper`, which prints the key id, the PKCS#8 PEM and the public key (or the 32 random bytes in base64) to stdout and never writes a secret to disk. `ensure-admin` and `validate` wait for the shared bootstrap.
 
