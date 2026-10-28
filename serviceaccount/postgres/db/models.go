@@ -240,6 +240,17 @@ type ServiceAccount struct {
 	RevokedAt  pgtype.Timestamptz
 }
 
+type TrustedDevice struct {
+	ID         string
+	UserID     string
+	TokenHash  string
+	UserAgent  string
+	Ip         string
+	CreatedAt  pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+	LastUsedAt pgtype.Timestamptz
+}
+
 type User struct {
 	ID              string
 	Email           string
