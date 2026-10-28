@@ -53,7 +53,7 @@ can adopt and what it must change when it moves.
   `authvalkey.NewPermCacheWithVersionTTL`.
 - **Key rotation**: `BackupCodePeppers`/`BackupCodePepperVersion`.
 - **Operations**: `PasswordHashReport` (migration off bcrypt), `cmd/identity`
-  (`migrate`, `keys generate`), `Observer` (sign-ins, refreshes, impersonation)
+  (`migrate`, `keys generate`, `validate`), `Observer` (sign-ins, refreshes, impersonation)
   and the optional `PasswordHashObserver` (hash algorithm and duration), with
   the `identityotel` adapter.
 - **Trusted devices**: `TrustDevice`/`TrustedDeviceLogin`,

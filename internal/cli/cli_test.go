@@ -3,10 +3,15 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"encoding/base64"
+	"encoding/pem"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/ralvarezdev/identity/v2/auth/jwt"
 	"github.com/ralvarezdev/identity/v2/internal/cli"
 )
 
@@ -79,5 +84,81 @@ func TestMigrateDownRefusesSlices(t *testing.T) {
 	_, err := run(t, "migrate", "down", "--slice", "tenancy=/tmp")
 	if err == nil || !strings.Contains(err.Error(), "forward-only") {
 		t.Fatalf("err = %v, want the forward-only error", err)
+	}
+}
+
+func TestValidateNothingToCheck(t *testing.T) {
+	t.Parallel()
+	_, err := run(t, "validate", "--keys-only")
+	if err == nil || !strings.Contains(err.Error(), "nothing to validate") {
+		t.Fatalf("err = %v, want the nothing-to-validate error", err)
+	}
+}
+
+func TestValidateKeys(t *testing.T) {
+	t.Parallel()
+	key := base64.StdEncoding.EncodeToString(make([]byte, 32))
+	out, err := run(t, "validate", "--keys-only",
+		"--secretbox-key", key, "--pepper", key, "--ceremony-key", key)
+	if err != nil {
+		t.Fatalf("validate: %v\n%s", err, out)
+	}
+	for _, want := range []string{"secretbox-key", "pepper", "ceremony-key", "configuration valid"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "failed") {
+		t.Errorf("a valid configuration reported a failure:\n%s", out)
+	}
+}
+
+func TestValidateRejectsShortPepper(t *testing.T) {
+	t.Parallel()
+	out, err := run(t, "validate", "--keys-only",
+		"--pepper", base64.StdEncoding.EncodeToString(make([]byte, 8)))
+	if err == nil || !strings.Contains(err.Error(), "pepper") {
+		t.Fatalf("err = %v, want the pepper failure", err)
+	}
+	if !strings.Contains(out, "failed") {
+		t.Errorf("output does not report the failure:\n%s", out)
+	}
+}
+
+func TestValidateRejectsBadBase64(t *testing.T) {
+	t.Parallel()
+	_, err := run(t, "validate", "--keys-only", "--ceremony-key", "not base64!")
+	if err == nil || !strings.Contains(err.Error(), "ceremony-key") {
+		t.Fatalf("err = %v, want the ceremony-key failure", err)
+	}
+}
+
+func TestValidateJWTKey(t *testing.T) {
+	t.Parallel()
+	key, err := jwt.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key.Private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "jwt.pem")
+	if err = os.WriteFile(file, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := run(t, "validate", "--keys-only", "--jwt-key", file)
+	if err != nil {
+		t.Fatalf("validate: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "kid="+key.KID) {
+		t.Errorf("output does not report the key id:\n%s", out)
+	}
+}
+
+func TestValidateRequiresDSN(t *testing.T) {
+	t.Setenv("IDENTITY_DSN", "")
+	if _, err := run(t, "validate"); err == nil || !strings.Contains(err.Error(), "DSN") {
+		t.Fatalf("err = %v, want the DSN error", err)
 	}
 }

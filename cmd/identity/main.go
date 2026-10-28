@@ -1,6 +1,6 @@
-// Command identity migrates the schema and generates the keys a deployment
-// needs. It wires no service: ensure-admin and validate arrive with the shared
-// bootstrap, not with a second copy of it.
+// Command identity migrates the schema, checks a deployment's configuration
+// and generates the keys it needs. It wires no service: ensure-admin arrives
+// with the shared bootstrap, not with a second copy of it.
 package main
 
 import (

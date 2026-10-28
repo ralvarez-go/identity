@@ -1,5 +1,5 @@
-// Package cli implements the identity command: migrate and keys today, with
-// ensure-admin and validate waiting on the shared bootstrap.
+// Package cli implements the identity command: migrate, keys and validate
+// today, with ensure-admin waiting on the shared bootstrap.
 package cli
 
 import (
@@ -38,7 +38,7 @@ func NewRootCommand() *cobra.Command {
 	opts := &options{}
 	cmd := &cobra.Command{
 		Use:           "identity",
-		Short:         "Migrate the identity schema and generate deployment keys",
+		Short:         "Migrate the identity schema, check a deployment and generate its keys",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
@@ -46,7 +46,7 @@ func NewRootCommand() *cobra.Command {
 		"Postgres DSN (default $IDENTITY_DSN)")
 	cmd.PersistentFlags().StringArrayVar(&opts.slices, "slice", nil,
 		"optional schema slice as name=dir (repeatable; the dir holds the goose files)")
-	cmd.AddCommand(newMigrateCommand(opts), newKeysCommand())
+	cmd.AddCommand(newMigrateCommand(opts), newKeysCommand(), newValidateCommand(opts))
 
 	return cmd
 }
