@@ -46,6 +46,15 @@ func (a *Service) checkNewPassword(ctx context.Context, plain, emailAddr, name s
 	if err := a.authn.ValidatePasswordPolicy(plain); err != nil {
 		return fmt.Errorf("password policy: %w", err)
 	}
+
+	return a.checkPasswordRules(ctx, plain, emailAddr, name)
+}
+
+// checkPasswordRules runs the identity rule and then the configured policies
+// against a password. It is the half checkNewPassword and the background
+// re-check share; a denial is returned wrapped so the caller classifies it with
+// errors.Is, and any other error is an infrastructure failure.
+func (a *Service) checkPasswordRules(ctx context.Context, plain, emailAddr, name string) error {
 	if err := validatePasswordIdentity(plain, emailAddr, name); err != nil {
 		return fmt.Errorf("password policy: %w", err)
 	}

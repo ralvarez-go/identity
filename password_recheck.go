@@ -144,10 +144,7 @@ func (a *Service) passwordIsWeak(
 	ctx context.Context,
 	job passwordRecheckJob,
 ) (bool, error) {
-	if validatePasswordIdentity(job.password, job.email, job.name) != nil {
-		return true, nil //nolint:nilerr // a denial is a result, not a failure
-	}
-	err := a.cfg.passwordPolicy.CheckPassword(ctx, job.password)
+	err := a.checkPasswordRules(ctx, job.password, job.email, job.name)
 	switch {
 	case err == nil:
 		return false, nil
