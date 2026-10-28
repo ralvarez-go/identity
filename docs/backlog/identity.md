@@ -50,8 +50,6 @@ Phase C, hardening.
 - [ ] Rework the login lockout key: `loginKey(email)` lets anyone who knows an address lock its owner out; consider email plus client IP, or a step-up (CAPTCHA) before the lockout, once trusted-proxy IP is dependable  #identity  P3
   review: [identitygin audit](../reviews/2026-10-27-identitygin-audit.md)
 
-- [ ] Argon2id `PasswordHasher` adapter with rehash-on-login via `NeedsRehash`, removing the 72-byte password cap  #identity  P2
-  plan: [adoption plan, C2](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Admin ban with reason and expiry, and impersonation with an audit actor and an `act` claim  #identity  P2
   plan: [adoption plan, C5](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Add trusted-device 2FA (none exists, a grep finds nothing; read the 2FA flow first) ("remember this device" for a bounded time)  #identity  P3

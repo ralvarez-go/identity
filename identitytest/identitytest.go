@@ -57,6 +57,7 @@ type Option func(*options)
 // is a pointer only so the struct stays small and cheap to pass around.
 type options struct {
 	cfg        *identity.Config
+	hasher     auth.PasswordHasher
 	password   string
 	idOpts     []identity.Option
 	noAccounts bool
@@ -109,6 +110,12 @@ func WithoutAccounts() Option {
 	return func(o *options) { o.noAccounts = true }
 }
 
+// WithHasher replaces the fast bcrypt hasher the test service uses, to test
+// against the hasher a deployment runs (auth/argon2id, say).
+func WithHasher(h auth.PasswordHasher) Option {
+	return func(o *options) { o.hasher = h }
+}
+
 // WithPassword overrides DefaultPassword.
 func WithPassword(plain string) Option {
 	return func(o *options) { o.password = plain }
@@ -130,7 +137,10 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 	patStore := patmemory.NewStore()
 	tenancyStore := tenancymemory.NewStore()
 	mailer := &Mailer{}
-	hasher := password.New(bcrypt.MinCost)
+	var hasher auth.PasswordHasher = password.New(bcrypt.MinCost)
+	if o.hasher != nil {
+		hasher = o.hasher
+	}
 	issuer, err := jwt.NewChecked(jwt.Config{
 		Secret:     []byte(signingSecret),
 		AccessTTL:  accessTTL,

@@ -4,7 +4,7 @@ import "fmt"
 
 // HashPassword implements Authenticator.
 func (s *Service) HashPassword(plain string) (string, error) {
-	if len(plain) > MaxPasswordBytes {
+	if len(plain) > s.maxPasswordBytes() {
 		return "", ErrPasswordTooLong
 	}
 	h, err := s.hasher.Hash(plain)
@@ -29,13 +29,23 @@ func (s *Service) NeedsRehash(hash string) bool {
 
 // ValidatePasswordPolicy implements Authenticator. Lengths are measured in
 // BYTES of the UTF-8 encoding, not characters, for both the minimum
-// (Config.PasswordMinLen) and MaxPasswordBytes.
+// (Config.PasswordMinLen) and the hasher's limit (MaxPasswordBytes unless it
+// implements PasswordLengthLimiter).
 func (s *Service) ValidatePasswordPolicy(plain string) error {
 	if len(plain) < s.cfg.PasswordMinLen {
 		return ErrPasswordTooShort(s.cfg.PasswordMinLen)
 	}
-	if len(plain) > MaxPasswordBytes {
+	if len(plain) > s.maxPasswordBytes() {
 		return ErrPasswordTooLong
 	}
 	return nil
+}
+
+// maxPasswordBytes is the longest password the hasher handles faithfully.
+func (s *Service) maxPasswordBytes() int {
+	if l, ok := s.hasher.(PasswordLengthLimiter); ok {
+		return l.MaxPasswordBytes()
+	}
+
+	return MaxPasswordBytes
 }

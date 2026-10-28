@@ -27,8 +27,9 @@ const (
 	// CeremonyStore.
 	DefaultCeremonyTTL = 5 * time.Minute
 
-	// MaxPasswordBytes is the longest password accepted: bcrypt ignores (or
-	// rejects) input beyond 72 bytes.
+	// MaxPasswordBytes is the longest password accepted when the hasher does not
+	// say otherwise (see PasswordLengthLimiter): bcrypt ignores (or rejects)
+	// input beyond 72 bytes.
 	MaxPasswordBytes = 72
 )
 
