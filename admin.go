@@ -54,7 +54,7 @@ func (a *Service) EnsureAdmin(ctx context.Context, emailAddr, password string) e
 		return fmt.Errorf("app: ensure admin: look up user: %w", err)
 	}
 
-	if policyErr := a.authn.ValidatePasswordPolicy(password); policyErr != nil {
+	if policyErr := a.checkNewPassword(ctx, password); policyErr != nil {
 		return fmt.Errorf("app: ensure admin: password policy: %w", policyErr)
 	}
 

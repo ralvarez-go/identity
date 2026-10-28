@@ -48,6 +48,8 @@ type Config struct {
 	oauth *OAuthConfig
 	// emailSignIn is what WithEmailSignIn enabled.
 	emailSignIn *EmailSignInConfig
+	// passwordPolicy are the extra checks WithPasswordPolicy registered.
+	passwordPolicy auth.PasswordPolicies
 	// flowLimits are the per-flow limiters WithFlowLimit registered.
 	flowLimits       map[Flow]ratelimit.Limiter
 	Auth             auth.Config

@@ -43,7 +43,7 @@ func (a *Service) RequestPasswordReset(ctx context.Context, emailAddr string) er
 // ResetPassword validates rawToken, sets newPassword as the account's
 // credential, and revokes all existing sessions.
 func (a *Service) ResetPassword(ctx context.Context, rawToken, newPassword string) error {
-	if err := a.authn.ValidatePasswordPolicy(newPassword); err != nil {
+	if err := a.checkNewPassword(ctx, newPassword); err != nil {
 		return fmt.Errorf("app: reset password: validate policy: %w", err)
 	}
 

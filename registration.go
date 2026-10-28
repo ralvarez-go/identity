@@ -23,7 +23,7 @@ func (a *Service) Register(ctx context.Context, emailAddr, password, name string
 	if err := a.allowFlow(ctx, FlowRegister, emailAddr); err != nil {
 		return fmt.Errorf("app: register: %w", err)
 	}
-	if err := a.authn.ValidatePasswordPolicy(password); err != nil {
+	if err := a.checkNewPassword(ctx, password); err != nil {
 		return fmt.Errorf("app: register: validate password: %w", err)
 	}
 	hash, err := a.authn.HashPassword(password)

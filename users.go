@@ -79,7 +79,7 @@ func (a *Service) SearchUsersByEmail(ctx context.Context, prefix string) ([]user
 // policy error when the password is too weak. Assign roles afterward with
 // AssignRoleToUser.
 func (a *Service) CreateUser(ctx context.Context, emailAddr, password, name string) (user.User, error) {
-	if err := a.authn.ValidatePasswordPolicy(password); err != nil {
+	if err := a.checkNewPassword(ctx, password); err != nil {
 		return user.User{}, fmt.Errorf("app: create user: validate password: %w", err)
 	}
 	hash, err := a.authn.HashPassword(password)
