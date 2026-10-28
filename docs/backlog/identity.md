@@ -71,8 +71,6 @@ Phase C follow-ups (from the 2026-10-27 batch).
   change: [impersonation](../changes/2026-10-27-impersonation.md)
 - [ ] identityclient and mcpkit: expose `Claims.Actor`. A service that validates the JWT itself sees an impersonation token as the user's unless it reads the `act` claim, and decides for its own sensitive actions  #identity  P2
   change: [impersonation](../changes/2026-10-27-impersonation.md)
-- [ ] identitygin: passkey registration, listing and deletion routes (only the usernameless login exists), and a login hook for passkey sign-in (neither passkey login fires `AfterLogin`)  #identitygin  P2
-  change: [discoverable passkey login](../changes/2026-10-28-discoverable-passkey-login.md)
 - [ ] Impersonation leftovers: a lifetime shorter than the access token's for the impersonation token, and refusing a target by policy (opted out, a customer tier) through a ready-made option instead of a `Before` hook  #identity  P3
   change: [impersonation](../changes/2026-10-27-impersonation.md)
 - [ ] Suspension leftovers: a sweep (`ReactivateExpired`) for accounts nobody signs in to, whose stored status stays `suspended` after the end passes; `ListUsers` filters by suspended and expired; a hook on suspend  #identity  P3
