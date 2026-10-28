@@ -21,6 +21,8 @@ UPDATE users
        totp_secret   = '',
        totp_enabled  = false,
        pending_email = NULL,
+       must_change_password  = false,
+       password_rechecked_at = NULL,
        suspended_at     = NULL,
        suspended_until  = NULL,
        suspended_reason = NULL,

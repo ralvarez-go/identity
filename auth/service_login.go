@@ -267,7 +267,9 @@ func (s *Service) CompleteTwoFA(ctx context.Context, preAuthToken, code string, 
 // userInfoFrom projects auth's internal UserIdentity to the client-safe
 // UserInfo returned in an AuthResult.
 func userInfoFrom(u UserIdentity) *UserInfo {
-	return &UserInfo{ID: u.ID, Email: u.Email, Name: u.Name}
+	return &UserInfo{
+		ID: u.ID, Email: u.Email, Name: u.Name, MustChangePassword: u.MustChangePassword,
+	}
 }
 
 func (s *Service) issuePreAuth(ctx context.Context, userID string) (string, error) {

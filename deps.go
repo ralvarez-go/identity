@@ -77,6 +77,9 @@ func New(d Deps, opts ...Option) (*Service, error) {
 			opt(&d.Config)
 		}
 	}
+	if d.Config.passwordRecheck != nil && len(d.Config.passwordPolicy) == 0 {
+		return nil, ErrPasswordRecheckNeedsPolicy
+	}
 	if err := d.validate(); err != nil {
 		return nil, err
 	}

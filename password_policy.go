@@ -23,9 +23,11 @@ const MinIdentityFragmentLen = 4
 // breaches, auth/denylist the application's own list. Several are run in order
 // and the first error wins (auth.ErrPasswordBreached, auth.ErrPasswordDenied).
 // They apply wherever a password is set: Register, ResetPassword,
-// ChangePassword, CreateUser and EnsureAdmin; never on login, so an existing
-// password keeps working. Nil policies are ignored, and with none the length
-// rules and the identity check are all there is.
+// ChangePassword, CreateUser and EnsureAdmin. They are not run on login, so an
+// existing password keeps working; WithPasswordRecheck is the opt-in that
+// checks a stored one in the background and asks for a change. Nil policies are
+// ignored, and with none the length rules and the identity check are all there
+// is.
 func WithPasswordPolicy(policies ...auth.PasswordPolicy) Option {
 	return func(c *Config) {
 		for _, p := range policies {

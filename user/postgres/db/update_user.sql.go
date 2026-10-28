@@ -21,30 +21,34 @@ UPDATE users
        totp_enabled  = $5,
        status        = $6,
        pending_email = $7,
-       updated_at    = $8,
-       deleted_at    = $9,
-       suspended_at     = $10,
-       suspended_until  = $11,
-       suspended_reason = $12,
-       suspended_by     = $13
- WHERE id = $14
+       must_change_password  = $8,
+       password_rechecked_at = $9,
+       updated_at    = $10,
+       deleted_at    = $11,
+       suspended_at     = $12,
+       suspended_until  = $13,
+       suspended_reason = $14,
+       suspended_by     = $15
+ WHERE id = $16
 `
 
 type UpdateUserParams struct {
-	Email           string
-	Name            string
-	PasswordHash    string
-	TotpSecret      string
-	TotpEnabled     bool
-	Status          user.Status
-	PendingEmail    pgtype.Text
-	UpdatedAt       pgtype.Timestamptz
-	DeletedAt       pgtype.Timestamptz
-	SuspendedAt     pgtype.Timestamptz
-	SuspendedUntil  pgtype.Timestamptz
-	SuspendedReason pgtype.Text
-	SuspendedBy     pgtype.Text
-	ID              string
+	Email               string
+	Name                string
+	PasswordHash        string
+	TotpSecret          string
+	TotpEnabled         bool
+	Status              user.Status
+	PendingEmail        pgtype.Text
+	MustChangePassword  bool
+	PasswordRecheckedAt pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	DeletedAt           pgtype.Timestamptz
+	SuspendedAt         pgtype.Timestamptz
+	SuspendedUntil      pgtype.Timestamptz
+	SuspendedReason     pgtype.Text
+	SuspendedBy         pgtype.Text
+	ID                  string
 }
 
 func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) error {
@@ -56,6 +60,8 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) error {
 		arg.TotpEnabled,
 		arg.Status,
 		arg.PendingEmail,
+		arg.MustChangePassword,
+		arg.PasswordRecheckedAt,
 		arg.UpdatedAt,
 		arg.DeletedAt,
 		arg.SuspendedAt,

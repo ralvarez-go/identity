@@ -99,6 +99,26 @@ type PasswordSwapper interface {
 	SwapPasswordHash(ctx context.Context, id, expected, hash string) error
 }
 
+// PasswordRecheckStore is an optional Store capability: one targeted write of
+// the outcome of the background breach re-check, so a login does not rewrite
+// the whole row. Both shipped stores implement it. Service falls back to a
+// read-modify-write of the row when the store does not, and a hash write clears
+// the flag on its own.
+type PasswordRecheckStore interface {
+	// SetPasswordRecheck records that the stored password was checked at
+	// recheckedAt and sets must_change_password to compromised.
+	SetPasswordRecheck(ctx context.Context, id string, recheckedAt time.Time, compromised bool) error
+}
+
+// PasswordRecheckRecorder is an optional capability of Accounts: recording the
+// outcome of a background breach check. user.Service implements it; the root
+// package returns ErrUnsupported when the configured Accounts does not.
+type PasswordRecheckRecorder interface {
+	// SetPasswordRecheck records the outcome of one breach check of the stored
+	// password (see PasswordRecheckStore).
+	SetPasswordRecheck(ctx context.Context, id string, recheckedAt time.Time, compromised bool) error
+}
+
 // SuspensionFieldUpdater is an optional UserStore capability: a targeted write
 // of the suspension details together with the status, so a suspension and its
 // reason land in one statement. Service uses it for SuspendWith when the store

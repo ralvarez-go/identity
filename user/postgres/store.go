@@ -70,8 +70,11 @@ func (s *Store) Update(ctx context.Context, u user.User) error {
 		TotpEnabled:  u.TOTPEnabled,
 		Status:       u.Status,
 		PendingEmail: pgkit.OptText(u.PendingEmail),
-		UpdatedAt:    pgkit.Timestamptz(u.UpdatedAt),
-		DeletedAt:    pgkit.OptTimestamptz(u.DeletedAt),
+
+		MustChangePassword:  u.MustChangePassword,
+		PasswordRecheckedAt: pgkit.OptTimestamptz(u.PasswordRecheckedAt),
+		UpdatedAt:           pgkit.Timestamptz(u.UpdatedAt),
+		DeletedAt:           pgkit.OptTimestamptz(u.DeletedAt),
 
 		SuspendedAt:     pgkit.OptTimestamptz(suspensionAt(u.Suspension)),
 		SuspendedUntil:  pgkit.OptTimestamptz(suspensionUntil(u.Suspension)),
@@ -248,10 +251,13 @@ func rowToUser(r udb.User) (user.User, error) {
 		TOTPEnabled:  r.TotpEnabled,
 		Status:       r.Status,
 		PendingEmail: pgkit.TextPtr(r.PendingEmail),
-		CreatedAt:    r.CreatedAt.Time,
-		UpdatedAt:    r.UpdatedAt.Time,
-		DeletedAt:    pgkit.TimePtr(r.DeletedAt),
-		Suspension:   suspensionFrom(r.SuspendedAt, r.SuspendedUntil, r.SuspendedReason, r.SuspendedBy),
+
+		MustChangePassword:  r.MustChangePassword,
+		PasswordRecheckedAt: pgkit.TimePtr(r.PasswordRecheckedAt),
+		CreatedAt:           r.CreatedAt.Time,
+		UpdatedAt:           r.UpdatedAt.Time,
+		DeletedAt:           pgkit.TimePtr(r.DeletedAt),
+		Suspension:          suspensionFrom(r.SuspendedAt, r.SuspendedUntil, r.SuspendedReason, r.SuspendedBy),
 	}, nil
 }
 
@@ -318,6 +324,22 @@ func (s *Store) SwapPasswordHash(ctx context.Context, id, expected, hash string,
 		ID: id, ExpectedHash: expected, NewHash: hash, UpdatedAt: pgkit.Timestamptz(now),
 	})
 	return affected(n, err, user.ErrStateConflict, "swap password hash")
+}
+
+// SetPasswordRecheck implements user.PasswordRecheckStore.
+func (s *Store) SetPasswordRecheck(
+	ctx context.Context,
+	id string,
+	recheckedAt time.Time,
+	compromised bool,
+) error {
+	n, err := s.q.SetUserPasswordRecheck(ctx, udb.SetUserPasswordRecheckParams{
+		ID:          id,
+		Compromised: compromised,
+		RecheckedAt: pgkit.Timestamptz(recheckedAt),
+		UpdatedAt:   pgkit.Timestamptz(recheckedAt),
+	})
+	return affected(n, err, user.ErrNotFound, "set password recheck")
 }
 
 // SetName implements user.FieldUpdater.

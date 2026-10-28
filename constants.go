@@ -37,6 +37,17 @@ const (
 	// DefaultAsyncMailQueue bounds asynchronous mail jobs waiting for a worker.
 	DefaultAsyncMailQueue = 64
 
+	// DefaultPasswordRecheckInterval is how long the outcome of a breach
+	// re-check is trusted before the next sign-in checks the password again.
+	DefaultPasswordRecheckInterval = 30 * 24 * time.Hour
+	// DefaultPasswordRecheckTimeout bounds one background breach re-check,
+	// including the policy's network call.
+	DefaultPasswordRecheckTimeout = 10 * time.Second
+	// DefaultPasswordRecheckWorkers bounds the concurrent background re-checks.
+	DefaultPasswordRecheckWorkers = 2
+	// DefaultPasswordRecheckQueue bounds the re-checks waiting for a worker.
+	DefaultPasswordRecheckQueue = 64
+
 	// DefaultPATTouchInterval is how stale a PAT's last_used_at may get before
 	// AuthenticatePAT refreshes it.
 	DefaultPATTouchInterval = time.Minute

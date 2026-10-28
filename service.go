@@ -3,7 +3,6 @@ package identity
 import (
 	"context"
 	"log/slog"
-	"sync"
 	"time"
 
 	"github.com/ralvarezdev/email"
@@ -41,6 +40,9 @@ type Config struct {
 	impersonationPolicy ImpersonationPolicy
 	// observer is the telemetry sink WithObserver registered; nil is a no-op.
 	observer Observer
+	// passwordRecheck is the background breach re-check WithPasswordRecheck
+	// configured; nil when it is off.
+	passwordRecheck *PasswordRecheckConfig
 	// oauth is the sign-in through external providers WithOAuth enabled.
 	oauth *OAuthConfig
 	// emailSignIn is what WithEmailSignIn enabled.
@@ -120,11 +122,12 @@ type Service struct {
 	perms   auth.PermissionStore
 	mailer  email.Mailer
 	compose EmailComposer
-	// mailSlots bounds concurrent async mail jobs; nil means unbounded.
-	mailSlots chan struct{}
-	// mailPending bounds running plus queued async mail jobs (workers +
-	// queue); acquiring it never blocks.
-	mailPending chan struct{}
+	// mail is the bounded pool of asynchronous mail jobs; nil when
+	// Config.AsyncMail is off and every job runs inline.
+	mail *asyncQueue
+	// recheck is the bounded pool of background password checks; nil when
+	// WithPasswordRecheck was not passed.
+	recheck *asyncQueue
 	// accounts is Deps.Accounts, nil when no account store is wired.
 	accounts auth.AccountStore
 	// emailSignIn is the validated, defaulted WithEmailSignIn config, nil unless
@@ -135,7 +138,6 @@ type Service struct {
 	// flowLimits are cfg.flowLimits wrapped to fail open.
 	flowLimits map[Flow]ratelimit.Limiter
 	cfg        Config
-	mailWG     sync.WaitGroup
 }
 
 func (c *Config) setDefaults() {
@@ -178,6 +180,7 @@ func (c *Config) setDefaults() {
 	if c.EmailComposer == nil {
 		c.EmailComposer = DefaultEmailComposer{}
 	}
+	c.passwordRecheck.setDefaults()
 }
 
 // newService wires the ports in d into a Service. Callers go through New,
@@ -216,6 +219,17 @@ func newService(d Deps) *Service {
 	}
 	if cfg.AsyncMail {
 		app.initMailQueue()
+	}
+	if cfg.passwordRecheck != nil {
+		app.recheck = newAsyncQueue(
+			cfg.passwordRecheck.Workers,
+			cfg.passwordRecheck.Queue,
+			cfg.passwordRecheck.Timeout,
+			func(ctx context.Context, op string, err error) {
+				app.logger().ErrorContext(ctx, "identity: background job failed",
+					slog.String("job", op), slog.Any("error", err))
+			},
+		)
 	}
 	return app
 }

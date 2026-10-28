@@ -253,7 +253,24 @@ func (s *Store) SearchByEmail(ctx context.Context, prefix string, limit int) ([]
 func (s *Store) SetPasswordHash(_ context.Context, id, hash string, now time.Time) error {
 	return s.mutate(id, user.ErrNotFound, func(u *user.User) bool {
 		u.PasswordHash = hash
+		u.MustChangePassword = false // a new password is not the flagged one
 		u.UpdatedAt = now
+
+		return true
+	})
+}
+
+// SetPasswordRecheck implements user.PasswordRecheckStore.
+func (s *Store) SetPasswordRecheck(
+	_ context.Context,
+	id string,
+	recheckedAt time.Time,
+	compromised bool,
+) error {
+	return s.mutate(id, user.ErrNotFound, func(u *user.User) bool {
+		u.PasswordRecheckedAt = &recheckedAt
+		u.MustChangePassword = compromised
+		u.UpdatedAt = recheckedAt
 
 		return true
 	})
@@ -393,6 +410,8 @@ func (s *Store) SetDeleted(_ context.Context, id string, now time.Time) error {
 		u.TOTPSecret = ""
 		u.TOTPEnabled = false
 		u.PendingEmail = nil
+		u.MustChangePassword = false
+		u.PasswordRecheckedAt = nil
 		u.UpdatedAt = now
 		u.DeletedAt = &now
 
@@ -462,6 +481,10 @@ func clone(u user.User) user.User {
 	if u.DeletedAt != nil {
 		d := *u.DeletedAt
 		u.DeletedAt = &d
+	}
+	if u.PasswordRecheckedAt != nil {
+		r := *u.PasswordRecheckedAt
+		u.PasswordRecheckedAt = &r
 	}
 	if u.Suspension != nil {
 		sp := *u.Suspension

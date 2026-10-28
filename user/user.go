@@ -108,6 +108,10 @@ type User struct {
 	CreatedAt    time.Time
 	DeletedAt    *time.Time
 	PendingEmail *string // non-nil while an email-change flow is in progress
+	// PasswordRecheckedAt is when the stored password was last checked against
+	// the breach policy (identity.WithPasswordRecheck); nil when it never was or
+	// the password has been replaced since.
+	PasswordRecheckedAt *time.Time
 	// Suspension holds the details of a suspension made with them; nil for an
 	// account that is not suspended and for one suspended without details.
 	Suspension   *Suspension
@@ -116,10 +120,14 @@ type User struct {
 	Name         string
 	PasswordHash string
 	// PoolID is the user pool the user belongs to; email is unique within it.
-	PoolID      string
-	TOTPSecret  string
-	Status      Status
-	TOTPEnabled bool
+	PoolID     string
+	TOTPSecret string
+	Status     Status
+	// MustChangePassword is set when a background re-check found the stored
+	// password in the breach corpus. The sign-in succeeds and carries the flag
+	// so the application asks for a new password; setting one clears it.
+	MustChangePassword bool
+	TOTPEnabled        bool
 }
 
 // Expired reports whether the suspension has an end that is not after now.

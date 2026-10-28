@@ -94,13 +94,14 @@ func (a *userLookup) settle(ctx context.Context, u user.User) user.User {
 
 func toIdentity(u user.User) auth.UserIdentity {
 	return auth.UserIdentity{
-		ID:           u.ID,
-		Email:        u.Email.String(),
-		Name:         u.Name,
-		PasswordHash: u.PasswordHash,
-		TOTPSecret:   u.TOTPSecret,
-		TOTPEnabled:  u.TOTPEnabled,
-		Verified:     u.Status == user.StatusActive,
-		Disabled:     u.Status == user.StatusSuspended || u.Status == user.StatusDeleted,
+		ID:                 u.ID,
+		Email:              u.Email.String(),
+		Name:               u.Name,
+		PasswordHash:       u.PasswordHash,
+		TOTPSecret:         u.TOTPSecret,
+		TOTPEnabled:        u.TOTPEnabled,
+		MustChangePassword: u.MustChangePassword,
+		Verified:           u.Status == user.StatusActive,
+		Disabled:           u.Status == user.StatusSuspended || u.Status == user.StatusDeleted,
 	}
 }

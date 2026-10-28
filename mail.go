@@ -3,8 +3,6 @@ package identity
 import (
 	"context"
 	"errors"
-	"fmt"
-	"sync"
 )
 
 // ErrMailQueueFull is reported to Config.MailErrorHook, never returned to the
@@ -14,8 +12,12 @@ var ErrMailQueueFull = errors.New("app: async mail queue full")
 
 // initMailQueue allocates the bounded worker pool and queue for async mail.
 func (a *Service) initMailQueue() {
-	a.mailSlots = make(chan struct{}, a.cfg.AsyncMailWorkers)
-	a.mailPending = make(chan struct{}, a.cfg.AsyncMailWorkers+a.cfg.AsyncMailQueue)
+	a.mail = newAsyncQueue(
+		a.cfg.AsyncMailWorkers,
+		a.cfg.AsyncMailQueue,
+		a.cfg.AsyncMailTimeout,
+		a.reportMailError,
+	)
 }
 
 // deliver runs fn — the token-issue-and-send half of a mail flow. Inline by
@@ -32,48 +34,14 @@ func (a *Service) initMailQueue() {
 // (which reach deliver) from unknown ones (which do not). The hook runs on the
 // caller's goroutine in that case and should therefore be cheap (log, count).
 func (a *Service) deliver(ctx context.Context, op string, fn func(ctx context.Context) error) error {
-	if !a.cfg.AsyncMail {
+	if a.mail == nil {
 		return fn(ctx)
 	}
-	if a.mailPending != nil {
-		select {
-		case a.mailPending <- struct{}{}:
-		default:
-			a.reportMailError(ctx, op, ErrMailQueueFull)
-			return nil
-		}
+	if !a.mail.tryEnqueue(ctx, op, fn) {
+		a.reportMailError(ctx, op, ErrMailQueueFull)
 	}
-	a.mailWG.Add(1)
-	go a.runMailJob(context.WithoutCancel(ctx), op, fn)
-	return nil
-}
 
-// runMailJob executes one asynchronous mail job and releases its slots. A panic
-// in the composer, the mailer or the hook is contained and reported instead of
-// crashing the process.
-func (a *Service) runMailJob(ctx context.Context, op string, fn func(ctx context.Context) error) {
-	defer a.mailWG.Done()
-	if a.mailPending != nil {
-		defer func() { <-a.mailPending }()
-	}
-	if a.mailSlots != nil {
-		a.mailSlots <- struct{}{}
-		defer func() { <-a.mailSlots }()
-	}
-	timeout := a.cfg.AsyncMailTimeout
-	if timeout <= 0 {
-		timeout = DefaultAsyncMailTimeout
-	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	defer func() {
-		if r := recover(); r != nil {
-			a.reportMailError(ctx, op, fmt.Errorf("panic: %v", r))
-		}
-	}()
-	if err := fn(ctx); err != nil {
-		a.reportMailError(ctx, op, err)
-	}
+	return nil
 }
 
 // reportMailError hands err to Config.MailErrorHook, containing a panic in the
@@ -90,16 +58,5 @@ func (a *Service) reportMailError(ctx context.Context, op string, err error) {
 // ctx is done, whichever comes first. Call it during graceful shutdown when
 // Config.AsyncMail is on; it returns nil immediately otherwise.
 func (a *Service) WaitMail(ctx context.Context) error {
-	done := make(chan struct{})
-	var once sync.Once
-	go func() {
-		a.mailWG.Wait()
-		once.Do(func() { close(done) })
-	}()
-	select {
-	case <-done:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err() //nolint:wrapcheck // the caller's own cancellation
-	}
+	return a.mail.wait(ctx)
 }

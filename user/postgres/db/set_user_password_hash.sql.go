@@ -13,8 +13,9 @@ import (
 
 const setUserPasswordHash = `-- name: SetUserPasswordHash :execrows
 UPDATE users
-   SET password_hash = $1,
-       updated_at    = $2
+   SET password_hash        = $1,
+       must_change_password = false,
+       updated_at           = $2
  WHERE id         = $3
    AND deleted_at IS NULL
 `

@@ -58,6 +58,7 @@ func (a *Service) login(
 		return auth.Result{}, fmt.Errorf("app: login: %w", err)
 	}
 	a.rehashPassword(ctx, emailAddr, password)
+	a.schedulePasswordRecheck(ctx, emailAddr, password)
 	if !result.NeedsTwoFA {
 		a.fireAfterLogin(ctx, result, emailAddr, device, false)
 	}

@@ -129,8 +129,11 @@ type UserIdentity struct {
 	PasswordHash string
 	TOTPSecret   string
 	TOTPEnabled  bool
-	Verified     bool
-	Disabled     bool
+	// MustChangePassword is set when the breach re-check of the stored password
+	// found it in the corpus; the sign-in succeeds and carries the flag.
+	MustChangePassword bool
+	Verified           bool
+	Disabled           bool
 }
 
 // UserInfo is the client-safe projection of a user returned alongside a
@@ -140,6 +143,9 @@ type UserInfo struct {
 	ID    string
 	Email string
 	Name  string
+	// MustChangePassword asks the client to change the password before doing
+	// anything else. It is set by the background breach re-check.
+	MustChangePassword bool
 }
 
 // Claims carries verified assertions extracted from a valid access token.

@@ -7,6 +7,8 @@ UPDATE users
        totp_enabled  = sqlc.arg(totp_enabled),
        status        = sqlc.arg(status),
        pending_email = sqlc.arg(pending_email),
+       must_change_password  = sqlc.arg(must_change_password),
+       password_rechecked_at = sqlc.arg(password_rechecked_at),
        updated_at    = sqlc.arg(updated_at),
        deleted_at    = sqlc.arg(deleted_at),
        suspended_at     = sqlc.arg(suspended_at),

@@ -253,22 +253,24 @@ type TrustedDevice struct {
 }
 
 type User struct {
-	ID              string
-	Email           string
-	Name            string
-	PasswordHash    string
-	TotpSecret      string
-	TotpEnabled     bool
-	Status          UserStatus
-	PendingEmail    pgtype.Text
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
-	DeletedAt       pgtype.Timestamptz
-	PoolID          string
-	SuspendedAt     pgtype.Timestamptz
-	SuspendedUntil  pgtype.Timestamptz
-	SuspendedReason pgtype.Text
-	SuspendedBy     pgtype.Text
+	ID                  string
+	Email               string
+	Name                string
+	PasswordHash        string
+	TotpSecret          string
+	TotpEnabled         bool
+	Status              UserStatus
+	PendingEmail        pgtype.Text
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	DeletedAt           pgtype.Timestamptz
+	PoolID              string
+	SuspendedAt         pgtype.Timestamptz
+	SuspendedUntil      pgtype.Timestamptz
+	SuspendedReason     pgtype.Text
+	SuspendedBy         pgtype.Text
+	MustChangePassword  bool
+	PasswordRecheckedAt pgtype.Timestamptz
 }
 
 type UserPool struct {

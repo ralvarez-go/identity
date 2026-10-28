@@ -43,10 +43,13 @@ type capabilities interface {
 }
 
 // fieldUpdaters are the targeted writes a store implements besides the basics.
+//
+//nolint:interfacebloat // an aggregate of the optional capabilities, not a port
 type fieldUpdaters interface {
 	user.FieldUpdater
 	user.DeleteFieldUpdater
 	user.SuspensionFieldUpdater
+	user.PasswordRecheckStore
 }
 
 // Harness is one isolated store for one test. A write that violates a
@@ -78,6 +81,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{listUsersPages, "ListUsersPages"},
 		{searchByEmail, "SearchByEmail"},
 		{passwordSwap, "PasswordSwap"},
+		{passwordRecheck, "PasswordRecheck"},
 		{statusGuard, "StatusGuard"},
 		{pendingEmail, "PendingEmail"},
 		{totpFlow, "TOTPFlow"},
@@ -328,6 +332,43 @@ func passwordSwap(t *testing.T, h Harness) {
 		h.Store.SetPasswordHash(ctx, uuid.New().String(), "x", now()), user.ErrNotFound)
 }
 
+func passwordRecheck(t *testing.T, h Harness) {
+	t.Helper()
+	u := newUser(t, uuid.New().String()+"@example.com", now())
+	mustSave(t, h, ctx, u)
+
+	checkedAt := now()
+	if err := h.Store.SetPasswordRecheck(ctx, u.ID, checkedAt, true); err != nil {
+		t.Fatalf("SetPasswordRecheck: %v", err)
+	}
+	got, err := h.Store.FindByID(ctx, u.ID)
+	if err != nil {
+		t.Fatalf("FindByID: %v", err)
+	}
+	if !got.MustChangePassword || got.PasswordRecheckedAt == nil ||
+		!got.PasswordRecheckedAt.Equal(checkedAt) {
+		t.Fatalf("after the check: must_change=%v at=%v", got.MustChangePassword, got.PasswordRecheckedAt)
+	}
+
+	// A rehash of the same password keeps the flag: it is still the flagged one.
+	if err = h.Store.SwapPasswordHash(ctx, u.ID, u.PasswordHash, "rehash", now()); err != nil {
+		t.Fatalf("SwapPasswordHash: %v", err)
+	}
+	if got, _ = h.Store.FindByID(ctx, u.ID); !got.MustChangePassword {
+		t.Error("a rehash cleared the flag")
+	}
+
+	// A new password clears it.
+	if err = h.Store.SetPasswordHash(ctx, u.ID, "new", now()); err != nil {
+		t.Fatalf("SetPasswordHash: %v", err)
+	}
+	if got, _ = h.Store.FindByID(ctx, u.ID); got.MustChangePassword {
+		t.Error("SetPasswordHash did not clear the flag")
+	}
+	wantErr(t, "SetPasswordRecheck unknown",
+		h.Store.SetPasswordRecheck(ctx, uuid.New().String(), now(), true), user.ErrNotFound)
+}
+
 func statusGuard(t *testing.T, h Harness) {
 	t.Helper()
 	u := newUser(t, uuid.New().String()+"@example.com", now())
@@ -399,6 +440,9 @@ func setDeletedScrubs(t *testing.T, h Harness) {
 	u := newUser(t, uuid.New().String()+"@example.com", now())
 	mustSave(t, h, ctx, u)
 
+	if err := h.Store.SetPasswordRecheck(ctx, u.ID, now(), true); err != nil {
+		t.Fatalf("SetPasswordRecheck: %v", err)
+	}
 	if err := h.Store.SetDeleted(ctx, u.ID, now()); err != nil {
 		t.Fatalf("SetDeleted: %v", err)
 	}

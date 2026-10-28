@@ -20,7 +20,7 @@ can adopt and what it must change when it moves.
 |---|---|
 | `identity.New` takes `Deps` and options | replace the positional constructor; `NewFromDeps` is **removed** |
 | `migrate.Status` returns segments; `Up` takes slices | read `[]migrate.SegmentStatus`; pass optional slices to `Up` |
-| Migrations **028** (`suspended_*`) and **029** (`trusted_devices`) | run `migrate up` (or `cmd/identity migrate up`) |
+| Migrations **028** (`suspended_*`), **029** (`trusted_devices`) and **030** (`must_change_password`, `password_rechecked_at`) | run `migrate up` (or `cmd/identity migrate up`) |
 | Login lockout is keyed by address **and IP** | `CheckAttempts`/`RecordFailure`/`ResetAttempts` take the IP; `DeviceInfo.IP` must come from a trusted source |
 | Email change requires a fresh session and mails twice | call `RequestEmailChangeFresh`; the old address gets the first notice |
 | Password-taking `DeleteAccount` and `DisableTOTP` are **removed** | use `DeleteAccountFresh`/`DisableTOTPFresh` with the validated claims; map `auth.ErrStaleSession` |
@@ -48,7 +48,11 @@ can adopt and what it must change when it moves.
   `WithImpersonationPolicy`, `identitygin.RejectImpersonation`.
 - **Password policy**: `WithPasswordPolicy` with `hibp` and `denylist`; the new
   identity check; Argon2id as the recommended hasher (`argon2id.New`), with
-  bcrypt still verifying and rehashing.
+  bcrypt still verifying and rehashing. `WithPasswordRecheck` (needs a policy,
+  migration 030) re-checks a stored password in the background and marks it:
+  the sign-in response's `user.must_change_password` (in the `identitygin` body)
+  or `auth.UserInfo.MustChangePassword` is the signal to send the user through
+  the password change; call `WaitPasswordRechecks` at shutdown.
 - **Settings**: `BackupCodeCount`, `MaxUserPageSize`, `MaxUserSearchResults`,
   `authvalkey.NewPermCacheWithVersionTTL`.
 - **Key rotation**: `BackupCodePeppers`/`BackupCodePepperVersion`.
@@ -77,8 +81,8 @@ can adopt and what it must change when it moves.
 
 ## Order
 
-1. Migrate the module path (script from outside the repo) and run migrations 028
-   and 029.
+1. Migrate the module path (script from outside the repo) and run migrations 028,
+   029 and 030.
 2. Apply the required changes per repo, starting with `New` and the `…Fresh`
    methods; compile with `GOWORK=off`.
 3. Add `TrustProxies`/`CheckTrustedProxies` and a trustworthy `DeviceInfo.IP`

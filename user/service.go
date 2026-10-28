@@ -143,6 +143,8 @@ type Service struct {
 	counter PasswordHashCounter
 	// roleMembers is non-nil when the store implements RoleMemberCounter.
 	roleMembers RoleMemberCounter
+	// rechecker is non-nil when the store implements PasswordRecheckStore.
+	rechecker PasswordRecheckStore
 }
 
 // NewService constructs a Service backed by the given UserStore. When the store
@@ -170,6 +172,9 @@ func NewService(store Store) *Service {
 	}
 	if rm, ok := store.(RoleMemberCounter); ok {
 		s.roleMembers = rm
+	}
+	if pr, ok := store.(PasswordRecheckStore); ok {
+		s.rechecker = pr
 	}
 	return s
 }
@@ -325,9 +330,40 @@ func (s *Service) SetPasswordHash(ctx context.Context, id, hash string) error {
 		return fmt.Errorf("user: set password hash: find user: %w", err)
 	}
 	u.PasswordHash = hash
+	// A new password is no longer the one the breach check flagged.
+	u.MustChangePassword = false
 	u.UpdatedAt = time.Now()
 	if err := s.store.Update(ctx, u); err != nil {
 		return fmt.Errorf("user: set password hash: update: %w", err)
+	}
+	return nil
+}
+
+// SetPasswordRecheck records the outcome of one background breach check of the
+// stored password. It implements PasswordRecheckRecorder: with a store that
+// offers PasswordRecheckStore it is one targeted write, otherwise it is a
+// read-modify-write of the row.
+func (s *Service) SetPasswordRecheck(
+	ctx context.Context,
+	id string,
+	recheckedAt time.Time,
+	compromised bool,
+) error {
+	if s.rechecker != nil {
+		if err := s.rechecker.SetPasswordRecheck(ctx, id, recheckedAt, compromised); err != nil {
+			return fmt.Errorf("user: set password recheck: %w", err)
+		}
+		return nil
+	}
+	u, err := s.store.FindByID(ctx, id)
+	if err != nil {
+		return fmt.Errorf("user: set password recheck: find user: %w", err)
+	}
+	u.PasswordRecheckedAt = &recheckedAt
+	u.MustChangePassword = compromised
+	u.UpdatedAt = recheckedAt
+	if err := s.store.Update(ctx, u); err != nil {
+		return fmt.Errorf("user: set password recheck: update: %w", err)
 	}
 	return nil
 }
