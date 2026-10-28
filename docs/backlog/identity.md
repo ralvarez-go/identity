@@ -72,6 +72,13 @@ Phase C follow-ups (from the 2026-10-27 batch).
 - [ ] Move the repos other than `identity` and `identitygin` (`ginkit`, `mcpkit`, ...) to Go 1.27.3 and betteralign 0.15.4 in their `mise.toml`, together: betteralign 0.15.1 cannot read Go 1.27.3 export data. Reinstall the other `go:` tools if they fail the same way. When running tools by hand in a shell that exports `GOROOT` for an older Go, override it (a mismatch shows as "go1.27.1 does not match go tool version go1.27.3"). The only remaining advisory, GO-2026-5932 (`x/crypto/openpgp` is unmaintained), has no fix and is not imported. `identityclient` is excluded until the owner's own implementation lands (2026-10-28)  #identity  P2
   change: [vulnerability scan and leak check](../changes/2026-10-27-vuln-and-leak-gate.md)
 
+v3 structural consolidations (evaluated on 2026-10-28; the cheap ones are done).
+
+- [ ] Move the role-member count from `auth/postgres` to `user/postgres` (`user.RoleMemberCounter`, read by `rbac.go` from `a.users`): today the SQL joins `users` from the auth slice, which is where the hardcoded `'active'` came from. The in-memory user store cannot count roles, so `ProtectLastAdmin` keeps the scan fallback there; breaking for custom stores  #identity  P2
+- [ ] Restrict each `sqlc.yaml` config to its slice's tables. Evaluated on 2026-10-28: several queries join another slice's tables (`auth` counting users, `pat` resolving users), so a schema subset needs splitting the shared tables first; the `ott_kind` override cleanup removed the only cross-slice generated import  #identity  P3
+- [ ] Remove `identitygin`'s string context keys (`ContextClaimsKey`, `ContextMethodKey`) and the `Claims` fallback; only its own tests seed them, and the typed keys are the real API  #identitygin  P3
+- [ ] Decide the retirement of the legacy data readers: unversioned TOTP secrets, `h2:`/bare SHA-256 backup codes, unversioned ceremony signatures and bcrypt hashes. Readers stay until the data is migrated; only the writers are already clean  #identity  P3
+
 Phase D, developer experience and structure.
 
 - [ ] `cmd/identity` CLI on `termkit`: `migrate`, `ensure-admin`, `keys generate`, configuration check via `Service.Validate`  #identity  P3

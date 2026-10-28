@@ -159,19 +159,16 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 		tb.Fatalf("identitytest: build webauthn: %v", err)
 	}
 
-	var accountStore auth.AccountStore = authStore
-	if o.noAccounts {
-		accountStore = nil
-	}
 	cfg := *o.cfg
 	cfg.PATs = patStore
+	cfg.DisableAccounts = o.noAccounts
 	if cfg.AuthExtensions.CeremonyStore == nil {
 		cfg.AuthExtensions.CeremonyStore = authmemory.NewCeremonies()
 	}
 	app, err := identity.New(identity.Deps{
 		Users:     userService,
 		Store:     authStore,
-		Accounts:  accountStore,
+		Accounts:  nil,
 		PermCache: authmemory.NewPermCache(),
 		PreAuth:   authmemory.NewPreAuth(),
 		Issuer:    issuer,

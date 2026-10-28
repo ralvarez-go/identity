@@ -36,6 +36,15 @@ type Config struct {
 	// Logger receives best-effort diagnostics (for example a failed revoke of
 	// stale one-time tokens). Defaults to slog.Default().
 	Logger *slog.Logger
+	// impersonationPolicy is the target policy WithImpersonationPolicy
+	// registered; nil when no policy was set.
+	impersonationPolicy ImpersonationPolicy
+	// oauth is the sign-in through external providers WithOAuth enabled.
+	oauth *OAuthConfig
+	// emailSignIn is what WithEmailSignIn enabled.
+	emailSignIn *EmailSignInConfig
+	// flowLimits are the per-flow limiters WithFlowLimit registered.
+	flowLimits map[Flow]ratelimit.Limiter
 	// PATPrefix is prepended to newly issued PATs so they are recognizable as
 	// this app's (e.g. "fpat_"). Defaults to pat.DefaultTokenPrefix. It only
 	// affects new tokens: verification hashes the whole raw string, so tokens
@@ -44,17 +53,8 @@ type Config struct {
 	AdminRole auth.RoleCode
 	// hooks are the before/after hooks the With... options registered.
 	hooks hooks
-	// impersonationPolicy is the target policy WithImpersonationPolicy
-	// registered; nil when no policy was set.
-	impersonationPolicy ImpersonationPolicy
-	// oauth is the sign-in through external providers WithOAuth enabled.
-	oauth *OAuthConfig
-	// emailSignIn is what WithEmailSignIn enabled.
-	emailSignIn *EmailSignInConfig
 	// passwordPolicy are the extra checks WithPasswordPolicy registered.
-	passwordPolicy auth.PasswordPolicies
-	// flowLimits are the per-flow limiters WithFlowLimit registered.
-	flowLimits       map[Flow]ratelimit.Limiter
+	passwordPolicy   auth.PasswordPolicies
 	Auth             auth.Config
 	EmailVerifyTTL   time.Duration
 	PasswordResetTTL time.Duration
@@ -91,6 +91,10 @@ type Config struct {
 	// saturated queue never makes known and unknown addresses behave
 	// differently. Defaults to DefaultAsyncMailQueue.
 	AsyncMailQueue int
+	// DisableAccounts leaves the linked-account store out even when Deps.Store
+	// implements auth.AccountStore. Only for a deployment that never enables
+	// federated sign-in (and for the test that exercises that wiring).
+	DisableAccounts bool
 	// AsyncMail sends password-reset and resend-verification mail (token
 	// issue included) from a background goroutine, so the request's latency no
 	// longer reveals whether the address has an account. Delivery failures go

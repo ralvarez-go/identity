@@ -33,9 +33,9 @@ type AuthStore interface {
 type Deps struct {
 	Users user.Accounts
 	Store AuthStore
-	// Accounts is the optional linked-account store. Leave it nil until a
-	// consumer enables federated sign-in; the same *auth/postgres.Store that
-	// fills Store also implements it.
+	// Accounts is the optional linked-account store. Leave it nil to use the
+	// same Store when it implements auth.AccountStore (the Postgres one does);
+	// set Config.DisableAccounts to leave federated sign-in out even then.
 	Accounts  auth.AccountStore
 	PermCache auth.PermCachePort
 	PreAuth   auth.PreAuthStore
@@ -79,6 +79,11 @@ func New(d Deps, opts ...Option) (*Service, error) {
 	}
 	if err := d.validate(); err != nil {
 		return nil, err
+	}
+	if d.Accounts == nil && !d.Config.DisableAccounts {
+		if accounts, ok := d.Store.(auth.AccountStore); ok {
+			d.Accounts = accounts
+		}
 	}
 	if v, ok := d.Config.EmailComposer.(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
