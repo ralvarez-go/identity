@@ -26,9 +26,11 @@ one database role. Tables reach a pool in three ways:
 | Through `user_id` → `users.pool_id` | `access_tokens`, `refresh_tokens`, `one_time_tokens`, `backup_codes`, `webauthn_credentials`, `personal_access_tokens`, `trusted_devices`, `user_roles` |
 | **No link to a pool** | `auth_attempts`, `audit_events` |
 
-Of the 114 sqlc queries, 23 name `pool_id`. The user store filters reads by pool (`find_user_by_email`, `list_users`,
-`count_users`…), but its writes by id (`set_user_status`, `update_user`, `set_user_password_hash` and ten more) do
-not: they trust that the caller reached the id through a pool-scoped read. `auth.userLookup.FindByID` already
+Of the 114 sqlc queries, 23 mention `pool_id`, some only as a selected column. The user store filters the email and
+list reads by pool (`find_user_by_email`, `list_users`, `count_users`…), but **every read and write by id does not**:
+`find_user_by_id` and `find_users_by_ids` select the column without filtering on it, and the thirteen writes
+(`set_user_status`, `update_user`, `set_user_password_hash` and ten more) trust that the caller reached the id through
+a pool-scoped read. `user.RecordReader.FindByID` is documented as "by primary key", so this is the contract, not a slip. `auth.userLookup.FindByID` already
 re-checks the pool after a by-id read, which shows the hazard is known and handled by hand, one call site at a time.
 
 ## Assets and attackers
@@ -52,9 +54,9 @@ Out of scope: a compromised host, a malicious operator with `superuser`, side ch
 `scope.WithPool` does not error; it silently acts in the default pool. For a multi-pool deployment that is a wrong-tenant
 read or write instead of a refusal. *Severity: high for multi-pool, none for single-pool.*
 
-**F2. By-id writes are not pool-scoped.** Thirteen user-slice statements `UPDATE users … WHERE id = $1`. Ids are
+**F2. Reads and writes by id are not pool-scoped.** `FindUserByID`, `FindUsersByIDs` and thirteen `UPDATE users … WHERE id = $1`. Ids are
 UUIDv7 (not guessable), but they appear in audit rows, logs and API responses, so "an id from another pool" is a
-realistic input. Reads are filtered; writes rely on the caller. *Severity: medium.*
+realistic input. Every `user.Service` method (`GetByID`, `Suspend`, `SetPasswordHash`…) starts with `FindByID`, so a call scoped to pool A can read and change a user of pool B. Confirmed by the new `OtherPoolIsolation` case, which fails on both adapters. *Severity: high for multi-pool.*
 
 **F3. `audit_events` has no pool.** One table, no tenant column, and `ListAuditEvents` filters only by actor, action
 and time. A pool admin who is allowed to read audit sees every pool's events, including failed-login emails in
