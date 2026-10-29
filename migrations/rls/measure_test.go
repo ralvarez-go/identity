@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,6 +25,10 @@ const (
 	measureUsers = 40000
 	measureCalls = 3000
 	measureWarm  = 300
+	// measureWorkers and measureWorkerCalls size the concurrency pass: the calls
+	// each worker makes, against as many connections as the pool opens.
+	measureWorkers     = 16
+	measureWorkerCalls = 250
 )
 
 type probe struct {
@@ -155,17 +160,8 @@ func TestMeasure(t *testing.T) {
 				if _, err := db.Exec(ctx, p.sql, args...); err != nil {
 					t.Fatalf("%s: %v", p.name, err)
 				}
-			} else {
-				rs, err := db.Query(ctx, p.sql, args...)
-				if err != nil {
-					t.Fatalf("%s: %v", p.name, err)
-				}
-				for rs.Next() {
-				}
-				rs.Close()
-				if err := rs.Err(); err != nil {
-					t.Fatalf("%s: %v", p.name, err)
-				}
+			} else if err := drainRows(ctx, db, p, args); err != nil {
+				t.Fatalf("%s: %v", p.name, err)
 			}
 			if i >= measureWarm {
 				ds = append(ds, time.Since(start))
@@ -178,6 +174,34 @@ func TestMeasure(t *testing.T) {
 		}
 
 		return ds[len(ds)/2], ds[len(ds)*95/100], ds[len(ds)*99/100], sum / time.Duration(len(ds))
+	}
+
+	// Concurrency: the same statements from several connections at once, before
+	// and after the policies. A policy adds a session parameter read and, on a
+	// child table, a parent probe per row; neither takes a lock, so the question
+	// is whether the extra work serializes on the pool or the CPU.
+	var conc strings.Builder
+	fmt.Fprintf(
+		&conc,
+		"\n%d workers x %d calls each, %d connections in the pool\n\n",
+		measureWorkers,
+		measureWorkerCalls,
+		pool.Config().MaxConns,
+	)
+	fmt.Fprintf(&conc, "%-26s %-26s %9s %9s %11s\n", "statement", "condition", "p50", "p95", "calls/s")
+	concurrent := func(db pgkit.DBTX, cond string) {
+		for _, p := range probes {
+			a, b, per := measureConcurrent(ctx, t, db, p)
+			fmt.Fprintf(
+				&conc,
+				"%-26s %-26s %9s %9s %11.0f\n",
+				p.name,
+				cond,
+				a.Round(time.Microsecond),
+				b.Round(time.Microsecond),
+				per,
+			)
+		}
 	}
 
 	var out strings.Builder
@@ -200,6 +224,7 @@ func TestMeasure(t *testing.T) {
 		a, b, c, d = run(withSetting, p)
 		report(p, "no policies, set_config", a, b, c, d)
 	}
+	concurrent(plain, "no policies, no setting")
 	if _, err := admin.Exec(ctx, rls.Enable()); err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +235,9 @@ func TestMeasure(t *testing.T) {
 		a, b, c, d := run(withSetting, p)
 		report(p, "policies on, set_config", a, b, c, d)
 	}
+	concurrent(withSetting, "policies on, set_config")
 	t.Log(out.String())
+	t.Log(conc.String())
 
 	// The plan of the costliest-looking lookup with the policies on.
 	tx, err := pool.Begin(ctx)
@@ -240,4 +267,76 @@ func TestMeasure(t *testing.T) {
 		_, stmt, _ := strings.Cut(q, "SUMMARY OFF) ")
 		t.Logf("%s%s", stmt, plan.String())
 	}
+}
+
+// measureConcurrent runs p from measureWorkers goroutines at once and returns the
+// p50 and p95 over every call and the wall-clock calls per second. Each worker
+// keeps its own random source, so the calls do not all hit the same row.
+func measureConcurrent(
+	ctx context.Context,
+	t *testing.T,
+	db pgkit.DBTX,
+	p probe,
+) (p50, p95 time.Duration, perSecond float64) {
+	t.Helper()
+	ds := make([]time.Duration, 0, measureWorkers*measureWorkerCalls)
+	var (
+		mu      sync.Mutex
+		wg      sync.WaitGroup
+		callErr error
+	)
+	start := time.Now()
+	for w := range measureWorkers {
+		wg.Add(1)
+		go func(w int) {
+			defer wg.Done()
+			r := rand.New(rand.NewPCG(uint64(w), 11))
+			local := make([]time.Duration, 0, measureWorkerCalls)
+			for range measureWorkerCalls {
+				args := p.arg(r)
+				at := time.Now()
+				var err error
+				if p.write {
+					_, err = db.Exec(ctx, p.sql, args...)
+				} else {
+					err = drainRows(ctx, db, p, args)
+				}
+				if err != nil {
+					mu.Lock()
+					callErr = err
+					mu.Unlock()
+
+					return
+				}
+				local = append(local, time.Since(at))
+			}
+			mu.Lock()
+			ds = append(ds, local...)
+			mu.Unlock()
+		}(w)
+	}
+	wg.Wait()
+	elapsed := time.Since(start)
+	if callErr != nil {
+		t.Fatalf("%s: %v", p.name, callErr)
+	}
+	slices.Sort(ds)
+
+	return ds[len(ds)/2], ds[len(ds)*95/100], float64(len(ds)) / elapsed.Seconds()
+}
+
+// drainRows runs a read probe and discards its rows.
+func drainRows(ctx context.Context, db pgkit.DBTX, p probe, args []any) error {
+	rs, err := db.Query(ctx, p.sql, args...)
+	if err != nil {
+		return fmt.Errorf("query %s: %w", p.name, err)
+	}
+	for rs.Next() {
+	}
+	rs.Close()
+	if err = rs.Err(); err != nil {
+		return fmt.Errorf("drain %s: %w", p.name, err)
+	}
+
+	return nil
 }
