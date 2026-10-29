@@ -212,3 +212,16 @@ func TestDisable_restoresVisibility(t *testing.T) {
 		t.Errorf("policies after Disable = %d (%v), want 0", policies, err)
 	}
 }
+
+func TestCitextLeakproof_marksTheEqualityFunction(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	tx := testhelper.BeginTx(t, testPool)
+	mustExec(ctx, t, tx, rls.CitextLeakproof())
+	var leakproof bool
+	if err := tx.QueryRow(ctx, `SELECT proleakproof FROM pg_proc WHERE proname = 'citext_eq'`).
+		Scan(&leakproof); err != nil ||
+		!leakproof {
+		t.Errorf("citext_eq leakproof = %v (%v), want true", leakproof, err)
+	}
+}
