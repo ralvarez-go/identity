@@ -126,7 +126,8 @@ and the consumers.
 - **Tenant resolution**: `identitygin.Tenant`/`Tenants`/`Middleware`
   ([design](2026-10-29-tenant-resolution.md)).
 - **Not yet**: the audience check per request (`ValidateAccessTokenFor`) and `azp` (v3); a `self` endpoint for a
-  client to read its own application; a `TenantSource` for a boot-time read of the application row.
+  client to read its own application; a `TenantSource` for a boot-time read of the application row; and the C2
+  authentication flow itself (a service token for a service account, plus the pool bootstrap above).
 
 ## What a C2 service must guarantee (checklist)
 
@@ -137,6 +138,24 @@ and the consumers.
 3. Platform operations (pools, cross-pool reports, pruning, migrations) use a credential a client never holds.
 4. Every resource server verifies the token's audience against the application it serves.
 5. A client cannot enumerate applications or pools.
+
+## The service-account bootstrap (C2)
+
+A client of a central service proves itself with its service account (client id and secret). Today:
+
+- `serviceaccount.Service.Authenticate` validates the pair (constant-time digest, a comparison burned for an
+  unknown id), but **nothing in `identity` exposes it**: no request validates a service account, and no token is
+  issued for one. It is a slice with a store and a use case, not a wired flow.
+- The store's `GetByClientID` filters by the pool on the context (migration 036), so `Authenticate` only works in
+  the default pool. In a multi-pool instance the pool is exactly what the client does not carry, so the lookup is a
+  **bootstrap**, of the same kind as the tenant map: `client id → (app, pool)` through the platform role or a
+  narrow `SECURITY DEFINER` (`client_app(client_id) → (app_id, pool_id)`), and only then `Authenticate` inside that
+  pool.
+
+The end state: the client presents id and secret **once**, receives a short-lived service token (the account id as
+its subject, the application id in `azp`, the service as `aud`), and every request validates that token like any
+other bearer — signature, active row, audience — not the raw secret. Revocation is the account's row; last use is
+recorded best-effort.
 
 ## Open questions
 
