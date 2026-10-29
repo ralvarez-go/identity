@@ -17,10 +17,14 @@ On 2026-10-29 the [multi-pool hardening design](../designs/2026-10-29-multi-pool
   design: [multi-pool hardening](../designs/2026-10-29-multi-pool-hardening.md)
   adr: [ADR 0007](../adr/0007-resolve-the-tenant-at-the-edge.md)
   change: [phase 0](../changes/2026-10-29-multi-pool-phase-0.md), [guide](../guides/multi-pool-operations.md)
-- [ ] Multi-pool hardening, **phase 1, one migration** (core done 2026-10-29; remaining: the concrete `CredentialRevoker` wiring and the end-to-end ceremony rows): `app_id` and `shared` on the five credential tables with composite foreign keys, the pool settings (`session_scope`, `pat_scope_max`, the platform ceiling `allow_shared`) and `applications.isolated`, ceremonies bound to `(pool, app)`, the backfill and the accepted forced sign-in, `tenancy.UpdatePoolSettings` with the delegated-administration guardrails (the library-owned `pool_setting_approvals`/`pool_setting_approval_votes` tables and `WithRequiredApprovals(n)`, 1 by default, 2 for two-person), revoke on membership or scope change, with ADR 0008 accepted on 2026-10-29  #identity  P1
+- [x] Multi-pool hardening, **phase 1, one migration**: `app_id` and `shared` on the five credential tables with composite foreign keys, the pool settings (`session_scope`, `pat_scope_max`, the platform ceiling `allow_shared`) and `applications.isolated`, ceremonies bound to `(pool, app)`, the backfill and the accepted forced sign-in, `tenancy.UpdatePoolSettings` with the delegated-administration guardrails (the library-owned `pool_setting_approvals`/`pool_setting_approval_votes` tables and `WithRequiredApprovals(n)`, 1 by default, 2 for two-person), revoke on membership or scope change, with ADR 0008 accepted on 2026-10-29  #identity  P1 — core done 2026-10-29
   plan: [multi-pool hardening](../plans/2026-10-29-multi-pool-hardening.md)
   design: [multi-pool hardening](../designs/2026-10-29-multi-pool-hardening.md)
   adr: [ADR 0008](../adr/0008-bind-credentials-to-the-application.md)
+  change: [phase 1](../changes/2026-10-29-multi-pool-phase-1.md)
+- [ ] Multi-pool hardening, **phase 1 residuals**, the pieces the core left open before phase 2: the concrete `CredentialRevoker` over the auth/PAT stores (bulk revoke by pool and by user+application, memory and Postgres, wired through `tenancy.WithCredentialRevoker`), the end-to-end matrix rows that move an OTT, a trusted device, a pending 2FA and an OAuth/WebAuthn ceremony between applications, and the one-transaction apply of an approval (today the vote and the apply are sequential)  #identity  P1
+  plan: [multi-pool hardening](../plans/2026-10-29-multi-pool-hardening.md)
+  design: [multi-pool hardening](../designs/2026-10-29-multi-pool-hardening.md)
   change: [phase 1](../changes/2026-10-29-multi-pool-phase-1.md)
 
 ## Next
