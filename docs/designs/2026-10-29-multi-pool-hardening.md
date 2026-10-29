@@ -123,8 +123,14 @@ Implementation re-checked the claims this document relies on and changed three d
 - `auth.ErrSharedScopeDenied` is defined in phase 0 so `Classify` is complete, and is used only by phase 1.
 - **Phase 1 is implemented as ADR 0008:** migration 040, the five credential bindings, the pool settings,
   the two approval tables and `WithRequiredApprovals(n)`, the PAT scope, the scoped ceremonies, and the
-  `CredentialRevoker` port. The concrete revoker over the auth/PAT stores and the end-to-end ceremony
-  rows of the matrix are the remaining work (see the phase-1 change note).
+  `CredentialRevoker` port. The concrete revoker over the auth/PAT stores, the end-to-end ceremony rows of
+  the matrix and the one-transaction approval apply are the phase-1 residuals, done on 2026-10-29 (see the
+  phase-1 residuals change note).
+- **The Postgres `ott_kind` enum is missing two kinds.** It has `email_verification`, `password_reset` and
+  `email_change` only, while `auth.OTTMagicLink` and `auth.OTTEmailCode` are defined and the memory stores
+  accept them. The magic-link and email-code flows cannot store a token in Postgres until a forward-only
+  migration extends the enum; the matrix proves the OTT binding with the password-reset kind in the
+  meantime. This is a phase-2 blocker, recorded in the residuals note.
 - The design's matrix runs on memory and Postgres through `identitytest.NewMultiPool` and
   `NewMultiPoolPostgres`; the test database does not enable the policies, so "RLS on" in the harness proves the
   Go-side filters with the setting applied, not the database half (phase 2 owns `FORCE` and the role checks).
@@ -429,7 +435,7 @@ version of this document.
 | L0-5 | **Application lifecycle safety**: repoint forbidden in multi-pool, the code tombstoned on delete | `tenancy` | F5, F6 | 0 | extends |
 | L0-6 | **Credential binding**: `app_id` and `shared` on five tables, the stores, the backfill and the forced sign-in; pre-auth, OAuth, WebAuthn and one-time-token ceremonies carry `(pool, app)` | migration, `auth`, `pat` | F1, F9 | 1 | new |
 | L0-7 | **Pool settings and the per-application flag**: `session_scope` and `pat_scope_max` on `user_pools`, `applications.isolated`, `tenancy.UpdatePoolSettings`, the approval flow for widening, audit, revoke on narrowing, `AllowSharedScopes` and the platform ceiling per pool (S10), the PAT scope at creation | migration, `tenancy`, `pat` | F1 | 1 | new |
-| L0-8 | **Revoke on membership or scope change** (needs L0-6) | `auth`, `tenancy` | F2 | 1 | new |
+| L0-8 | **Revoke on membership or scope change** (needs L0-6) | `auth`, `pat`, `tenancy` | F2 | 1 | done |
 | L0-9 | **`auth` store filters in Go**, the memory adapter models pools, an isolation conformance case per store method | `auth/postgres`, `auth/memory`, `auth/storetest` | F7 | 2 | extends |
 | L0-10 | **Service-account lifecycle**: prefixed client ids (generate, `ParseClientID`, the migration), `ServiceToken`, `AuthenticateCaller` and `Caller`, `RevokeAllForApplication`, rotation overlap, rate limits, audit | `serviceaccount`, `identity` | F10 | 3 | new |
 | L0-11 | **WebAuthn `Router`** implementing `ContextWebAuthnPort`, one relying party per application | `auth/webauthn` | F8 | 0 | new |

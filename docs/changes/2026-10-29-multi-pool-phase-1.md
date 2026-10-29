@@ -86,3 +86,12 @@ policy and the approval flow of ADR 0008.
   driver rows are not).
 - The single-use approval apply is sequential, not one database transaction; a failure between the
   vote and the apply reports the error and can be retried.
+
+## Follow-up (2026-10-29)
+
+The three items above are closed in
+[the phase-1 residuals note](2026-10-29-multi-pool-phase-1-residuals.md): the revoker is
+`identity.NewCredentialRevoker` over the auth/PAT stores, the matrix rows run, and
+`ApprovalApplier` applies a vote and its change in one transaction. That note also records
+the one gap this phase left: the Postgres `ott_kind` enum does not include `magic_link` or
+`email_code`, so those two flows need a forward-only migration before phase 2.
