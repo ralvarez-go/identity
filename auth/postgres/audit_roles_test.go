@@ -10,6 +10,8 @@ import (
 	"github.com/ralvarezdev/identity/v2/migrations/roles"
 )
 
+// The roles bypass row-level security: this test is about grants, and the policies
+// may already be on in the shared database by the time it runs.
 func TestAudit_AppendOnlyRoleCannotRewriteHistory(t *testing.T) {
 	t.Parallel()
 	store, tx := newTestStore(t)
@@ -22,7 +24,7 @@ func TestAudit_AppendOnlyRoleCannotRewriteHistory(t *testing.T) {
 		t.Fatalf("AuditAppendOnly: %v", err)
 	}
 	for _, stmt := range []string{
-		`CREATE ROLE "` + app + `" NOLOGIN`, `CREATE ROLE "` + platform + `" NOLOGIN`, sql,
+		`CREATE ROLE "` + app + `" NOLOGIN BYPASSRLS`, `CREATE ROLE "` + platform + `" NOLOGIN BYPASSRLS`, sql,
 	} {
 		if _, err := tx.Exec(ctx, stmt); err != nil {
 			t.Fatalf("setup %.40q: %v", stmt, err)

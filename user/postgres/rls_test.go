@@ -1,66 +1,22 @@
 package postgres
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
-	"uuid"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ralvarezdev/pgkit"
 
-	"github.com/ralvarezdev/identity/v2/migrations/rls"
+	"github.com/ralvarezdev/identity/v2/internal/testhelper"
 	"github.com/ralvarezdev/identity/v2/scope"
 	"github.com/ralvarezdev/identity/v2/user"
 )
 
-// rlsPool enables the policies in the shared test database and returns a pool
-// whose connections run as a role they apply to. Superusers skip row-level
-// security, so the other tests of the package, which run as one, are unaffected.
-func rlsPool(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	ctx := t.Context()
-	for _, stmt := range []string{
-		rls.Enable(),
-		`CREATE ROLE rls_app NOLOGIN`,
-		`GRANT ALL ON ALL TABLES IN SCHEMA public TO rls_app`,
-	} {
-		if _, err := testPool.Exec(ctx, stmt); err != nil {
-			t.Fatalf("%.40q: %v", stmt, err)
-		}
-	}
-	cfg := testPool.Config().Copy()
-	cfg.AfterConnect = func(ctx context.Context, c *pgx.Conn) error {
-		_, err := c.Exec(ctx, `SET ROLE rls_app`)
-
-		return err //nolint:wrapcheck // test setup
-	}
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-
-	return pool
-}
-
 //nolint:paralleltest // it commits the policies to the package's shared database
 func TestRowLevelSecurity_StoreWorksAndTheDatabaseRefusesTheRest(t *testing.T) {
 	ctx := t.Context()
-	pool := rlsPool(t)
-	poolA, poolB := uuid.New().String(), uuid.New().String()
-	for _, p := range []string{poolA, poolB} {
-		if _, err := testPool.Exec(
-			ctx,
-			`INSERT INTO user_pools (id, code, name) VALUES ($1::text::uuid, $1::text, $1::text)`,
-			p,
-		); err != nil {
-			t.Fatalf("seed pool: %v", err)
-		}
-	}
+	pool := testhelper.RestrictedPool(t, testPool)
+	poolA, poolB := testhelper.NewPool(t, testPool), testhelper.NewPool(t, testPool)
 	a, b := scope.WithPool(ctx, poolA), scope.WithPool(ctx, poolB)
 	store := NewStore(pool, WithRowLevelSecurity())
 	u := newUser(t, time.Now().UTC().Truncate(time.Microsecond))
