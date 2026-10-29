@@ -18,6 +18,25 @@ const (
 	// the pool allows sharing and the application is not isolated.
 	ScopePool Scope = "pool"
 
+	// ApprovalSessionScope widens the pool's session scope.
+	ApprovalSessionScope ApprovalOperation = "session_scope"
+	// ApprovalPATScopeMax widens the pool's PAT scope ceiling.
+	ApprovalPATScopeMax ApprovalOperation = "pat_scope_max"
+	// ApprovalApplicationIsolated clears an application's isolated flag.
+	ApprovalApplicationIsolated ApprovalOperation = "application_isolated"
+
+	// DefaultApprovalTTL is how long a pending widening waits for its approvers.
+	DefaultApprovalTTL = 24 * time.Hour
+
+	// ApprovalPending waits for votes.
+	ApprovalPending ApprovalStatus = "pending"
+	// ApprovalApproved reached its required votes and was applied.
+	ApprovalApproved ApprovalStatus = "approved"
+	// ApprovalRejected was rejected by an approver.
+	ApprovalRejected ApprovalStatus = "rejected"
+	// ApprovalExpired passed its expiry without enough votes.
+	ApprovalExpired ApprovalStatus = "expired"
+
 	// MembershipActive lets the member use the application.
 	MembershipActive MembershipStatus = "active"
 	// MembershipSuspended keeps the membership but denies entry.
@@ -40,6 +59,44 @@ type PoolSettings struct {
 // the pool's sharing for itself and never opens it.
 type ApplicationPolicy struct {
 	Isolated bool
+}
+
+// ApprovalOperation is the pool-setting change an approval authorizes.
+type ApprovalOperation string
+
+// ApprovalStatus is the state of a pending approval.
+type ApprovalStatus string
+
+// Approval is one widening request waiting for its approvers.
+type Approval struct {
+	CreatedAt         time.Time
+	ExpiresAt         time.Time
+	DecidedAt         *time.Time
+	ID                string
+	PoolID            string
+	Operation         ApprovalOperation
+	TargetID          string
+	FromValue         string
+	ToValue           string
+	RequestedBy       string
+	Status            ApprovalStatus
+	RequiredApprovals int
+}
+
+// ApprovalVote is one administrator's decision on an approval.
+type ApprovalVote struct {
+	CreatedAt  time.Time
+	ApprovalID string
+	PoolID     string
+	ActorID    string
+	Decision   string
+}
+
+// UpdatePoolSettingsResult reports whether a change was applied or is waiting
+// for approvals (one per widened setting).
+type UpdatePoolSettingsResult struct {
+	Approvals []Approval
+	Applied   bool
 }
 
 // MembershipStatus is the state of an application membership.

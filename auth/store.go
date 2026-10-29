@@ -22,6 +22,14 @@ type AccessTokenChecker interface {
 	IsAccessTokenActive(ctx context.Context, id string) (bool, error)
 }
 
+// AccessTokenSharedFinder is an optional capability of an AccessTokenStore: it
+// reports whether the token was issued with the shared bit, so the service can
+// re-check the pool's policy after the store's own filter. The Postgres store
+// applies the policy in SQL; the memory adapter implements this.
+type AccessTokenSharedFinder interface {
+	IsAccessTokenShared(ctx context.Context, id string) (bool, error)
+}
+
 // AccessTokenStore persists issued access tokens for per-token revocation.
 // The raw JWT is never stored; only its SHA-256 hash is persisted.
 // One active access token corresponds to one active session credential.

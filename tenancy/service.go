@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 	"uuid"
 
 	"github.com/ralvarezdev/identity/v2/scope"
@@ -34,6 +35,11 @@ type Service struct {
 	// pool would carry its audience and the credentials minted for it to
 	// another set of users.
 	multiPool bool
+	// requiredApprovals is the platform's count for widening a pool setting:
+	// 1 applies immediately, 2 is two-person approval.
+	requiredApprovals int
+	// approvalTTL is how long a pending request waits before it expires.
+	approvalTTL time.Duration
 }
 
 // Option configures a Service.
@@ -48,9 +54,31 @@ func WithMultiPool() Option {
 	}
 }
 
+// WithRequiredApprovals sets how many administrators must approve a widening
+// of a pool setting. One (the default) applies it immediately; two is
+// two-person approval. Values below one are treated as one.
+func WithRequiredApprovals(n int) Option {
+	return func(s *Service) {
+		if n < 1 {
+			n = 1
+		}
+		s.requiredApprovals = n
+	}
+}
+
+// WithApprovalTTL overrides how long a pending approval waits (24 hours by
+// default).
+func WithApprovalTTL(ttl time.Duration) Option {
+	return func(s *Service) {
+		if ttl > 0 {
+			s.approvalTTL = ttl
+		}
+	}
+}
+
 // NewService returns a Service over repo.
 func NewService(repo Repository, opts ...Option) *Service {
-	s := &Service{repo: repo}
+	s := &Service{repo: repo, requiredApprovals: 1, approvalTTL: DefaultApprovalTTL}
 	for _, opt := range opts {
 		opt(s)
 	}
@@ -389,5 +417,280 @@ func clamp(limit int) int {
 		return maxPageLimit
 	default:
 		return limit
+	}
+}
+
+// UpdatePoolSettings applies a pool's credential policies. Narrowing is
+// immediate; widening (application -> pool) with more than one required
+// approver becomes a pending request and applies nothing yet. AllowShared is
+// the platform ceiling and is not changed here: it is read from the stored
+// settings and preserved.
+func (s *Service) UpdatePoolSettings(
+	ctx context.Context, poolID, actorID string, settings PoolSettings,
+) (UpdatePoolSettingsResult, error) {
+	store, ok := s.repo.(SettingsStore)
+	if !ok {
+		return UpdatePoolSettingsResult{}, ErrNotSupported
+	}
+	if err := validateScope(settings.SessionScope); err != nil {
+		return UpdatePoolSettingsResult{}, err
+	}
+	if err := validateScope(settings.PATScopeMax); err != nil {
+		return UpdatePoolSettingsResult{}, err
+	}
+	old, err := store.GetPoolSettings(ctx, poolID)
+	if err != nil {
+		return UpdatePoolSettingsResult{}, fmt.Errorf("tenancy: update pool settings: %w", err)
+	}
+	settings.AllowShared = old.AllowShared
+
+	widen := func(from, to Scope) bool { return from != ScopePool && to == ScopePool }
+	var approvals []Approval
+	if s.requiredApprovals > 1 && widen(old.SessionScope, settings.SessionScope) {
+		a, createErr := s.createApproval(ctx, poolID, ApprovalSessionScope, "",
+			string(old.SessionScope), string(settings.SessionScope), actorID)
+		if createErr != nil {
+			return UpdatePoolSettingsResult{}, createErr
+		}
+		approvals = append(approvals, a)
+	}
+	if s.requiredApprovals > 1 && widen(old.PATScopeMax, settings.PATScopeMax) {
+		a, createErr := s.createApproval(ctx, poolID, ApprovalPATScopeMax, "",
+			string(old.PATScopeMax), string(settings.PATScopeMax), actorID)
+		if createErr != nil {
+			return UpdatePoolSettingsResult{}, createErr
+		}
+		approvals = append(approvals, a)
+	}
+	if len(approvals) > 0 {
+		return UpdatePoolSettingsResult{Approvals: approvals}, nil
+	}
+	if err := store.UpdatePoolSettings(ctx, poolID, settings); err != nil {
+		return UpdatePoolSettingsResult{}, fmt.Errorf("tenancy: update pool settings: %w", err)
+	}
+
+	return UpdatePoolSettingsResult{Applied: true}, nil
+}
+
+// SetPoolAllowShared sets the platform ceiling that lets a pool share
+// credentials at all. It is platform work: the library has no platform role to
+// check, so the consumer exposes it only to its platform operators.
+func (s *Service) SetPoolAllowShared(ctx context.Context, poolID string, allow bool) error {
+	store, ok := s.repo.(SettingsStore)
+	if !ok {
+		return ErrNotSupported
+	}
+	settings, err := store.GetPoolSettings(ctx, poolID)
+	if err != nil {
+		return fmt.Errorf("tenancy: set allow shared: %w", err)
+	}
+	settings.AllowShared = allow
+	if err := store.UpdatePoolSettings(ctx, poolID, settings); err != nil {
+		return fmt.Errorf("tenancy: set allow shared: %w", err)
+	}
+
+	return nil
+}
+
+// SetApplicationIsolated sets an application's isolated flag. Setting it
+// closes (immediate); clearing it is a widening and follows the approval rule.
+func (s *Service) SetApplicationIsolated(
+	ctx context.Context, appID, actorID string, isolated bool,
+) (UpdatePoolSettingsResult, error) {
+	store, ok := s.repo.(SettingsStore)
+	if !ok {
+		return UpdatePoolSettingsResult{}, ErrNotSupported
+	}
+	app, err := s.GetApplication(ctx, appID)
+	if err != nil {
+		return UpdatePoolSettingsResult{}, err
+	}
+	policy, err := store.GetApplicationPolicy(ctx, appID, app.PoolID)
+	if err != nil {
+		return UpdatePoolSettingsResult{}, fmt.Errorf("tenancy: set isolated: %w", err)
+	}
+	if policy.Isolated && !isolated && s.requiredApprovals > 1 {
+		a, createErr := s.createApproval(ctx, app.PoolID, ApprovalApplicationIsolated, appID,
+			"true", "false", actorID)
+		if createErr != nil {
+			return UpdatePoolSettingsResult{}, createErr
+		}
+
+		return UpdatePoolSettingsResult{Approvals: []Approval{a}}, nil
+	}
+	if err := store.UpdateApplicationPolicy(ctx, appID, app.PoolID, isolated); err != nil {
+		return UpdatePoolSettingsResult{}, fmt.Errorf("tenancy: set isolated: %w", err)
+	}
+
+	return UpdatePoolSettingsResult{Applied: true}, nil
+}
+
+// ApproveSetting records administrator actorID's approval of a pending request.
+// It applies the change when the votes reach the required count. The requester
+// cannot approve their own request, and an expired request applies nothing.
+func (s *Service) ApproveSetting(
+	ctx context.Context, approvalID, actorID string,
+) (Approval, error) {
+	store, ok := s.repo.(ApprovalStore)
+	if !ok {
+		return Approval{}, ErrNotSupported
+	}
+	a, err := s.approval(ctx, store, approvalID)
+	if err != nil {
+		return Approval{}, err
+	}
+	if a.Status != ApprovalPending || time.Now().After(a.ExpiresAt) {
+		if a.Status == ApprovalPending {
+			_ = store.DecideApproval(ctx, a.ID, a.PoolID, ApprovalExpired, time.Now())
+		}
+
+		return Approval{}, ErrApprovalNotAllowed
+	}
+	if actorID != "" && actorID == a.RequestedBy {
+		return Approval{}, ErrApprovalNotAllowed
+	}
+	n, err := store.AddVote(ctx, ApprovalVote{
+		ApprovalID: a.ID, PoolID: a.PoolID, ActorID: actorID, Decision: "approve",
+	})
+	if err != nil {
+		return Approval{}, fmt.Errorf("tenancy: approve setting: %w", err)
+	}
+	if n < a.RequiredApprovals {
+		return a, nil
+	}
+	if err := s.applyApproval(ctx, a); err != nil {
+		return Approval{}, err
+	}
+	if err := store.DecideApproval(ctx, a.ID, a.PoolID, ApprovalApproved, time.Now()); err != nil {
+		return Approval{}, fmt.Errorf("tenancy: approve setting: %w", err)
+	}
+	a.Status = ApprovalApproved
+
+	return a, nil
+}
+
+// RejectSetting rejects a pending request. One rejection closes it and applies
+// nothing.
+func (s *Service) RejectSetting(ctx context.Context, approvalID, actorID string) (Approval, error) {
+	store, ok := s.repo.(ApprovalStore)
+	if !ok {
+		return Approval{}, ErrNotSupported
+	}
+	a, err := s.approval(ctx, store, approvalID)
+	if err != nil {
+		return Approval{}, err
+	}
+	if a.Status != ApprovalPending {
+		return Approval{}, ErrApprovalNotAllowed
+	}
+	if _, err := store.AddVote(ctx, ApprovalVote{
+		ApprovalID: a.ID, PoolID: a.PoolID, ActorID: actorID, Decision: "reject",
+	}); err != nil {
+		return Approval{}, fmt.Errorf("tenancy: reject setting: %w", err)
+	}
+	if err := store.DecideApproval(ctx, a.ID, a.PoolID, ApprovalRejected, time.Now()); err != nil {
+		return Approval{}, fmt.Errorf("tenancy: reject setting: %w", err)
+	}
+	a.Status = ApprovalRejected
+
+	return a, nil
+}
+
+// ListPendingApprovals returns the pool's pending widening requests.
+func (s *Service) ListPendingApprovals(ctx context.Context, poolID string) ([]Approval, error) {
+	store, ok := s.repo.(ApprovalStore)
+	if !ok {
+		return nil, ErrNotSupported
+	}
+
+	approvals, err := store.ListApprovals(ctx, poolID, ApprovalPending)
+	if err != nil {
+		return nil, fmt.Errorf("tenancy: list approvals: %w", err)
+	}
+
+	return approvals, nil
+}
+
+func (s *Service) approval(
+	ctx context.Context, store ApprovalStore, id string,
+) (Approval, error) {
+	poolID, err := scope.RequirePool(ctx)
+	if err != nil {
+		return Approval{}, err //nolint:wrapcheck // the caller matches scope.ErrNoPool
+	}
+	a, err := store.GetApproval(ctx, id, poolID)
+	if err != nil {
+		return Approval{}, fmt.Errorf("tenancy: get approval: %w", err)
+	}
+	if a.Status == ApprovalPending && time.Now().After(a.ExpiresAt) {
+		_ = store.DecideApproval(ctx, a.ID, a.PoolID, ApprovalExpired, time.Now())
+		a.Status = ApprovalExpired
+	}
+
+	return a, nil
+}
+
+func (s *Service) createApproval(
+	ctx context.Context, poolID string, operation ApprovalOperation, target, from, to, requestedBy string,
+) (Approval, error) {
+	store, ok := s.repo.(ApprovalStore)
+	if !ok {
+		return Approval{}, ErrNotSupported
+	}
+	a, err := store.CreateApproval(ctx, Approval{
+		ID:                uuid.NewV7().String(),
+		PoolID:            poolID,
+		Operation:         operation,
+		TargetID:          target,
+		FromValue:         from,
+		ToValue:           to,
+		RequestedBy:       requestedBy,
+		RequiredApprovals: s.requiredApprovals,
+		Status:            ApprovalPending,
+		ExpiresAt:         time.Now().Add(s.approvalTTL),
+	})
+	if err != nil {
+		return Approval{}, fmt.Errorf("tenancy: create approval: %w", err)
+	}
+
+	return a, nil
+}
+
+func (s *Service) applyApproval(ctx context.Context, a Approval) error {
+	store, ok := s.repo.(SettingsStore)
+	if !ok {
+		return ErrNotSupported
+	}
+	switch a.Operation {
+	case ApprovalSessionScope, ApprovalPATScopeMax:
+		settings, err := store.GetPoolSettings(ctx, a.PoolID)
+		if err != nil {
+			return fmt.Errorf("tenancy: apply approval: %w", err)
+		}
+		if a.Operation == ApprovalSessionScope {
+			settings.SessionScope = Scope(a.ToValue)
+		} else {
+			settings.PATScopeMax = Scope(a.ToValue)
+		}
+		if err := store.UpdatePoolSettings(ctx, a.PoolID, settings); err != nil {
+			return fmt.Errorf("tenancy: apply approval: %w", err)
+		}
+	case ApprovalApplicationIsolated:
+		if err := store.UpdateApplicationPolicy(ctx, a.TargetID, a.PoolID, false); err != nil {
+			return fmt.Errorf("tenancy: apply approval: %w", err)
+		}
+	default:
+		return ErrApprovalNotAllowed
+	}
+
+	return nil
+}
+
+func validateScope(s Scope) error {
+	switch s {
+	case ScopeApplication, ScopePool:
+		return nil
+	default:
+		return ErrInvalidCode
 	}
 }

@@ -28,6 +28,10 @@ func RunAttackMatrix(t *testing.T, mp *MultiPool) {
 	t.Run("membership gates sign-in and refresh", func(t *testing.T) {
 		rowMembershipGate(t, mp)
 	})
+	t.Run("pool session scope shares a session", func(t *testing.T) {
+		rowPoolSessionScope(t, mp)
+	})
+	// This row deletes X, so it runs last.
 	t.Run("repoint is refused and a code is tombstoned", func(t *testing.T) {
 		rowRepointAndCodeReuse(t, mp)
 	})
@@ -155,5 +159,52 @@ func rowRepointAndCodeReuse(t *testing.T, mp *MultiPool) {
 		err, auth.ErrApplicationMismatch,
 	) {
 		t.Errorf("old token at the reused code = %v, want auth.ErrApplicationMismatch", err)
+	}
+}
+
+func rowPoolSessionScope(t *testing.T, mp *MultiPool) {
+	t.Helper()
+
+	ctxP := mp.PoolContext(mp.P)
+	if err := mp.Tenancy.SetPoolAllowShared(ctxP, mp.P.ID, true); err != nil {
+		t.Fatalf("allow sharing in the pool: %v", err)
+	}
+	result, err := mp.Tenancy.UpdatePoolSettings(ctxP, mp.P.ID, testGrantedBy, tenancy.PoolSettings{
+		SessionScope: tenancy.ScopePool, PATScopeMax: tenancy.ScopeApplication,
+	})
+	if err != nil || !result.Applied {
+		t.Fatalf("open the pool session scope = %+v, %v", result, err)
+	}
+	pair := mp.Login(t, mp.X, mp.Alice)
+
+	// The session started at X is accepted at Y, and the new access token is
+	// minted for Y, not for X.
+	atY, err := mp.Driver.Refresh(mp.Context(mp.Y), pair.Refresh)
+	if err != nil {
+		t.Fatalf("refresh at the sibling application: %v", err)
+	}
+	if _, err := mp.Driver.ValidateAccess(mp.Context(mp.Y), atY.Access); err != nil {
+		t.Errorf("validate the rotated token at Y: %v", err)
+	}
+	if _, err := mp.Driver.ValidateAccess(mp.Context(mp.X), atY.Access); !errors.Is(
+		err, auth.ErrApplicationMismatch,
+	) {
+		t.Errorf("the token minted for Y at X = %v, want auth.ErrApplicationMismatch", err)
+	}
+	if _, err := mp.Driver.Refresh(mp.Context(mp.Z), atY.Refresh); !errors.Is(
+		err, auth.ErrTokenInvalid,
+	) {
+		t.Errorf("the same session at another pool = %v, want auth.ErrTokenInvalid", err)
+	}
+
+	// An isolated application closes the sharing for itself, even after the
+	// session was accepted there.
+	if _, err := mp.Tenancy.SetApplicationIsolated(mp.Context(mp.Y), mp.Y.ID, testGrantedBy, true); err != nil {
+		t.Fatalf("isolate Y: %v", err)
+	}
+	if _, err := mp.Driver.Refresh(mp.Context(mp.Y), atY.Refresh); !errors.Is(
+		err, auth.ErrTokenInvalid,
+	) {
+		t.Errorf("refresh at an isolated application = %v, want auth.ErrTokenInvalid", err)
 	}
 }

@@ -37,6 +37,8 @@ type Store struct {
 	members    map[membershipKey]tenancy.Membership
 	memberPool map[membershipKey]string
 	settings   map[string]tenancy.PoolSettings
+	approvals  map[string]tenancy.Approval
+	votes      map[string]map[string]tenancy.ApprovalVote
 	now        func() time.Time
 	mu         sync.Mutex
 	required   bool
@@ -80,6 +82,8 @@ func NewStore(opts ...Option) *Store {
 		members:    map[membershipKey]tenancy.Membership{},
 		memberPool: map[membershipKey]string{},
 		settings:   map[string]tenancy.PoolSettings{},
+		approvals:  map[string]tenancy.Approval{},
+		votes:      map[string]map[string]tenancy.ApprovalVote{},
 		now:        time.Now,
 	}
 	for _, opt := range opts {
@@ -559,6 +563,120 @@ func (s *Store) UpdatePoolSettings(
 		return tenancy.ErrPoolNotFound
 	}
 	s.settings[poolID] = settings
+
+	return nil
+}
+
+// UpdateApplicationPolicy implements tenancy.SettingsStore.
+func (s *Store) UpdateApplicationPolicy(ctx context.Context, appID, poolID string, isolated bool) error {
+	if _, err := s.pool(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	cur, ok := s.apps[appID]
+	if !ok || cur.deleted || cur.app.PoolID != poolID {
+		return tenancy.ErrApplicationNotFound
+	}
+	cur.app.Isolated = isolated
+	s.apps[appID] = cur
+
+	return nil
+}
+
+// CreateApproval implements tenancy.ApprovalStore.
+func (s *Store) CreateApproval(_ context.Context, a tenancy.Approval) (tenancy.Approval, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	a.CreatedAt = s.now()
+	s.approvals[a.ID] = a
+	s.votes[a.ID] = map[string]tenancy.ApprovalVote{}
+
+	return a, nil
+}
+
+// GetApproval implements tenancy.ApprovalStore.
+func (s *Store) GetApproval(ctx context.Context, id, poolID string) (tenancy.Approval, error) {
+	if _, err := s.pool(ctx); err != nil {
+		return tenancy.Approval{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	a, ok := s.approvals[id]
+	if !ok || a.PoolID != poolID {
+		return tenancy.Approval{}, tenancy.ErrApprovalNotFound
+	}
+
+	return a, nil
+}
+
+// ListApprovals implements tenancy.ApprovalStore.
+func (s *Store) ListApprovals(
+	ctx context.Context, poolID string, status tenancy.ApprovalStatus,
+) ([]tenancy.Approval, error) {
+	if _, err := s.pool(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	out := make([]tenancy.Approval, 0, len(s.approvals))
+	for _, a := range s.approvals {
+		if a.PoolID == poolID && a.Status == status {
+			out = append(out, a)
+		}
+	}
+	slices.SortFunc(out, func(a, b tenancy.Approval) int {
+		return cmp.Compare(b.CreatedAt.String()+b.ID, a.CreatedAt.String()+a.ID)
+	})
+
+	return out, nil
+}
+
+// AddVote implements tenancy.ApprovalStore.
+func (s *Store) AddVote(_ context.Context, v tenancy.ApprovalVote) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	a, ok := s.approvals[v.ApprovalID]
+	if !ok || a.PoolID != v.PoolID || a.Status != tenancy.ApprovalPending {
+		return 0, tenancy.ErrApprovalNotFound
+	}
+	if _, voted := s.votes[v.ApprovalID][v.ActorID]; voted {
+		return 0, tenancy.ErrAlreadyVoted
+	}
+	v.CreatedAt = s.now()
+	s.votes[v.ApprovalID][v.ActorID] = v
+	n := 0
+	for _, vote := range s.votes[v.ApprovalID] {
+		if vote.Decision == "approve" {
+			n++
+		}
+	}
+
+	return n, nil
+}
+
+// DecideApproval implements tenancy.ApprovalStore.
+func (s *Store) DecideApproval(
+	ctx context.Context, id, poolID string, status tenancy.ApprovalStatus, at time.Time,
+) error {
+	if _, err := s.pool(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	a, ok := s.approvals[id]
+	if !ok || a.PoolID != poolID {
+		return tenancy.ErrApprovalNotFound
+	}
+	a.Status = status
+	a.DecidedAt = &at
+	s.approvals[id] = a
 
 	return nil
 }

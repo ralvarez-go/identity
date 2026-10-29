@@ -24,6 +24,9 @@ func (s *Service) ValidateAccess(ctx context.Context, raw string) (Claims, error
 	if !active {
 		return Claims{}, ErrTokenRevoked
 	}
+	if err := s.checkSharedAccess(ctx, claims.TokenID); err != nil {
+		return Claims{}, err
+	}
 
 	return claims, nil
 }
@@ -49,6 +52,12 @@ func (s *Service) Refresh(ctx context.Context, rawRefresh string, device DeviceI
 	}
 	if old.RevokedAt != nil {
 		return TokenPair{}, s.revokedRefreshErr(ctx, old)
+	}
+	if old.Shared {
+		accepted, sharedErr := s.shared(ctx)
+		if sharedErr != nil || !accepted {
+			return TokenPair{}, ErrTokenInvalid
+		}
 	}
 	if time.Now().After(old.ExpiresAt) {
 		return TokenPair{}, ErrTokenExpired
@@ -192,4 +201,31 @@ func (s *Service) IssueTokenPair(ctx context.Context, userID string, device Devi
 	}
 
 	return TokenPair{Access: access.Raw, Refresh: rt.Raw}, nil
+}
+
+// checkSharedAccess refuses a shared access token whose pool no longer allows
+// sharing or whose application became isolated after the token was minted. The
+// Postgres store applies the same rule in SQL; this covers adapters that do
+// not, and the memory one.
+func (s *Service) checkSharedAccess(ctx context.Context, tokenID string) error {
+	finder, ok := s.access.(AccessTokenSharedFinder)
+	if !ok {
+		return nil
+	}
+	shared, err := finder.IsAccessTokenShared(ctx, tokenID)
+	if err != nil {
+		return fmt.Errorf("auth: check token scope: %w", err)
+	}
+	if !shared {
+		return nil
+	}
+	accepted, err := s.shared(ctx)
+	if err != nil {
+		return fmt.Errorf("auth: check token scope: %w", err)
+	}
+	if !accepted {
+		return ErrTokenInvalid
+	}
+
+	return nil
 }

@@ -110,3 +110,19 @@ func (s *Store) FindAccessTokenOwner(ctx context.Context, id string) (string, er
 
 	return rec.token.UserID, nil
 }
+
+// IsAccessTokenShared implements auth.AccessTokenSharedFinder.
+func (s *Store) IsAccessTokenShared(ctx context.Context, id string) (bool, error) {
+	if err := s.guard(ctx); err != nil {
+		return false, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	rec, ok := s.access[id]
+	if !ok || rec.pool != scope.Pool(ctx) {
+		return false, nil
+	}
+
+	return rec.token.Shared, nil
+}

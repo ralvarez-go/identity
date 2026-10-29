@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	"uuid"
 
 	"github.com/ralvarezdev/identity/v2/scope"
 
@@ -592,4 +593,132 @@ func (s *Store) UpdatePoolSettings(
 	}
 
 	return nil
+}
+
+// UpdateApplicationPolicy implements tenancy.SettingsStore.
+func (s *Store) UpdateApplicationPolicy(ctx context.Context, appID, poolID string, isolated bool) error {
+	n, err := s.q.UpdateApplicationPolicy(ctx, tdb.UpdateApplicationPolicyParams{
+		ID: appID, PoolID: poolID, Isolated: isolated,
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: update application policy: %w", err)
+	}
+	if n == 0 {
+		return tenancy.ErrApplicationNotFound
+	}
+
+	return nil
+}
+
+// CreateApproval implements tenancy.ApprovalStore.
+func (s *Store) CreateApproval(ctx context.Context, a tenancy.Approval) (tenancy.Approval, error) {
+	var target *string
+	if a.TargetID != "" {
+		target = &a.TargetID
+	}
+	row, err := s.q.InsertApproval(ctx, tdb.InsertApprovalParams{
+		ID:                a.ID,
+		PoolID:            a.PoolID,
+		Operation:         string(a.Operation),
+		TargetID:          pgkit.OptUUID(target),
+		FromValue:         a.FromValue,
+		ToValue:           a.ToValue,
+		RequestedBy:       a.RequestedBy,
+		RequiredApprovals: int32(a.RequiredApprovals),
+		ExpiresAt:         pgkit.Timestamptz(a.ExpiresAt),
+	})
+	if err != nil {
+		return tenancy.Approval{}, fmt.Errorf("postgres: create approval: %w", err)
+	}
+
+	return toApproval(row), nil
+}
+
+// GetApproval implements tenancy.ApprovalStore.
+func (s *Store) GetApproval(ctx context.Context, id, poolID string) (tenancy.Approval, error) {
+	row, err := s.q.GetApproval(ctx, tdb.GetApprovalParams{ID: id, PoolID: poolID})
+	if err != nil {
+		return tenancy.Approval{}, mapMissing(err, tenancy.ErrApprovalNotFound, "postgres: get approval")
+	}
+
+	return toApproval(row), nil
+}
+
+// ListApprovals implements tenancy.ApprovalStore.
+func (s *Store) ListApprovals(
+	ctx context.Context, poolID string, status tenancy.ApprovalStatus,
+) ([]tenancy.Approval, error) {
+	rows, err := s.q.ListApprovals(ctx, tdb.ListApprovalsParams{
+		PoolID: poolID, Status: string(status),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("postgres: list approvals: %w", err)
+	}
+	out := make([]tenancy.Approval, len(rows))
+	for i, row := range rows {
+		out[i] = toApproval(row)
+	}
+
+	return out, nil
+}
+
+// AddVote implements tenancy.ApprovalStore.
+func (s *Store) AddVote(ctx context.Context, v tenancy.ApprovalVote) (int, error) {
+	n, err := s.q.InsertApprovalVote(ctx, tdb.InsertApprovalVoteParams{
+		ApprovalID: v.ApprovalID, PoolID: v.PoolID, ActorID: v.ActorID, Decision: v.Decision,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("postgres: add approval vote: %w", err)
+	}
+	if n == 0 {
+		return 0, tenancy.ErrAlreadyVoted
+	}
+	approvals, err := s.q.CountApproveVotes(ctx, tdb.CountApproveVotesParams{
+		ApprovalID: v.ApprovalID, PoolID: v.PoolID,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("postgres: count approval votes: %w", err)
+	}
+
+	return int(approvals), nil
+}
+
+// DecideApproval implements tenancy.ApprovalStore.
+func (s *Store) DecideApproval(
+	ctx context.Context, id, poolID string, status tenancy.ApprovalStatus, at time.Time,
+) error {
+	n, err := s.q.DecideApproval(ctx, tdb.DecideApprovalParams{
+		ID: id, PoolID: poolID, Status: string(status), DecidedAt: pgkit.Timestamptz(at),
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: decide approval: %w", err)
+	}
+	if n == 0 {
+		return tenancy.ErrApprovalNotAllowed
+	}
+
+	return nil
+}
+
+// toApproval maps the generated columns onto the domain request.
+func toApproval(row tdb.PoolSettingApproval) tenancy.Approval {
+	var target string
+	if row.TargetID.Valid {
+		target = uuid.UUID(row.TargetID.Bytes).String()
+	}
+
+	return tenancy.Approval{
+		ID:                row.ID,
+		PoolID:            row.PoolID,
+		Operation:         tenancy.ApprovalOperation(row.Operation),
+		TargetID:          target,
+		FromValue:         row.FromValue,
+		ToValue:           row.ToValue,
+		RequestedBy:       row.RequestedBy,
+		RequiredApprovals: int(row.RequiredApprovals),
+		Status:            tenancy.ApprovalStatus(row.Status),
+		CreatedAt:         row.CreatedAt.Time,
+		ExpiresAt:         row.ExpiresAt.Time,
+		DecidedAt:         pgkit.TimePtr(row.DecidedAt),
+	}
 }

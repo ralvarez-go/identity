@@ -35,4 +35,12 @@ var (
 	ErrInvalidCode = errors.New("tenancy: code must be 1-63 chars of a-z, 0-9 and '-'")
 	// ErrInvalidName is returned for a blank name.
 	ErrInvalidName = errors.New("tenancy: name is required")
+	// ErrApprovalNotFound is returned when no pending approval matches.
+	ErrApprovalNotFound = errors.New("tenancy: approval not found")
+	// ErrAlreadyVoted is returned when an administrator votes twice on one
+	// approval.
+	ErrAlreadyVoted = errors.New("tenancy: this administrator already voted")
+	// ErrApprovalNotAllowed is returned when the requester tries to approve
+	// their own widening, or the approval is no longer pending.
+	ErrApprovalNotAllowed = errors.New("tenancy: approval cannot be decided")
 )
