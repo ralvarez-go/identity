@@ -23,7 +23,7 @@ func (s *Store) SaveBackupCodes(ctx context.Context, userID string, hashes []str
 	if s.pool == nil {
 		return s.replaceBackupCodes(ctx, s.q, userID, hashes)
 	}
-	return pgkit.NewTransactor(s.pool).WithinTx(ctx, func(ctx context.Context) error {
+	return pgkit.NewTransactor(s.pool, s.settings...).WithinTx(ctx, func(ctx context.Context) error {
 		return s.replaceBackupCodes(ctx, s.q, userID, hashes)
 	})
 }

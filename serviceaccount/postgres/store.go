@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/ralvarezdev/identity/v2/scope"
+
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -22,12 +24,29 @@ var _ serviceaccount.Repository = (*Store)(nil)
 
 // Store implements serviceaccount.Repository.
 type Store struct {
-	q *sdb.Queries
+	q        *sdb.Queries
+	settings []pgkit.Setting
+}
+
+// Option configures a Store.
+type Option func(*Store)
+
+// WithRowLevelSecurity makes the store set the pool parameter that the policies of
+// identity/migrations/rls read, on every call and transaction it runs. Use it once
+// those policies are enabled; without them it only costs the extra statement.
+func WithRowLevelSecurity() Option {
+	return func(s *Store) { s.settings = []pgkit.Setting{scope.PoolSetting} }
 }
 
 // NewStore constructs a Store over pool.
-func NewStore(pool *pgxpool.Pool) *Store {
-	return &Store{q: sdb.New(pgkit.NewContextDB(pool))}
+func NewStore(pool *pgxpool.Pool, opts ...Option) *Store {
+	s := &Store{}
+	for _, opt := range opts {
+		opt(s)
+	}
+	s.q = sdb.New(pgkit.NewContextDB(pool, s.settings...))
+
+	return s
 }
 
 // Insert implements serviceaccount.Writer.

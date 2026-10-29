@@ -30,6 +30,7 @@ var (
 type Store struct {
 	q        *udb.Queries
 	pool     *pgxpool.Pool
+	settings []pgkit.Setting
 	required bool
 }
 
@@ -42,6 +43,13 @@ type Option func(*Store)
 // otherwise read or write the wrong tenant.
 func WithRequiredPool() Option { return func(s *Store) { s.required = true } }
 
+// WithRowLevelSecurity makes the store set the pool parameter that the policies of
+// identity/migrations/rls read, on every call it runs. Use it once those policies are
+// enabled; without them it only costs the extra statement.
+func WithRowLevelSecurity() Option {
+	return func(s *Store) { s.settings = []pgkit.Setting{scope.PoolSetting} }
+}
+
 // guard rejects a call without a pool when the store requires one.
 func (s *Store) guard(ctx context.Context) error {
 	if s.required && !scope.HasPool(ctx) {
@@ -53,10 +61,11 @@ func (s *Store) guard(ctx context.Context) error {
 // NewStore constructs a Store. pool must be configured with the identity_svc
 // Postgres role that has grants on the users table only (spec §8).
 func NewStore(pool *pgxpool.Pool, opts ...Option) *Store {
-	s := &Store{q: udb.New(pgkit.NewContextDB(pool)), pool: pool}
+	s := &Store{pool: pool}
 	for _, opt := range opts {
 		opt(s)
 	}
+	s.q = udb.New(pgkit.NewContextDB(pool, s.settings...))
 	return s
 }
 

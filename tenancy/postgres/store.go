@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/ralvarezdev/identity/v2/scope"
+
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -28,13 +30,30 @@ var (
 
 // Store implements tenancy.Repository.
 type Store struct {
-	pool *pgxpool.Pool
-	q    *tdb.Queries
+	pool     *pgxpool.Pool
+	q        *tdb.Queries
+	settings []pgkit.Setting
+}
+
+// Option configures a Store.
+type Option func(*Store)
+
+// WithRowLevelSecurity makes the store set the pool parameter that the policies of
+// identity/migrations/rls read, on every call and transaction it runs. Use it once
+// those policies are enabled; without them it only costs the extra statement.
+func WithRowLevelSecurity() Option {
+	return func(s *Store) { s.settings = []pgkit.Setting{scope.PoolSetting} }
 }
 
 // NewStore constructs a Store over pool.
-func NewStore(pool *pgxpool.Pool) *Store {
-	return &Store{pool: pool, q: tdb.New(pgkit.NewContextDB(pool))}
+func NewStore(pool *pgxpool.Pool, opts ...Option) *Store {
+	s := &Store{pool: pool}
+	for _, opt := range opts {
+		opt(s)
+	}
+	s.q = tdb.New(pgkit.NewContextDB(pool, s.settings...))
+
+	return s
 }
 
 // CreatePool implements tenancy.PoolStore.
@@ -213,7 +232,7 @@ func (s *Store) RepointApplication(ctx context.Context, id, poolID string) error
 	if s.pool == nil {
 		err = s.repoint(ctx, s.q, id, poolID)
 	} else {
-		err = pgkit.NewTransactor(s.pool).WithinTx(ctx, func(ctx context.Context) error {
+		err = pgkit.NewTransactor(s.pool, s.settings...).WithinTx(ctx, func(ctx context.Context) error {
 			return s.repoint(ctx, s.q, id, poolID)
 		})
 	}

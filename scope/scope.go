@@ -16,6 +16,9 @@ const (
 	DefaultApplicationID = "00000000-0000-7000-8000-000000000002"
 	// DefaultApplicationName is the display name used when the context carries none.
 	DefaultApplicationName = "identity"
+	// PoolSettingName is the transaction-local database parameter that the
+	// row-level-security policies (identity/migrations/rls) read to learn the pool.
+	PoolSettingName = "app.pool_id"
 )
 
 // ErrNoPool is returned by a store configured to require a pool when the call's
@@ -103,4 +106,11 @@ func RequirePool(ctx context.Context) (string, error) {
 		return id, nil
 	}
 	return "", ErrNoPool
+}
+
+// PoolSetting reports the parameter and value a store sets for a call: the
+// context's pool (the default pool when none was set, like Pool). Its shape is
+// that of pgkit.Setting, so a store passes it to pgkit.NewContextDB.
+func PoolSetting(ctx context.Context) (name, value string, ok bool) {
+	return PoolSettingName, Pool(ctx), true
 }

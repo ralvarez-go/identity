@@ -259,8 +259,8 @@ github.com/ralvarezdev/corekit v0.4.0 h1:uYDqFXU+EGGPxABeZQAGAIx9cs3VqmqUi71RJgA
 github.com/ralvarezdev/corekit v0.4.0/go.mod h1:WHyxqA0I/JDfp1YuFF5PIK5xEjoW3JEDQypsq1lIlx4=
 github.com/ralvarezdev/email v0.5.0 h1:1HhQLQsPD6NK6MvTKBLhBANq/jk7gT4vDxk4x9s6ffQ=
 github.com/ralvarezdev/email v0.5.0/go.mod h1:7URGmqlNcWYkB0CpOhyQDbV6xXZ7wiO0aWLSQ+e0X+o=
-github.com/ralvarezdev/pgkit v0.10.0 h1:NT1lDN4E/7BjZ4DBgrvMkGRsX0DKGtMyEw4tg4vRaKY=
-github.com/ralvarezdev/pgkit v0.10.0/go.mod h1:B2OkG9BhBFfxuBd6hYMToqwxX4FquhvdLLS/Hue2+CY=
+github.com/ralvarezdev/pgkit v0.11.0 h1:EIncwHVrR1WJGrYRgBvLoqISO9e5SMm7RgDqZTB/4TU=
+github.com/ralvarezdev/pgkit v0.11.0/go.mod h1:B2OkG9BhBFfxuBd6hYMToqwxX4FquhvdLLS/Hue2+CY=
 github.com/ralvarezdev/ratelimit v0.6.0 h1:CHtnMC7XvItO6AsVKQFeXbtpRWLMdCnqAnKKacxjzyM=
 github.com/ralvarezdev/ratelimit v0.6.0/go.mod h1:kjoes8F+yhJ5slsoGbWynpZalu/rTjUwLbXS3OtEMeM=
 github.com/rekby/fixenv v0.6.1 h1:jUFiSPpajT4WY2cYuc++7Y1zWrnCxnovGCIX72PZniM=
