@@ -12,9 +12,15 @@ import (
 const revokeAllTrustedDevices = `-- name: RevokeAllTrustedDevices :exec
 DELETE FROM trusted_devices
  WHERE user_id = $1
+   AND pool_id = $2::uuid
 `
 
-func (q *Queries) RevokeAllTrustedDevices(ctx context.Context, userID string) error {
-	_, err := q.db.Exec(ctx, revokeAllTrustedDevices, userID)
+type RevokeAllTrustedDevicesParams struct {
+	UserID string
+	PoolID string
+}
+
+func (q *Queries) RevokeAllTrustedDevices(ctx context.Context, arg RevokeAllTrustedDevicesParams) error {
+	_, err := q.db.Exec(ctx, revokeAllTrustedDevices, arg.UserID, arg.PoolID)
 	return err
 }

@@ -16,12 +16,14 @@ SELECT id, code, name, description
   FROM roles
  WHERE code       = $1
    AND app_id     = $2::uuid
+   AND pool_id    = $3::uuid
    AND deleted_at IS NULL
 `
 
 type GetRoleByCodeParams struct {
-	Code  string
-	AppID string
+	Code   string
+	AppID  string
+	PoolID string
 }
 
 type GetRoleByCodeRow struct {
@@ -34,7 +36,7 @@ type GetRoleByCodeRow struct {
 // Role codes are unique per application: the lookup is for the scoped
 // application, or the default one when the context carries none.
 func (q *Queries) GetRoleByCode(ctx context.Context, arg GetRoleByCodeParams) (GetRoleByCodeRow, error) {
-	row := q.db.QueryRow(ctx, getRoleByCode, arg.Code, arg.AppID)
+	row := q.db.QueryRow(ctx, getRoleByCode, arg.Code, arg.AppID, arg.PoolID)
 	var i GetRoleByCodeRow
 	err := row.Scan(
 		&i.ID,

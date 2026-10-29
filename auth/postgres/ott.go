@@ -24,6 +24,7 @@ func (s *Store) SaveOTT(ctx context.Context, t auth.OneTimeToken) error {
 		Hash:      t.Hash,
 		ExpiresAt: pgkit.Timestamptz(t.ExpiresAt),
 		AppID:     appID,
+		PoolID:    scope.Pool(ctx),
 	}); err != nil {
 		return fmt.Errorf("postgres: save OTT: %w", err)
 	}
@@ -53,7 +54,7 @@ func (s *Store) FindOTTByHash(ctx context.Context, hash string, kind auth.OTTKin
 
 // MarkOTTUsed implements auth.OTTStore.
 func (s *Store) MarkOTTUsed(ctx context.Context, id string) error {
-	n, err := s.q.MarkOTTUsed(ctx, id)
+	n, err := s.q.MarkOTTUsed(ctx, adb.MarkOTTUsedParams{ID: id, PoolID: scope.Pool(ctx)})
 	if err != nil {
 		return fmt.Errorf("postgres: mark OTT used: %w", err)
 	}
@@ -66,7 +67,9 @@ func (s *Store) MarkOTTUsed(ctx context.Context, id string) error {
 // RevokeOTTsByUser implements auth.OTTRevoker: it marks every unused one-time
 // token of userID and kind as used.
 func (s *Store) RevokeOTTsByUser(ctx context.Context, userID string, kind auth.OTTKind) error {
-	if err := s.q.RevokeOTTsByUser(ctx, adb.RevokeOTTsByUserParams{UserID: userID, Kind: kind}); err != nil {
+	if err := s.q.RevokeOTTsByUser(ctx, adb.RevokeOTTsByUserParams{
+		UserID: userID, Kind: kind, PoolID: scope.Pool(ctx),
+	}); err != nil {
 		return fmt.Errorf("postgres: revoke OTTs by user: %w", err)
 	}
 	return nil

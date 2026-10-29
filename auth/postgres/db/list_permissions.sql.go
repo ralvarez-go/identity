@@ -15,8 +15,14 @@ const listPermissions = `-- name: ListPermissions :many
 SELECT id, code, description, app_id
   FROM permissions
  WHERE app_id = $1::uuid
+   AND pool_id = $2::uuid
  ORDER BY code
 `
+
+type ListPermissionsParams struct {
+	AppID  string
+	PoolID string
+}
 
 type ListPermissionsRow struct {
 	ID          string
@@ -26,8 +32,8 @@ type ListPermissionsRow struct {
 }
 
 // The scoped application's catalog, or the default application's.
-func (q *Queries) ListPermissions(ctx context.Context, appID string) ([]ListPermissionsRow, error) {
-	rows, err := q.db.Query(ctx, listPermissions, appID)
+func (q *Queries) ListPermissions(ctx context.Context, arg ListPermissionsParams) ([]ListPermissionsRow, error) {
+	rows, err := q.db.Query(ctx, listPermissions, arg.AppID, arg.PoolID)
 	if err != nil {
 		return nil, err
 	}

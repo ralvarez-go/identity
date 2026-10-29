@@ -46,7 +46,7 @@ func (s *Store) RevokeRefreshToken(ctx context.Context, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.revokeByID(id)
+	s.revokeByID(id, scope.Pool(ctx))
 
 	return nil
 }
@@ -60,7 +60,7 @@ func (s *Store) RevokeAllRefreshTokens(ctx context.Context, userID string) error
 	defer s.mu.Unlock()
 
 	for hash, t := range s.refresh {
-		if t.UserID != userID || t.RevokedAt != nil {
+		if t.PoolID != scope.Pool(ctx) || t.UserID != userID || t.RevokedAt != nil {
 			continue
 		}
 		now := time.Now()
@@ -174,9 +174,9 @@ func (s *Store) hasChild(id string) bool {
 
 // revokeByID stamps the token id revoked unless it already was. Callers hold
 // the lock; an unknown id is a no-op, as the SQL update matching no row is.
-func (s *Store) revokeByID(id string) {
+func (s *Store) revokeByID(id, pool string) {
 	for hash, t := range s.refresh {
-		if t.ID != id || t.RevokedAt != nil {
+		if t.ID != id || t.PoolID != pool || t.RevokedAt != nil {
 			continue
 		}
 		now := time.Now()

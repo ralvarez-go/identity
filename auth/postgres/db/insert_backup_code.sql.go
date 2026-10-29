@@ -12,16 +12,23 @@ import (
 const insertBackupCode = `-- name: InsertBackupCode :exec
 INSERT INTO backup_codes (id, user_id, hash, pool_id)
 VALUES ($1, $2, $3,
-        (SELECT u.pool_id FROM users u WHERE u.id = $2))
+        (SELECT u.pool_id FROM users u
+          WHERE u.id = $2 AND u.pool_id = $4::uuid))
 `
 
 type InsertBackupCodeParams struct {
 	ID     string
 	UserID string
 	Hash   string
+	PoolID string
 }
 
 func (q *Queries) InsertBackupCode(ctx context.Context, arg InsertBackupCodeParams) error {
-	_, err := q.db.Exec(ctx, insertBackupCode, arg.ID, arg.UserID, arg.Hash)
+	_, err := q.db.Exec(ctx, insertBackupCode,
+		arg.ID,
+		arg.UserID,
+		arg.Hash,
+		arg.PoolID,
+	)
 	return err
 }

@@ -13,14 +13,16 @@ const deleteCredential = `-- name: DeleteCredential :exec
 DELETE FROM webauthn_credentials
  WHERE id      = $1
    AND user_id = $2
+   AND pool_id = $3::uuid
 `
 
 type DeleteCredentialParams struct {
 	ID     string
 	UserID string
+	PoolID string
 }
 
 func (q *Queries) DeleteCredential(ctx context.Context, arg DeleteCredentialParams) error {
-	_, err := q.db.Exec(ctx, deleteCredential, arg.ID, arg.UserID)
+	_, err := q.db.Exec(ctx, deleteCredential, arg.ID, arg.UserID, arg.PoolID)
 	return err
 }

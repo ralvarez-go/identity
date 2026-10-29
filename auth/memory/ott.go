@@ -59,7 +59,7 @@ func (s *Store) MarkOTTUsed(ctx context.Context, id string) error {
 	defer s.mu.Unlock()
 
 	for hash, t := range s.otts {
-		if t.ID != id {
+		if t.ID != id || t.PoolID != scope.Pool(ctx) {
 			continue
 		}
 		if t.UsedAt != nil {
@@ -86,7 +86,7 @@ func (s *Store) RevokeOTTsByUser(ctx context.Context, userID string, kind auth.O
 
 	now := time.Now()
 	for hash, t := range s.otts {
-		if t.UserID != userID || t.Kind != kind || t.UsedAt != nil {
+		if t.PoolID != scope.Pool(ctx) || t.UserID != userID || t.Kind != kind || t.UsedAt != nil {
 			continue
 		}
 		t.UsedAt = &now

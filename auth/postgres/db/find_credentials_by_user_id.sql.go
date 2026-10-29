@@ -15,8 +15,14 @@ const findCredentialsByUserID = `-- name: FindCredentialsByUserID :many
 SELECT id, user_id, public_key, attestation_type, transports, sign_count, created_at
   FROM webauthn_credentials
  WHERE user_id = $1
+   AND pool_id = $2::uuid
  ORDER BY created_at
 `
+
+type FindCredentialsByUserIDParams struct {
+	UserID string
+	PoolID string
+}
 
 type FindCredentialsByUserIDRow struct {
 	ID              string
@@ -28,8 +34,8 @@ type FindCredentialsByUserIDRow struct {
 	CreatedAt       pgtype.Timestamptz
 }
 
-func (q *Queries) FindCredentialsByUserID(ctx context.Context, userID string) ([]FindCredentialsByUserIDRow, error) {
-	rows, err := q.db.Query(ctx, findCredentialsByUserID, userID)
+func (q *Queries) FindCredentialsByUserID(ctx context.Context, arg FindCredentialsByUserIDParams) ([]FindCredentialsByUserIDRow, error) {
+	rows, err := q.db.Query(ctx, findCredentialsByUserID, arg.UserID, arg.PoolID)
 	if err != nil {
 		return nil, err
 	}

@@ -25,6 +25,7 @@ SELECT $1, u.id, $2, $3,
                     AND a.pool_id = u.pool_id), false)
   FROM users u
  WHERE u.id = $10
+   AND u.pool_id = $11::uuid
 `
 
 type SaveRefreshTokenParams struct {
@@ -38,6 +39,7 @@ type SaveRefreshTokenParams struct {
 	SessionStartedAt pgtype.Timestamptz
 	AppID            string
 	UserID           string
+	PoolID           string
 }
 
 func (q *Queries) SaveRefreshToken(ctx context.Context, arg SaveRefreshTokenParams) error {
@@ -52,6 +54,7 @@ func (q *Queries) SaveRefreshToken(ctx context.Context, arg SaveRefreshTokenPara
 		arg.SessionStartedAt,
 		arg.AppID,
 		arg.UserID,
+		arg.PoolID,
 	)
 	return err
 }

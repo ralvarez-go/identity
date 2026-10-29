@@ -14,7 +14,8 @@ import (
 const createPermission = `-- name: CreatePermission :one
 INSERT INTO permissions (id, code, description, app_id, pool_id)
 VALUES ($1, $2, $3, $4::uuid,
-        (SELECT a.pool_id FROM applications a WHERE a.id = $4::uuid))
+        (SELECT a.pool_id FROM applications a
+          WHERE a.id = $4::uuid AND a.pool_id = $5::uuid))
 RETURNING id, code, description
 `
 
@@ -23,6 +24,7 @@ type CreatePermissionParams struct {
 	Code        string
 	Description pgtype.Text
 	AppID       string
+	PoolID      string
 }
 
 type CreatePermissionRow struct {
@@ -37,6 +39,7 @@ func (q *Queries) CreatePermission(ctx context.Context, arg CreatePermissionPara
 		arg.Code,
 		arg.Description,
 		arg.AppID,
+		arg.PoolID,
 	)
 	var i CreatePermissionRow
 	err := row.Scan(&i.ID, &i.Code, &i.Description)

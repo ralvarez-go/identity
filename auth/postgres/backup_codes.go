@@ -40,13 +40,15 @@ func (s *Store) CountLegacyBackupCodes(ctx context.Context) (int, error) {
 
 // replaceBackupCodes deletes and re-inserts the codes through q.
 func (s *Store) replaceBackupCodes(ctx context.Context, q *adb.Queries, userID string, hashes []string) error {
-	if err := q.DeleteBackupCodesForUser(ctx, userID); err != nil {
+	if err := q.DeleteBackupCodesForUser(ctx, adb.DeleteBackupCodesForUserParams{
+		UserID: userID, PoolID: scope.Pool(ctx),
+	}); err != nil {
 		return fmt.Errorf("postgres: clear old backup codes: %w", err)
 	}
 	for _, hash := range hashes {
 		id := uuid.NewV7()
 		if err := q.InsertBackupCode(ctx, adb.InsertBackupCodeParams{
-			ID: id.String(), UserID: userID, Hash: hash,
+			ID: id.String(), UserID: userID, Hash: hash, PoolID: scope.Pool(ctx),
 		}); err != nil {
 			return fmt.Errorf("postgres: insert backup code: %w", err)
 		}
@@ -57,7 +59,9 @@ func (s *Store) replaceBackupCodes(ctx context.Context, q *adb.Queries, userID s
 
 // FindBackupCodeByHash implements auth.BackupCodeStore.
 func (s *Store) FindBackupCodeByHash(ctx context.Context, userID, hash string) (auth.BackupCode, error) {
-	row, err := s.q.FindBackupCodeByHash(ctx, adb.FindBackupCodeByHashParams{UserID: userID, Hash: hash})
+	row, err := s.q.FindBackupCodeByHash(ctx, adb.FindBackupCodeByHashParams{
+		UserID: userID, Hash: hash, PoolID: scope.Pool(ctx),
+	})
 	if err != nil {
 		return auth.BackupCode{}, pgkit.MapNoRows(err, auth.ErrNotFound, "postgres: find backup code")
 	}
@@ -71,7 +75,7 @@ func (s *Store) FindBackupCodeByHash(ctx context.Context, userID, hash string) (
 
 // MarkBackupCodeUsed implements auth.BackupCodeStore.
 func (s *Store) MarkBackupCodeUsed(ctx context.Context, id string) error {
-	n, err := s.q.MarkBackupCodeUsed(ctx, id)
+	n, err := s.q.MarkBackupCodeUsed(ctx, adb.MarkBackupCodeUsedParams{ID: id, PoolID: scope.Pool(ctx)})
 	if err != nil {
 		return fmt.Errorf("postgres: mark backup code used: %w", err)
 	}
@@ -83,7 +87,9 @@ func (s *Store) MarkBackupCodeUsed(ctx context.Context, id string) error {
 
 // DeleteAllBackupCodes implements auth.BackupCodeStore.
 func (s *Store) DeleteAllBackupCodes(ctx context.Context, userID string) error {
-	if err := s.q.DeleteBackupCodesForUser(ctx, userID); err != nil {
+	if err := s.q.DeleteBackupCodesForUser(ctx, adb.DeleteBackupCodesForUserParams{
+		UserID: userID, PoolID: scope.Pool(ctx),
+	}); err != nil {
 		return fmt.Errorf("postgres: delete backup codes: %w", err)
 	}
 	return nil

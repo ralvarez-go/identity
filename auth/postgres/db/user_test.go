@@ -48,6 +48,7 @@ func TestListSessionsByUser(t *testing.T) {
 	// Create some refresh tokens (sessions)
 	for range 2 {
 		err := queries.SaveRefreshToken(ctx, SaveRefreshTokenParams{
+			PoolID:    scope.DefaultPoolID,
 			ID:        uuid.New().String(),
 			UserID:    userID,
 			AppID:     scope.DefaultApplicationID,
@@ -91,6 +92,7 @@ func TestRevokeAllAccessTokensForUser(t *testing.T) {
 	// Create some access tokens
 	for range 3 {
 		err := queries.SaveAccessToken(ctx, SaveAccessTokenParams{
+			PoolID:    scope.DefaultPoolID,
 			ID:        uuid.New().String(),
 			UserID:    userID,
 			AppID:     scope.DefaultApplicationID,
@@ -103,7 +105,7 @@ func TestRevokeAllAccessTokensForUser(t *testing.T) {
 	}
 
 	// Revoke all tokens
-	err := queries.RevokeAllAccessTokens(ctx, userID)
+	err := queries.RevokeAllAccessTokens(ctx, RevokeAllAccessTokensParams{UserID: userID, PoolID: scope.DefaultPoolID})
 	if err != nil {
 		t.Fatalf("failed to revoke all access tokens: %v", err)
 	}
@@ -121,6 +123,7 @@ func TestRevokeAllRefreshTokensForUser(t *testing.T) {
 	// Create some refresh tokens
 	for range 3 {
 		err := queries.SaveRefreshToken(ctx, SaveRefreshTokenParams{
+			PoolID:    scope.DefaultPoolID,
 			ID:        uuid.New().String(),
 			UserID:    userID,
 			AppID:     scope.DefaultApplicationID,
@@ -136,7 +139,9 @@ func TestRevokeAllRefreshTokensForUser(t *testing.T) {
 	}
 
 	// Revoke all tokens
-	err := queries.RevokeAllRefreshTokens(ctx, userID)
+	err := queries.RevokeAllRefreshTokens(ctx, RevokeAllRefreshTokensParams{
+		UserID: userID, PoolID: scope.DefaultPoolID,
+	})
 	if err != nil {
 		t.Fatalf("failed to revoke all refresh tokens: %v", err)
 	}

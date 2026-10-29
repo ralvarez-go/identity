@@ -16,11 +16,13 @@ SELECT id, code, description
   FROM permissions
  WHERE code   = $1
    AND app_id = $2::uuid
+   AND pool_id = $3::uuid
 `
 
 type GetPermissionByCodeParams struct {
-	Code  string
-	AppID string
+	Code   string
+	AppID  string
+	PoolID string
 }
 
 type GetPermissionByCodeRow struct {
@@ -31,7 +33,7 @@ type GetPermissionByCodeRow struct {
 
 // Permission codes are unique per application: the scoped one, or the default.
 func (q *Queries) GetPermissionByCode(ctx context.Context, arg GetPermissionByCodeParams) (GetPermissionByCodeRow, error) {
-	row := q.db.QueryRow(ctx, getPermissionByCode, arg.Code, arg.AppID)
+	row := q.db.QueryRow(ctx, getPermissionByCode, arg.Code, arg.AppID, arg.PoolID)
 	var i GetPermissionByCodeRow
 	err := row.Scan(&i.ID, &i.Code, &i.Description)
 	return i, err

@@ -25,6 +25,7 @@ SELECT $1, u.id, $2, $3,
                     AND a.pool_id = u.pool_id), false)
   FROM users u
  WHERE u.id = $8
+   AND u.pool_id = $9::uuid
 `
 
 type SaveTrustedDeviceParams struct {
@@ -36,6 +37,7 @@ type SaveTrustedDeviceParams struct {
 	ExpiresAt pgtype.Timestamptz
 	AppID     string
 	UserID    string
+	PoolID    string
 }
 
 func (q *Queries) SaveTrustedDevice(ctx context.Context, arg SaveTrustedDeviceParams) error {
@@ -48,6 +50,7 @@ func (q *Queries) SaveTrustedDevice(ctx context.Context, arg SaveTrustedDevicePa
 		arg.ExpiresAt,
 		arg.AppID,
 		arg.UserID,
+		arg.PoolID,
 	)
 	return err
 }

@@ -13,11 +13,17 @@ const markBackupCodeUsed = `-- name: MarkBackupCodeUsed :execrows
 UPDATE backup_codes
    SET used_at = now()
  WHERE id      = $1
+   AND pool_id = $2::uuid
    AND used_at IS NULL
 `
 
-func (q *Queries) MarkBackupCodeUsed(ctx context.Context, id string) (int64, error) {
-	result, err := q.db.Exec(ctx, markBackupCodeUsed, id)
+type MarkBackupCodeUsedParams struct {
+	ID     string
+	PoolID string
+}
+
+func (q *Queries) MarkBackupCodeUsed(ctx context.Context, arg MarkBackupCodeUsedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markBackupCodeUsed, arg.ID, arg.PoolID)
 	if err != nil {
 		return 0, err
 	}

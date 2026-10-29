@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 	"time"
+	"uuid"
 
 	totpgen "github.com/pquerna/otp/totp"
 
@@ -58,6 +59,9 @@ func RunAttackMatrix(t *testing.T, mp *MultiPool) {
 	t.Run("narrowing a policy revokes the shared credentials", func(t *testing.T) {
 		rowPolicyRevocation(t, mp)
 	})
+	t.Run("the auth store isolates pools without RLS", func(t *testing.T) {
+		rowAuthStorePoolIsolation(t, mp)
+	})
 	// This row deletes X, so it runs last.
 	t.Run("repoint is refused and a code is tombstoned", func(t *testing.T) {
 		rowRepointAndCodeReuse(t, mp)
@@ -72,7 +76,6 @@ func MatrixPhaseOne() []string {
 	return []string{
 		"service token of account S presented with another aud, or after revoke/repoint",
 		"C2 caller sends another pool_id, app_id or user_id",
-		"auth store method called under pool B with a pool A id, with RLS off",
 	}
 }
 
@@ -493,5 +496,44 @@ func rowPolicyRevocation(t *testing.T, mp *MultiPool) {
 	}
 	if _, err = mp.Tenancy.SetApplicationIsolated(mp.Context(mp.X), mp.X.ID, testGrantedBy, false); err != nil {
 		t.Fatalf("clear X's isolation: %v", err)
+	}
+}
+
+// rowAuthStorePoolIsolation drives the auth store directly: a role, a permission
+// and a credential created in P/X are not found from Q/Z. It runs with the RLS
+// setting on and off, so the SQL and memory filters must hold on their own.
+func rowAuthStorePoolIsolation(t *testing.T, mp *MultiPool) {
+	t.Helper()
+
+	role, err := mp.AuthStore.CreateRole(mp.Context(mp.X), auth.Role{
+		ID: uuid.New().String(), Code: "matrix-" + uuid.New().String()[:8], Name: "Matrix",
+	})
+	if err != nil {
+		t.Fatalf("CreateRole at X: %v", err)
+	}
+	perm, err := mp.AuthStore.CreatePermission(mp.Context(mp.X), auth.Permission{
+		ID: uuid.New().String(), Code: "matrix:" + uuid.New().String()[:8],
+	})
+	if err != nil {
+		t.Fatalf("CreatePermission at X: %v", err)
+	}
+	cred := auth.Credential{
+		ID: "matrix-" + uuid.New().String(), UserID: mp.Alice.ID, PublicKey: []byte{1},
+	}
+	if err = mp.AuthStore.SaveCredential(mp.Context(mp.X), cred); err != nil {
+		t.Fatalf("SaveCredential at X: %v", err)
+	}
+
+	if _, err = mp.AuthStore.GetRoleByID(mp.Context(mp.Z), role.ID); !errors.Is(err, auth.ErrRoleNotFound) {
+		t.Errorf("GetRoleByID at Z = %v, want auth.ErrRoleNotFound", err)
+	}
+	if _, err = mp.AuthStore.GetPermissionByID(mp.Context(mp.Z), perm.ID); !errors.Is(
+		err, auth.ErrPermissionNotFound,
+	) {
+		t.Errorf("GetPermissionByID at Z = %v, want auth.ErrPermissionNotFound", err)
+	}
+	if creds, credErr := mp.AuthStore.FindCredentialsByUserID(mp.Context(mp.Z), mp.Alice.ID); credErr != nil ||
+		len(creds) != 0 {
+		t.Errorf("FindCredentialsByUserID at Z = %v, %v; want none", creds, credErr)
 	}
 }

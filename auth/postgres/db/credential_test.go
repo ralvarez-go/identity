@@ -5,6 +5,8 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/ralvarezdev/identity/v2/scope"
+
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ralvarezdev/identity/v2/internal/testhelper"
@@ -25,6 +27,7 @@ func TestSaveCredential(t *testing.T) {
 	credID := uuid.New().String()
 
 	err := queries.SaveCredential(ctx, SaveCredentialParams{
+		PoolID:          scope.DefaultPoolID,
 		ID:              credID,
 		UserID:          userID,
 		PublicKey:       []byte("publickey123"),
@@ -49,6 +52,7 @@ func TestFindCredentialsByUserID(t *testing.T) {
 	// Create multiple credentials
 	for range 3 {
 		err := queries.SaveCredential(ctx, SaveCredentialParams{
+			PoolID:          scope.DefaultPoolID,
 			ID:              uuid.New().String(),
 			UserID:          userID,
 			PublicKey:       []byte("publickey" + uuid.New().String()[:8]),
@@ -61,7 +65,9 @@ func TestFindCredentialsByUserID(t *testing.T) {
 		}
 	}
 
-	creds, err := queries.FindCredentialsByUserID(ctx, userID)
+	creds, err := queries.FindCredentialsByUserID(ctx, FindCredentialsByUserIDParams{
+		UserID: userID, PoolID: scope.DefaultPoolID,
+	})
 	if err != nil {
 		t.Fatalf("failed to find credentials by user ID: %v", err)
 	}
@@ -81,6 +87,7 @@ func TestDeleteCredential(t *testing.T) {
 	credID := uuid.New().String()
 
 	err := queries.SaveCredential(ctx, SaveCredentialParams{
+		PoolID:          scope.DefaultPoolID,
 		ID:              credID,
 		UserID:          userID,
 		PublicKey:       []byte("publickey123"),
@@ -93,6 +100,7 @@ func TestDeleteCredential(t *testing.T) {
 	}
 
 	err = queries.DeleteCredential(ctx, DeleteCredentialParams{
+		PoolID: scope.DefaultPoolID,
 		ID:     credID,
 		UserID: userID,
 	})
@@ -100,7 +108,9 @@ func TestDeleteCredential(t *testing.T) {
 		t.Fatalf("failed to delete credential: %v", err)
 	}
 
-	creds, err := queries.FindCredentialsByUserID(ctx, userID)
+	creds, err := queries.FindCredentialsByUserID(ctx, FindCredentialsByUserIDParams{
+		UserID: userID, PoolID: scope.DefaultPoolID,
+	})
 	if err != nil {
 		t.Fatalf("failed to find credentials: %v", err)
 	}
@@ -120,6 +130,7 @@ func TestUpdateCredentialSignCount(t *testing.T) {
 	credID := uuid.New().String()
 
 	err := queries.SaveCredential(ctx, SaveCredentialParams{
+		PoolID:          scope.DefaultPoolID,
 		ID:              credID,
 		UserID:          userID,
 		PublicKey:       []byte("publickey123"),
@@ -133,6 +144,7 @@ func TestUpdateCredentialSignCount(t *testing.T) {
 
 	// Update sign count
 	err = queries.UpdateCredentialSignCount(ctx, UpdateCredentialSignCountParams{
+		PoolID:    scope.DefaultPoolID,
 		ID:        credID,
 		SignCount: 42,
 	})

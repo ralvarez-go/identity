@@ -16,8 +16,14 @@ SELECT p.id, p.code, p.description, p.app_id
   FROM permissions p
   JOIN role_permissions rp ON rp.permission_id = p.id
  WHERE rp.role_id = $1
+   AND p.pool_id = $2::uuid
  ORDER BY p.code
 `
+
+type ListPermissionsForRoleParams struct {
+	RoleID string
+	PoolID string
+}
 
 type ListPermissionsForRoleRow struct {
 	ID          string
@@ -26,8 +32,8 @@ type ListPermissionsForRoleRow struct {
 	AppID       string
 }
 
-func (q *Queries) ListPermissionsForRole(ctx context.Context, roleID string) ([]ListPermissionsForRoleRow, error) {
-	rows, err := q.db.Query(ctx, listPermissionsForRole, roleID)
+func (q *Queries) ListPermissionsForRole(ctx context.Context, arg ListPermissionsForRoleParams) ([]ListPermissionsForRoleRow, error) {
+	rows, err := q.db.Query(ctx, listPermissionsForRole, arg.RoleID, arg.PoolID)
 	if err != nil {
 		return nil, err
 	}

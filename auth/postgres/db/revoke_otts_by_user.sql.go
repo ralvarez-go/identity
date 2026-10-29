@@ -15,16 +15,18 @@ const revokeOTTsByUser = `-- name: RevokeOTTsByUser :exec
 UPDATE one_time_tokens
    SET used_at = now()
  WHERE user_id = $1
-   AND kind    = $2
+   AND pool_id = $2::uuid
+   AND kind    = $3
    AND used_at IS NULL
 `
 
 type RevokeOTTsByUserParams struct {
 	UserID string
+	PoolID string
 	Kind   auth.OTTKind
 }
 
 func (q *Queries) RevokeOTTsByUser(ctx context.Context, arg RevokeOTTsByUserParams) error {
-	_, err := q.db.Exec(ctx, revokeOTTsByUser, arg.UserID, arg.Kind)
+	_, err := q.db.Exec(ctx, revokeOTTsByUser, arg.UserID, arg.PoolID, arg.Kind)
 	return err
 }

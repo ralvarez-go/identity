@@ -28,6 +28,7 @@ func (s *Store) CreateRole(ctx context.Context, r auth.Role) (auth.Role, error) 
 		CreatedAt:   pgkit.Timestamptz(now),
 		UpdatedAt:   pgkit.Timestamptz(now),
 		AppID:       scope.ApplicationID(ctx),
+		PoolID:      scope.Pool(ctx),
 	})
 	if err != nil {
 		if pgerr.IsUniqueViolation(err) {
@@ -40,7 +41,9 @@ func (s *Store) CreateRole(ctx context.Context, r auth.Role) (auth.Role, error) 
 
 // GetRoleByID implements auth.RoleStore.
 func (s *Store) GetRoleByID(ctx context.Context, id string) (auth.Role, error) {
-	row, err := s.q.GetRoleByID(ctx, adb.GetRoleByIDParams{ID: id, AppID: scope.ApplicationID(ctx)})
+	row, err := s.q.GetRoleByID(ctx, adb.GetRoleByIDParams{
+		ID: id, AppID: scope.ApplicationID(ctx), PoolID: scope.Pool(ctx),
+	})
 	if err != nil {
 		return auth.Role{}, pgkit.MapNoRows(err, auth.ErrRoleNotFound, "postgres: get role by id")
 	}
@@ -49,7 +52,9 @@ func (s *Store) GetRoleByID(ctx context.Context, id string) (auth.Role, error) {
 
 // GetRoleByCode implements auth.RoleStore.
 func (s *Store) GetRoleByCode(ctx context.Context, code string) (auth.Role, error) {
-	row, err := s.q.GetRoleByCode(ctx, adb.GetRoleByCodeParams{Code: code, AppID: scope.ApplicationID(ctx)})
+	row, err := s.q.GetRoleByCode(ctx, adb.GetRoleByCodeParams{
+		Code: code, AppID: scope.ApplicationID(ctx), PoolID: scope.Pool(ctx),
+	})
 	if err != nil {
 		return auth.Role{}, pgkit.MapNoRows(err, auth.ErrRoleNotFound, "postgres: get role by code")
 	}
@@ -58,7 +63,9 @@ func (s *Store) GetRoleByCode(ctx context.Context, code string) (auth.Role, erro
 
 // ListRoles implements auth.RoleStore.
 func (s *Store) ListRoles(ctx context.Context) ([]auth.Role, error) {
-	rows, err := s.q.ListRoles(ctx, scope.ApplicationID(ctx))
+	rows, err := s.q.ListRoles(ctx, adb.ListRolesParams{
+		AppID: scope.ApplicationID(ctx), PoolID: scope.Pool(ctx),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list roles: %w", err)
 	}
@@ -77,6 +84,7 @@ func (s *Store) UpdateRole(ctx context.Context, r auth.Role) (auth.Role, error) 
 		Name:        r.Name,
 		Description: pgkit.OptText(r.Description),
 		AppID:       scope.ApplicationID(ctx),
+		PoolID:      scope.Pool(ctx),
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -100,6 +108,7 @@ func (s *Store) DeleteRole(ctx context.Context, id, deletedBy string) error {
 		ID:        id,
 		DeletedBy: pgkit.UUIDOf(parsed),
 		AppID:     scope.ApplicationID(ctx),
+		PoolID:    scope.Pool(ctx),
 	})
 	if err != nil {
 		return fmt.Errorf("postgres: delete role: %w", err)
@@ -119,6 +128,7 @@ func (s *Store) AssignRoleToUser(ctx context.Context, userID, roleID, grantedBy 
 		UserID:    userID,
 		RoleID:    roleID,
 		GrantedBy: grantedBy,
+		PoolID:    scope.Pool(ctx),
 	}); err != nil {
 		return fmt.Errorf("postgres: assign role to user: %w", err)
 	}
@@ -133,6 +143,7 @@ func (s *Store) RemoveRoleFromUser(ctx context.Context, userID, roleID string) e
 	if err := s.q.RemoveRoleFromUser(ctx, adb.RemoveRoleFromUserParams{
 		UserID: userID,
 		RoleID: roleID,
+		PoolID: scope.Pool(ctx),
 	}); err != nil {
 		return fmt.Errorf("postgres: remove role from user: %w", err)
 	}
@@ -141,7 +152,9 @@ func (s *Store) RemoveRoleFromUser(ctx context.Context, userID, roleID string) e
 
 // ListRolesForUser implements auth.UserRoleStore.
 func (s *Store) ListRolesForUser(ctx context.Context, userID string) ([]auth.Role, error) {
-	rows, err := s.q.ListRolesForUser(ctx, adb.ListRolesForUserParams{UserID: userID, AppID: scope.ApplicationID(ctx)})
+	rows, err := s.q.ListRolesForUser(ctx, adb.ListRolesForUserParams{
+		UserID: userID, AppID: scope.ApplicationID(ctx), PoolID: scope.Pool(ctx),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list roles for user: %w", err)
 	}

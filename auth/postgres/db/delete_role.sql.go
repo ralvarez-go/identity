@@ -18,6 +18,7 @@ UPDATE roles
        updated_at = now()
  WHERE id         = $2
    AND app_id      = $3
+   AND pool_id     = $4::uuid
    AND deleted_at IS NULL
 `
 
@@ -25,10 +26,16 @@ type DeleteRoleParams struct {
 	DeletedBy pgtype.UUID
 	ID        string
 	AppID     string
+	PoolID    string
 }
 
 func (q *Queries) DeleteRole(ctx context.Context, arg DeleteRoleParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteRole, arg.DeletedBy, arg.ID, arg.AppID)
+	result, err := q.db.Exec(ctx, deleteRole,
+		arg.DeletedBy,
+		arg.ID,
+		arg.AppID,
+		arg.PoolID,
+	)
 	if err != nil {
 		return 0, err
 	}

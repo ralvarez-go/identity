@@ -7,6 +7,7 @@ import (
 	"uuid"
 
 	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 // SaveBackupCodes implements auth.BackupCodeStore: the hashes replace every
@@ -23,7 +24,7 @@ func (s *Store) SaveBackupCodes(ctx context.Context, userID string, hashes []str
 	for i, hash := range hashes {
 		codes[i] = auth.BackupCode{ID: uuid.NewV7().String(), UserID: userID, Hash: hash}
 	}
-	s.backupCodes[userID] = codes
+	s.backupCodes[backupKey{userID: userID, poolID: scope.Pool(ctx)}] = codes
 
 	return nil
 }
@@ -38,7 +39,11 @@ func (s *Store) CountLegacyBackupCodes(ctx context.Context) (int, error) {
 	defer s.mu.Unlock()
 
 	n := 0
-	for _, codes := range s.backupCodes {
+	pool := scope.Pool(ctx)
+	for key, codes := range s.backupCodes {
+		if key.poolID != pool {
+			continue
+		}
 		for _, c := range codes {
 			if !strings.HasPrefix(c.Hash, "h3:v") {
 				n++
@@ -57,7 +62,7 @@ func (s *Store) FindBackupCodeByHash(ctx context.Context, userID, hash string) (
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	for _, c := range s.backupCodes[userID] {
+	for _, c := range s.backupCodes[backupKey{userID: userID, poolID: scope.Pool(ctx)}] {
 		if c.Hash == hash {
 			return c, nil
 		}
@@ -75,7 +80,11 @@ func (s *Store) MarkBackupCodeUsed(ctx context.Context, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	for userID, codes := range s.backupCodes {
+	pool := scope.Pool(ctx)
+	for key, codes := range s.backupCodes {
+		if key.poolID != pool {
+			continue
+		}
 		for i, c := range codes {
 			if c.ID != id {
 				continue
@@ -86,7 +95,7 @@ func (s *Store) MarkBackupCodeUsed(ctx context.Context, id string) error {
 			now := time.Now()
 			c.UsedAt = &now
 			codes[i] = c
-			s.backupCodes[userID] = codes
+			s.backupCodes[key] = codes
 
 			return nil
 		}
@@ -103,7 +112,7 @@ func (s *Store) DeleteAllBackupCodes(ctx context.Context, userID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	delete(s.backupCodes, userID)
+	delete(s.backupCodes, backupKey{userID: userID, poolID: scope.Pool(ctx)})
 
 	return nil
 }

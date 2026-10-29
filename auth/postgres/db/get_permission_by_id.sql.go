@@ -14,13 +14,15 @@ import (
 const getPermissionByID = `-- name: GetPermissionByID :one
 SELECT id, code, description
   FROM permissions
- WHERE id     = $1
-   AND app_id = $2::uuid
+ WHERE id      = $1
+   AND app_id  = $2::uuid
+   AND pool_id = $3::uuid
 `
 
 type GetPermissionByIDParams struct {
-	ID    string
-	AppID string
+	ID     string
+	AppID  string
+	PoolID string
 }
 
 type GetPermissionByIDRow struct {
@@ -30,7 +32,7 @@ type GetPermissionByIDRow struct {
 }
 
 func (q *Queries) GetPermissionByID(ctx context.Context, arg GetPermissionByIDParams) (GetPermissionByIDRow, error) {
-	row := q.db.QueryRow(ctx, getPermissionByID, arg.ID, arg.AppID)
+	row := q.db.QueryRow(ctx, getPermissionByID, arg.ID, arg.AppID, arg.PoolID)
 	var i GetPermissionByIDRow
 	err := row.Scan(&i.ID, &i.Code, &i.Description)
 	return i, err

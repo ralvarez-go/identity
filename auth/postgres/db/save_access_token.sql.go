@@ -22,6 +22,7 @@ SELECT $1, u.id, $2, $3, u.pool_id,
                     AND a.pool_id = u.pool_id), false)
   FROM users u
  WHERE u.id = $5
+   AND u.pool_id = $6::uuid
 `
 
 type SaveAccessTokenParams struct {
@@ -30,6 +31,7 @@ type SaveAccessTokenParams struct {
 	ExpiresAt pgtype.Timestamptz
 	AppID     string
 	UserID    string
+	PoolID    string
 }
 
 // The pool comes from the token's user; the application is the one the call
@@ -43,6 +45,7 @@ func (q *Queries) SaveAccessToken(ctx context.Context, arg SaveAccessTokenParams
 		arg.ExpiresAt,
 		arg.AppID,
 		arg.UserID,
+		arg.PoolID,
 	)
 	return err
 }

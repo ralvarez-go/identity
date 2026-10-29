@@ -17,6 +17,7 @@ SELECT DISTINCT p.code
   JOIN roles r              ON r.id = ur.role_id
  WHERE ur.user_id   = $1
    AND r.app_id     = $2::uuid
+   AND r.pool_id    = $3::uuid
    AND r.deleted_at IS NULL
  ORDER BY p.code
 `
@@ -24,12 +25,13 @@ SELECT DISTINCT p.code
 type GetPermissionsForUserParams struct {
 	UserID string
 	AppID  string
+	PoolID string
 }
 
 // A user's permissions in one application: only roles of that application
 // grant anything, so authority never leaks across applications.
 func (q *Queries) GetPermissionsForUser(ctx context.Context, arg GetPermissionsForUserParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, getPermissionsForUser, arg.UserID, arg.AppID)
+	rows, err := q.db.Query(ctx, getPermissionsForUser, arg.UserID, arg.AppID, arg.PoolID)
 	if err != nil {
 		return nil, err
 	}

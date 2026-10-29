@@ -29,6 +29,7 @@ func TestSaveAccessToken(t *testing.T) {
 	expiresAt := pgtype.Timestamptz{Time: time.Now().Add(24 * time.Hour), Valid: true}
 
 	err := queries.SaveAccessToken(ctx, SaveAccessTokenParams{
+		PoolID:    scope.DefaultPoolID,
 		ID:        tokenID,
 		UserID:    userID,
 		AppID:     scope.DefaultApplicationID,
@@ -52,6 +53,7 @@ func TestIsAccessTokenActive(t *testing.T) {
 	expiresAt := pgtype.Timestamptz{Time: time.Now().Add(24 * time.Hour), Valid: true}
 
 	err := queries.SaveAccessToken(ctx, SaveAccessTokenParams{
+		PoolID:    scope.DefaultPoolID,
 		ID:        tokenID,
 		UserID:    userID,
 		AppID:     scope.DefaultApplicationID,
@@ -87,6 +89,7 @@ func TestSaveRefreshToken(t *testing.T) {
 	expiresAt := pgtype.Timestamptz{Time: time.Now().Add(30 * 24 * time.Hour), Valid: true}
 
 	err := queries.SaveRefreshToken(ctx, SaveRefreshTokenParams{
+		PoolID:    scope.DefaultPoolID,
 		ID:        tokenID,
 		UserID:    userID,
 		AppID:     scope.DefaultApplicationID,
@@ -115,6 +118,7 @@ func TestFindRefreshTokenByHash(t *testing.T) {
 	tokenHash := "lookup_refresh_token"
 
 	err := queries.SaveRefreshToken(ctx, SaveRefreshTokenParams{
+		PoolID:    scope.DefaultPoolID,
 		ID:        tokenID,
 		UserID:    userID,
 		AppID:     scope.DefaultApplicationID,
@@ -129,7 +133,9 @@ func TestFindRefreshTokenByHash(t *testing.T) {
 	}
 
 	token, err := queries.FindRefreshTokenByHash(ctx, FindRefreshTokenByHashParams{
-		Hash: tokenHash, PoolID: scope.DefaultPoolID, AppID: "",
+		Hash:   tokenHash,
+		PoolID: scope.DefaultPoolID,
+		AppID:  "",
 	})
 	if err != nil {
 		t.Fatalf("failed to find refresh token by hash: %v", err)
@@ -151,6 +157,7 @@ func TestSaveOTT(t *testing.T) {
 	expiresAt := pgtype.Timestamptz{Time: time.Now().Add(15 * time.Minute), Valid: true}
 
 	err := queries.SaveOTT(ctx, SaveOTTParams{
+		PoolID:    scope.DefaultPoolID,
 		ID:        tokenID,
 		UserID:    userID,
 		AppID:     scope.DefaultApplicationID,
@@ -176,6 +183,7 @@ func TestFindOTTByHash(t *testing.T) {
 	ottHash := "ott_lookup_hash"
 
 	err := queries.SaveOTT(ctx, SaveOTTParams{
+		PoolID:    scope.DefaultPoolID,
 		ID:        tokenID,
 		UserID:    userID,
 		AppID:     scope.DefaultApplicationID,
@@ -215,6 +223,7 @@ func TestInsertBackupCode(t *testing.T) {
 	userID := insertTestUser(t, tx, "backupcode@example.com")
 
 	err := queries.InsertBackupCode(ctx, InsertBackupCodeParams{
+		PoolID: scope.DefaultPoolID,
 		ID:     uuid.New().String(),
 		UserID: userID,
 		Hash:   "backup_code_hash",
@@ -235,6 +244,7 @@ func TestFindBackupCodeByHash(t *testing.T) {
 	codeHash := "backup_code_lookup_hash"
 
 	err := queries.InsertBackupCode(ctx, InsertBackupCodeParams{
+		PoolID: scope.DefaultPoolID,
 		ID:     uuid.New().String(),
 		UserID: userID,
 		Hash:   codeHash,
@@ -244,6 +254,7 @@ func TestFindBackupCodeByHash(t *testing.T) {
 	}
 
 	code, err := queries.FindBackupCodeByHash(ctx, FindBackupCodeByHashParams{
+		PoolID: scope.DefaultPoolID,
 		Hash:   codeHash,
 		UserID: userID,
 	})
@@ -266,6 +277,7 @@ func TestMarkBackupCodeUsed(t *testing.T) {
 	codeID := uuid.New().String()
 
 	err := queries.InsertBackupCode(ctx, InsertBackupCodeParams{
+		PoolID: scope.DefaultPoolID,
 		ID:     codeID,
 		UserID: userID,
 		Hash:   "mark_used_hash",
@@ -274,14 +286,16 @@ func TestMarkBackupCodeUsed(t *testing.T) {
 		t.Fatalf("failed to insert backup code: %v", err)
 	}
 
-	n, err := queries.MarkBackupCodeUsed(ctx, codeID)
+	n, err := queries.MarkBackupCodeUsed(ctx, MarkBackupCodeUsedParams{ID: codeID, PoolID: scope.DefaultPoolID})
 	if err != nil {
 		t.Fatalf("failed to mark backup code as used: %v", err)
 	}
 	if n != 1 {
 		t.Errorf("first mark affected %d rows, want 1", n)
 	}
-	if n, err = queries.MarkBackupCodeUsed(ctx, codeID); err != nil || n != 0 {
+	if n, err = queries.MarkBackupCodeUsed(ctx, MarkBackupCodeUsedParams{
+		ID: codeID, PoolID: scope.DefaultPoolID,
+	}); err != nil || n != 0 {
 		t.Errorf("second mark = (%d, %v), want (0, nil)", n, err)
 	}
 }
@@ -297,6 +311,7 @@ func TestDeleteBackupCodesForUser(t *testing.T) {
 	// Insert multiple backup codes
 	for range 3 {
 		err := queries.InsertBackupCode(ctx, InsertBackupCodeParams{
+			PoolID: scope.DefaultPoolID,
 			ID:     uuid.New().String(),
 			UserID: userID,
 			Hash:   "hash_" + uuid.New().String()[:8],
@@ -307,7 +322,9 @@ func TestDeleteBackupCodesForUser(t *testing.T) {
 	}
 
 	// Delete all backup codes for user
-	err := queries.DeleteBackupCodesForUser(ctx, userID)
+	err := queries.DeleteBackupCodesForUser(ctx, DeleteBackupCodesForUserParams{
+		UserID: userID, PoolID: scope.DefaultPoolID,
+	})
 	if err != nil {
 		t.Fatalf("failed to delete backup codes: %v", err)
 	}
@@ -324,6 +341,7 @@ func TestRevokeAccessToken(t *testing.T) {
 	expiresAt := pgtype.Timestamptz{Time: time.Now().Add(24 * time.Hour), Valid: true}
 
 	err := queries.SaveAccessToken(ctx, SaveAccessTokenParams{
+		PoolID:    scope.DefaultPoolID,
 		ID:        tokenID,
 		UserID:    userID,
 		AppID:     scope.DefaultApplicationID,
@@ -334,7 +352,7 @@ func TestRevokeAccessToken(t *testing.T) {
 		t.Fatalf("failed to save access token: %v", err)
 	}
 
-	err = queries.RevokeAccessToken(ctx, tokenID)
+	err = queries.RevokeAccessToken(ctx, RevokeAccessTokenParams{ID: tokenID, PoolID: scope.DefaultPoolID})
 	if err != nil {
 		t.Fatalf("failed to revoke access token: %v", err)
 	}

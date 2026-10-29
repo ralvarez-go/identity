@@ -44,6 +44,22 @@ type Person struct {
 	Email string
 }
 
+// AuthStore is the auth persistence surface the matrix's store-isolation row
+// drives directly, independently of the transport.
+//
+//nolint:interfacebloat // the auth store is one persistence surface the matrix drives
+type AuthStore interface {
+	auth.RoleStore
+	auth.UserRoleStore
+	auth.PermissionStore
+	auth.CredentialStore
+	auth.BackupCodeStore
+	auth.AccessTokenStore
+	auth.RefreshTokenStore
+	auth.OTTStore
+	auth.AccountStore
+}
+
 // Driver is the transport-neutral surface the attack matrix drives. A service
 // that wants to prove its own transport covers the same rows implements it
 // over its handlers; the library's tests implement it over *identity.Service.
@@ -105,6 +121,8 @@ type MultiPool struct {
 	Mailer *Mailer
 	// OAuth is the fake external provider the harness configures.
 	OAuth *OAuthProvider
+	// AuthStore is the auth store the store-isolation row drives.
+	AuthStore AuthStore
 	// X and Y belong to P; Z belongs to Q.
 	X App
 	Y App
@@ -155,6 +173,7 @@ func NewMultiPool(tb testing.TB, opts ...Option) *MultiPool {
 	mp := seedMultiPool(tb, base.Service, tenancyService, base.users, base.Hasher, base.Password, "")
 	mp.Mailer = base.Mailer
 	mp.OAuth = provider
+	mp.AuthStore = base.Store
 
 	return mp
 }

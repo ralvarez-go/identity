@@ -56,6 +56,9 @@ type Harness struct {
 	// NewApplication creates an application and returns its id, for the
 	// RBAC scoping cases, which act in it through scope.WithApplication.
 	NewApplication func() string
+	// NewApplicationInPool creates an application in pool and returns its id,
+	// for the cross-pool isolation case.
+	NewApplicationInPool func(pool string) string
 	// NewPool creates a user pool and returns its id, for the account
 	// pool-scoping cases.
 	NewPool func() string
@@ -90,6 +93,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{linkedAccounts, "LinkedAccounts"},
 		{accountSubjectUnique, "AccountSubjectUnique"},
 		{accountsArePoolScoped, "AccountsArePoolScoped"},
+		{otherPoolIsolation, "OtherPoolIsolation"},
 		{accountLastUsed, "AccountLastUsed"},
 		{unknownAccount, "UnknownAccount"},
 		{unknownRows, "UnknownRows"},

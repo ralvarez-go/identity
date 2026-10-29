@@ -23,6 +23,7 @@ SELECT $1, u.id, $2, $3, $4, u.pool_id,
                     AND a.pool_id = u.pool_id), false)
   FROM users u
  WHERE u.id = $6
+   AND u.pool_id = $7::uuid
 `
 
 type SaveOTTParams struct {
@@ -32,6 +33,7 @@ type SaveOTTParams struct {
 	ExpiresAt pgtype.Timestamptz
 	AppID     string
 	UserID    string
+	PoolID    string
 }
 
 func (q *Queries) SaveOTT(ctx context.Context, arg SaveOTTParams) error {
@@ -42,6 +44,7 @@ func (q *Queries) SaveOTT(ctx context.Context, arg SaveOTTParams) error {
 		arg.ExpiresAt,
 		arg.AppID,
 		arg.UserID,
+		arg.PoolID,
 	)
 	return err
 }

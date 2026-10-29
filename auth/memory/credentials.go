@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 // SaveCredential implements auth.CredentialStore. The creation time is
@@ -23,7 +24,7 @@ func (s *Store) SaveCredential(ctx context.Context, c auth.Credential) error {
 		return fmt.Errorf("memory: save credential: %w", errDuplicateID)
 	}
 	c.CreatedAt = time.Now()
-	s.credentials[c.ID] = cloneCredential(c)
+	s.credentials[c.ID] = credentialRecord{credential: cloneCredential(c), poolID: scope.Pool(ctx)}
 
 	return nil
 }
@@ -37,10 +38,11 @@ func (s *Store) FindCredentialsByUserID(ctx context.Context, userID string) ([]a
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	pool := scope.Pool(ctx)
 	out := make([]auth.Credential, 0, len(s.credentials))
-	for _, c := range s.credentials {
-		if c.UserID == userID {
-			out = append(out, cloneCredential(c))
+	for _, rec := range s.credentials {
+		if rec.poolID == pool && rec.credential.UserID == userID {
+			out = append(out, cloneCredential(rec.credential))
 		}
 	}
 	slices.SortFunc(out, func(a, b auth.Credential) int {
@@ -63,13 +65,15 @@ func (s *Store) UpdateCredentialSignCount(ctx context.Context, id string, count 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	c, ok := s.credentials[id]
-	if !ok {
+	rec, ok := s.credentials[id]
+	if !ok || rec.poolID != scope.Pool(ctx) {
 		return nil
 	}
+	c := rec.credential
 	if c.SignCount < count || (count == 0 && c.SignCount == 0) {
 		c.SignCount = count
-		s.credentials[id] = c
+		rec.credential = c
+		s.credentials[id] = rec
 	}
 
 	return nil
@@ -84,7 +88,8 @@ func (s *Store) DeleteCredential(ctx context.Context, userID, credentialID strin
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if c, ok := s.credentials[credentialID]; ok && c.UserID == userID {
+	if rec, ok := s.credentials[credentialID]; ok && rec.poolID == scope.Pool(ctx) &&
+		rec.credential.UserID == userID {
 		delete(s.credentials, credentialID)
 	}
 

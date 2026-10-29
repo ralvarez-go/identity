@@ -23,6 +23,7 @@ func (s *Store) SaveAccessToken(ctx context.Context, t auth.AccessToken) error {
 		Hash:      t.Hash,
 		ExpiresAt: pgkit.Timestamptz(t.ExpiresAt),
 		AppID:     appID,
+		PoolID:    scope.Pool(ctx),
 	}); err != nil {
 		return fmt.Errorf("postgres: save access token: %w", err)
 	}
@@ -42,7 +43,9 @@ func (s *Store) IsAccessTokenActive(ctx context.Context, id string) (bool, error
 
 // FindAccessTokenOwner implements auth.AccessTokenOwnerFinder.
 func (s *Store) FindAccessTokenOwner(ctx context.Context, id string) (string, error) {
-	owner, err := s.q.FindAccessTokenOwner(ctx, id)
+	owner, err := s.q.FindAccessTokenOwner(ctx, adb.FindAccessTokenOwnerParams{
+		ID: id, PoolID: scope.Pool(ctx),
+	})
 	if err != nil {
 		return "", pgkit.MapNoRows(err, auth.ErrNotFound, "postgres: find access token owner")
 	}
@@ -51,7 +54,9 @@ func (s *Store) FindAccessTokenOwner(ctx context.Context, id string) (string, er
 
 // RevokeAccessToken implements auth.AccessTokenStore.
 func (s *Store) RevokeAccessToken(ctx context.Context, id string) error {
-	if err := s.q.RevokeAccessToken(ctx, id); err != nil {
+	if err := s.q.RevokeAccessToken(ctx, adb.RevokeAccessTokenParams{
+		ID: id, PoolID: scope.Pool(ctx),
+	}); err != nil {
 		return fmt.Errorf("postgres: revoke access token: %w", err)
 	}
 	return nil
@@ -59,7 +64,9 @@ func (s *Store) RevokeAccessToken(ctx context.Context, id string) error {
 
 // RevokeAllAccessTokens implements auth.AccessTokenStore.
 func (s *Store) RevokeAllAccessTokens(ctx context.Context, userID string) error {
-	if err := s.q.RevokeAllAccessTokens(ctx, userID); err != nil {
+	if err := s.q.RevokeAllAccessTokens(ctx, adb.RevokeAllAccessTokensParams{
+		UserID: userID, PoolID: scope.Pool(ctx),
+	}); err != nil {
 		return fmt.Errorf("postgres: revoke all access tokens: %w", err)
 	}
 	return nil
@@ -82,6 +89,7 @@ func (s *Store) SaveRefreshToken(ctx context.Context, t auth.RefreshToken) error
 		ExpiresAt:        pgkit.Timestamptz(t.ExpiresAt),
 		SessionStartedAt: optTime(t.SessionStartedAt),
 		AppID:            appID,
+		PoolID:           scope.Pool(ctx),
 	}); err != nil {
 		return fmt.Errorf("postgres: save refresh token: %w", err)
 	}
@@ -117,7 +125,9 @@ func (s *Store) FindRefreshTokenByHash(ctx context.Context, hash string) (auth.R
 
 // RevokeRefreshToken implements auth.RefreshTokenStore.
 func (s *Store) RevokeRefreshToken(ctx context.Context, id string) error {
-	if err := s.q.RevokeRefreshToken(ctx, id); err != nil {
+	if err := s.q.RevokeRefreshToken(ctx, adb.RevokeRefreshTokenParams{
+		ID: id, PoolID: scope.Pool(ctx),
+	}); err != nil {
 		return fmt.Errorf("postgres: revoke refresh token: %w", err)
 	}
 	return nil
@@ -125,7 +135,9 @@ func (s *Store) RevokeRefreshToken(ctx context.Context, id string) error {
 
 // RevokeAllRefreshTokens implements auth.RefreshTokenStore.
 func (s *Store) RevokeAllRefreshTokens(ctx context.Context, userID string) error {
-	if err := s.q.RevokeAllRefreshTokens(ctx, userID); err != nil {
+	if err := s.q.RevokeAllRefreshTokens(ctx, adb.RevokeAllRefreshTokensParams{
+		UserID: userID, PoolID: scope.Pool(ctx),
+	}); err != nil {
 		return fmt.Errorf("postgres: revoke all refresh tokens: %w", err)
 	}
 	return nil
@@ -173,6 +185,7 @@ func (s *Store) RotateRefreshToken(ctx context.Context, oldHash string, newToken
 		ExpiresAt:        pgkit.Timestamptz(newToken.ExpiresAt),
 		SessionStartedAt: optTime(newToken.SessionStartedAt),
 		AppID:            appID,
+		PoolID:           scope.Pool(ctx),
 	})
 	if err != nil {
 		return fmt.Errorf("postgres: rotate refresh token: %w", err)

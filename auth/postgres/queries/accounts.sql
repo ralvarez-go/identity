@@ -35,4 +35,5 @@ DELETE FROM accounts
 -- name: TouchAccountLastUsed :exec
 UPDATE accounts
    SET last_used_at = now()
- WHERE id = sqlc.arg(id);
+ WHERE id = sqlc.arg(id)
+   AND pool_id = sqlc.arg(pool_id)::uuid;

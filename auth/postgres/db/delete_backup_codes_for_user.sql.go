@@ -12,9 +12,15 @@ import (
 const deleteBackupCodesForUser = `-- name: DeleteBackupCodesForUser :exec
 DELETE FROM backup_codes
  WHERE user_id = $1
+   AND pool_id = $2::uuid
 `
 
-func (q *Queries) DeleteBackupCodesForUser(ctx context.Context, userID string) error {
-	_, err := q.db.Exec(ctx, deleteBackupCodesForUser, userID)
+type DeleteBackupCodesForUserParams struct {
+	UserID string
+	PoolID string
+}
+
+func (q *Queries) DeleteBackupCodesForUser(ctx context.Context, arg DeleteBackupCodesForUserParams) error {
+	_, err := q.db.Exec(ctx, deleteBackupCodesForUser, arg.UserID, arg.PoolID)
 	return err
 }

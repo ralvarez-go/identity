@@ -15,15 +15,17 @@ const touchTrustedDevice = `-- name: TouchTrustedDevice :execrows
 UPDATE trusted_devices
    SET last_used_at = $1
  WHERE id = $2
+   AND pool_id = $3::uuid
 `
 
 type TouchTrustedDeviceParams struct {
-	Now pgtype.Timestamptz
-	ID  string
+	Now    pgtype.Timestamptz
+	ID     string
+	PoolID string
 }
 
 func (q *Queries) TouchTrustedDevice(ctx context.Context, arg TouchTrustedDeviceParams) (int64, error) {
-	result, err := q.db.Exec(ctx, touchTrustedDevice, arg.Now, arg.ID)
+	result, err := q.db.Exec(ctx, touchTrustedDevice, arg.Now, arg.ID, arg.PoolID)
 	if err != nil {
 		return 0, err
 	}

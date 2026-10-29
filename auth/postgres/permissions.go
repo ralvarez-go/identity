@@ -19,6 +19,7 @@ func (s *Store) CreatePermission(ctx context.Context, p auth.Permission) (auth.P
 		Code:        p.Code,
 		Description: pgkit.OptText(p.Description),
 		AppID:       scope.ApplicationID(ctx),
+		PoolID:      scope.Pool(ctx),
 	})
 	if err != nil {
 		if pgerr.IsUniqueViolation(err) {
@@ -31,7 +32,9 @@ func (s *Store) CreatePermission(ctx context.Context, p auth.Permission) (auth.P
 
 // GetPermissionByID implements auth.PermissionStore.
 func (s *Store) GetPermissionByID(ctx context.Context, id string) (auth.Permission, error) {
-	row, err := s.q.GetPermissionByID(ctx, adb.GetPermissionByIDParams{ID: id, AppID: scope.ApplicationID(ctx)})
+	row, err := s.q.GetPermissionByID(ctx, adb.GetPermissionByIDParams{
+		ID: id, AppID: scope.ApplicationID(ctx), PoolID: scope.Pool(ctx),
+	})
 	if err != nil {
 		return auth.Permission{}, pgkit.MapNoRows(err, auth.ErrPermissionNotFound, "postgres: get permission by id")
 	}
@@ -40,7 +43,9 @@ func (s *Store) GetPermissionByID(ctx context.Context, id string) (auth.Permissi
 
 // GetPermissionByCode implements auth.PermissionStore.
 func (s *Store) GetPermissionByCode(ctx context.Context, code string) (auth.Permission, error) {
-	row, err := s.q.GetPermissionByCode(ctx, adb.GetPermissionByCodeParams{Code: code, AppID: scope.ApplicationID(ctx)})
+	row, err := s.q.GetPermissionByCode(ctx, adb.GetPermissionByCodeParams{
+		Code: code, AppID: scope.ApplicationID(ctx), PoolID: scope.Pool(ctx),
+	})
 	if err != nil {
 		return auth.Permission{}, pgkit.MapNoRows(err, auth.ErrPermissionNotFound, "postgres: get permission by code")
 	}
@@ -49,7 +54,9 @@ func (s *Store) GetPermissionByCode(ctx context.Context, code string) (auth.Perm
 
 // ListPermissions implements auth.PermissionStore.
 func (s *Store) ListPermissions(ctx context.Context) ([]auth.Permission, error) {
-	rows, err := s.q.ListPermissions(ctx, scope.ApplicationID(ctx))
+	rows, err := s.q.ListPermissions(ctx, adb.ListPermissionsParams{
+		AppID: scope.ApplicationID(ctx), PoolID: scope.Pool(ctx),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list permissions: %w", err)
 	}
@@ -65,7 +72,9 @@ func (s *Store) ListPermissionsForRole(ctx context.Context, roleID string) ([]au
 	if _, err := s.GetRoleByID(ctx, roleID); err != nil {
 		return nil, err
 	}
-	rows, err := s.q.ListPermissionsForRole(ctx, roleID)
+	rows, err := s.q.ListPermissionsForRole(ctx, adb.ListPermissionsForRoleParams{
+		RoleID: roleID, PoolID: scope.Pool(ctx),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list permissions for role: %w", err)
 	}
@@ -80,7 +89,9 @@ func (s *Store) ListPermissionsForRole(ctx context.Context, roleID string) ([]au
 func (s *Store) GetPermissionsForUser(ctx context.Context, userID string) ([]string, error) {
 	codes, err := s.q.GetPermissionsForUser(
 		ctx,
-		adb.GetPermissionsForUserParams{UserID: userID, AppID: scope.ApplicationID(ctx)},
+		adb.GetPermissionsForUserParams{
+			UserID: userID, AppID: scope.ApplicationID(ctx), PoolID: scope.Pool(ctx),
+		},
 	)
 	if err != nil {
 		return nil, fmt.Errorf("postgres: get permissions for user: %w", err)
@@ -99,6 +110,7 @@ func (s *Store) SetRolePermission(ctx context.Context, roleID, permID string) er
 	if err := s.q.SetRolePermission(ctx, adb.SetRolePermissionParams{
 		RoleID:       roleID,
 		PermissionID: permID,
+		PoolID:       scope.Pool(ctx),
 	}); err != nil {
 		return fmt.Errorf("postgres: set role permission: %w", err)
 	}
@@ -116,6 +128,7 @@ func (s *Store) RemoveRolePermission(ctx context.Context, roleID, permID string)
 	if err := s.q.RemoveRolePermission(ctx, adb.RemoveRolePermissionParams{
 		RoleID:       roleID,
 		PermissionID: permID,
+		PoolID:       scope.Pool(ctx),
 	}); err != nil {
 		return fmt.Errorf("postgres: remove role permission: %w", err)
 	}

@@ -94,7 +94,9 @@ func (s *Store) DeleteAccount(ctx context.Context, userID, id string) error {
 
 // TouchAccountLastUsed implements auth.AccountStore.
 func (s *Store) TouchAccountLastUsed(ctx context.Context, id string) error {
-	if err := s.q.TouchAccountLastUsed(ctx, id); err != nil {
+	if err := s.q.TouchAccountLastUsed(ctx, adb.TouchAccountLastUsedParams{
+		ID: id, PoolID: scope.Pool(ctx),
+	}); err != nil {
 		return fmt.Errorf("postgres: touch account last used: %w", err)
 	}
 

@@ -13,10 +13,16 @@ const revokeRefreshToken = `-- name: RevokeRefreshToken :exec
 UPDATE refresh_tokens
    SET revoked_at = now()
  WHERE id         = $1
+   AND pool_id    = $2::uuid
    AND revoked_at IS NULL
 `
 
-func (q *Queries) RevokeRefreshToken(ctx context.Context, id string) error {
-	_, err := q.db.Exec(ctx, revokeRefreshToken, id)
+type RevokeRefreshTokenParams struct {
+	ID     string
+	PoolID string
+}
+
+func (q *Queries) RevokeRefreshToken(ctx context.Context, arg RevokeRefreshTokenParams) error {
+	_, err := q.db.Exec(ctx, revokeRefreshToken, arg.ID, arg.PoolID)
 	return err
 }

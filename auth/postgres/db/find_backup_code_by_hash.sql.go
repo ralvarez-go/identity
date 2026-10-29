@@ -16,11 +16,13 @@ SELECT id, user_id, hash, used_at
   FROM backup_codes
  WHERE user_id = $1
    AND hash    = $2
+   AND pool_id = $3::uuid
 `
 
 type FindBackupCodeByHashParams struct {
 	UserID string
 	Hash   string
+	PoolID string
 }
 
 type FindBackupCodeByHashRow struct {
@@ -31,7 +33,7 @@ type FindBackupCodeByHashRow struct {
 }
 
 func (q *Queries) FindBackupCodeByHash(ctx context.Context, arg FindBackupCodeByHashParams) (FindBackupCodeByHashRow, error) {
-	row := q.db.QueryRow(ctx, findBackupCodeByHash, arg.UserID, arg.Hash)
+	row := q.db.QueryRow(ctx, findBackupCodeByHash, arg.UserID, arg.Hash, arg.PoolID)
 	var i FindBackupCodeByHashRow
 	err := row.Scan(
 		&i.ID,

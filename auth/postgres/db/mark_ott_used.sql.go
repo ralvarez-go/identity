@@ -13,11 +13,17 @@ const markOTTUsed = `-- name: MarkOTTUsed :execrows
 UPDATE one_time_tokens
    SET used_at = now()
  WHERE id      = $1
+   AND pool_id = $2::uuid
    AND used_at IS NULL
 `
 
-func (q *Queries) MarkOTTUsed(ctx context.Context, id string) (int64, error) {
-	result, err := q.db.Exec(ctx, markOTTUsed, id)
+type MarkOTTUsedParams struct {
+	ID     string
+	PoolID string
+}
+
+func (q *Queries) MarkOTTUsed(ctx context.Context, arg MarkOTTUsedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markOTTUsed, arg.ID, arg.PoolID)
 	if err != nil {
 		return 0, err
 	}

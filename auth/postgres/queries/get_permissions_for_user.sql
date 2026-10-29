@@ -8,5 +8,6 @@ SELECT DISTINCT p.code
   JOIN roles r              ON r.id = ur.role_id
  WHERE ur.user_id   = sqlc.arg(user_id)
    AND r.app_id     = sqlc.arg(app_id)::uuid
+   AND r.pool_id    = sqlc.arg(pool_id)::uuid
    AND r.deleted_at IS NULL
  ORDER BY p.code;

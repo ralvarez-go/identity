@@ -7,6 +7,7 @@ import (
 
 	"github.com/ralvarezdev/identity/v2/auth"
 	adb "github.com/ralvarezdev/identity/v2/auth/postgres/db"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 // SaveCredential implements auth.CredentialStore.
@@ -18,6 +19,7 @@ func (s *Store) SaveCredential(ctx context.Context, c auth.Credential) error {
 		AttestationType: c.AttestationType,
 		Transports:      joinTransports(c.Transports),
 		SignCount:       int64(c.SignCount),
+		PoolID:          scope.Pool(ctx),
 	}); err != nil {
 		return fmt.Errorf("postgres: save credential: %w", err)
 	}
@@ -26,7 +28,9 @@ func (s *Store) SaveCredential(ctx context.Context, c auth.Credential) error {
 
 // FindCredentialsByUserID implements auth.CredentialStore.
 func (s *Store) FindCredentialsByUserID(ctx context.Context, userID string) ([]auth.Credential, error) {
-	rows, err := s.q.FindCredentialsByUserID(ctx, userID)
+	rows, err := s.q.FindCredentialsByUserID(ctx, adb.FindCredentialsByUserIDParams{
+		UserID: userID, PoolID: scope.Pool(ctx),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("postgres: find credentials: %w", err)
 	}
@@ -53,6 +57,7 @@ func (s *Store) UpdateCredentialSignCount(ctx context.Context, credentialID stri
 	if err := s.q.UpdateCredentialSignCount(ctx, adb.UpdateCredentialSignCountParams{
 		ID:        credentialID,
 		SignCount: int64(count),
+		PoolID:    scope.Pool(ctx),
 	}); err != nil {
 		return fmt.Errorf("postgres: update credential sign count: %w", err)
 	}
@@ -64,6 +69,7 @@ func (s *Store) DeleteCredential(ctx context.Context, userID, credentialID strin
 	if err := s.q.DeleteCredential(ctx, adb.DeleteCredentialParams{
 		ID:     credentialID,
 		UserID: userID,
+		PoolID: scope.Pool(ctx),
 	}); err != nil {
 		return fmt.Errorf("postgres: delete credential: %w", err)
 	}

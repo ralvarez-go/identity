@@ -13,6 +13,7 @@ import (
 	adb "github.com/ralvarezdev/identity/v2/auth/postgres/db"
 	"github.com/ralvarezdev/identity/v2/auth/storetest"
 	"github.com/ralvarezdev/identity/v2/internal/testhelper"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 // newTestStore returns a Store bound to a per-test transaction that is rolled
@@ -490,11 +491,11 @@ func ensureApplication(t *testing.T, tx pgx.Tx, pool string) string {
 	return newAppInPool(t, tx, pool, "app-"+uuid.New().String())
 }
 
-func seedSession(t *testing.T, store *Store, userID string) string {
+func seedSession(t *testing.T, store *Store, pool, userID string) string {
 	t.Helper()
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	id := uuid.New().String()
-	if err := store.SaveRefreshToken(context.Background(), auth.RefreshToken{
+	if err := store.SaveRefreshToken(scope.WithPool(context.Background(), pool), auth.RefreshToken{
 		ID: id, UserID: userID, Hash: "hash-" + id, UserAgent: "agent", IP: "203.0.113.1",
 		CreatedAt: now, ExpiresAt: now.Add(time.Hour),
 	}); err != nil {
@@ -511,9 +512,9 @@ func TestPoolSessions_ListCountRevokeStayInsideThePool(t *testing.T) {
 	ann := seedPoolUser(t, tx, poolA, "ann@example.com")
 	bob := seedPoolUser(t, tx, poolA, "bob@example.com")
 	eve := seedPoolUser(t, tx, poolB, "eve@example.com")
-	annOne, annTwo := seedSession(t, store, ann), seedSession(t, store, ann)
-	bobOne := seedSession(t, store, bob)
-	eveOne := seedSession(t, store, eve)
+	annOne, annTwo := seedSession(t, store, poolA, ann), seedSession(t, store, poolA, ann)
+	bobOne := seedSession(t, store, poolA, bob)
+	eveOne := seedSession(t, store, poolB, eve)
 
 	if n, err := store.CountSessionsByPool(ctx, poolA); err != nil || n != 3 {
 		t.Fatalf("count A = %d, %v; want 3", n, err)
@@ -664,4 +665,10 @@ func TestStore_TrustedDevices(t *testing.T) {
 	t.Parallel()
 	store, tx := newTestStore(t)
 	storetest.RunTrustedDevices(t, store, func() string { return insertTestUser(t, tx) })
+	storetest.RunTrustedDevicesPoolIsolation(
+		t,
+		store,
+		func() string { return insertTestPool(t, tx) },
+		func(pool string) string { return insertTestUserInPool(t, tx, pool) },
+	)
 }

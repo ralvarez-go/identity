@@ -8,6 +8,7 @@ import (
 	"uuid"
 
 	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 // TrustedDeviceStore is the trusted-device surface both adapters implement.
@@ -89,5 +90,48 @@ func RunTrustedDevices(t *testing.T, store TrustedDeviceStore, newUser func() st
 	}
 	if list, _ := store.ListTrustedDevices(ctx, user); len(list) != 0 {
 		t.Errorf("after RevokeAll: %d", len(list))
+	}
+}
+
+// RunTrustedDevicesPoolIsolation holds a remembered-device store to the pool
+// boundary: a device saved in one pool is not found, listed, touched or revoked
+// from another, even with row-level security off.
+func RunTrustedDevicesPoolIsolation(
+	t *testing.T, store TrustedDeviceStore, newPool func() string, newUserInPool func(pool string) string,
+) {
+	t.Helper()
+
+	ctx := context.Background()
+	poolA, poolB := newPool(), newPool()
+	userA := newUserInPool(poolA)
+	a, b := scope.WithPool(ctx, poolA), scope.WithPool(ctx, poolB)
+	now := time.Now().UTC()
+	device := auth.TrustedDevice{
+		ID: uuid.New().String(), UserID: userA, TokenHash: "pool-" + uuid.New().String(),
+		UserAgent: "ua", IP: "203.0.113.10", CreatedAt: now, ExpiresAt: now.Add(time.Hour),
+	}
+	if err := store.Save(a, device); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if _, err := store.FindByTokenHash(b, device.TokenHash); !errors.Is(err, auth.ErrNotFound) {
+		t.Errorf("FindByTokenHash from another pool = %v, want ErrNotFound", err)
+	}
+	if list, err := store.ListTrustedDevices(b, userA); err != nil || len(list) != 0 {
+		t.Errorf("ListTrustedDevices from another pool = %d, %v; want 0", len(list), err)
+	}
+	if err := store.TouchTrustedDevice(b, device.ID, now.Add(time.Minute)); !errors.Is(err, auth.ErrNotFound) {
+		t.Errorf("TouchTrustedDevice from another pool = %v, want ErrNotFound", err)
+	}
+	if err := store.Revoke(b, userA, device.ID); !errors.Is(err, auth.ErrNotFound) {
+		t.Errorf("Revoke from another pool = %v, want ErrNotFound", err)
+	}
+	if err := store.RevokeAllTrustedDevices(b, userA); err != nil {
+		t.Errorf("RevokeAllTrustedDevices from another pool = %v, want nil", err)
+	}
+	if _, err := store.FindByTokenHash(a, device.TokenHash); err != nil {
+		t.Errorf("another pool removed the device: %v", err)
+	}
+	if err := store.Revoke(a, userA, device.ID); err != nil {
+		t.Fatalf("Revoke in its pool: %v", err)
 	}
 }

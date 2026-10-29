@@ -10,6 +10,7 @@ WITH revoked AS (
     UPDATE refresh_tokens AS rt
        SET revoked_at = now()
      WHERE rt.hash        = sqlc.arg(old_hash)
+       AND rt.pool_id     = sqlc.arg(pool_id)::uuid
        AND rt.revoked_at IS NULL
        AND EXISTS (
            SELECT 1
@@ -33,4 +34,5 @@ SELECT sqlc.arg(id), u.id, sqlc.arg(rotated_from_id), sqlc.arg(hash),
                     AND a.pool_id = u.pool_id), false)
   FROM users u
  WHERE u.id = sqlc.arg(user_id)
+   AND u.pool_id = sqlc.arg(pool_id)::uuid
    AND EXISTS (SELECT 1 FROM revoked);

@@ -109,7 +109,7 @@ func (s *Store) TouchAccountLastUsed(ctx context.Context, id string) error {
 	defer s.mu.Unlock()
 
 	cur, ok := s.accounts[id]
-	if !ok {
+	if !ok || cur.PoolID != scope.Pool(ctx) {
 		return nil
 	}
 	now := time.Now()

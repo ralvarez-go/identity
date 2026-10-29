@@ -16,7 +16,8 @@ const rotateRefreshToken = `-- name: RotateRefreshToken :execresult
 WITH revoked AS (
     UPDATE refresh_tokens AS rt
        SET revoked_at = now()
-     WHERE rt.hash        = $11
+     WHERE rt.hash        = $12
+       AND rt.pool_id     = $11::uuid
        AND rt.revoked_at IS NULL
        AND EXISTS (
            SELECT 1
@@ -40,6 +41,7 @@ SELECT $1, u.id, $2, $3,
                     AND a.pool_id = u.pool_id), false)
   FROM users u
  WHERE u.id = $10
+   AND u.pool_id = $11::uuid
    AND EXISTS (SELECT 1 FROM revoked)
 `
 
@@ -54,6 +56,7 @@ type RotateRefreshTokenParams struct {
 	SessionStartedAt pgtype.Timestamptz
 	AppID            string
 	UserID           string
+	PoolID           string
 	OldHash          string
 }
 
@@ -76,6 +79,7 @@ func (q *Queries) RotateRefreshToken(ctx context.Context, arg RotateRefreshToken
 		arg.SessionStartedAt,
 		arg.AppID,
 		arg.UserID,
+		arg.PoolID,
 		arg.OldHash,
 	)
 }

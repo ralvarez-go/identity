@@ -14,6 +14,7 @@ INSERT INTO user_roles (user_id, role_id, granted_by, pool_id)
 SELECT $1, $2, $3, r.pool_id
   FROM roles r
  WHERE r.id = $2
+   AND r.pool_id = $4::uuid
 ON CONFLICT (user_id, role_id) DO NOTHING
 `
 
@@ -21,11 +22,17 @@ type AssignRoleToUserParams struct {
 	UserID    string
 	RoleID    string
 	GrantedBy string
+	PoolID    string
 }
 
 // The pool comes from the role; the second composite foreign key keeps the user in
 // it, so a role can only be granted inside its own pool.
 func (q *Queries) AssignRoleToUser(ctx context.Context, arg AssignRoleToUserParams) error {
-	_, err := q.db.Exec(ctx, assignRoleToUser, arg.UserID, arg.RoleID, arg.GrantedBy)
+	_, err := q.db.Exec(ctx, assignRoleToUser,
+		arg.UserID,
+		arg.RoleID,
+		arg.GrantedBy,
+		arg.PoolID,
+	)
 	return err
 }

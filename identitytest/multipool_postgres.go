@@ -116,6 +116,7 @@ func NewMultiPoolPostgres(tb testing.TB, pool *pgxpool.Pool, rls bool) *MultiPoo
 	mp := seedMultiPool(tb, svc, tenancyService, userService, hasher, DefaultPassword, suffix)
 	mp.Mailer = mailer
 	mp.OAuth = provider
+	mp.AuthStore = authStore
 
 	return mp
 }

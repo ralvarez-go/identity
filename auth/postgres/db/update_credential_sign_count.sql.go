@@ -13,6 +13,7 @@ const updateCredentialSignCount = `-- name: UpdateCredentialSignCount :exec
 UPDATE webauthn_credentials
    SET sign_count = $1::bigint
  WHERE id          = $2
+   AND pool_id     = $3::uuid
    AND (sign_count < $1::bigint
         OR ($1::bigint = 0 AND sign_count = 0))
 `
@@ -20,12 +21,13 @@ UPDATE webauthn_credentials
 type UpdateCredentialSignCountParams struct {
 	SignCount int64
 	ID        string
+	PoolID    string
 }
 
 // The counter only moves forward: a stale or replayed value never overwrites a
 // higher one. Authenticators that always report 0 (no counter support) keep
 // working because 0 over a stored 0 is a harmless no-op.
 func (q *Queries) UpdateCredentialSignCount(ctx context.Context, arg UpdateCredentialSignCountParams) error {
-	_, err := q.db.Exec(ctx, updateCredentialSignCount, arg.SignCount, arg.ID)
+	_, err := q.db.Exec(ctx, updateCredentialSignCount, arg.SignCount, arg.ID, arg.PoolID)
 	return err
 }

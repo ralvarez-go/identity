@@ -165,9 +165,15 @@ const touchAccountLastUsed = `-- name: TouchAccountLastUsed :exec
 UPDATE accounts
    SET last_used_at = now()
  WHERE id = $1
+   AND pool_id = $2::uuid
 `
 
-func (q *Queries) TouchAccountLastUsed(ctx context.Context, id string) error {
-	_, err := q.db.Exec(ctx, touchAccountLastUsed, id)
+type TouchAccountLastUsedParams struct {
+	ID     string
+	PoolID string
+}
+
+func (q *Queries) TouchAccountLastUsed(ctx context.Context, arg TouchAccountLastUsedParams) error {
+	_, err := q.db.Exec(ctx, touchAccountLastUsed, arg.ID, arg.PoolID)
 	return err
 }

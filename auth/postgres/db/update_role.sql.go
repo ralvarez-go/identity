@@ -19,6 +19,7 @@ UPDATE roles
        updated_at  = now()
  WHERE id         = $4
    AND app_id      = $5
+   AND pool_id     = $6::uuid
    AND deleted_at IS NULL
 RETURNING id, code, name, description
 `
@@ -29,6 +30,7 @@ type UpdateRoleParams struct {
 	Description pgtype.Text
 	ID          string
 	AppID       string
+	PoolID      string
 }
 
 type UpdateRoleRow struct {
@@ -45,6 +47,7 @@ func (q *Queries) UpdateRole(ctx context.Context, arg UpdateRoleParams) (UpdateR
 		arg.Description,
 		arg.ID,
 		arg.AppID,
+		arg.PoolID,
 	)
 	var i UpdateRoleRow
 	err := row.Scan(

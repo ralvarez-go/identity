@@ -13,10 +13,16 @@ const revokeAllAccessTokens = `-- name: RevokeAllAccessTokens :exec
 UPDATE access_tokens
    SET revoked_at = now()
  WHERE user_id    = $1
+   AND pool_id    = $2::uuid
    AND revoked_at IS NULL
 `
 
-func (q *Queries) RevokeAllAccessTokens(ctx context.Context, userID string) error {
-	_, err := q.db.Exec(ctx, revokeAllAccessTokens, userID)
+type RevokeAllAccessTokensParams struct {
+	UserID string
+	PoolID string
+}
+
+func (q *Queries) RevokeAllAccessTokens(ctx context.Context, arg RevokeAllAccessTokensParams) error {
+	_, err := q.db.Exec(ctx, revokeAllAccessTokens, arg.UserID, arg.PoolID)
 	return err
 }

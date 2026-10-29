@@ -45,7 +45,7 @@ func (s *Store) RevokeAccessToken(ctx context.Context, id string) error {
 	defer s.mu.Unlock()
 
 	rec, ok := s.access[id]
-	if !ok || rec.revokedAt != nil {
+	if !ok || rec.pool != scope.Pool(ctx) || rec.revokedAt != nil {
 		return nil
 	}
 	now := time.Now()
@@ -64,7 +64,7 @@ func (s *Store) RevokeAllAccessTokens(ctx context.Context, userID string) error 
 	defer s.mu.Unlock()
 
 	for id, rec := range s.access {
-		if rec.token.UserID != userID || rec.revokedAt != nil {
+		if rec.pool != scope.Pool(ctx) || rec.token.UserID != userID || rec.revokedAt != nil {
 			continue
 		}
 		now := time.Now()
@@ -104,7 +104,7 @@ func (s *Store) FindAccessTokenOwner(ctx context.Context, id string) (string, er
 	defer s.mu.Unlock()
 
 	rec, ok := s.access[id]
-	if !ok {
+	if !ok || rec.pool != scope.Pool(ctx) {
 		return "", auth.ErrNotFound
 	}
 

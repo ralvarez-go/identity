@@ -13,10 +13,16 @@ const findAccessTokenOwner = `-- name: FindAccessTokenOwner :one
 SELECT user_id
   FROM access_tokens
  WHERE id = $1
+   AND pool_id = $2::uuid
 `
 
-func (q *Queries) FindAccessTokenOwner(ctx context.Context, id string) (string, error) {
-	row := q.db.QueryRow(ctx, findAccessTokenOwner, id)
+type FindAccessTokenOwnerParams struct {
+	ID     string
+	PoolID string
+}
+
+func (q *Queries) FindAccessTokenOwner(ctx context.Context, arg FindAccessTokenOwnerParams) (string, error) {
+	row := q.db.QueryRow(ctx, findAccessTokenOwner, arg.ID, arg.PoolID)
 	var user_id string
 	err := row.Scan(&user_id)
 	return user_id, err

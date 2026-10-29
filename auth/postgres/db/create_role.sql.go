@@ -15,7 +15,8 @@ const createRole = `-- name: CreateRole :one
 INSERT INTO roles (id, code, name, description, created_at, updated_at, app_id, pool_id)
 VALUES ($1, $2, $3, $4, $5,
         $6, $7::uuid,
-        (SELECT a.pool_id FROM applications a WHERE a.id = $7::uuid))
+        (SELECT a.pool_id FROM applications a
+          WHERE a.id = $7::uuid AND a.pool_id = $8::uuid))
 RETURNING id, code, name, description
 `
 
@@ -27,6 +28,7 @@ type CreateRoleParams struct {
 	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
 	AppID       string
+	PoolID      string
 }
 
 type CreateRoleRow struct {
@@ -47,6 +49,7 @@ func (q *Queries) CreateRole(ctx context.Context, arg CreateRoleParams) (CreateR
 		arg.CreatedAt,
 		arg.UpdatedAt,
 		arg.AppID,
+		arg.PoolID,
 	)
 	var i CreateRoleRow
 	err := row.Scan(

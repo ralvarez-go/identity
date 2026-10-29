@@ -12,7 +12,9 @@ import (
 const saveCredential = `-- name: SaveCredential :exec
 INSERT INTO webauthn_credentials (id, user_id, public_key, attestation_type, transports, sign_count, pool_id)
 VALUES ($1, $2, $3, $4, $5,
-        $6, (SELECT u.pool_id FROM users u WHERE u.id = $2))
+        $6,
+        (SELECT u.pool_id FROM users u
+          WHERE u.id = $2 AND u.pool_id = $7::uuid))
 `
 
 type SaveCredentialParams struct {
@@ -22,6 +24,7 @@ type SaveCredentialParams struct {
 	AttestationType string
 	Transports      string
 	SignCount       int64
+	PoolID          string
 }
 
 func (q *Queries) SaveCredential(ctx context.Context, arg SaveCredentialParams) error {
@@ -32,6 +35,7 @@ func (q *Queries) SaveCredential(ctx context.Context, arg SaveCredentialParams) 
 		arg.AttestationType,
 		arg.Transports,
 		arg.SignCount,
+		arg.PoolID,
 	)
 	return err
 }

@@ -5,5 +5,6 @@
 UPDATE webauthn_credentials
    SET sign_count = sqlc.arg(sign_count)::bigint
  WHERE id          = sqlc.arg(id)
+   AND pool_id     = sqlc.arg(pool_id)::uuid
    AND (sign_count < sqlc.arg(sign_count)::bigint
         OR (sqlc.arg(sign_count)::bigint = 0 AND sign_count = 0));

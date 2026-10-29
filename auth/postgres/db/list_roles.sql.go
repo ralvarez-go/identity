@@ -16,8 +16,14 @@ SELECT id, code, name, description
   FROM roles
  WHERE deleted_at IS NULL
    AND app_id = $1::uuid
+   AND pool_id = $2::uuid
  ORDER BY name
 `
+
+type ListRolesParams struct {
+	AppID  string
+	PoolID string
+}
 
 type ListRolesRow struct {
 	ID          string
@@ -26,8 +32,8 @@ type ListRolesRow struct {
 	Description pgtype.Text
 }
 
-func (q *Queries) ListRoles(ctx context.Context, appID string) ([]ListRolesRow, error) {
-	rows, err := q.db.Query(ctx, listRoles, appID)
+func (q *Queries) ListRoles(ctx context.Context, arg ListRolesParams) ([]ListRolesRow, error) {
+	rows, err := q.db.Query(ctx, listRoles, arg.AppID, arg.PoolID)
 	if err != nil {
 		return nil, err
 	}

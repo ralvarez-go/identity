@@ -16,13 +16,13 @@ func (s *Store) CreateRole(ctx context.Context, r auth.Role) (auth.Role, error) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	app := scope.ApplicationID(ctx)
+	app, pool := scope.ApplicationID(ctx), scope.Pool(ctx)
 	for _, cur := range s.roles {
-		if !cur.deleted && cur.appID == app && cur.role.Code == r.Code {
+		if !cur.deleted && cur.appID == app && cur.poolID == pool && cur.role.Code == r.Code {
 			return auth.Role{}, auth.ErrRoleCodeTaken
 		}
 	}
-	s.roles[r.ID] = roleRecord{role: r, appID: app}
+	s.roles[r.ID] = roleRecord{role: r, appID: app, poolID: pool}
 
 	return r, nil
 }
@@ -35,16 +35,16 @@ func (s *Store) UpdateRole(ctx context.Context, r auth.Role) (auth.Role, error) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	app := scope.ApplicationID(ctx)
-	if _, ok := s.roleOf(r.ID, app); !ok {
+	app, pool := scope.ApplicationID(ctx), scope.Pool(ctx)
+	if _, ok := s.roleOf(r.ID, app, pool); !ok {
 		return auth.Role{}, auth.ErrRoleNotFound
 	}
 	for id, other := range s.roles {
-		if id != r.ID && !other.deleted && other.appID == app && other.role.Code == r.Code {
+		if id != r.ID && !other.deleted && other.appID == app && other.poolID == pool && other.role.Code == r.Code {
 			return auth.Role{}, auth.ErrRoleCodeTaken
 		}
 	}
-	s.roles[r.ID] = roleRecord{role: r, appID: app}
+	s.roles[r.ID] = roleRecord{role: r, appID: app, poolID: pool}
 
 	return r, nil
 }
@@ -58,9 +58,9 @@ func (s *Store) DeleteRole(ctx context.Context, id, _ string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	app := scope.ApplicationID(ctx)
+	app, pool := scope.ApplicationID(ctx), scope.Pool(ctx)
 	cur, ok := s.roles[id]
-	if !ok || cur.deleted || cur.appID != app {
+	if !ok || cur.deleted || cur.appID != app || cur.poolID != pool {
 		return auth.ErrRoleNotFound
 	}
 	cur.deleted = true
@@ -77,7 +77,7 @@ func (s *Store) GetRoleByID(ctx context.Context, id string) (auth.Role, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	r, ok := s.roleOf(id, scope.ApplicationID(ctx))
+	r, ok := s.roleOf(id, scope.ApplicationID(ctx), scope.Pool(ctx))
 	if !ok {
 		return auth.Role{}, auth.ErrRoleNotFound
 	}
@@ -93,9 +93,9 @@ func (s *Store) GetRoleByCode(ctx context.Context, code string) (auth.Role, erro
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	app := scope.ApplicationID(ctx)
+	app, pool := scope.ApplicationID(ctx), scope.Pool(ctx)
 	for _, cur := range s.roles {
-		if !cur.deleted && cur.appID == app && cur.role.Code == code {
+		if !cur.deleted && cur.appID == app && cur.poolID == pool && cur.role.Code == code {
 			return cur.role, nil
 		}
 	}
@@ -112,7 +112,7 @@ func (s *Store) ListRoles(ctx context.Context) ([]auth.Role, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return s.sortedRoles(scope.ApplicationID(ctx), nil), nil
+	return s.sortedRoles(scope.ApplicationID(ctx), scope.Pool(ctx), nil), nil
 }
 
 // AssignRoleToUser implements auth.UserRoleStore. Repeating an assignment is a
@@ -124,7 +124,7 @@ func (s *Store) AssignRoleToUser(ctx context.Context, userID, roleID, _ string) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if _, ok := s.roleOf(roleID, scope.ApplicationID(ctx)); !ok {
+	if _, ok := s.roleOf(roleID, scope.ApplicationID(ctx), scope.Pool(ctx)); !ok {
 		return auth.ErrRoleNotFound
 	}
 	if s.userRoles[userID] == nil {
@@ -143,7 +143,7 @@ func (s *Store) RemoveRoleFromUser(ctx context.Context, userID, roleID string) e
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if _, ok := s.roleOf(roleID, scope.ApplicationID(ctx)); !ok {
+	if _, ok := s.roleOf(roleID, scope.ApplicationID(ctx), scope.Pool(ctx)); !ok {
 		return auth.ErrRoleNotFound
 	}
 	delete(s.userRoles[userID], roleID)
@@ -167,7 +167,7 @@ func (s *Store) ListRolesForUser(ctx context.Context, userID string) ([]auth.Rol
 		granted = map[string]struct{}{}
 	}
 
-	return s.sortedRoles(scope.ApplicationID(ctx), granted), nil
+	return s.sortedRoles(scope.ApplicationID(ctx), scope.Pool(ctx), granted), nil
 }
 
 // CreatePermission implements auth.PermissionStore: codes are unique per
@@ -179,13 +179,13 @@ func (s *Store) CreatePermission(ctx context.Context, p auth.Permission) (auth.P
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	app := scope.ApplicationID(ctx)
+	app, pool := scope.ApplicationID(ctx), scope.Pool(ctx)
 	for _, cur := range s.permissions {
-		if cur.appID == app && cur.permission.Code == p.Code {
+		if cur.appID == app && cur.poolID == pool && cur.permission.Code == p.Code {
 			return auth.Permission{}, auth.ErrPermissionCodeTaken
 		}
 	}
-	s.permissions[p.ID] = permissionRecord{permission: p, appID: app}
+	s.permissions[p.ID] = permissionRecord{permission: p, appID: app, poolID: pool}
 
 	return p, nil
 }
@@ -199,7 +199,7 @@ func (s *Store) GetPermissionByID(ctx context.Context, id string) (auth.Permissi
 	defer s.mu.Unlock()
 
 	p, ok := s.permissions[id]
-	if !ok || p.appID != scope.ApplicationID(ctx) {
+	if !ok || p.appID != scope.ApplicationID(ctx) || p.poolID != scope.Pool(ctx) {
 		return auth.Permission{}, auth.ErrPermissionNotFound
 	}
 
@@ -214,9 +214,9 @@ func (s *Store) GetPermissionByCode(ctx context.Context, code string) (auth.Perm
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	app := scope.ApplicationID(ctx)
+	app, pool := scope.ApplicationID(ctx), scope.Pool(ctx)
 	for _, cur := range s.permissions {
-		if cur.appID == app && cur.permission.Code == code {
+		if cur.appID == app && cur.poolID == pool && cur.permission.Code == code {
 			return cur.permission, nil
 		}
 	}
@@ -233,7 +233,7 @@ func (s *Store) ListPermissions(ctx context.Context) ([]auth.Permission, error) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return s.sortedPermissions(scope.ApplicationID(ctx), nil), nil
+	return s.sortedPermissions(scope.ApplicationID(ctx), scope.Pool(ctx), nil), nil
 }
 
 // ListPermissionsForRole implements auth.PermissionStore.
@@ -244,11 +244,11 @@ func (s *Store) ListPermissionsForRole(ctx context.Context, roleID string) ([]au
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if _, ok := s.roleOf(roleID, scope.ApplicationID(ctx)); !ok {
+	if _, ok := s.roleOf(roleID, scope.ApplicationID(ctx), scope.Pool(ctx)); !ok {
 		return nil, auth.ErrRoleNotFound
 	}
 
-	return s.sortedPermissions("", s.rolePerms[roleID]), nil
+	return s.sortedPermissions("", scope.Pool(ctx), s.rolePerms[roleID]), nil
 }
 
 // GetPermissionsForUser implements auth.PermissionStore: the distinct codes a
@@ -263,14 +263,14 @@ func (s *Store) GetPermissionsForUser(ctx context.Context, userID string) ([]str
 	roleIDs := s.userRoles[userID]
 	granted := map[string]struct{}{}
 	for roleID := range roleIDs {
-		if _, ok := s.roleOf(roleID, scope.ApplicationID(ctx)); !ok {
+		if _, ok := s.roleOf(roleID, scope.ApplicationID(ctx), scope.Pool(ctx)); !ok {
 			continue
 		}
 		for permID := range s.rolePerms[roleID] {
 			granted[permID] = struct{}{}
 		}
 	}
-	perms := s.sortedPermissions("", granted)
+	perms := s.sortedPermissions("", scope.Pool(ctx), granted)
 	codes := make([]string, len(perms))
 	for i, p := range perms {
 		codes[i] = p.Code
@@ -289,11 +289,11 @@ func (s *Store) SetRolePermission(ctx context.Context, roleID, permID string) er
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	app := scope.ApplicationID(ctx)
-	if _, ok := s.roleOf(roleID, app); !ok {
+	app, pool := scope.ApplicationID(ctx), scope.Pool(ctx)
+	if _, ok := s.roleOf(roleID, app, pool); !ok {
 		return auth.ErrRoleNotFound
 	}
-	if p, ok := s.permissions[permID]; !ok || p.appID != app {
+	if p, ok := s.permissions[permID]; !ok || p.appID != app || p.poolID != pool {
 		return auth.ErrPermissionNotFound
 	}
 	if s.rolePerms[roleID] == nil {
@@ -312,11 +312,11 @@ func (s *Store) RemoveRolePermission(ctx context.Context, roleID, permID string)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	app := scope.ApplicationID(ctx)
-	if _, ok := s.roleOf(roleID, app); !ok {
+	app, pool := scope.ApplicationID(ctx), scope.Pool(ctx)
+	if _, ok := s.roleOf(roleID, app, pool); !ok {
 		return auth.ErrRoleNotFound
 	}
-	if p, ok := s.permissions[permID]; !ok || p.appID != app {
+	if p, ok := s.permissions[permID]; !ok || p.appID != app || p.poolID != pool {
 		return auth.ErrPermissionNotFound
 	}
 	delete(s.rolePerms[roleID], permID)

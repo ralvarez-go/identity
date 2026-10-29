@@ -33,6 +33,7 @@ func (s *Store) Save(ctx context.Context, d auth.TrustedDevice) error {
 		CreatedAt: pgtype.Timestamptz{Time: d.CreatedAt, Valid: true},
 		ExpiresAt: pgtype.Timestamptz{Time: d.ExpiresAt, Valid: true},
 		AppID:     appID,
+		PoolID:    scope.Pool(ctx),
 	})
 	if err != nil {
 		return fmt.Errorf("postgres: save trusted device: %w", err)
@@ -84,7 +85,9 @@ func (s *Store) Revoke(ctx context.Context, userID, id string) error {
 
 // RevokeAllTrustedDevices implements auth.TrustedDeviceRevoker.
 func (s *Store) RevokeAllTrustedDevices(ctx context.Context, userID string) error {
-	if err := s.q.RevokeAllTrustedDevices(ctx, userID); err != nil {
+	if err := s.q.RevokeAllTrustedDevices(ctx, adb.RevokeAllTrustedDevicesParams{
+		UserID: userID, PoolID: scope.Pool(ctx),
+	}); err != nil {
 		return fmt.Errorf("postgres: revoke trusted devices: %w", err)
 	}
 
@@ -94,7 +97,7 @@ func (s *Store) RevokeAllTrustedDevices(ctx context.Context, userID string) erro
 // TouchTrustedDevice implements auth.TrustedDeviceToucher.
 func (s *Store) TouchTrustedDevice(ctx context.Context, id string, now time.Time) error {
 	n, err := s.q.TouchTrustedDevice(ctx, adb.TouchTrustedDeviceParams{
-		Now: pgtype.Timestamptz{Time: now, Valid: true}, ID: id,
+		Now: pgtype.Timestamptz{Time: now, Valid: true}, ID: id, PoolID: scope.Pool(ctx),
 	})
 	if err != nil {
 		return fmt.Errorf("postgres: touch trusted device: %w", err)

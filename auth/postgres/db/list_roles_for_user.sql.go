@@ -17,6 +17,7 @@ SELECT r.id, r.code, r.name, r.description
   JOIN user_roles ur ON ur.role_id = r.id
  WHERE ur.user_id  = $1
    AND r.app_id    = $2::uuid
+   AND r.pool_id   = $3::uuid
    AND r.deleted_at IS NULL
  ORDER BY r.name
 `
@@ -24,6 +25,7 @@ SELECT r.id, r.code, r.name, r.description
 type ListRolesForUserParams struct {
 	UserID string
 	AppID  string
+	PoolID string
 }
 
 type ListRolesForUserRow struct {
@@ -35,7 +37,7 @@ type ListRolesForUserRow struct {
 
 // The roles a user holds in one application.
 func (q *Queries) ListRolesForUser(ctx context.Context, arg ListRolesForUserParams) ([]ListRolesForUserRow, error) {
-	rows, err := q.db.Query(ctx, listRolesForUser, arg.UserID, arg.AppID)
+	rows, err := q.db.Query(ctx, listRolesForUser, arg.UserID, arg.AppID, arg.PoolID)
 	if err != nil {
 		return nil, err
 	}

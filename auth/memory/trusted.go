@@ -50,11 +50,11 @@ func (s *TrustedDevices) FindByTokenHash(ctx context.Context, hash string) (auth
 }
 
 // Revoke implements auth.TrustedDeviceStore.
-func (s *TrustedDevices) Revoke(_ context.Context, userID, id string) error {
+func (s *TrustedDevices) Revoke(ctx context.Context, userID, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for hash, d := range s.m {
-		if d.ID == id && d.UserID == userID {
+		if d.ID == id && d.UserID == userID && d.PoolID == scope.Pool(ctx) {
 			delete(s.m, hash)
 
 			return nil
@@ -65,11 +65,11 @@ func (s *TrustedDevices) Revoke(_ context.Context, userID, id string) error {
 }
 
 // RevokeAllTrustedDevices implements auth.TrustedDeviceRevoker.
-func (s *TrustedDevices) RevokeAllTrustedDevices(_ context.Context, userID string) error {
+func (s *TrustedDevices) RevokeAllTrustedDevices(ctx context.Context, userID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for hash, d := range s.m {
-		if d.UserID == userID {
+		if d.UserID == userID && d.PoolID == scope.Pool(ctx) {
 			delete(s.m, hash)
 		}
 	}
@@ -78,11 +78,11 @@ func (s *TrustedDevices) RevokeAllTrustedDevices(_ context.Context, userID strin
 }
 
 // TouchTrustedDevice implements auth.TrustedDeviceToucher.
-func (s *TrustedDevices) TouchTrustedDevice(_ context.Context, id string, now time.Time) error {
+func (s *TrustedDevices) TouchTrustedDevice(ctx context.Context, id string, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for hash, d := range s.m {
-		if d.ID == id {
+		if d.ID == id && d.PoolID == scope.Pool(ctx) {
 			d.LastUsedAt = &now
 			s.m[hash] = d
 

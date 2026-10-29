@@ -13,14 +13,16 @@ const removeRolePermission = `-- name: RemoveRolePermission :exec
 DELETE FROM role_permissions
  WHERE role_id       = $1
    AND permission_id = $2
+   AND pool_id       = $3::uuid
 `
 
 type RemoveRolePermissionParams struct {
 	RoleID       string
 	PermissionID string
+	PoolID       string
 }
 
 func (q *Queries) RemoveRolePermission(ctx context.Context, arg RemoveRolePermissionParams) error {
-	_, err := q.db.Exec(ctx, removeRolePermission, arg.RoleID, arg.PermissionID)
+	_, err := q.db.Exec(ctx, removeRolePermission, arg.RoleID, arg.PermissionID, arg.PoolID)
 	return err
 }
