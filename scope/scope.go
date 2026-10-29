@@ -3,7 +3,10 @@
 // method growing a parameter.
 package scope
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 const (
 	// DefaultPoolID is the pool a call acts in when none is on the context.
@@ -80,4 +83,24 @@ func ApplicationName(ctx context.Context) string {
 		return app.name
 	}
 	return DefaultApplicationName
+}
+
+// ErrNoPool is returned by a store configured to require a pool when the call's
+// context carries none, instead of acting in DefaultPoolID.
+var ErrNoPool = errors.New("scope: no pool on the context")
+
+// HasPool reports whether ctx carries a pool set with WithPool.
+func HasPool(ctx context.Context) bool {
+	_, ok := ctx.Value(poolKey{}).(string)
+	return ok
+}
+
+// RequirePool returns the pool id on ctx, or ErrNoPool when none was set. Unlike
+// Pool it never falls back to DefaultPoolID, so a deployment with several pools
+// can refuse a call that forgot WithPool.
+func RequirePool(ctx context.Context) (string, error) {
+	if id, ok := ctx.Value(poolKey{}).(string); ok {
+		return id, nil
+	}
+	return "", ErrNoPool
 }

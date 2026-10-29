@@ -33,18 +33,41 @@ var (
 // Store is a concurrency-safe in-memory user store. The zero value is not
 // usable; construct it with NewStore.
 type Store struct {
-	users map[string]user.User
-	mu    sync.RWMutex
+	users    map[string]user.User
+	mu       sync.RWMutex
+	required bool
+}
+
+// Option configures a Store.
+type Option func(*Store)
+
+// WithRequiredPool makes every call fail with scope.ErrNoPool when its context
+// carries no pool, as the Postgres store does with the same option.
+func WithRequiredPool() Option { return func(s *Store) { s.required = true } }
+
+// guard rejects a call without a pool when the store requires one.
+func (s *Store) guard(ctx context.Context) error {
+	if s.required && !scope.HasPool(ctx) {
+		return scope.ErrNoPool
+	}
+	return nil
 }
 
 // NewStore returns an empty Store.
-func NewStore() *Store {
-	return &Store{users: make(map[string]user.User)}
+func NewStore(opts ...Option) *Store {
+	s := &Store{users: make(map[string]user.User)}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // Save implements user.RecordWriter. Like the Postgres store it persists the
 // identity columns only and puts the user in the context's pool.
 func (s *Store) Save(ctx context.Context, u user.User) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -63,6 +86,9 @@ func (s *Store) Save(ctx context.Context, u user.User) error {
 // Update implements user.RecordWriter. The pool never changes; an unknown id
 // is a no-op, as an UPDATE that matches no row is; so is an id of another pool.
 func (s *Store) Update(ctx context.Context, u user.User) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -81,6 +107,9 @@ func (s *Store) Update(ctx context.Context, u user.User) error {
 
 // FindByID implements user.RecordReader.
 func (s *Store) FindByID(ctx context.Context, id string) (user.User, error) {
+	if err := s.guard(ctx); err != nil {
+		return user.User{}, err
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -94,6 +123,9 @@ func (s *Store) FindByID(ctx context.Context, id string) (user.User, error) {
 
 // FindByEmail implements user.RecordReader, within the context's pool.
 func (s *Store) FindByEmail(ctx context.Context, email string) (user.User, error) {
+	if err := s.guard(ctx); err != nil {
+		return user.User{}, err
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -109,6 +141,9 @@ func (s *Store) FindByEmail(ctx context.Context, email string) (user.User, error
 
 // FindByIDs implements user.RecordReader.
 func (s *Store) FindByIDs(ctx context.Context, ids []string) ([]user.User, error) {
+	if err := s.guard(ctx); err != nil {
+		return nil, err
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -125,6 +160,9 @@ func (s *Store) FindByIDs(ctx context.Context, ids []string) ([]user.User, error
 
 // ListUsers implements user.RecordQuery: newest first by (CreatedAt, ID).
 func (s *Store) ListUsers(ctx context.Context, limit int, after user.Cursor) ([]user.User, error) {
+	if err := s.guard(ctx); err != nil {
+		return nil, err
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -135,6 +173,9 @@ func (s *Store) ListUsers(ctx context.Context, limit int, after user.Cursor) ([]
 func (s *Store) ListFiltered(
 	ctx context.Context, filter user.ListFilter, limit int, after user.Cursor,
 ) ([]user.User, error) {
+	if err := s.guard(ctx); err != nil {
+		return nil, err
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -182,6 +223,9 @@ func page(users []user.User, limit int, after user.Cursor) []user.User {
 
 // ReactivateExpired implements user.SuspensionSweeper.
 func (s *Store) ReactivateExpired(ctx context.Context, now time.Time) (int, error) {
+	if err := s.guard(ctx); err != nil {
+		return 0, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -203,6 +247,9 @@ func (s *Store) ReactivateExpired(ctx context.Context, now time.Time) (int, erro
 
 // CountUsers implements user.RecordQuery.
 func (s *Store) CountUsers(ctx context.Context) (int, error) {
+	if err := s.guard(ctx); err != nil {
+		return 0, err
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -211,6 +258,9 @@ func (s *Store) CountUsers(ctx context.Context) (int, error) {
 
 // CountPlaintextTOTPSecrets implements user.PlaintextTOTPSecretCounter.
 func (s *Store) CountPlaintextTOTPSecrets(ctx context.Context) (int, error) {
+	if err := s.guard(ctx); err != nil {
+		return 0, err
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -226,6 +276,9 @@ func (s *Store) CountPlaintextTOTPSecrets(ctx context.Context) (int, error) {
 
 // CountPasswordHashes implements user.PasswordHashCounter.
 func (s *Store) CountPasswordHashes(ctx context.Context) (user.PasswordHashReport, error) {
+	if err := s.guard(ctx); err != nil {
+		return user.PasswordHashReport{}, err
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -247,6 +300,9 @@ func (s *Store) CountPasswordHashes(ctx context.Context) (user.PasswordHashRepor
 // SearchByEmail implements user.RecordQuery: a case-insensitive prefix match
 // ordered by email.
 func (s *Store) SearchByEmail(ctx context.Context, prefix string, limit int) ([]user.User, error) {
+	if err := s.guard(ctx); err != nil {
+		return nil, err
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -267,6 +323,9 @@ func (s *Store) SearchByEmail(ctx context.Context, prefix string, limit int) ([]
 
 // SetPasswordHash implements user.AccountFieldUpdater.
 func (s *Store) SetPasswordHash(ctx context.Context, id, hash string, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	return s.mutate(ctx, id, user.ErrNotFound, func(u *user.User) bool {
 		u.PasswordHash = hash
 		u.MustChangePassword = false // a new password is not the flagged one
@@ -283,6 +342,9 @@ func (s *Store) SetPasswordRecheck(
 	recheckedAt time.Time,
 	compromised bool,
 ) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	return s.mutate(ctx, id, user.ErrNotFound, func(u *user.User) bool {
 		u.PasswordRecheckedAt = &recheckedAt
 		u.MustChangePassword = compromised
@@ -294,6 +356,9 @@ func (s *Store) SetPasswordRecheck(
 
 // SwapPasswordHash implements user.AccountFieldUpdater.
 func (s *Store) SwapPasswordHash(ctx context.Context, id, expected, hash string, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	return s.mutate(ctx, id, user.ErrStateConflict, func(u *user.User) bool {
 		if u.PasswordHash != expected {
 			return false
@@ -307,6 +372,9 @@ func (s *Store) SwapPasswordHash(ctx context.Context, id, expected, hash string,
 
 // SetStatus implements user.AccountFieldUpdater.
 func (s *Store) SetStatus(ctx context.Context, id string, from, to user.Status, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	return s.mutate(ctx, id, user.ErrStateConflict, func(u *user.User) bool {
 		if u.Status != from {
 			return false
@@ -321,6 +389,9 @@ func (s *Store) SetStatus(ctx context.Context, id string, from, to user.Status, 
 
 // SetSuspension implements user.SuspensionFieldUpdater.
 func (s *Store) SetSuspension(ctx context.Context, id string, details user.Suspension, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	return s.mutate(ctx, id, user.ErrStateConflict, func(u *user.User) bool {
 		if u.Status != user.StatusActive && u.Status != user.StatusSuspended {
 			return false
@@ -336,6 +407,9 @@ func (s *Store) SetSuspension(ctx context.Context, id string, details user.Suspe
 
 // SetName implements user.ProfileFieldUpdater.
 func (s *Store) SetName(ctx context.Context, id, name string, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	return s.mutate(ctx, id, user.ErrNotFound, func(u *user.User) bool {
 		u.Name = name
 		u.UpdatedAt = now
@@ -346,6 +420,9 @@ func (s *Store) SetName(ctx context.Context, id, name string, now time.Time) err
 
 // SetPendingEmail implements user.ProfileFieldUpdater.
 func (s *Store) SetPendingEmail(ctx context.Context, id, pending string, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	return s.mutate(ctx, id, user.ErrNotFound, func(u *user.User) bool {
 		u.PendingEmail = &pending
 		u.UpdatedAt = now
@@ -356,6 +433,9 @@ func (s *Store) SetPendingEmail(ctx context.Context, id, pending string, now tim
 
 // ConfirmPendingEmail implements user.ProfileFieldUpdater.
 func (s *Store) ConfirmPendingEmail(ctx context.Context, id string, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -380,6 +460,9 @@ func (s *Store) ConfirmPendingEmail(ctx context.Context, id string, now time.Tim
 
 // SetTOTPSecret implements user.TOTPFieldUpdater.
 func (s *Store) SetTOTPSecret(ctx context.Context, id, secret string, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	return s.mutate(ctx, id, user.ErrStateConflict, func(u *user.User) bool {
 		if u.TOTPEnabled {
 			return false
@@ -393,6 +476,9 @@ func (s *Store) SetTOTPSecret(ctx context.Context, id, secret string, now time.T
 
 // EnableTOTP implements user.TOTPFieldUpdater.
 func (s *Store) EnableTOTP(ctx context.Context, id string, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	return s.mutate(ctx, id, user.ErrStateConflict, func(u *user.User) bool {
 		if u.TOTPSecret == "" {
 			return false
@@ -406,6 +492,9 @@ func (s *Store) EnableTOTP(ctx context.Context, id string, now time.Time) error 
 
 // ClearTOTP implements user.TOTPFieldUpdater.
 func (s *Store) ClearTOTP(ctx context.Context, id string, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	return s.mutate(ctx, id, user.ErrNotFound, func(u *user.User) bool {
 		u.TOTPSecret = ""
 		u.TOTPEnabled = false
@@ -417,6 +506,9 @@ func (s *Store) ClearTOTP(ctx context.Context, id string, now time.Time) error {
 
 // SetDeleted implements user.DeleteFieldUpdater.
 func (s *Store) SetDeleted(ctx context.Context, id string, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	return s.mutate(ctx, id, user.ErrNotFound, func(u *user.User) bool {
 		u.Status = user.StatusDeleted
 		u.Suspension = nil

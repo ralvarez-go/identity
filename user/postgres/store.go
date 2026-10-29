@@ -28,18 +28,43 @@ var (
 
 // Store implements user.UserStore.
 type Store struct {
-	q    *udb.Queries
-	pool *pgxpool.Pool
+	q        *udb.Queries
+	pool     *pgxpool.Pool
+	required bool
+}
+
+// Option configures a Store.
+type Option func(*Store)
+
+// WithRequiredPool makes every call fail with scope.ErrNoPool when its context
+// carries no pool, instead of acting in scope.DefaultPoolID. Use it in a
+// deployment with several pools, where a forgotten scope.WithPool would
+// otherwise read or write the wrong tenant.
+func WithRequiredPool() Option { return func(s *Store) { s.required = true } }
+
+// guard rejects a call without a pool when the store requires one.
+func (s *Store) guard(ctx context.Context) error {
+	if s.required && !scope.HasPool(ctx) {
+		return scope.ErrNoPool
+	}
+	return nil
 }
 
 // NewStore constructs a Store. pool must be configured with the identity_svc
 // Postgres role that has grants on the users table only (spec §8).
-func NewStore(pool *pgxpool.Pool) *Store {
-	return &Store{q: udb.New(pool), pool: pool}
+func NewStore(pool *pgxpool.Pool, opts ...Option) *Store {
+	s := &Store{q: udb.New(pool), pool: pool}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // Save implements user.UserStore.
 func (s *Store) Save(ctx context.Context, u user.User) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	err := s.q.SaveUser(ctx, udb.SaveUserParams{
 		ID:           u.ID,
 		Email:        u.Email.String(),
@@ -61,6 +86,9 @@ func (s *Store) Save(ctx context.Context, u user.User) error {
 
 // Update implements user.UserStore.
 func (s *Store) Update(ctx context.Context, u user.User) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	if err := s.q.UpdateUser(ctx, udb.UpdateUserParams{
 		PoolID:       scope.Pool(ctx),
 		ID:           u.ID,
@@ -92,6 +120,9 @@ func (s *Store) Update(ctx context.Context, u user.User) error {
 
 // FindByID implements user.UserStore.
 func (s *Store) FindByID(ctx context.Context, id string) (user.User, error) {
+	if err := s.guard(ctx); err != nil {
+		return user.User{}, err
+	}
 	row, err := s.q.FindUserByID(ctx, udb.FindUserByIDParams{ID: id, PoolID: scope.Pool(ctx)})
 	if err != nil {
 		return user.User{}, pgkit.MapNoRows(err, user.ErrNotFound, "postgres: find user by id")
@@ -101,6 +132,9 @@ func (s *Store) FindByID(ctx context.Context, id string) (user.User, error) {
 
 // FindByEmail implements user.UserStore.
 func (s *Store) FindByEmail(ctx context.Context, email string) (user.User, error) {
+	if err := s.guard(ctx); err != nil {
+		return user.User{}, err
+	}
 	row, err := s.q.FindUserByEmail(ctx, udb.FindUserByEmailParams{Email: email, PoolID: scope.Pool(ctx)})
 	if err != nil {
 		return user.User{}, pgkit.MapNoRows(err, user.ErrNotFound, "postgres: find user by email")
@@ -110,6 +144,9 @@ func (s *Store) FindByEmail(ctx context.Context, email string) (user.User, error
 
 // FindByIDs implements user.UserStore.
 func (s *Store) FindByIDs(ctx context.Context, ids []string) ([]user.User, error) {
+	if err := s.guard(ctx); err != nil {
+		return nil, err
+	}
 	// The query compares uuids (so the primary key index serves it); an id that
 	// is not a uuid can match no user and would fail the whole cast, so it is
 	// dropped here.
@@ -131,6 +168,9 @@ func (s *Store) FindByIDs(ctx context.Context, ids []string) ([]user.User, error
 
 // ListUsers implements user.UserStore.
 func (s *Store) ListUsers(ctx context.Context, limit int, after user.Cursor) ([]user.User, error) {
+	if err := s.guard(ctx); err != nil {
+		return nil, err
+	}
 	rows, err := s.q.ListUsers(ctx, udb.ListUsersParams{
 		AfterCreatedAt: pgtype.Timestamptz{Time: after.CreatedAt, Valid: !after.CreatedAt.IsZero()},
 		AfterID:        pgkit.UUID(after.ID),
@@ -147,6 +187,9 @@ func (s *Store) ListUsers(ctx context.Context, limit int, after user.Cursor) ([]
 func (s *Store) ListFiltered(
 	ctx context.Context, filter user.ListFilter, limit int, after user.Cursor,
 ) ([]user.User, error) {
+	if err := s.guard(ctx); err != nil {
+		return nil, err
+	}
 	var status udb.NullUserStatus
 	if !filter.ExpiredSuspensions && filter.Status != "" {
 		status = udb.NullUserStatus{UserStatus: udb.UserStatus(filter.Status), Valid: true}
@@ -169,6 +212,9 @@ func (s *Store) ListFiltered(
 
 // CountUsersWithRole implements user.RoleMemberCounter.
 func (s *Store) CountUsersWithRole(ctx context.Context, roleID string) (int, error) {
+	if err := s.guard(ctx); err != nil {
+		return 0, err
+	}
 	n, err := s.q.CountUsersWithRole(ctx, udb.CountUsersWithRoleParams{RoleID: roleID, PoolID: scope.Pool(ctx)})
 	if err != nil {
 		return 0, fmt.Errorf("postgres: count users with role: %w", err)
@@ -179,6 +225,9 @@ func (s *Store) CountUsersWithRole(ctx context.Context, roleID string) (int, err
 
 // CountUsers implements user.UserStore.
 func (s *Store) CountUsers(ctx context.Context) (int, error) {
+	if err := s.guard(ctx); err != nil {
+		return 0, err
+	}
 	n, err := s.q.CountUsers(ctx, scope.Pool(ctx))
 	if err != nil {
 		return 0, fmt.Errorf("postgres: count users: %w", err)
@@ -188,6 +237,9 @@ func (s *Store) CountUsers(ctx context.Context) (int, error) {
 
 // CountPlaintextTOTPSecrets implements user.PlaintextTOTPSecretCounter.
 func (s *Store) CountPlaintextTOTPSecrets(ctx context.Context) (int, error) {
+	if err := s.guard(ctx); err != nil {
+		return 0, err
+	}
 	n, err := s.q.CountPlaintextTOTPSecrets(ctx, scope.Pool(ctx))
 	if err != nil {
 		return 0, fmt.Errorf("postgres: count plaintext totp secrets: %w", err)
@@ -198,6 +250,9 @@ func (s *Store) CountPlaintextTOTPSecrets(ctx context.Context) (int, error) {
 
 // CountPasswordHashes implements user.PasswordHashCounter.
 func (s *Store) CountPasswordHashes(ctx context.Context) (user.PasswordHashReport, error) {
+	if err := s.guard(ctx); err != nil {
+		return user.PasswordHashReport{}, err
+	}
 	row, err := s.q.CountPasswordHashes(ctx, scope.Pool(ctx))
 	if err != nil {
 		return user.PasswordHashReport{}, fmt.Errorf("postgres: count password hashes: %w", err)
@@ -211,6 +266,9 @@ func (s *Store) CountPasswordHashes(ctx context.Context) (user.PasswordHashRepor
 
 // SearchByEmail implements user.UserStore.
 func (s *Store) SearchByEmail(ctx context.Context, prefix string, limit int) ([]user.User, error) {
+	if err := s.guard(ctx); err != nil {
+		return nil, err
+	}
 	rows, err := s.q.SearchUsersByEmail(ctx, udb.SearchUsersByEmailParams{
 		EmailPattern: likePrefix(prefix),
 		ResultLimit:  int32(limit),
@@ -323,6 +381,9 @@ func suspensionBy(s *user.Suspension) *string {
 
 // SetPasswordHash implements user.FieldUpdater.
 func (s *Store) SetPasswordHash(ctx context.Context, id, hash string, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	n, err := s.q.SetUserPasswordHash(ctx, udb.SetUserPasswordHashParams{
 		PoolID: scope.Pool(ctx),
 		ID:     id, PasswordHash: hash, UpdatedAt: pgkit.Timestamptz(now),
@@ -332,6 +393,9 @@ func (s *Store) SetPasswordHash(ctx context.Context, id, hash string, now time.T
 
 // SwapPasswordHash implements user.FieldUpdater.
 func (s *Store) SwapPasswordHash(ctx context.Context, id, expected, hash string, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	n, err := s.q.SwapUserPasswordHash(ctx, udb.SwapUserPasswordHashParams{
 		PoolID: scope.Pool(ctx),
 		ID:     id, ExpectedHash: expected, NewHash: hash, UpdatedAt: pgkit.Timestamptz(now),
@@ -346,6 +410,9 @@ func (s *Store) SetPasswordRecheck(
 	recheckedAt time.Time,
 	compromised bool,
 ) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	n, err := s.q.SetUserPasswordRecheck(ctx, udb.SetUserPasswordRecheckParams{
 		PoolID:      scope.Pool(ctx),
 		ID:          id,
@@ -358,6 +425,9 @@ func (s *Store) SetPasswordRecheck(
 
 // SetName implements user.FieldUpdater.
 func (s *Store) SetName(ctx context.Context, id, name string, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	n, err := s.q.SetUserName(ctx, udb.SetUserNameParams{
 		PoolID: scope.Pool(ctx),
 		ID:     id, Name: name, UpdatedAt: pgkit.Timestamptz(now),
@@ -367,6 +437,9 @@ func (s *Store) SetName(ctx context.Context, id, name string, now time.Time) err
 
 // SetStatus implements user.FieldUpdater.
 func (s *Store) SetStatus(ctx context.Context, id string, from, to user.Status, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	n, err := s.q.SetUserStatus(ctx, udb.SetUserStatusParams{
 		PoolID: scope.Pool(ctx),
 		ID:     id, ExpectedStatus: from, NextStatus: to, UpdatedAt: pgkit.Timestamptz(now),
@@ -376,6 +449,9 @@ func (s *Store) SetStatus(ctx context.Context, id string, from, to user.Status, 
 
 // SetSuspension implements user.SuspensionFieldUpdater.
 func (s *Store) SetSuspension(ctx context.Context, id string, details user.Suspension, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	n, err := s.q.SetUserSuspension(ctx, udb.SetUserSuspensionParams{
 		PoolID:          scope.Pool(ctx),
 		ID:              id,
@@ -391,6 +467,9 @@ func (s *Store) SetSuspension(ctx context.Context, id string, details user.Suspe
 
 // ReactivateExpired implements user.SuspensionSweeper.
 func (s *Store) ReactivateExpired(ctx context.Context, now time.Time) (int, error) {
+	if err := s.guard(ctx); err != nil {
+		return 0, err
+	}
 	n, err := s.q.ReactivateExpiredSuspensions(ctx, udb.ReactivateExpiredSuspensionsParams{
 		NextStatus: user.StatusActive,
 		Now:        pgkit.Timestamptz(now),
@@ -405,6 +484,9 @@ func (s *Store) ReactivateExpired(ctx context.Context, now time.Time) (int, erro
 
 // SetDeleted implements user.DeleteFieldUpdater.
 func (s *Store) SetDeleted(ctx context.Context, id string, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	n, err := s.q.SetUserDeleted(ctx, udb.SetUserDeletedParams{
 		PoolID:        scope.Pool(ctx),
 		ID:            id,
@@ -416,6 +498,9 @@ func (s *Store) SetDeleted(ctx context.Context, id string, now time.Time) error 
 
 // SetTOTPSecret implements user.FieldUpdater.
 func (s *Store) SetTOTPSecret(ctx context.Context, id, secret string, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	n, err := s.q.SetUserTOTPSecret(ctx, udb.SetUserTOTPSecretParams{
 		PoolID: scope.Pool(ctx),
 		ID:     id, TotpSecret: secret, UpdatedAt: pgkit.Timestamptz(now),
@@ -425,18 +510,27 @@ func (s *Store) SetTOTPSecret(ctx context.Context, id, secret string, now time.T
 
 // EnableTOTP implements user.FieldUpdater.
 func (s *Store) EnableTOTP(ctx context.Context, id string, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	n, err := s.q.EnableUserTOTP(ctx, udb.EnableUserTOTPParams{PoolID: scope.Pool(ctx), ID: id, UpdatedAt: pgkit.Timestamptz(now)})
 	return affected(n, err, user.ErrStateConflict, "enable totp")
 }
 
 // ClearTOTP implements user.FieldUpdater.
 func (s *Store) ClearTOTP(ctx context.Context, id string, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	n, err := s.q.ClearUserTOTP(ctx, udb.ClearUserTOTPParams{PoolID: scope.Pool(ctx), ID: id, UpdatedAt: pgkit.Timestamptz(now)})
 	return affected(n, err, user.ErrNotFound, "clear totp")
 }
 
 // SetPendingEmail implements user.FieldUpdater.
 func (s *Store) SetPendingEmail(ctx context.Context, id, pending string, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	n, err := s.q.SetUserPendingEmail(ctx, udb.SetUserPendingEmailParams{
 		PoolID: scope.Pool(ctx),
 		ID:     id, PendingEmail: pgkit.OptText(&pending), UpdatedAt: pgkit.Timestamptz(now),
@@ -446,6 +540,9 @@ func (s *Store) SetPendingEmail(ctx context.Context, id, pending string, now tim
 
 // ConfirmPendingEmail implements user.FieldUpdater.
 func (s *Store) ConfirmPendingEmail(ctx context.Context, id string, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	n, err := s.q.ConfirmUserPendingEmail(ctx, udb.ConfirmUserPendingEmailParams{
 		PoolID: scope.Pool(ctx),
 		ID:     id, UpdatedAt: pgkit.Timestamptz(now),

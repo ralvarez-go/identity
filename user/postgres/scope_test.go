@@ -107,3 +107,24 @@ func TestStore_ScopedListCountAndSearchStayInThePool(t *testing.T) {
 		t.Fatalf("pool b search = %+v, %v", found, err)
 	}
 }
+
+func TestStore_RequiredPoolRefusesAnUnscopedCall(t *testing.T) {
+	t.Parallel()
+	store, _ := newTestStore(t)
+	store.required = true
+	u := newUser(t, time.Now().UTC().Truncate(time.Microsecond))
+
+	if err := store.Save(context.Background(), u); !errors.Is(err, scope.ErrNoPool) {
+		t.Fatalf("Save without a pool = %v, want scope.ErrNoPool", err)
+	}
+	if _, err := store.FindByID(context.Background(), u.ID); !errors.Is(err, scope.ErrNoPool) {
+		t.Errorf("FindByID without a pool = %v, want scope.ErrNoPool", err)
+	}
+	scoped := scope.WithPool(context.Background(), scope.DefaultPoolID)
+	if err := store.Save(scoped, u); err != nil {
+		t.Fatalf("Save with a pool: %v", err)
+	}
+	if _, err := store.FindByID(scoped, u.ID); err != nil {
+		t.Errorf("FindByID with a pool: %v", err)
+	}
+}

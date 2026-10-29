@@ -2,6 +2,7 @@ package scope_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/ralvarezdev/identity/v2/scope"
@@ -41,5 +42,22 @@ func TestEmptyIDsAreIgnored(t *testing.T) {
 	ctx := scope.WithPool(scope.WithApplication(context.Background(), "", "x"), "")
 	if scope.Pool(ctx) != scope.DefaultPoolID || scope.ApplicationID(ctx) != scope.DefaultApplicationID {
 		t.Fatal("an empty id must leave the default scope in place")
+	}
+}
+
+func TestRequirePool(t *testing.T) {
+	t.Parallel()
+	if _, err := scope.RequirePool(context.Background()); !errors.Is(err, scope.ErrNoPool) {
+		t.Fatalf("RequirePool on a bare context = %v, want scope.ErrNoPool", err)
+	}
+	if scope.HasPool(context.Background()) {
+		t.Error("HasPool on a bare context = true")
+	}
+	ctx := scope.WithPool(context.Background(), "p1")
+	if id, err := scope.RequirePool(ctx); err != nil || id != "p1" {
+		t.Errorf("RequirePool = %q, %v; want p1, nil", id, err)
+	}
+	if !scope.HasPool(ctx) {
+		t.Error("HasPool after WithPool = false")
 	}
 }
