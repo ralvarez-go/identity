@@ -69,3 +69,68 @@ func TestRowLevelSecurity_TenantsSeeOnlyTheirOwnPool(t *testing.T) {
 		t.Errorf("a store that sets no pool read a pool = %v, want tenancy.ErrPoolNotFound (fail closed)", err)
 	}
 }
+
+// TestRowLevelSecurity_PlatformRoleAdministersPools proves the other half of the
+// policies: the role that bypasses them. The test above shows what the
+// application role cannot do; without this one, an operator would have no
+// connection to administer a deployment with. The platform store is built with
+// no row-level-security option on purpose: it needs no app.pool_id because the
+// role is exempt.
+//
+//nolint:paralleltest // it commits the policies to the package's shared database
+func TestRowLevelSecurity_PlatformRoleAdministersPools(t *testing.T) {
+	ctx := t.Context()
+	platform := testhelper.PlatformPool(t, testPool)
+	poolA := testhelper.NewPool(t, testPool)
+	appA := testhelper.NewApplication(t, testPool, poolA)
+	store := NewStore(platform)
+	page := tenancy.Page{Limit: 100}
+
+	// Every pool, including other tenants' and the default one.
+	pools, err := store.ListPools(ctx, page)
+	if err != nil {
+		t.Fatalf("ListPools as the platform role: %v", err)
+	}
+	seen := map[string]bool{}
+	for _, p := range pools {
+		seen[p.ID] = true
+	}
+	for _, id := range []string{scope.DefaultPoolID, poolA} {
+		if !seen[id] {
+			t.Errorf("ListPools (%d pools) is missing %s", len(pools), id)
+		}
+	}
+
+	// Create a pool and read another tenant's application.
+	id := uuid.New().String()
+	created, err := store.CreatePool(ctx, tenancy.Pool{ID: id, Code: id, Name: id})
+	if err != nil || created.ID != id {
+		t.Fatalf("CreatePool as the platform role = %+v, %v", created, err)
+	}
+	app, err := store.GetApplication(ctx, appA)
+	if err != nil || app.PoolID != poolA {
+		t.Fatalf("GetApplication of another pool = %+v, %v", app, err)
+	}
+	if _, err = store.GetPool(ctx, poolA); err != nil {
+		t.Errorf("GetPool of another pool: %v", err)
+	}
+
+	// Move the application onto the new pool, and back out of it.
+	if err = store.RepointApplication(ctx, appA, created.ID); err != nil {
+		t.Fatalf("RepointApplication across pools: %v", err)
+	}
+	if app, err = store.GetApplication(ctx, appA); err != nil || app.PoolID != created.ID {
+		t.Fatalf("the application was not moved: %+v, %v", app, err)
+	}
+
+	// The pool is in use until the application is gone.
+	if err = store.DeletePool(ctx, created.ID, ""); !errors.Is(err, tenancy.ErrPoolInUse) {
+		t.Errorf("DeletePool of a pool with an application = %v, want tenancy.ErrPoolInUse", err)
+	}
+	if err = store.DeleteApplication(ctx, appA, ""); err != nil {
+		t.Fatalf("DeleteApplication as the platform role: %v", err)
+	}
+	if err = store.DeletePool(ctx, created.ID, ""); err != nil {
+		t.Errorf("DeletePool as the platform role: %v", err)
+	}
+}
