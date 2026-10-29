@@ -102,6 +102,22 @@ type ApprovalStore interface { //nolint:interfacebloat // the approval lifecycle
 	DecideApproval(ctx context.Context, id, poolID string, status ApprovalStatus, at time.Time) error
 }
 
+// ApprovalApplier is the OPTIONAL atomic extension of ApprovalStore: one call
+// records the vote, applies the change when the approve votes reach the
+// request's snapshot, and closes the request, so two concurrent approvers can
+// never apply the same widening twice and a failure leaves nothing half done.
+// The in-memory and Postgres repositories implement it; Service.ApproveSetting
+// uses it when present and keeps the sequential path otherwise.
+type ApprovalApplier interface {
+	// ApplyApproval records vote (approve or reject), applies the change once
+	// the approve count reaches the request's RequiredApprovals, and closes the
+	// request. It returns the request after the call and whether it applied the
+	// change. It reports ErrApprovalNotAllowed for a request that is no longer
+	// pending, is expired, or whose requester is the voter, and ErrAlreadyVoted
+	// for a second vote by the same administrator.
+	ApplyApproval(ctx context.Context, vote ApprovalVote, at time.Time) (Approval, bool, error)
+}
+
 // CredentialRevoker is the optional port that cuts credentials when a policy
 // narrows or a membership leaves the application. The library calls it; the
 // consumer wires it over its auth and PAT stores (L0-8).

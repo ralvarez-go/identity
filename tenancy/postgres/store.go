@@ -31,10 +31,11 @@ var (
 
 // Store implements tenancy.Repository.
 type Store struct {
-	pool     *pgxpool.Pool
-	q        *tdb.Queries
-	settings []pgkit.Setting
-	required bool
+	pool       *pgxpool.Pool
+	q          *tdb.Queries
+	transactor *pgkit.Transactor
+	settings   []pgkit.Setting
+	required   bool
 }
 
 // Option configures a Store.
@@ -71,6 +72,7 @@ func NewStore(pool *pgxpool.Pool, opts ...Option) *Store {
 		opt(s)
 	}
 	s.q = tdb.New(pgkit.NewContextDB(pool, s.settings...))
+	s.transactor = pgkit.NewTransactor(pool, s.settings...)
 
 	return s
 }

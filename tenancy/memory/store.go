@@ -652,7 +652,7 @@ func (s *Store) AddVote(_ context.Context, v tenancy.ApprovalVote) (int, error) 
 	s.votes[v.ApprovalID][v.ActorID] = v
 	n := 0
 	for _, vote := range s.votes[v.ApprovalID] {
-		if vote.Decision == "approve" {
+		if vote.Decision == tenancy.VoteApprove {
 			n++
 		}
 	}

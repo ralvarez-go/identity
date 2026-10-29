@@ -37,6 +37,11 @@ const (
 	// ApprovalExpired passed its expiry without enough votes.
 	ApprovalExpired ApprovalStatus = "expired"
 
+	// VoteApprove is the decision that approves the request.
+	VoteApprove = "approve"
+	// VoteReject is the decision that rejects it.
+	VoteReject = "reject"
+
 	// MembershipActive lets the member use the application.
 	MembershipActive MembershipStatus = "active"
 	// MembershipSuspended keeps the membership but denies entry.

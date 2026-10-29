@@ -612,8 +612,18 @@ func (s *Service) ApproveSetting(
 	if actorID != "" && actorID == a.RequestedBy {
 		return Approval{}, ErrApprovalNotAllowed
 	}
+	if applier, ok := s.repo.(ApprovalApplier); ok {
+		approved, _, err := applier.ApplyApproval(ctx, ApprovalVote{
+			ApprovalID: a.ID, PoolID: a.PoolID, ActorID: actorID, Decision: VoteApprove,
+		}, time.Now())
+		if err != nil {
+			return Approval{}, fmt.Errorf("tenancy: approve setting: %w", err)
+		}
+
+		return approved, nil
+	}
 	n, err := store.AddVote(ctx, ApprovalVote{
-		ApprovalID: a.ID, PoolID: a.PoolID, ActorID: actorID, Decision: "approve",
+		ApprovalID: a.ID, PoolID: a.PoolID, ActorID: actorID, Decision: VoteApprove,
 	})
 	if err != nil {
 		return Approval{}, fmt.Errorf("tenancy: approve setting: %w", err)
@@ -647,7 +657,7 @@ func (s *Service) RejectSetting(ctx context.Context, approvalID, actorID string)
 		return Approval{}, ErrApprovalNotAllowed
 	}
 	if _, err := store.AddVote(ctx, ApprovalVote{
-		ApprovalID: a.ID, PoolID: a.PoolID, ActorID: actorID, Decision: "reject",
+		ApprovalID: a.ID, PoolID: a.PoolID, ActorID: actorID, Decision: VoteReject,
 	}); err != nil {
 		return Approval{}, fmt.Errorf("tenancy: reject setting: %w", err)
 	}

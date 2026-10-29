@@ -87,3 +87,60 @@ func TestNarrowingIsImmediate(t *testing.T) {
 		t.Fatalf("narrowing = %+v, %v; want applied", result, err)
 	}
 }
+
+// TestApprovalApplyIsAtomicThroughTheService proves ApproveSetting takes the
+// store's atomic apply when it exists: two approvers reach the threshold and
+// exactly one call reports the approved request.
+func TestApprovalApplyIsAtomicThroughTheService(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	store := tenancymemory.NewStore()
+	svc := tenancy.NewService(store, tenancy.WithRequiredApprovals(2))
+	pool, err := svc.CreatePool(ctx, "p", "Pool")
+	if err != nil {
+		t.Fatalf("CreatePool: %v", err)
+	}
+	poolCtx := scope.WithPool(ctx, pool.ID)
+	if err := svc.SetPoolAllowShared(poolCtx, pool.ID, true); err != nil {
+		t.Fatalf("SetPoolAllowShared: %v", err)
+	}
+	result, err := svc.UpdatePoolSettings(poolCtx, pool.ID, uuid.New().String(), tenancy.PoolSettings{
+		SessionScope: tenancy.ScopePool,
+		PATScopeMax:  tenancy.ScopeApplication,
+	})
+	if err != nil || len(result.Approvals) != 1 {
+		t.Fatalf("UpdatePoolSettings = %+v, %v; want one approval", result, err)
+	}
+	pending := result.Approvals[0]
+
+	type outcome struct {
+		err      error
+		approval tenancy.Approval
+	}
+	results := make(chan outcome, 2)
+	for range 2 {
+		go func() {
+			approval, approveErr := svc.ApproveSetting(poolCtx, pending.ID, uuid.New().String())
+			results <- outcome{approval: approval, err: approveErr}
+		}()
+	}
+	approved := 0
+	for range 2 {
+		res := <-results
+		if res.err != nil {
+			t.Errorf("ApproveSetting: %v", res.err)
+			continue
+		}
+		if res.approval.Status == tenancy.ApprovalApproved {
+			approved++
+		}
+	}
+	if approved != 1 {
+		t.Errorf("approved %d times, want exactly one", approved)
+	}
+	settings, err := store.GetPoolSettings(poolCtx, pool.ID)
+	if err != nil || settings.SessionScope != tenancy.ScopePool {
+		t.Errorf("settings = %+v, %v; want the change applied once", settings, err)
+	}
+}
