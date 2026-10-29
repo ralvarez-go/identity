@@ -71,6 +71,7 @@ func (s *Service) IssueEmailCode(ctx context.Context, userID string, length int,
 			Kind:      OTTEmailCode,
 			Hash:      emailCodeHash(userID, code),
 			ExpiresAt: time.Now().Add(ttl),
+			Shared:    s.sharedOrFalse(ctx),
 		})
 		if saveErr == nil {
 			return code, nil

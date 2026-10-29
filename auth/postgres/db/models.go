@@ -107,6 +107,8 @@ type AccessToken struct {
 	RevokedAt pgtype.Timestamptz
 	CreatedAt pgtype.Timestamptz
 	PoolID    string
+	AppID     string
+	Shared    bool
 }
 
 type Account struct {
@@ -142,6 +144,7 @@ type Application struct {
 	UpdatedAt         pgtype.Timestamptz
 	DeletedAt         pgtype.Timestamptz
 	DeletedBy         pgtype.UUID
+	Isolated          bool
 }
 
 type AuditEvent struct {
@@ -182,6 +185,8 @@ type OneTimeToken struct {
 	UsedAt    pgtype.Timestamptz
 	CreatedAt pgtype.Timestamptz
 	PoolID    string
+	AppID     string
+	Shared    bool
 }
 
 type Permission struct {
@@ -190,6 +195,44 @@ type Permission struct {
 	Description pgtype.Text
 	AppID       string
 	PoolID      string
+}
+
+type PersonalAccessToken struct {
+	ID          string
+	UserID      string
+	Name        string
+	TokenHash   string
+	TokenPrefix string
+	ExpiresAt   pgtype.Timestamptz
+	RevokedAt   pgtype.Timestamptz
+	LastUsedAt  pgtype.Timestamptz
+	CreatedAt   pgtype.Timestamptz
+	PoolID      string
+	AppID       string
+	Shared      bool
+}
+
+type PoolSettingApproval struct {
+	ID                string
+	PoolID            string
+	Operation         string
+	TargetID          pgtype.UUID
+	FromValue         string
+	ToValue           string
+	RequestedBy       string
+	RequiredApprovals int32
+	Status            string
+	CreatedAt         pgtype.Timestamptz
+	ExpiresAt         pgtype.Timestamptz
+	DecidedAt         pgtype.Timestamptz
+}
+
+type PoolSettingApprovalVote struct {
+	ApprovalID string
+	PoolID     string
+	ActorID    string
+	Decision   string
+	CreatedAt  pgtype.Timestamptz
 }
 
 type RefreshToken struct {
@@ -205,6 +248,8 @@ type RefreshToken struct {
 	LastUsedAt       pgtype.Timestamptz
 	SessionStartedAt pgtype.Timestamptz
 	PoolID           string
+	AppID            string
+	Shared           bool
 }
 
 type Role struct {
@@ -236,6 +281,8 @@ type TrustedDevice struct {
 	ExpiresAt  pgtype.Timestamptz
 	LastUsedAt pgtype.Timestamptz
 	PoolID     string
+	AppID      string
+	Shared     bool
 }
 
 type User struct {
@@ -254,13 +301,16 @@ type User struct {
 }
 
 type UserPool struct {
-	ID        string
-	Code      string
-	Name      string
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-	DeletedAt pgtype.Timestamptz
-	DeletedBy pgtype.UUID
+	ID           string
+	Code         string
+	Name         string
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+	DeletedAt    pgtype.Timestamptz
+	DeletedBy    pgtype.UUID
+	SessionScope string
+	PatScopeMax  string
+	AllowShared  bool
 }
 
 type UserRole struct {

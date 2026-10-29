@@ -17,6 +17,7 @@ func TestRowLevelSecurity_SessionsCodesAndAuditStayInTheirPool(t *testing.T) {
 	pool := testhelper.RestrictedPool(t, testPool)
 	poolA, poolB := testhelper.NewPool(t, testPool), testhelper.NewPool(t, testPool)
 	userA := testhelper.NewUser(t, testPool, poolA)
+	testhelper.NewApplication(t, testPool, poolA)
 	a, b := scope.WithPool(ctx, poolA), scope.WithPool(ctx, poolB)
 	store := NewStore(pool, WithRowLevelSecurity())
 	now := time.Now().UTC().Truncate(time.Microsecond)

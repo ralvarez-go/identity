@@ -66,6 +66,10 @@ type Extensions struct {
 	// When set, every sign-in and every refresh asks it first; nil keeps the
 	// pre-membership behavior. tenancy.Service.CanEnter satisfies it.
 	Entry EntryChecker
+	// SessionScope decides whether a credential is shared with the other
+	// applications of the pool. Nil keeps every credential application-scoped.
+	// tenancy.Service satisfies it.
+	SessionScope SessionScope
 }
 
 // dummyVerifier lazily derives a real hash at the configured cost so the
@@ -110,6 +114,9 @@ func (s *Service) WithExtensions(ext Extensions) *Service {
 	}
 	if ext.Entry != nil {
 		c.entryCheck = ext.Entry
+	}
+	if ext.SessionScope != nil {
+		c.sessionScope = ext.SessionScope
 	}
 	return &c
 }

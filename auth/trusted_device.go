@@ -27,9 +27,14 @@ type TrustedDevice struct {
 	LastUsedAt *time.Time
 	ID         string
 	UserID     string
-	TokenHash  string
-	UserAgent  string
-	IP         string
+	PoolID     string
+	// AppID and Shared bind the remembered device to the application that
+	// issued it and to the pool's sharing policy at that moment.
+	AppID     string
+	TokenHash string
+	UserAgent string
+	IP        string
+	Shared    bool
 }
 
 // TrustedDeviceStore persists remembered devices. A consumer that does not

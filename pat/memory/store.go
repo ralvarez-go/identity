@@ -55,6 +55,16 @@ func NewStore(opts ...Option) *Store {
 	return s
 }
 
+// applicationOn returns the application the call acts for, or "" when the
+// context carries none (any application of the pool).
+func applicationOn(ctx context.Context) string {
+	if scope.HasApplication(ctx) {
+		return scope.ApplicationID(ctx)
+	}
+
+	return ""
+}
+
 // pool returns the pool the call acts in: the one on its context, or the default
 // one when there is none and the store does not require it.
 func (s *Store) pool(ctx context.Context) (string, error) {
@@ -81,14 +91,21 @@ func (s *Store) Insert(ctx context.Context, p pat.InsertParams) (pat.PersonalAcc
 			return pat.PersonalAccessToken{}, fmt.Errorf("memory: insert pat: %w", errDuplicateHash)
 		}
 	}
+	appID := p.AppID
+	if appID == "" {
+		appID = scope.ApplicationID(ctx)
+	}
 	rec := pat.PersonalAccessToken{
 		ID:          p.ID,
 		UserID:      p.UserID,
+		PoolID:      pool,
+		AppID:       appID,
 		Name:        p.Name,
 		TokenHash:   p.TokenHash,
 		TokenPrefix: p.TokenPrefix,
 		ExpiresAt:   cloneTime(p.ExpiresAt),
 		CreatedAt:   time.Now(),
+		Shared:      p.Scope == pat.ScopePool,
 	}
 	s.tokens[p.ID] = rec
 	s.pools[p.ID] = pool
@@ -106,8 +123,10 @@ func (s *Store) GetByHash(ctx context.Context, tokenHash string) (pat.PersonalAc
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	app := applicationOn(ctx)
 	for _, rec := range s.tokens {
-		if rec.TokenHash != tokenHash || s.pools[rec.ID] != pool {
+		if rec.TokenHash != tokenHash || s.pools[rec.ID] != pool ||
+			(rec.AppID != "" && app != "" && rec.AppID != app && !rec.Shared) {
 			continue
 		}
 		if err := rec.Check(time.Now()); err != nil {
@@ -129,11 +148,14 @@ func (s *Store) ListByUser(ctx context.Context, userID string) ([]pat.PersonalAc
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	app := applicationOn(ctx)
 	out := make([]pat.PersonalAccessToken, 0, len(s.tokens))
 	for _, rec := range s.tokens {
-		if rec.UserID == userID && rec.RevokedAt == nil && s.pools[rec.ID] == pool {
-			out = append(out, clone(rec))
+		if rec.UserID != userID || rec.RevokedAt != nil || s.pools[rec.ID] != pool ||
+			(rec.AppID != "" && app != "" && rec.AppID != app && !rec.Shared) {
+			continue
 		}
+		out = append(out, clone(rec))
 	}
 	slices.SortFunc(out, func(a, b pat.PersonalAccessToken) int {
 		return cmp.Or(
@@ -156,7 +178,9 @@ func (s *Store) Revoke(ctx context.Context, id, userID string) error {
 	defer s.mu.Unlock()
 
 	rec, ok := s.tokens[id]
-	if !ok || rec.UserID != userID || rec.RevokedAt != nil || s.pools[id] != pool {
+	app := applicationOn(ctx)
+	if !ok || rec.UserID != userID || rec.RevokedAt != nil || s.pools[id] != pool ||
+		(rec.AppID != "" && app != "" && rec.AppID != app && !rec.Shared) {
 		return pat.ErrNotFound
 	}
 	now := time.Now()

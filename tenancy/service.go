@@ -310,6 +310,30 @@ func (s *Service) RevokeMembership(ctx context.Context, userID, appID string) er
 	return nil
 }
 
+// Shared implements auth.SessionScope: a credential issued at appID is shared
+// only when the pool allows sharing and the application is not isolated. A
+// missing pool or application is an error, so the caller refuses instead of
+// issuing an application-scoped credential by mistake.
+func (s *Service) Shared(ctx context.Context, poolID, appID string) (bool, error) {
+	store, ok := s.repo.(SettingsStore)
+	if !ok {
+		return false, ErrNotSupported
+	}
+	settings, err := store.GetPoolSettings(ctx, poolID)
+	if err != nil {
+		return false, fmt.Errorf("tenancy: shared: %w", err)
+	}
+	if settings.SessionScope != ScopePool || !settings.AllowShared {
+		return false, nil
+	}
+	policy, err := store.GetApplicationPolicy(ctx, appID, poolID)
+	if err != nil {
+		return false, fmt.Errorf("tenancy: shared: %w", err)
+	}
+
+	return !policy.Isolated, nil
+}
+
 // CanEnter reports whether a user of pool poolID may use application appID: the
 // user's pool must be the application's pool, and an invite-only application
 // additionally needs an active membership. It returns nil when entry is

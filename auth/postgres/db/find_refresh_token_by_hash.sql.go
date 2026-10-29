@@ -15,10 +15,27 @@ const findRefreshTokenByHash = `-- name: FindRefreshTokenByHash :one
 SELECT rt.id, rt.user_id, rt.rotated_from_id, rt.hash, rt.user_agent, rt.ip,
        rt.created_at, rt.expires_at, rt.revoked_at,
        COALESCE(rt.session_started_at, rt.created_at)::timestamptz AS session_started_at,
+       rt.pool_id, rt.app_id, rt.shared,
        EXISTS (SELECT 1 FROM refresh_tokens c WHERE c.rotated_from_id = rt.id) AS rotated
   FROM refresh_tokens rt
  WHERE rt.hash = $1
+   AND rt.pool_id = $2::uuid
+   AND (
+       $3::text = ''
+       OR EXISTS (
+       SELECT 1
+         FROM applications a
+         JOIN user_pools p ON p.id = a.pool_id
+        WHERE a.id = NULLIF($3::text, '')::uuid
+          AND a.pool_id = rt.pool_id
+          AND (rt.app_id = a.id OR (rt.shared AND p.session_scope = 'pool' AND NOT a.isolated))))
 `
+
+type FindRefreshTokenByHashParams struct {
+	Hash   string
+	PoolID string
+	AppID  string
+}
 
 type FindRefreshTokenByHashRow struct {
 	ID               string
@@ -31,13 +48,19 @@ type FindRefreshTokenByHashRow struct {
 	ExpiresAt        pgtype.Timestamptz
 	RevokedAt        pgtype.Timestamptz
 	SessionStartedAt pgtype.Timestamptz
+	PoolID           string
+	AppID            string
+	Shared           bool
 	Rotated          bool
 }
 
 // rotated reports whether a successor token was issued from this one, which is
 // what separates a replayed (stolen) token from one revoked by logout.
-func (q *Queries) FindRefreshTokenByHash(ctx context.Context, hash string) (FindRefreshTokenByHashRow, error) {
-	row := q.db.QueryRow(ctx, findRefreshTokenByHash, hash)
+// A token is found only while it is accepted at the application the call acts
+// for: its own, or a shared one in a pool that still allows sharing and whose
+// application is not isolated.
+func (q *Queries) FindRefreshTokenByHash(ctx context.Context, arg FindRefreshTokenByHashParams) (FindRefreshTokenByHashRow, error) {
+	row := q.db.QueryRow(ctx, findRefreshTokenByHash, arg.Hash, arg.PoolID, arg.AppID)
 	var i FindRefreshTokenByHashRow
 	err := row.Scan(
 		&i.ID,
@@ -50,6 +73,9 @@ func (q *Queries) FindRefreshTokenByHash(ctx context.Context, hash string) (Find
 		&i.ExpiresAt,
 		&i.RevokedAt,
 		&i.SessionStartedAt,
+		&i.PoolID,
+		&i.AppID,
+		&i.Shared,
 		&i.Rotated,
 	)
 	return i, err

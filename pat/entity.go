@@ -9,18 +9,37 @@ package pat
 
 import "time"
 
+const (
+	// ScopeApplication is the default: only the application that created it
+	// accepts the token.
+	ScopeApplication Scope = "application"
+	// ScopePool lets the other applications of the pool accept the token, when
+	// the pool's pat_scope_max and the application's isolated flag allow it.
+	ScopePool Scope = "pool"
+)
+
+// Scope is the reach a PAT was created with. A pool-scoped token is accepted by
+// every application of the pool whose policy allows sharing and that is not
+// isolated.
+type Scope string
+
 // PersonalAccessToken is one issued PAT record. The raw token is never part of
 // it and cannot be re-derived from a stored row — only TokenHash is kept.
 type PersonalAccessToken struct {
-	ExpiresAt   *time.Time
-	RevokedAt   *time.Time
-	LastUsedAt  *time.Time
-	CreatedAt   time.Time
-	ID          string
-	UserID      string
+	ExpiresAt  *time.Time
+	RevokedAt  *time.Time
+	LastUsedAt *time.Time
+	CreatedAt  time.Time
+	ID         string
+	UserID     string
+	PoolID     string
+	// AppID is the application that created the token; Shared is true only for
+	// a pool-scoped token in a pool that allows sharing.
+	AppID       string
 	Name        string
 	TokenHash   string
 	TokenPrefix string
+	Shared      bool
 }
 
 // Check reports whether the token may authenticate a request at now. It

@@ -70,6 +70,17 @@ type MembershipWriter interface {
 	Revoke(ctx context.Context, userID, appID string) error
 }
 
+// SettingsStore is the optional capability of a repository that persists the
+// pool settings and can read the per-application policy (ADR 0008).
+type SettingsStore interface {
+	// GetPoolSettings returns the pool's credential policies.
+	GetPoolSettings(ctx context.Context, poolID string) (PoolSettings, error)
+	// GetApplicationPolicy returns the application's policy, scoped to poolID.
+	GetApplicationPolicy(ctx context.Context, appID, poolID string) (ApplicationPolicy, error)
+	// UpdatePoolSettings writes the pool's credential policies.
+	UpdatePoolSettings(ctx context.Context, poolID string, settings PoolSettings) error
+}
+
 // Repository is the full tenancy persistence port. The Postgres adapter in
 // tenancy/postgres implements it.
 //

@@ -62,8 +62,8 @@ type Store struct {
 // caller's copy.
 type accessRecord struct {
 	revokedAt *time.Time
-	token     auth.AccessToken
 	pool      string
+	token     auth.AccessToken
 }
 
 // roleRecord is a role and the application it belongs to. Deleted roles stay
@@ -190,4 +190,15 @@ func (s *Store) roleOf(id, app string) (auth.Role, bool) {
 	}
 
 	return r.role, true
+}
+
+// applicationOn returns the application the call acts for, or "" when the
+// context carries none. An empty value means "any application of the pool":
+// a single-pool deployment that has not adopted the scope keeps working.
+func applicationOn(ctx context.Context) string {
+	if scope.HasApplication(ctx) {
+		return scope.ApplicationID(ctx)
+	}
+
+	return ""
 }

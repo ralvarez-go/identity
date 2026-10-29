@@ -73,8 +73,11 @@ type Deps struct {
 	// Entry is the optional membership gate (L0-4). When set, every sign-in and
 	// every refresh asks it before issuing a credential; tenancy.Service.CanEnter
 	// satisfies it. Leave it nil in a deployment whose applications are all open.
-	Entry  auth.EntryChecker
-	Config Config
+	Entry auth.EntryChecker
+	// SessionScope is the optional pool session policy (tenancy.Service).
+	// Leave it nil to keep every credential application-scoped.
+	SessionScope auth.SessionScope
+	Config       Config
 }
 
 // Option customizes the configuration New builds the service with. Options

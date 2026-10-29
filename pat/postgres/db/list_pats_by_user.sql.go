@@ -7,46 +7,42 @@ package db
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const listPATsByUser = `-- name: ListPATsByUser :many
-SELECT id, user_id, name, token_hash, token_prefix,
-       expires_at, revoked_at, last_used_at, created_at
-  FROM personal_access_tokens
- WHERE user_id    = $1
-   AND pool_id    = $2::uuid
-   AND revoked_at IS NULL
- ORDER BY created_at DESC, id DESC
+SELECT t.id, t.user_id, t.name, t.token_hash, t.token_prefix,
+       t.expires_at, t.revoked_at, t.last_used_at, t.created_at, t.pool_id, t.app_id, t.shared
+  FROM personal_access_tokens t
+ WHERE t.user_id    = $1
+   AND t.pool_id    = $2::uuid
+   AND t.revoked_at IS NULL
+   AND (
+       $3::text = ''
+       OR EXISTS (
+       SELECT 1
+         FROM applications a
+         JOIN user_pools p ON p.id = a.pool_id
+        WHERE a.id = NULLIF($3::text, '')::uuid
+          AND a.pool_id = t.pool_id
+          AND (t.app_id = a.id OR (t.shared AND p.session_scope = 'pool' AND NOT a.isolated))))
+ ORDER BY t.created_at DESC, t.id DESC
 `
 
 type ListPATsByUserParams struct {
 	UserID string
 	PoolID string
+	AppID  string
 }
 
-type ListPATsByUserRow struct {
-	ID          string
-	UserID      string
-	Name        string
-	TokenHash   string
-	TokenPrefix string
-	ExpiresAt   pgtype.Timestamptz
-	RevokedAt   pgtype.Timestamptz
-	LastUsedAt  pgtype.Timestamptz
-	CreatedAt   pgtype.Timestamptz
-}
-
-func (q *Queries) ListPATsByUser(ctx context.Context, arg ListPATsByUserParams) ([]ListPATsByUserRow, error) {
-	rows, err := q.db.Query(ctx, listPATsByUser, arg.UserID, arg.PoolID)
+func (q *Queries) ListPATsByUser(ctx context.Context, arg ListPATsByUserParams) ([]PersonalAccessToken, error) {
+	rows, err := q.db.Query(ctx, listPATsByUser, arg.UserID, arg.PoolID, arg.AppID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListPATsByUserRow
+	var items []PersonalAccessToken
 	for rows.Next() {
-		var i ListPATsByUserRow
+		var i PersonalAccessToken
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
@@ -57,6 +53,9 @@ func (q *Queries) ListPATsByUser(ctx context.Context, arg ListPATsByUserParams) 
 			&i.RevokedAt,
 			&i.LastUsedAt,
 			&i.CreatedAt,
+			&i.PoolID,
+			&i.AppID,
+			&i.Shared,
 		); err != nil {
 			return nil, err
 		}

@@ -13,33 +13,41 @@ import (
 
 const saveTrustedDevice = `-- name: SaveTrustedDevice :exec
 INSERT INTO trusted_devices (
-    id, user_id, token_hash, user_agent, ip, created_at, expires_at, pool_id
-) VALUES (
-    $1, $2, $3, $4,
-    $5, $6, $7,
-    (SELECT u.pool_id FROM users u WHERE u.id = $2)
+    id, user_id, token_hash, user_agent, ip, created_at, expires_at, pool_id, app_id, shared
 )
+SELECT $1, u.id, $2, $3,
+       $4, $5, $6, u.pool_id,
+       $7::uuid,
+       COALESCE((SELECT up.session_scope = 'pool' AND NOT a.isolated
+                   FROM applications a
+                   JOIN user_pools up ON up.id = a.pool_id
+                  WHERE a.id = $7::uuid
+                    AND a.pool_id = u.pool_id), false)
+  FROM users u
+ WHERE u.id = $8
 `
 
 type SaveTrustedDeviceParams struct {
 	ID        string
-	UserID    string
 	TokenHash string
 	UserAgent string
 	Ip        string
 	CreatedAt pgtype.Timestamptz
 	ExpiresAt pgtype.Timestamptz
+	AppID     string
+	UserID    string
 }
 
 func (q *Queries) SaveTrustedDevice(ctx context.Context, arg SaveTrustedDeviceParams) error {
 	_, err := q.db.Exec(ctx, saveTrustedDevice,
 		arg.ID,
-		arg.UserID,
 		arg.TokenHash,
 		arg.UserAgent,
 		arg.Ip,
 		arg.CreatedAt,
 		arg.ExpiresAt,
+		arg.AppID,
+		arg.UserID,
 	)
 	return err
 }

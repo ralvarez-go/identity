@@ -99,6 +99,34 @@ func NewStore(pool *pgxpool.Pool, opts ...Option) *Store {
 	return s
 }
 
+// applicationOn returns the application the call acts for, or "" when the
+// context carries none. An empty value in the read queries means "any
+// application of the pool": a single-pool deployment that has not adopted the
+// scope keeps working, while a call that names an application is filtered.
+func applicationOn(ctx context.Context) string {
+	if scope.HasApplication(ctx) {
+		return scope.ApplicationID(ctx)
+	}
+
+	return ""
+}
+
+// applicationFor returns appID when the caller named one, or the oldest live
+// application of userID's pool when it did not. Production paths always name
+// one; the fallback keeps single-pool callers and fixtures working, and the
+// composite foreign key still proves the application belongs to the pool.
+func (s *Store) applicationFor(ctx context.Context, userID, appID string) (string, error) {
+	if appID != "" {
+		return appID, nil
+	}
+	id, err := s.q.PickApplicationForUser(ctx, userID)
+	if err != nil {
+		return "", fmt.Errorf("postgres: pick application for user: %w", err)
+	}
+
+	return id, nil
+}
+
 // Exec implements pgkit.DBTX.
 func (d requiredPoolDB) Exec(
 	ctx context.Context, sql string, args ...any,

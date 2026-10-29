@@ -36,6 +36,7 @@ type Store struct {
 	apps       map[string]appRecord
 	members    map[membershipKey]tenancy.Membership
 	memberPool map[membershipKey]string
+	settings   map[string]tenancy.PoolSettings
 	now        func() time.Time
 	mu         sync.Mutex
 	required   bool
@@ -78,6 +79,7 @@ func NewStore(opts ...Option) *Store {
 		apps:       map[string]appRecord{},
 		members:    map[membershipKey]tenancy.Membership{},
 		memberPool: map[membershipKey]string{},
+		settings:   map[string]tenancy.PoolSettings{},
 		now:        time.Now,
 	}
 	for _, opt := range opts {
@@ -110,6 +112,12 @@ func (s *Store) CreatePool(_ context.Context, p tenancy.Pool) (tenancy.Pool, err
 	}
 	p.CreatedAt = s.now()
 	s.pools[p.ID] = poolRecord{pool: p}
+	if _, ok := s.settings[p.ID]; !ok {
+		s.settings[p.ID] = tenancy.PoolSettings{
+			SessionScope: tenancy.ScopeApplication,
+			PATScopeMax:  tenancy.ScopeApplication,
+		}
+	}
 
 	return p, nil
 }
@@ -493,4 +501,64 @@ func pageOf[T any](rows []T, page tenancy.Page, id func(T) string) []T {
 	}
 
 	return out
+}
+
+// GetPoolSettings implements tenancy.SettingsStore.
+func (s *Store) GetPoolSettings(ctx context.Context, poolID string) (tenancy.PoolSettings, error) {
+	if _, err := s.pool(ctx); err != nil {
+		return tenancy.PoolSettings{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	cur, ok := s.pools[poolID]
+	if !ok || cur.deleted {
+		return tenancy.PoolSettings{}, tenancy.ErrPoolNotFound
+	}
+	settings, ok := s.settings[poolID]
+	if !ok {
+		settings = tenancy.PoolSettings{
+			SessionScope: tenancy.ScopeApplication,
+			PATScopeMax:  tenancy.ScopeApplication,
+		}
+	}
+
+	return settings, nil
+}
+
+// GetApplicationPolicy implements tenancy.SettingsStore.
+func (s *Store) GetApplicationPolicy(
+	ctx context.Context, appID, poolID string,
+) (tenancy.ApplicationPolicy, error) {
+	if _, err := s.pool(ctx); err != nil {
+		return tenancy.ApplicationPolicy{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	cur, ok := s.apps[appID]
+	if !ok || cur.deleted || cur.app.PoolID != poolID {
+		return tenancy.ApplicationPolicy{}, tenancy.ErrApplicationNotFound
+	}
+
+	return tenancy.ApplicationPolicy{Isolated: cur.app.Isolated}, nil
+}
+
+// UpdatePoolSettings implements tenancy.SettingsStore.
+func (s *Store) UpdatePoolSettings(
+	ctx context.Context, poolID string, settings tenancy.PoolSettings,
+) error {
+	if _, err := s.pool(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	cur, ok := s.pools[poolID]
+	if !ok || cur.deleted {
+		return tenancy.ErrPoolNotFound
+	}
+	s.settings[poolID] = settings
+
+	return nil
 }

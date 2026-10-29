@@ -35,6 +35,7 @@ sql:
       - migrations/003_add_enums.sql
       - migrations/005_add_webauthn_credentials.sql
       - migrations/007_use_citext_for_email.sql
+      - migrations/015_create_personal_access_tokens.sql
       - migrations/016_add_refresh_token_last_used_at.sql
       - migrations/017_add_refresh_token_session_started_at.sql
       - migrations/019_create_auth_attempts.sql
@@ -46,8 +47,10 @@ sql:
       - migrations/029_create_trusted_devices.sql
       - migrations/031_audit_events_pool.sql
       - migrations/032_email_to_text.sql
+      - migrations/035_pat_pool_id.sql
       - migrations/038_pool_id_on_user_children.sql
       - migrations/039_pool_id_on_rbac.sql
+      - migrations/040_credential_application_binding.sql
     queries: "auth/postgres/queries/"
     gen:
       go:
@@ -64,8 +67,17 @@ sql:
 
   - engine: "postgresql"
     schema:
+      - migrations/001_create_users.sql
+      - migrations/002_create_auth_tables.sql
+      - migrations/003_add_enums.sql
+      - migrations/005_add_webauthn_credentials.sql
       - migrations/015_create_personal_access_tokens.sql
+      - migrations/021_create_user_pools.sql
+      - migrations/022_create_applications.sql
+      - migrations/029_create_trusted_devices.sql
       - migrations/035_pat_pool_id.sql
+      - migrations/038_pool_id_on_user_children.sql
+      - migrations/040_credential_application_binding.sql
     queries: "pat/postgres/queries/"
     gen:
       go:
@@ -79,9 +91,17 @@ sql:
   - engine: "postgresql"
     schema:
       - migrations/001_create_users.sql
+      - migrations/002_create_auth_tables.sql
+      - migrations/003_add_enums.sql
+      - migrations/005_add_webauthn_credentials.sql
+      - migrations/015_create_personal_access_tokens.sql
       - migrations/021_create_user_pools.sql
       - migrations/022_create_applications.sql
+      - migrations/029_create_trusted_devices.sql
+      - migrations/035_pat_pool_id.sql
       - migrations/037_app_membership_pool_id.sql
+      - migrations/038_pool_id_on_user_children.sql
+      - migrations/040_credential_application_binding.sql
     queries: "tenancy/postgres/queries/"
     gen:
       go:

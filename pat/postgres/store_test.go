@@ -40,6 +40,33 @@ func insertTestUser(t *testing.T, tx pgx.Tx, pool string) string {
 	if err != nil {
 		t.Fatalf("seed user: %v", err)
 	}
+	if pool != "" {
+		ensureApplication(t, tx, pool)
+	}
+	return id
+}
+
+// ensureApplication seeds a live application in pool when it has none, so the
+// credential binding has an application to point at. It returns the id.
+func ensureApplication(t *testing.T, tx pgx.Tx, pool string) string {
+	t.Helper()
+	var id string
+	err := tx.QueryRow(context.Background(),
+		`SELECT id FROM applications WHERE pool_id = $1::uuid AND deleted_at IS NULL LIMIT 1`, pool).Scan(&id)
+	if err == nil {
+		return id
+	}
+	id = uuid.New().String()
+	if _, err = tx.Exec(
+		context.Background(),
+		`INSERT INTO applications (id, code, name, pool_id) VALUES ($1::text::uuid, $2::text, $2::text, $3::text::uuid)`,
+		id,
+		"app-"+id,
+		pool,
+	); err != nil {
+		t.Fatalf("seed application: %v", err)
+	}
+
 	return id
 }
 
@@ -51,6 +78,7 @@ func insertTestPool(t *testing.T, tx pgx.Tx) string {
 		`INSERT INTO user_pools (id, code, name) VALUES ($1::text::uuid, $1::text, $1::text)`, id); err != nil {
 		t.Fatalf("seed pool: %v", err)
 	}
+	ensureApplication(t, tx, id)
 
 	return id
 }

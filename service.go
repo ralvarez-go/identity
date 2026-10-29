@@ -203,6 +203,9 @@ func newService(d Deps) *Service {
 	if d.Entry != nil {
 		cfg.AuthExtensions.Entry = d.Entry
 	}
+	if d.SessionScope != nil {
+		cfg.AuthExtensions.SessionScope = d.SessionScope
+	}
 	cfg.setDefaults()
 	lookup := userLookupFrom(d.Users, cfg.Logger)
 	hasher := d.Hasher

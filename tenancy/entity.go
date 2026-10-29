@@ -11,14 +11,36 @@ const (
 	DefaultApplicationID = "00000000-0000-7000-8000-000000000002"
 	// DefaultCode is the code of the default pool and the default application.
 	DefaultCode = "default"
-)
 
-const (
+	// ScopeApplication limits the credential to the application that issued it.
+	ScopeApplication Scope = "application"
+	// ScopePool lets every application of the pool accept the credential, when
+	// the pool allows sharing and the application is not isolated.
+	ScopePool Scope = "pool"
+
 	// MembershipActive lets the member use the application.
 	MembershipActive MembershipStatus = "active"
 	// MembershipSuspended keeps the membership but denies entry.
 	MembershipSuspended MembershipStatus = "suspended"
 )
+
+// Scope is the reach of a session or a personal access token inside a pool.
+type Scope string
+
+// PoolSettings are the pool-level credential policies (ADR 0008).
+type PoolSettings struct {
+	SessionScope Scope
+	PATScopeMax  Scope
+	// AllowShared is the platform ceiling: a pool cannot open sharing while it
+	// is false, whatever SessionScope or PATScopeMax say.
+	AllowShared bool
+}
+
+// ApplicationPolicy is the per-application half: an isolated application closes
+// the pool's sharing for itself and never opens it.
+type ApplicationPolicy struct {
+	Isolated bool
+}
 
 // MembershipStatus is the state of an application membership.
 type MembershipStatus string
@@ -45,6 +67,9 @@ type Application struct {
 	// IsSystem marks the platform's own administration application, which
 	// cannot be deleted.
 	IsSystem bool
+	// Isolated only closes: an isolated application issues and accepts only
+	// application-scoped credentials, whatever the pool says.
+	Isolated bool
 }
 
 // Membership records that a user may use an application.

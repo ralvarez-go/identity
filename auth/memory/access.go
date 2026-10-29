@@ -26,6 +26,10 @@ func (s *Store) SaveAccessToken(ctx context.Context, t auth.AccessToken) error {
 			return fmt.Errorf("memory: save access token: %w", errDuplicateHash)
 		}
 	}
+	t.PoolID = scope.Pool(ctx)
+	if t.AppID == "" {
+		t.AppID = scope.ApplicationID(ctx)
+	}
 	s.access[t.ID] = accessRecord{token: t, pool: scope.Pool(ctx)}
 
 	return nil
@@ -83,9 +87,11 @@ func (s *Store) IsAccessTokenActive(ctx context.Context, id string) (bool, error
 	defer s.mu.Unlock()
 
 	rec, ok := s.access[id]
+	app := scope.ApplicationID(ctx)
 
-	return ok && rec.pool == scope.Pool(ctx) && rec.revokedAt == nil &&
-		rec.token.ExpiresAt.After(time.Now()), nil
+	return ok && rec.pool == scope.Pool(ctx) &&
+		(rec.token.AppID == "" || rec.token.AppID == app || rec.token.Shared) &&
+		rec.revokedAt == nil && rec.token.ExpiresAt.After(time.Now()), nil
 }
 
 // FindAccessTokenOwner implements auth.AccessTokenOwnerFinder, the optional

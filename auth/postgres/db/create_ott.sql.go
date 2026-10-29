@@ -13,26 +13,35 @@ import (
 )
 
 const saveOTT = `-- name: SaveOTT :exec
-INSERT INTO one_time_tokens (id, user_id, kind, hash, expires_at, pool_id)
-VALUES ($1, $2, $3, $4, $5,
-        (SELECT u.pool_id FROM users u WHERE u.id = $2))
+INSERT INTO one_time_tokens (id, user_id, kind, hash, expires_at, pool_id, app_id, shared)
+SELECT $1, u.id, $2, $3, $4, u.pool_id,
+       $5::uuid,
+       COALESCE((SELECT up.session_scope = 'pool' AND NOT a.isolated
+                   FROM applications a
+                   JOIN user_pools up ON up.id = a.pool_id
+                  WHERE a.id = $5::uuid
+                    AND a.pool_id = u.pool_id), false)
+  FROM users u
+ WHERE u.id = $6
 `
 
 type SaveOTTParams struct {
 	ID        string
-	UserID    string
 	Kind      auth.OTTKind
 	Hash      string
 	ExpiresAt pgtype.Timestamptz
+	AppID     string
+	UserID    string
 }
 
 func (q *Queries) SaveOTT(ctx context.Context, arg SaveOTTParams) error {
 	_, err := q.db.Exec(ctx, saveOTT,
 		arg.ID,
-		arg.UserID,
 		arg.Kind,
 		arg.Hash,
 		arg.ExpiresAt,
+		arg.AppID,
+		arg.UserID,
 	)
 	return err
 }

@@ -7,31 +7,35 @@ package db
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const findTrustedDeviceByTokenHash = `-- name: FindTrustedDeviceByTokenHash :one
-SELECT id, user_id, token_hash, user_agent, ip, created_at, expires_at, last_used_at
-  FROM trusted_devices
- WHERE token_hash = $1
-   AND expires_at > now()
+SELECT t.id, t.user_id, t.token_hash, t.user_agent, t.ip, t.created_at, t.expires_at,
+       t.last_used_at, t.pool_id, t.app_id, t.shared
+  FROM trusted_devices t
+ WHERE t.token_hash = $1
+   AND t.expires_at > now()
+   AND t.pool_id = $2::uuid
+   AND (
+       $3::text = ''
+       OR EXISTS (
+       SELECT 1
+         FROM applications a
+         JOIN user_pools p ON p.id = a.pool_id
+        WHERE a.id = NULLIF($3::text, '')::uuid
+          AND a.pool_id = t.pool_id
+          AND (t.app_id = a.id OR (t.shared AND p.session_scope = 'pool' AND NOT a.isolated))))
 `
 
-type FindTrustedDeviceByTokenHashRow struct {
-	ID         string
-	UserID     string
-	TokenHash  string
-	UserAgent  string
-	Ip         string
-	CreatedAt  pgtype.Timestamptz
-	ExpiresAt  pgtype.Timestamptz
-	LastUsedAt pgtype.Timestamptz
+type FindTrustedDeviceByTokenHashParams struct {
+	TokenHash string
+	PoolID    string
+	AppID     string
 }
 
-func (q *Queries) FindTrustedDeviceByTokenHash(ctx context.Context, tokenHash string) (FindTrustedDeviceByTokenHashRow, error) {
-	row := q.db.QueryRow(ctx, findTrustedDeviceByTokenHash, tokenHash)
-	var i FindTrustedDeviceByTokenHashRow
+func (q *Queries) FindTrustedDeviceByTokenHash(ctx context.Context, arg FindTrustedDeviceByTokenHashParams) (TrustedDevice, error) {
+	row := q.db.QueryRow(ctx, findTrustedDeviceByTokenHash, arg.TokenHash, arg.PoolID, arg.AppID)
+	var i TrustedDevice
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
@@ -41,6 +45,9 @@ func (q *Queries) FindTrustedDeviceByTokenHash(ctx context.Context, tokenHash st
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.LastUsedAt,
+		&i.PoolID,
+		&i.AppID,
+		&i.Shared,
 	)
 	return i, err
 }

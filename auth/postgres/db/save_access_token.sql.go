@@ -12,26 +12,37 @@ import (
 )
 
 const saveAccessToken = `-- name: SaveAccessToken :exec
-INSERT INTO access_tokens (id, user_id, hash, expires_at, pool_id)
-VALUES ($1, $2, $3, $4,
-        (SELECT u.pool_id FROM users u WHERE u.id = $2))
+INSERT INTO access_tokens (id, user_id, hash, expires_at, pool_id, app_id, shared)
+SELECT $1, u.id, $2, $3, u.pool_id,
+       $4::uuid,
+       COALESCE((SELECT up.session_scope = 'pool' AND NOT a.isolated
+                   FROM applications a
+                   JOIN user_pools up ON up.id = a.pool_id
+                  WHERE a.id = $4::uuid
+                    AND a.pool_id = u.pool_id), false)
+  FROM users u
+ WHERE u.id = $5
 `
 
 type SaveAccessTokenParams struct {
 	ID        string
-	UserID    string
 	Hash      string
 	ExpiresAt pgtype.Timestamptz
+	AppID     string
+	UserID    string
 }
 
-// The pool comes from the token's user, which a composite foreign key pins it to:
-// the row can never name a pool its user is not in.
+// The pool comes from the token's user; the application is the one the call
+// acts for, and the shared bit is the pool's policy narrowed by the
+// application's isolated flag. The composite foreign key proves the application
+// belongs to the pool.
 func (q *Queries) SaveAccessToken(ctx context.Context, arg SaveAccessTokenParams) error {
 	_, err := q.db.Exec(ctx, saveAccessToken,
 		arg.ID,
-		arg.UserID,
 		arg.Hash,
 		arg.ExpiresAt,
+		arg.AppID,
+		arg.UserID,
 	)
 	return err
 }

@@ -16,12 +16,15 @@ func TestRowLevelSecurity_PATsStayInTheirPool(t *testing.T) {
 	pool := testhelper.RestrictedPool(t, testPool)
 	poolA, poolB := testhelper.NewPool(t, testPool), testhelper.NewPool(t, testPool)
 	userA := testhelper.NewUser(t, testPool, poolA)
+	appA := testhelper.NewApplication(t, testPool, poolA)
 	a, b := scope.WithPool(ctx, poolA), scope.WithPool(ctx, poolB)
 	store := NewStore(pool, WithRowLevelSecurity())
 	params := func(user string) pat.InsertParams {
 		id := uuid.New().String()
 
-		return pat.InsertParams{ID: id, UserID: user, Name: "n", TokenHash: "h-" + id, TokenPrefix: "p"}
+		return pat.InsertParams{
+			ID: id, UserID: user, AppID: appA, Name: "n", TokenHash: "h-" + id, TokenPrefix: "p",
+		}
 	}
 
 	own := params(userA)

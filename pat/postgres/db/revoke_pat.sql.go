@@ -10,22 +10,37 @@ import (
 )
 
 const revokePAT = `-- name: RevokePAT :execrows
-UPDATE personal_access_tokens
+UPDATE personal_access_tokens t
    SET revoked_at = now()
- WHERE id         = $1
-   AND user_id    = $2
-   AND pool_id    = $3::uuid
-   AND revoked_at IS NULL
+ WHERE t.id         = $1
+   AND t.user_id    = $2
+   AND t.pool_id    = $3::uuid
+   AND t.revoked_at IS NULL
+   AND (
+       $4::text = ''
+       OR EXISTS (
+       SELECT 1
+         FROM applications a
+         JOIN user_pools p ON p.id = a.pool_id
+        WHERE a.id = NULLIF($4::text, '')::uuid
+          AND a.pool_id = t.pool_id
+          AND (t.app_id = a.id OR (t.shared AND p.session_scope = 'pool' AND NOT a.isolated))))
 `
 
 type RevokePATParams struct {
 	ID     string
 	UserID string
 	PoolID string
+	AppID  string
 }
 
 func (q *Queries) RevokePAT(ctx context.Context, arg RevokePATParams) (int64, error) {
-	result, err := q.db.Exec(ctx, revokePAT, arg.ID, arg.UserID, arg.PoolID)
+	result, err := q.db.Exec(ctx, revokePAT,
+		arg.ID,
+		arg.UserID,
+		arg.PoolID,
+		arg.AppID,
+	)
 	if err != nil {
 		return 0, err
 	}

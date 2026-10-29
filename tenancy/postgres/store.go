@@ -541,3 +541,55 @@ func toMembership(userID, appID, status, grantedBy string, grantedAt pgtype.Time
 func timeOf(t pgtype.Timestamptz) time.Time {
 	return t.Time.UTC()
 }
+
+// GetPoolSettings implements tenancy.SettingsStore.
+func (s *Store) GetPoolSettings(ctx context.Context, poolID string) (tenancy.PoolSettings, error) {
+	row, err := s.q.GetPoolSettings(ctx, poolID)
+	if err != nil {
+		return tenancy.PoolSettings{}, mapMissing(
+			err, tenancy.ErrPoolNotFound, "postgres: get pool settings",
+		)
+	}
+
+	return tenancy.PoolSettings{
+		SessionScope: tenancy.Scope(row.SessionScope),
+		PATScopeMax:  tenancy.Scope(row.PatScopeMax),
+		AllowShared:  row.AllowShared,
+	}, nil
+}
+
+// GetApplicationPolicy implements tenancy.SettingsStore.
+func (s *Store) GetApplicationPolicy(
+	ctx context.Context, appID, poolID string,
+) (tenancy.ApplicationPolicy, error) {
+	isolated, err := s.q.GetApplicationPolicy(ctx, tdb.GetApplicationPolicyParams{
+		ID: appID, PoolID: poolID,
+	})
+	if err != nil {
+		return tenancy.ApplicationPolicy{}, mapMissing(
+			err, tenancy.ErrApplicationNotFound, "postgres: get application policy",
+		)
+	}
+
+	return tenancy.ApplicationPolicy{Isolated: isolated}, nil
+}
+
+// UpdatePoolSettings implements tenancy.SettingsStore.
+func (s *Store) UpdatePoolSettings(
+	ctx context.Context, poolID string, settings tenancy.PoolSettings,
+) error {
+	n, err := s.q.UpdatePoolSettings(ctx, tdb.UpdatePoolSettingsParams{
+		ID:           poolID,
+		SessionScope: string(settings.SessionScope),
+		PatScopeMax:  string(settings.PATScopeMax),
+		AllowShared:  settings.AllowShared,
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: update pool settings: %w", err)
+	}
+	if n == 0 {
+		return tenancy.ErrPoolNotFound
+	}
+
+	return nil
+}

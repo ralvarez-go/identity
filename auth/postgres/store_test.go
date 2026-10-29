@@ -44,6 +44,7 @@ func insertTestUserInPool(t *testing.T, tx pgx.Tx, pool string) string {
 		id, id+"@example.com", pool); err != nil {
 		t.Fatalf("seed user in pool: %v", err)
 	}
+	ensureApplication(t, tx, pool)
 
 	return id
 }
@@ -472,6 +473,30 @@ func seedPoolUser(t *testing.T, tx pgx.Tx, poolID, email string) string {
 		id, email, poolID); err != nil {
 		t.Fatalf("seed user: %v", err)
 	}
+	ensureApplication(t, tx, poolID)
+	return id
+}
+
+// ensureApplication seeds a live application in pool when it has none.
+func ensureApplication(t *testing.T, tx pgx.Tx, pool string) string {
+	t.Helper()
+	var id string
+	err := tx.QueryRow(context.Background(),
+		`SELECT id FROM applications WHERE pool_id = $1::uuid AND deleted_at IS NULL LIMIT 1`, pool).Scan(&id)
+	if err == nil {
+		return id
+	}
+	id = uuid.New().String()
+	if _, err = tx.Exec(
+		context.Background(),
+		`INSERT INTO applications (id, code, name, pool_id) VALUES ($1::text::uuid, $2::text, $2::text, $3::text::uuid)`,
+		id,
+		"app-"+id,
+		pool,
+	); err != nil {
+		t.Fatalf("seed application: %v", err)
+	}
+
 	return id
 }
 
@@ -557,8 +582,10 @@ func TestPruneTokens_DropsOnlyWhatExpiredBeforeTheCutoffAndKeepsTheChainsIntact(
 	saveAccess := func(expires time.Time) string {
 		id := uuid.New().String()
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO access_tokens (id, user_id, hash, created_at, expires_at, pool_id)
-			 VALUES ($1, $2, $3, $4, $5, (SELECT pool_id FROM users WHERE id = $2))`,
+			`INSERT INTO access_tokens (id, user_id, hash, created_at, expires_at, pool_id, app_id)
+			 VALUES ($1, $2, $3, $4, $5, (SELECT pool_id FROM users WHERE id = $2),
+			         (SELECT a.id FROM applications a WHERE a.pool_id = (SELECT pool_id FROM users WHERE id = $2)
+			           AND a.deleted_at IS NULL ORDER BY a.created_at, a.id LIMIT 1))`,
 			id, userID, "h-"+id, expires.Add(-15*time.Minute), expires); err != nil {
 			t.Fatalf("seed access token: %v", err)
 		}
@@ -567,8 +594,10 @@ func TestPruneTokens_DropsOnlyWhatExpiredBeforeTheCutoffAndKeepsTheChainsIntact(
 	saveOTT := func(expires time.Time) string {
 		id := uuid.New().String()
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO one_time_tokens (id, user_id, kind, hash, created_at, expires_at, pool_id)
-			 VALUES ($1, $2, 'password_reset', $3, $4, $5, (SELECT pool_id FROM users WHERE id = $2))`,
+			`INSERT INTO one_time_tokens (id, user_id, kind, hash, created_at, expires_at, pool_id, app_id)
+			 VALUES ($1, $2, 'password_reset', $3, $4, $5, (SELECT pool_id FROM users WHERE id = $2),
+			         (SELECT a.id FROM applications a WHERE a.pool_id = (SELECT pool_id FROM users WHERE id = $2)
+			           AND a.deleted_at IS NULL ORDER BY a.created_at, a.id LIMIT 1))`,
 			id, userID, "h-"+id, expires.Add(-time.Hour), expires); err != nil {
 			t.Fatalf("seed one-time token: %v", err)
 		}

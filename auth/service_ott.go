@@ -21,6 +21,7 @@ func (s *Service) IssueOTT(ctx context.Context, userID string, kind OTTKind, ttl
 		Raw:       raw,
 		Hash:      tokenhash.Sum(raw),
 		ExpiresAt: time.Now().Add(ttl),
+		Shared:    s.sharedOrFalse(ctx),
 	}
 	if err := s.otts.SaveOTT(ctx, t); err != nil {
 		return "", fmt.Errorf("auth: save OTT: %w", err)

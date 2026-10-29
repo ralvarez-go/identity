@@ -12,21 +12,37 @@ import (
 const isAccessTokenActive = `-- name: IsAccessTokenActive :one
 SELECT EXISTS (
     SELECT 1
-      FROM access_tokens
-     WHERE id         = $1
-       AND pool_id    = $2::uuid
-       AND revoked_at IS NULL
-       AND expires_at > now()
+      FROM access_tokens t
+     WHERE t.id         = $1
+       AND t.pool_id    = $2::uuid
+       AND t.revoked_at IS NULL
+       AND t.expires_at > now()
+       AND (
+           $3::text = ''
+           OR EXISTS (
+               SELECT 1
+                 FROM applications a
+                 JOIN user_pools p ON p.id = a.pool_id
+                WHERE a.id = $3::uuid
+                  AND a.pool_id = t.pool_id
+                  AND (t.app_id = a.id OR (t.shared AND p.session_scope = 'pool' AND NOT a.isolated))
+           )
+       )
 )
 `
 
 type IsAccessTokenActiveParams struct {
 	ID     string
 	PoolID string
+	AppID  string
 }
 
+// The token must exist, be live and be accepted at the application the call
+// acts for: its own, or a shared one in a pool that still allows sharing and
+// whose application is not isolated. An empty application means "any
+// application of the pool" (single-pool callers that do not scope by app).
 func (q *Queries) IsAccessTokenActive(ctx context.Context, arg IsAccessTokenActiveParams) (bool, error) {
-	row := q.db.QueryRow(ctx, isAccessTokenActive, arg.ID, arg.PoolID)
+	row := q.db.QueryRow(ctx, isAccessTokenActive, arg.ID, arg.PoolID, arg.AppID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err

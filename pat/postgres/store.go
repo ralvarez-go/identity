@@ -44,6 +44,17 @@ func WithRowLevelSecurity() Option {
 	return func(s *Store) { s.settings = []pgkit.Setting{scope.PoolSetting} }
 }
 
+// applicationOn returns the application the call acts for, or "" when the
+// context carries none (the read queries then accept any application of the
+// pool, the single-pool behavior before the binding).
+func applicationOn(ctx context.Context) string {
+	if scope.HasApplication(ctx) {
+		return scope.ApplicationID(ctx)
+	}
+
+	return ""
+}
+
 // pool returns the pool the call acts in: the one on its context, or the default
 // one when there is none and the store does not require it.
 func (s *Store) pool(ctx context.Context) (string, error) {
@@ -73,6 +84,20 @@ func (s *Store) Insert(ctx context.Context, p pat.InsertParams) (pat.PersonalAcc
 	if err != nil {
 		return pat.PersonalAccessToken{}, err
 	}
+	appID := p.AppID
+	if appID == "" && scope.HasApplication(ctx) {
+		appID = scope.ApplicationID(ctx)
+	}
+	if appID == "" {
+		appID, err = s.q.PickApplicationForPool(ctx, poolID)
+		if err != nil {
+			return pat.PersonalAccessToken{}, fmt.Errorf("postgres: pick application for pat: %w", err)
+		}
+	}
+	patScope := p.Scope
+	if patScope == "" {
+		patScope = pat.ScopeApplication
+	}
 	row, err := s.q.InsertPAT(ctx, patdb.InsertPATParams{
 		ID:          p.ID,
 		UserID:      p.UserID,
@@ -81,12 +106,14 @@ func (s *Store) Insert(ctx context.Context, p pat.InsertParams) (pat.PersonalAcc
 		TokenPrefix: p.TokenPrefix,
 		ExpiresAt:   pgkit.OptTimestamptz(p.ExpiresAt),
 		PoolID:      poolID,
+		AppID:       appID,
+		Scope:       string(patScope),
 	})
 	if err != nil {
 		return pat.PersonalAccessToken{}, fmt.Errorf("postgres: insert pat: %w", err)
 	}
-	return toPAT(row.ID, row.UserID, row.Name, row.TokenHash, row.TokenPrefix,
-		row.ExpiresAt, row.RevokedAt, row.LastUsedAt, row.CreatedAt), nil
+	return toPAT(row.ID, row.UserID, row.PoolID, row.AppID, row.Name, row.TokenHash, row.TokenPrefix,
+		row.ExpiresAt, row.RevokedAt, row.LastUsedAt, row.CreatedAt, row.Shared), nil
 }
 
 // GetByHash implements pat.Reader. The revoked and expired checks are the
@@ -96,13 +123,15 @@ func (s *Store) GetByHash(ctx context.Context, tokenHash string) (pat.PersonalAc
 	if err != nil {
 		return pat.PersonalAccessToken{}, err
 	}
-	row, err := s.q.FindPATByHash(ctx, patdb.FindPATByHashParams{TokenHash: tokenHash, PoolID: poolID})
+	row, err := s.q.FindPATByHash(ctx, patdb.FindPATByHashParams{
+		TokenHash: tokenHash, PoolID: poolID, AppID: applicationOn(ctx),
+	})
 	if err != nil {
 		return pat.PersonalAccessToken{}, pgkit.MapNoRows(err, pat.ErrNotFound, "postgres: find pat by hash")
 	}
 
-	rec := toPAT(row.ID, row.UserID, row.Name, row.TokenHash, row.TokenPrefix,
-		row.ExpiresAt, row.RevokedAt, row.LastUsedAt, row.CreatedAt)
+	rec := toPAT(row.ID, row.UserID, row.PoolID, row.AppID, row.Name, row.TokenHash, row.TokenPrefix,
+		row.ExpiresAt, row.RevokedAt, row.LastUsedAt, row.CreatedAt, row.Shared)
 	if err := rec.Check(time.Now()); err != nil {
 		return pat.PersonalAccessToken{}, err //nolint:wrapcheck // domain sentinel, callers match it with errors.Is
 	}
@@ -115,15 +144,17 @@ func (s *Store) ListByUser(ctx context.Context, userID string) ([]pat.PersonalAc
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.q.ListPATsByUser(ctx, patdb.ListPATsByUserParams{UserID: userID, PoolID: poolID})
+	rows, err := s.q.ListPATsByUser(ctx, patdb.ListPATsByUserParams{
+		UserID: userID, PoolID: poolID, AppID: applicationOn(ctx),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list pats by user: %w", err)
 	}
 
 	out := make([]pat.PersonalAccessToken, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, toPAT(row.ID, row.UserID, row.Name, row.TokenHash, row.TokenPrefix,
-			row.ExpiresAt, row.RevokedAt, row.LastUsedAt, row.CreatedAt))
+		out = append(out, toPAT(row.ID, row.UserID, row.PoolID, row.AppID, row.Name, row.TokenHash, row.TokenPrefix,
+			row.ExpiresAt, row.RevokedAt, row.LastUsedAt, row.CreatedAt, row.Shared))
 	}
 	return out, nil
 }
@@ -134,7 +165,9 @@ func (s *Store) Revoke(ctx context.Context, id, userID string) error {
 	if err != nil {
 		return err
 	}
-	n, err := s.q.RevokePAT(ctx, patdb.RevokePATParams{ID: id, UserID: userID, PoolID: poolID})
+	n, err := s.q.RevokePAT(ctx, patdb.RevokePATParams{
+		ID: id, UserID: userID, PoolID: poolID, AppID: applicationOn(ctx),
+	})
 	if err != nil {
 		return fmt.Errorf("postgres: revoke pat: %w", err)
 	}
@@ -173,12 +206,15 @@ func (s *Store) TouchLastUsed(ctx context.Context, id string) error {
 
 // toPAT maps the generated columns onto the domain record.
 func toPAT(
-	id, userID, name, tokenHash, tokenPrefix string,
+	id, userID, poolID, appID, name, tokenHash, tokenPrefix string,
 	expiresAt, revokedAt, lastUsedAt, createdAt pgtype.Timestamptz,
+	shared bool,
 ) pat.PersonalAccessToken {
 	return pat.PersonalAccessToken{
 		ID:          id,
 		UserID:      userID,
+		PoolID:      poolID,
+		AppID:       appID,
 		Name:        name,
 		TokenHash:   tokenHash,
 		TokenPrefix: tokenPrefix,
@@ -186,5 +222,6 @@ func toPAT(
 		RevokedAt:   pgkit.TimePtr(revokedAt),
 		LastUsedAt:  pgkit.TimePtr(lastUsedAt),
 		CreatedAt:   createdAt.Time,
+		Shared:      shared,
 	}
 }

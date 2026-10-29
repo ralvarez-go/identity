@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/ralvarezdev/identity/v2/internal/testhelper"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 func setupTestDB(t *testing.T) pgx.Tx { //nolint:ireturn // pgx exposes no concrete Tx type
@@ -49,6 +50,7 @@ func TestListSessionsByUser(t *testing.T) {
 		err := queries.SaveRefreshToken(ctx, SaveRefreshTokenParams{
 			ID:        uuid.New().String(),
 			UserID:    userID,
+			AppID:     scope.DefaultApplicationID,
 			Hash:      "hash_" + uuid.New().String()[:8],
 			UserAgent: "Mozilla/5.0",
 			Ip:        "192.168.1.1",
@@ -60,7 +62,9 @@ func TestListSessionsByUser(t *testing.T) {
 		}
 	}
 
-	sessions, err := queries.ListSessionsByUser(ctx, userID)
+	sessions, err := queries.ListSessionsByUser(ctx, ListSessionsByUserParams{
+		UserID: userID, PoolID: scope.DefaultPoolID, AppID: "",
+	})
 	if err != nil {
 		t.Fatalf("failed to list sessions: %v", err)
 	}
@@ -89,6 +93,7 @@ func TestRevokeAllAccessTokensForUser(t *testing.T) {
 		err := queries.SaveAccessToken(ctx, SaveAccessTokenParams{
 			ID:        uuid.New().String(),
 			UserID:    userID,
+			AppID:     scope.DefaultApplicationID,
 			Hash:      "access_hash_" + uuid.New().String()[:8],
 			ExpiresAt: pgtype.Timestamptz{Time: time.Now().Add(24 * time.Hour), Valid: true},
 		})
@@ -118,6 +123,7 @@ func TestRevokeAllRefreshTokensForUser(t *testing.T) {
 		err := queries.SaveRefreshToken(ctx, SaveRefreshTokenParams{
 			ID:        uuid.New().String(),
 			UserID:    userID,
+			AppID:     scope.DefaultApplicationID,
 			Hash:      "refresh_hash_" + uuid.New().String()[:8],
 			UserAgent: "Mozilla/5.0",
 			Ip:        "192.168.1.1",

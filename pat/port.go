@@ -11,9 +11,11 @@ type InsertParams struct {
 	ExpiresAt   *time.Time
 	ID          string
 	UserID      string
+	AppID       string
 	Name        string
 	TokenHash   string
 	TokenPrefix string
+	Scope       Scope
 }
 
 // Writer is the mutating half of the PAT persistence port.

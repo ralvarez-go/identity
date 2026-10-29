@@ -13,11 +13,16 @@ import (
 
 // SaveAccessToken implements auth.AccessTokenStore.
 func (s *Store) SaveAccessToken(ctx context.Context, t auth.AccessToken) error {
+	appID, err := s.applicationFor(ctx, t.UserID, t.AppID)
+	if err != nil {
+		return err
+	}
 	if err := s.q.SaveAccessToken(ctx, adb.SaveAccessTokenParams{
 		ID:        t.ID,
 		UserID:    t.UserID,
 		Hash:      t.Hash,
 		ExpiresAt: pgkit.Timestamptz(t.ExpiresAt),
+		AppID:     appID,
 	}); err != nil {
 		return fmt.Errorf("postgres: save access token: %w", err)
 	}
@@ -27,7 +32,7 @@ func (s *Store) SaveAccessToken(ctx context.Context, t auth.AccessToken) error {
 // IsAccessTokenActive implements auth.AccessTokenStore.
 func (s *Store) IsAccessTokenActive(ctx context.Context, id string) (bool, error) {
 	active, err := s.q.IsAccessTokenActive(ctx, adb.IsAccessTokenActiveParams{
-		ID: id, PoolID: scope.Pool(ctx),
+		ID: id, PoolID: scope.Pool(ctx), AppID: applicationOn(ctx),
 	})
 	if err != nil {
 		return false, fmt.Errorf("postgres: is active access token: %w", err)
@@ -62,6 +67,10 @@ func (s *Store) RevokeAllAccessTokens(ctx context.Context, userID string) error 
 
 // SaveRefreshToken implements auth.RefreshTokenStore.
 func (s *Store) SaveRefreshToken(ctx context.Context, t auth.RefreshToken) error {
+	appID, err := s.applicationFor(ctx, t.UserID, t.AppID)
+	if err != nil {
+		return err
+	}
 	if err := s.q.SaveRefreshToken(ctx, adb.SaveRefreshTokenParams{
 		ID:               t.ID,
 		UserID:           t.UserID,
@@ -72,6 +81,7 @@ func (s *Store) SaveRefreshToken(ctx context.Context, t auth.RefreshToken) error
 		CreatedAt:        pgkit.Timestamptz(t.CreatedAt),
 		ExpiresAt:        pgkit.Timestamptz(t.ExpiresAt),
 		SessionStartedAt: optTime(t.SessionStartedAt),
+		AppID:            appID,
 	}); err != nil {
 		return fmt.Errorf("postgres: save refresh token: %w", err)
 	}
@@ -80,7 +90,9 @@ func (s *Store) SaveRefreshToken(ctx context.Context, t auth.RefreshToken) error
 
 // FindRefreshTokenByHash implements auth.RefreshTokenStore.
 func (s *Store) FindRefreshTokenByHash(ctx context.Context, hash string) (auth.RefreshToken, error) {
-	row, err := s.q.FindRefreshTokenByHash(ctx, hash)
+	row, err := s.q.FindRefreshTokenByHash(ctx, adb.FindRefreshTokenByHashParams{
+		Hash: hash, PoolID: scope.Pool(ctx), AppID: applicationOn(ctx),
+	})
 	if err != nil {
 		return auth.RefreshToken{}, pgkit.MapNoRows(err, auth.ErrNotFound, "postgres: find refresh token")
 	}
@@ -97,6 +109,9 @@ func (s *Store) FindRefreshTokenByHash(ctx context.Context, hash string) (auth.R
 
 		SessionStartedAt: row.SessionStartedAt.Time,
 		Rotated:          row.Rotated,
+		PoolID:           row.PoolID,
+		AppID:            row.AppID,
+		Shared:           row.Shared,
 	}, nil
 }
 
@@ -118,7 +133,9 @@ func (s *Store) RevokeAllRefreshTokens(ctx context.Context, userID string) error
 
 // ListSessionsByUser implements auth.RefreshTokenStore.
 func (s *Store) ListSessionsByUser(ctx context.Context, userID string) ([]auth.Session, error) {
-	rows, err := s.q.ListSessionsByUser(ctx, userID)
+	rows, err := s.q.ListSessionsByUser(ctx, adb.ListSessionsByUserParams{
+		UserID: userID, PoolID: scope.Pool(ctx), AppID: applicationOn(ctx),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list sessions: %w", err)
 	}
@@ -140,6 +157,10 @@ func (s *Store) ListSessionsByUser(ctx context.Context, userID string) ([]auth.S
 // token and INSERT-inserts the new one WHERE the old token exists. Zero rows
 // affected means the old token was already revoked, indicating token reuse.
 func (s *Store) RotateRefreshToken(ctx context.Context, oldHash string, newToken auth.RefreshToken) error {
+	appID, err := s.applicationFor(ctx, newToken.UserID, newToken.AppID)
+	if err != nil {
+		return err
+	}
 	tag, err := s.q.RotateRefreshToken(ctx, adb.RotateRefreshTokenParams{
 		OldHash:          oldHash,
 		ID:               newToken.ID,
@@ -151,6 +172,7 @@ func (s *Store) RotateRefreshToken(ctx context.Context, oldHash string, newToken
 		CreatedAt:        pgkit.Timestamptz(newToken.CreatedAt),
 		ExpiresAt:        pgkit.Timestamptz(newToken.ExpiresAt),
 		SessionStartedAt: optTime(newToken.SessionStartedAt),
+		AppID:            appID,
 	})
 	if err != nil {
 		return fmt.Errorf("postgres: rotate refresh token: %w", err)

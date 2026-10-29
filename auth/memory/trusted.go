@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 // TrustedDevices is an in-memory auth.TrustedDeviceStore and
@@ -21,9 +22,13 @@ func NewTrustedDevices() *TrustedDevices {
 }
 
 // Save implements auth.TrustedDeviceStore.
-func (s *TrustedDevices) Save(_ context.Context, d auth.TrustedDevice) error {
+func (s *TrustedDevices) Save(ctx context.Context, d auth.TrustedDevice) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	d.PoolID = scope.Pool(ctx)
+	if d.AppID == "" {
+		d.AppID = scope.ApplicationID(ctx)
+	}
 	s.m[d.TokenHash] = d
 
 	return nil
@@ -31,11 +36,13 @@ func (s *TrustedDevices) Save(_ context.Context, d auth.TrustedDevice) error {
 
 // FindByTokenHash implements auth.TrustedDeviceStore. An expired device is a
 // miss, as if it had been removed.
-func (s *TrustedDevices) FindByTokenHash(_ context.Context, hash string) (auth.TrustedDevice, error) {
+func (s *TrustedDevices) FindByTokenHash(ctx context.Context, hash string) (auth.TrustedDevice, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	d, ok := s.m[hash]
-	if !ok || !time.Now().Before(d.ExpiresAt) {
+	app := applicationOn(ctx)
+	if !ok || !time.Now().Before(d.ExpiresAt) || d.PoolID != scope.Pool(ctx) ||
+		!accepts(d.AppID, d.Shared, app) {
 		return auth.TrustedDevice{}, auth.ErrNotFound
 	}
 
@@ -87,15 +94,18 @@ func (s *TrustedDevices) TouchTrustedDevice(_ context.Context, id string, now ti
 }
 
 // ListTrustedDevices implements auth.TrustedDeviceLister, current devices first.
-func (s *TrustedDevices) ListTrustedDevices(_ context.Context, userID string) ([]auth.TrustedDevice, error) {
+func (s *TrustedDevices) ListTrustedDevices(ctx context.Context, userID string) ([]auth.TrustedDevice, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
 	out := make([]auth.TrustedDevice, 0, len(s.m))
+	app := applicationOn(ctx)
 	for _, d := range s.m {
-		if d.UserID == userID && now.Before(d.ExpiresAt) {
-			out = append(out, d)
+		if d.UserID != userID || !now.Before(d.ExpiresAt) || d.PoolID != scope.Pool(ctx) ||
+			!accepts(d.AppID, d.Shared, app) {
+			continue
 		}
+		out = append(out, d)
 	}
 
 	return out, nil

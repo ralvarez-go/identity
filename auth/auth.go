@@ -194,8 +194,13 @@ type AccessToken struct {
 	RevokedAt *time.Time
 	ID        string
 	UserID    string
-	Raw       string // transient — never persisted
-	Hash      string // SHA-256(Raw)
+	PoolID    string
+	// AppID is the application the token was minted for; Shared is the pool's
+	// session policy at issue time, narrowed by the application's isolated flag.
+	AppID  string
+	Raw    string // transient — never persisted
+	Hash   string // SHA-256(Raw)
+	Shared bool
 }
 
 // DeviceInfo carries the caller's device context, stored with the refresh
@@ -219,10 +224,15 @@ type RefreshToken struct {
 	SessionStartedAt time.Time
 	ID               string
 	UserID           string
-	Raw              string // transient — never persisted
-	Hash             string // SHA-256(Raw)
-	UserAgent        string
-	IP               string
+	PoolID           string
+	// AppID and Shared are the application the session was opened at and the
+	// pool's sharing policy at issue time.
+	AppID     string
+	Raw       string // transient — never persisted
+	Hash      string // SHA-256(Raw)
+	UserAgent string
+	IP        string
+	Shared    bool
 	// Rotated is set by stores on read when a child token was issued from
 	// this one by rotation. A revoked token is only evidence of theft when it
 	// was rotated; one revoked by logout has no child.
@@ -255,9 +265,13 @@ type (
 		UsedAt    *time.Time
 		ID        string
 		UserID    string
-		Kind      OTTKind
-		Raw       string // transient — never persisted
-		Hash      string // SHA-256(Raw)
+		PoolID    string
+		// AppID and Shared bind the token to the application that issued it.
+		AppID  string
+		Kind   OTTKind
+		Raw    string // transient — never persisted
+		Hash   string // SHA-256(Raw)
+		Shared bool
 	}
 
 	// BackupCode is a single-use TOTP recovery code.

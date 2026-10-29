@@ -77,18 +77,19 @@ func NewMultiPoolPostgres(tb testing.TB, pool *pgxpool.Pool, rls bool) *MultiPoo
 	cfg.AuthExtensions.TrustedDevices = authmemory.NewTrustedDevices()
 
 	svc, err := identity.New(identity.Deps{
-		Users:     userService,
-		Store:     authStore,
-		PermCache: authmemory.NewPermCache(),
-		PreAuth:   authmemory.NewPreAuth(),
-		Issuer:    issuer,
-		Hasher:    hasher,
-		Limiter:   authmemory.NewAttemptLimiter(maxLoginAttempts, limiterWindow),
-		TOTP:      totp.New(),
-		WebAuthn:  webauthnPort,
-		Mailer:    &Mailer{},
-		Entry:     tenancyService,
-		Config:    cfg,
+		Users:        userService,
+		Store:        authStore,
+		PermCache:    authmemory.NewPermCache(),
+		PreAuth:      authmemory.NewPreAuth(),
+		Issuer:       issuer,
+		Hasher:       hasher,
+		Limiter:      authmemory.NewAttemptLimiter(maxLoginAttempts, limiterWindow),
+		TOTP:         totp.New(),
+		WebAuthn:     webauthnPort,
+		Mailer:       &Mailer{},
+		Entry:        tenancyService,
+		SessionScope: tenancyService,
+		Config:       cfg,
 	}, identity.WithMultiPool())
 	if err != nil {
 		tb.Fatalf("identitytest: wire the Postgres service: %v", err)

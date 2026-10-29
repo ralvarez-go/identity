@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 // SaveOTT implements auth.OTTStore. Like the Postgres insert, it rejects a
@@ -19,6 +20,10 @@ func (s *Store) SaveOTT(ctx context.Context, t auth.OneTimeToken) error {
 
 	if _, ok := s.otts[t.Hash]; ok {
 		return fmt.Errorf("memory: save OTT: %w", errDuplicateHash)
+	}
+	t.PoolID = scope.Pool(ctx)
+	if t.AppID == "" {
+		t.AppID = scope.ApplicationID(ctx)
 	}
 	s.otts[t.Hash] = t
 
@@ -36,7 +41,8 @@ func (s *Store) FindOTTByHash(ctx context.Context, hash string, kind auth.OTTKin
 	defer s.mu.Unlock()
 
 	t, ok := s.otts[hash]
-	if !ok || t.Kind != kind {
+	app := applicationOn(ctx)
+	if !ok || t.Kind != kind || t.PoolID != scope.Pool(ctx) || !accepts(t.AppID, t.Shared, app) {
 		return auth.OneTimeToken{}, auth.ErrNotFound
 	}
 

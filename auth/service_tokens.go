@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/ralvarezdev/identity/v2/scope"
 	"github.com/ralvarezdev/identity/v2/tokenhash"
 )
 
@@ -77,6 +78,11 @@ func (s *Service) Refresh(ctx context.Context, rawRefresh string, device DeviceI
 	if err := s.entry(ctx, old.UserID); err != nil {
 		return TokenPair{}, err
 	}
+	shared, err := s.shared(ctx)
+	if err != nil {
+		return TokenPair{}, fmt.Errorf("auth: session scope: %w", err)
+	}
+	appID, poolID := scope.ApplicationID(ctx), scope.Pool(ctx)
 
 	newAccess, err := s.issuer.IssueAccess(ctx, old.UserID, Claims{
 		Subject: old.UserID, UserID: old.UserID, AuthTime: started,
@@ -84,6 +90,7 @@ func (s *Service) Refresh(ctx context.Context, rawRefresh string, device DeviceI
 	if err != nil {
 		return TokenPair{}, fmt.Errorf("auth: issue access: %w", err)
 	}
+	newAccess.AppID, newAccess.PoolID, newAccess.Shared = appID, poolID, shared
 
 	newRT, err := s.issuer.IssueRefresh(ctx, old.UserID, device)
 	if err != nil {
@@ -91,6 +98,7 @@ func (s *Service) Refresh(ctx context.Context, rawRefresh string, device DeviceI
 	}
 	newRT.RotatedFromID = &old.ID
 	newRT.SessionStartedAt = started
+	newRT.AppID, newRT.PoolID, newRT.Shared = appID, poolID, shared
 
 	if err := s.refresh.RotateRefreshToken(ctx, oldHash, newRT); err != nil {
 		if errors.Is(err, ErrTokenReuse) {
@@ -158,12 +166,18 @@ func (s *Service) IssueTokenPair(ctx context.Context, userID string, device Devi
 	if err := s.entry(ctx, userID); err != nil {
 		return TokenPair{}, err
 	}
+	shared, err := s.shared(ctx)
+	if err != nil {
+		return TokenPair{}, fmt.Errorf("auth: session scope: %w", err)
+	}
+	appID, poolID := scope.ApplicationID(ctx), scope.Pool(ctx)
 	access, err := s.issuer.IssueAccess(ctx, userID, Claims{
 		Subject: userID, UserID: userID, AuthTime: time.Now(),
 	})
 	if err != nil {
 		return TokenPair{}, fmt.Errorf("auth: issue access: %w", err)
 	}
+	access.AppID, access.PoolID, access.Shared = appID, poolID, shared
 	if saveAccessErr := s.access.SaveAccessToken(ctx, access); saveAccessErr != nil {
 		return TokenPair{}, fmt.Errorf("auth: save access token: %w", saveAccessErr)
 	}
@@ -172,6 +186,7 @@ func (s *Service) IssueTokenPair(ctx context.Context, userID string, device Devi
 	if refreshErr != nil {
 		return TokenPair{}, fmt.Errorf("auth: issue refresh: %w", refreshErr)
 	}
+	rt.AppID, rt.PoolID, rt.Shared = appID, poolID, shared
 	if saveRefreshErr := s.refresh.SaveRefreshToken(ctx, rt); saveRefreshErr != nil {
 		return TokenPair{}, fmt.Errorf("auth: save refresh token: %w", saveRefreshErr)
 	}

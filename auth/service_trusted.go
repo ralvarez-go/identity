@@ -40,6 +40,7 @@ func (s *Service) TrustDevice(ctx context.Context, userID string, device DeviceI
 		ID: uuid.NewV7().String(), UserID: userID, TokenHash: hash,
 		UserAgent: device.UserAgent, IP: device.IP,
 		CreatedAt: now, ExpiresAt: now.Add(s.trustedTTL()),
+		Shared: s.sharedOrFalse(ctx),
 	}
 	if err := s.trusted.Save(ctx, d); err != nil {
 		return "", fmt.Errorf("auth: save trusted device: %w", err)

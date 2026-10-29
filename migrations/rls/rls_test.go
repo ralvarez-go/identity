@@ -77,27 +77,37 @@ func seed(ctx context.Context, t *testing.T, tx pgx.Tx) {
 			sql  string
 			args []any
 		}{
-			{`INSERT INTO access_tokens (user_id, hash, expires_at, pool_id)
-			   VALUES ($1::text::uuid, 'at-' || $1::text, now() + interval '1 h', $2::text::uuid)`,
-				[]any{u.id, u.pool}},
-			{`INSERT INTO refresh_tokens (user_id, hash, expires_at, pool_id)
-			   VALUES ($1::text::uuid, 'rt-' || $1::text, now() + interval '1 h', $2::text::uuid)`,
-				[]any{u.id, u.pool}},
-			{`INSERT INTO one_time_tokens (user_id, kind, hash, expires_at, pool_id)
-			   VALUES ($1::text::uuid, 'email_verification', 'ot-' || $1::text, now() + interval '1 h', $2::text::uuid)`,
-				[]any{u.id, u.pool}},
+			{`INSERT INTO access_tokens (user_id, hash, expires_at, pool_id, app_id)
+			   VALUES ($1::text::uuid, 'at-' || $1::text, now() + interval '1 h', $2::text::uuid, $3::text::uuid)`,
+				[]any{u.id, u.pool, u.app}},
+			{`INSERT INTO refresh_tokens (user_id, hash, expires_at, pool_id, app_id)
+			   VALUES ($1::text::uuid, 'rt-' || $1::text, now() + interval '1 h', $2::text::uuid, $3::text::uuid)`,
+				[]any{u.id, u.pool, u.app}},
+			{`INSERT INTO one_time_tokens (user_id, kind, hash, expires_at, pool_id, app_id)
+			   VALUES ($1::text::uuid, 'email_verification', 'ot-' || $1::text, now() + interval '1 h',
+			           $2::text::uuid, $3::text::uuid)`,
+				[]any{u.id, u.pool, u.app}},
 			{`INSERT INTO backup_codes (user_id, hash, pool_id)
 			   VALUES ($1::text::uuid, 'bc', $2::text::uuid)`, []any{u.id, u.pool}},
 			{`INSERT INTO webauthn_credentials (id, user_id, public_key, pool_id)
 			   VALUES ('wc-' || $1::text, $1::text::uuid, '\x01', $2::text::uuid)`, []any{u.id, u.pool}},
-			{`INSERT INTO trusted_devices (id, user_id, token_hash, expires_at, pool_id)
-			   VALUES (gen_random_uuid(), $1::text::uuid, 'td-' || $1::text, now() + interval '1 h', $2::text::uuid)`,
-				[]any{u.id, u.pool}},
+			{`INSERT INTO trusted_devices (id, user_id, token_hash, expires_at, pool_id, app_id)
+			   VALUES (gen_random_uuid(), $1::text::uuid, 'td-' || $1::text, now() + interval '1 h',
+			           $2::text::uuid, $3::text::uuid)`,
+				[]any{u.id, u.pool, u.app}},
 		} {
 			mustExec(ctx, t, tx, stmt.sql, stmt.args...)
 		}
-		mustExec(ctx, t, tx, `INSERT INTO personal_access_tokens (user_id, name, token_hash, token_prefix, pool_id)
-		   VALUES ($1::text::uuid, 'n', 'pat-' || $1::text, 'p', $2::text::uuid)`, u.id, u.pool)
+		mustExec(
+			ctx,
+			t,
+			tx,
+			`INSERT INTO personal_access_tokens (user_id, name, token_hash, token_prefix, pool_id, app_id)
+		   VALUES ($1::text::uuid, 'n', 'pat-' || $1::text, 'p', $2::text::uuid, $3::text::uuid)`,
+			u.id,
+			u.pool,
+			u.app,
+		)
 		mustExec(ctx, t, tx, `INSERT INTO accounts (user_id, provider, subject, pool_id)
 		   VALUES ($1::text::uuid, 'p', 's-' || $1::text, $2::text::uuid)`, u.id, u.pool)
 		mustExec(

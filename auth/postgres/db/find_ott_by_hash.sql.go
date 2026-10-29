@@ -13,15 +13,27 @@ import (
 )
 
 const findOTTByHash = `-- name: FindOTTByHash :one
-SELECT id, user_id, kind, hash, expires_at, used_at
-  FROM one_time_tokens
- WHERE hash = $1
-   AND kind = $2
+SELECT t.id, t.user_id, t.kind, t.hash, t.expires_at, t.used_at, t.pool_id, t.app_id, t.shared
+  FROM one_time_tokens t
+ WHERE t.hash = $1
+   AND t.kind = $2
+   AND t.pool_id = $3::uuid
+   AND (
+       $4::text = ''
+       OR EXISTS (
+       SELECT 1
+         FROM applications a
+         JOIN user_pools p ON p.id = a.pool_id
+        WHERE a.id = NULLIF($4::text, '')::uuid
+          AND a.pool_id = t.pool_id
+          AND (t.app_id = a.id OR (t.shared AND p.session_scope = 'pool' AND NOT a.isolated))))
 `
 
 type FindOTTByHashParams struct {
-	Hash string
-	Kind auth.OTTKind
+	Hash   string
+	Kind   auth.OTTKind
+	PoolID string
+	AppID  string
 }
 
 type FindOTTByHashRow struct {
@@ -31,10 +43,18 @@ type FindOTTByHashRow struct {
 	Hash      string
 	ExpiresAt pgtype.Timestamptz
 	UsedAt    pgtype.Timestamptz
+	PoolID    string
+	AppID     string
+	Shared    bool
 }
 
 func (q *Queries) FindOTTByHash(ctx context.Context, arg FindOTTByHashParams) (FindOTTByHashRow, error) {
-	row := q.db.QueryRow(ctx, findOTTByHash, arg.Hash, arg.Kind)
+	row := q.db.QueryRow(ctx, findOTTByHash,
+		arg.Hash,
+		arg.Kind,
+		arg.PoolID,
+		arg.AppID,
+	)
 	var i FindOTTByHashRow
 	err := row.Scan(
 		&i.ID,
@@ -43,6 +63,9 @@ func (q *Queries) FindOTTByHash(ctx context.Context, arg FindOTTByHashParams) (F
 		&i.Hash,
 		&i.ExpiresAt,
 		&i.UsedAt,
+		&i.PoolID,
+		&i.AppID,
+		&i.Shared,
 	)
 	return i, err
 }

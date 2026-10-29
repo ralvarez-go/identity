@@ -7,38 +7,42 @@ package db
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const listTrustedDevices = `-- name: ListTrustedDevices :many
-SELECT id, user_id, token_hash, user_agent, ip, created_at, expires_at, last_used_at
-  FROM trusted_devices
- WHERE user_id = $1
-   AND expires_at > now()
- ORDER BY created_at DESC
+SELECT t.id, t.user_id, t.token_hash, t.user_agent, t.ip, t.created_at, t.expires_at,
+       t.last_used_at, t.pool_id, t.app_id, t.shared
+  FROM trusted_devices t
+ WHERE t.user_id = $1
+   AND t.expires_at > now()
+   AND t.pool_id = $2::uuid
+   AND (
+       $3::text = ''
+       OR EXISTS (
+       SELECT 1
+         FROM applications a
+         JOIN user_pools p ON p.id = a.pool_id
+        WHERE a.id = NULLIF($3::text, '')::uuid
+          AND a.pool_id = t.pool_id
+          AND (t.app_id = a.id OR (t.shared AND p.session_scope = 'pool' AND NOT a.isolated))))
+ ORDER BY t.created_at DESC
 `
 
-type ListTrustedDevicesRow struct {
-	ID         string
-	UserID     string
-	TokenHash  string
-	UserAgent  string
-	Ip         string
-	CreatedAt  pgtype.Timestamptz
-	ExpiresAt  pgtype.Timestamptz
-	LastUsedAt pgtype.Timestamptz
+type ListTrustedDevicesParams struct {
+	UserID string
+	PoolID string
+	AppID  string
 }
 
-func (q *Queries) ListTrustedDevices(ctx context.Context, userID string) ([]ListTrustedDevicesRow, error) {
-	rows, err := q.db.Query(ctx, listTrustedDevices, userID)
+func (q *Queries) ListTrustedDevices(ctx context.Context, arg ListTrustedDevicesParams) ([]TrustedDevice, error) {
+	rows, err := q.db.Query(ctx, listTrustedDevices, arg.UserID, arg.PoolID, arg.AppID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListTrustedDevicesRow
+	var items []TrustedDevice
 	for rows.Next() {
-		var i ListTrustedDevicesRow
+		var i TrustedDevice
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
@@ -48,6 +52,9 @@ func (q *Queries) ListTrustedDevices(ctx context.Context, userID string) ([]List
 			&i.CreatedAt,
 			&i.ExpiresAt,
 			&i.LastUsedAt,
+			&i.PoolID,
+			&i.AppID,
+			&i.Shared,
 		); err != nil {
 			return nil, err
 		}

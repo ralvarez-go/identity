@@ -8,16 +8,22 @@ import (
 
 	"github.com/ralvarezdev/identity/v2/auth"
 	adb "github.com/ralvarezdev/identity/v2/auth/postgres/db"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 // SaveOTT implements auth.OTTStore.
 func (s *Store) SaveOTT(ctx context.Context, t auth.OneTimeToken) error {
+	appID, err := s.applicationFor(ctx, t.UserID, t.AppID)
+	if err != nil {
+		return err
+	}
 	if err := s.q.SaveOTT(ctx, adb.SaveOTTParams{
 		ID:        t.ID,
 		UserID:    t.UserID,
 		Kind:      t.Kind,
 		Hash:      t.Hash,
 		ExpiresAt: pgkit.Timestamptz(t.ExpiresAt),
+		AppID:     appID,
 	}); err != nil {
 		return fmt.Errorf("postgres: save OTT: %w", err)
 	}
@@ -26,7 +32,9 @@ func (s *Store) SaveOTT(ctx context.Context, t auth.OneTimeToken) error {
 
 // FindOTTByHash implements auth.OTTStore.
 func (s *Store) FindOTTByHash(ctx context.Context, hash string, kind auth.OTTKind) (auth.OneTimeToken, error) {
-	row, err := s.q.FindOTTByHash(ctx, adb.FindOTTByHashParams{Hash: hash, Kind: kind})
+	row, err := s.q.FindOTTByHash(ctx, adb.FindOTTByHashParams{
+		Hash: hash, Kind: kind, PoolID: scope.Pool(ctx), AppID: applicationOn(ctx),
+	})
 	if err != nil {
 		return auth.OneTimeToken{}, pgkit.MapNoRows(err, auth.ErrNotFound, "postgres: find OTT")
 	}
@@ -37,6 +45,9 @@ func (s *Store) FindOTTByHash(ctx context.Context, hash string, kind auth.OTTKin
 		Hash:      row.Hash,
 		ExpiresAt: row.ExpiresAt.Time,
 		UsedAt:    pgkit.TimePtr(row.UsedAt),
+		PoolID:    row.PoolID,
+		AppID:     row.AppID,
+		Shared:    row.Shared,
 	}, nil
 }
 

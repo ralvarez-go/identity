@@ -12,11 +12,22 @@ import (
 )
 
 const insertPAT = `-- name: InsertPAT :one
-INSERT INTO personal_access_tokens (id, user_id, name, token_hash, token_prefix, expires_at, pool_id)
+INSERT INTO personal_access_tokens (id, user_id, name, token_hash, token_prefix, expires_at, pool_id, app_id,
+                                    shared)
 VALUES ($1, $2, $3, $4,
-        $5, $6, $7::uuid)
+        $5, $6, $7::uuid,
+        $8::uuid,
+        ($9::text = 'pool'
+         AND EXISTS (
+             SELECT 1
+               FROM applications a
+               JOIN user_pools up ON up.id = a.pool_id
+              WHERE a.id = NULLIF($8::text, '')::uuid
+                AND a.pool_id = $7::uuid
+                AND up.session_scope = 'pool'
+                AND NOT a.isolated)))
 RETURNING id, user_id, name, token_hash, token_prefix,
-          expires_at, revoked_at, last_used_at, created_at
+          expires_at, revoked_at, last_used_at, created_at, pool_id, app_id, shared
 `
 
 type InsertPATParams struct {
@@ -27,21 +38,11 @@ type InsertPATParams struct {
 	TokenPrefix string
 	ExpiresAt   pgtype.Timestamptz
 	PoolID      string
+	AppID       string
+	Scope       string
 }
 
-type InsertPATRow struct {
-	ID          string
-	UserID      string
-	Name        string
-	TokenHash   string
-	TokenPrefix string
-	ExpiresAt   pgtype.Timestamptz
-	RevokedAt   pgtype.Timestamptz
-	LastUsedAt  pgtype.Timestamptz
-	CreatedAt   pgtype.Timestamptz
-}
-
-func (q *Queries) InsertPAT(ctx context.Context, arg InsertPATParams) (InsertPATRow, error) {
+func (q *Queries) InsertPAT(ctx context.Context, arg InsertPATParams) (PersonalAccessToken, error) {
 	row := q.db.QueryRow(ctx, insertPAT,
 		arg.ID,
 		arg.UserID,
@@ -50,8 +51,10 @@ func (q *Queries) InsertPAT(ctx context.Context, arg InsertPATParams) (InsertPAT
 		arg.TokenPrefix,
 		arg.ExpiresAt,
 		arg.PoolID,
+		arg.AppID,
+		arg.Scope,
 	)
-	var i InsertPATRow
+	var i PersonalAccessToken
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
@@ -62,6 +65,9 @@ func (q *Queries) InsertPAT(ctx context.Context, arg InsertPATParams) (InsertPAT
 		&i.RevokedAt,
 		&i.LastUsedAt,
 		&i.CreatedAt,
+		&i.PoolID,
+		&i.AppID,
+		&i.Shared,
 	)
 	return i, err
 }

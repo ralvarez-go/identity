@@ -31,6 +31,7 @@ func TestSaveAccessToken(t *testing.T) {
 	err := queries.SaveAccessToken(ctx, SaveAccessTokenParams{
 		ID:        tokenID,
 		UserID:    userID,
+		AppID:     scope.DefaultApplicationID,
 		Hash:      "token_hash_123",
 		ExpiresAt: expiresAt,
 	})
@@ -53,6 +54,7 @@ func TestIsAccessTokenActive(t *testing.T) {
 	err := queries.SaveAccessToken(ctx, SaveAccessTokenParams{
 		ID:        tokenID,
 		UserID:    userID,
+		AppID:     scope.DefaultApplicationID,
 		Hash:      "active_token_hash",
 		ExpiresAt: expiresAt,
 	})
@@ -62,7 +64,7 @@ func TestIsAccessTokenActive(t *testing.T) {
 
 	isActive, err := queries.IsAccessTokenActive(
 		ctx,
-		IsAccessTokenActiveParams{ID: tokenID, PoolID: scope.DefaultPoolID},
+		IsAccessTokenActiveParams{ID: tokenID, PoolID: scope.DefaultPoolID, AppID: ""},
 	)
 	if err != nil {
 		t.Fatalf("failed to check if token is active: %v", err)
@@ -87,6 +89,7 @@ func TestSaveRefreshToken(t *testing.T) {
 	err := queries.SaveRefreshToken(ctx, SaveRefreshTokenParams{
 		ID:        tokenID,
 		UserID:    userID,
+		AppID:     scope.DefaultApplicationID,
 		Hash:      "refresh_token_hash",
 		UserAgent: "Mozilla/5.0",
 		Ip:        "192.168.1.1",
@@ -114,6 +117,7 @@ func TestFindRefreshTokenByHash(t *testing.T) {
 	err := queries.SaveRefreshToken(ctx, SaveRefreshTokenParams{
 		ID:        tokenID,
 		UserID:    userID,
+		AppID:     scope.DefaultApplicationID,
 		Hash:      tokenHash,
 		UserAgent: "Mozilla/5.0",
 		Ip:        "192.168.1.1",
@@ -124,7 +128,9 @@ func TestFindRefreshTokenByHash(t *testing.T) {
 		t.Fatalf("failed to save refresh token: %v", err)
 	}
 
-	token, err := queries.FindRefreshTokenByHash(ctx, tokenHash)
+	token, err := queries.FindRefreshTokenByHash(ctx, FindRefreshTokenByHashParams{
+		Hash: tokenHash, PoolID: scope.DefaultPoolID, AppID: "",
+	})
 	if err != nil {
 		t.Fatalf("failed to find refresh token by hash: %v", err)
 	}
@@ -147,6 +153,7 @@ func TestSaveOTT(t *testing.T) {
 	err := queries.SaveOTT(ctx, SaveOTTParams{
 		ID:        tokenID,
 		UserID:    userID,
+		AppID:     scope.DefaultApplicationID,
 		Kind:      "email_verification",
 		Hash:      "ott_hash_123",
 		ExpiresAt: expiresAt,
@@ -171,6 +178,7 @@ func TestFindOTTByHash(t *testing.T) {
 	err := queries.SaveOTT(ctx, SaveOTTParams{
 		ID:        tokenID,
 		UserID:    userID,
+		AppID:     scope.DefaultApplicationID,
 		Kind:      "password_reset",
 		Hash:      ottHash,
 		ExpiresAt: expiresAt,
@@ -180,8 +188,10 @@ func TestFindOTTByHash(t *testing.T) {
 	}
 
 	token, err := queries.FindOTTByHash(ctx, FindOTTByHashParams{
-		Hash: ottHash,
-		Kind: "password_reset",
+		Hash:   ottHash,
+		Kind:   "password_reset",
+		PoolID: scope.DefaultPoolID,
+		AppID:  "",
 	})
 	if err != nil {
 		t.Fatalf("failed to find OTT by hash: %v", err)
@@ -316,6 +326,7 @@ func TestRevokeAccessToken(t *testing.T) {
 	err := queries.SaveAccessToken(ctx, SaveAccessTokenParams{
 		ID:        tokenID,
 		UserID:    userID,
+		AppID:     scope.DefaultApplicationID,
 		Hash:      "revoke_token_hash",
 		ExpiresAt: expiresAt,
 	})
@@ -331,7 +342,7 @@ func TestRevokeAccessToken(t *testing.T) {
 	// Verify token is revoked
 	isActive, err := queries.IsAccessTokenActive(
 		ctx,
-		IsAccessTokenActiveParams{ID: tokenID, PoolID: scope.DefaultPoolID},
+		IsAccessTokenActiveParams{ID: tokenID, PoolID: scope.DefaultPoolID, AppID: ""},
 	)
 	if err != nil {
 		t.Fatalf("failed to check if token is active: %v", err)

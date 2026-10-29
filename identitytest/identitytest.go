@@ -58,6 +58,7 @@ type Option func(*options)
 type options struct {
 	hasher       auth.PasswordHasher
 	entry        auth.EntryChecker
+	sessionScope auth.SessionScope
 	cfg          *identity.Config
 	tenancyStore *tenancymemory.Store
 	password     string
@@ -152,6 +153,14 @@ func WithEntry(entry auth.EntryChecker) Option {
 	}
 }
 
+// WithSessionScope wires the pool session policy (auth.SessionScope), as a
+// deployment does with tenancy.Service.
+func WithSessionScope(scope auth.SessionScope) Option {
+	return func(o *options) {
+		o.sessionScope = scope
+	}
+}
+
 // WithTenancyStore makes the service use store instead of a fresh in-memory
 // one, so a test can build the tenancy use cases (and the membership gate over
 // them) before it wires identity.New.
@@ -221,19 +230,20 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 		cfg.AuthExtensions.TrustedDevices = authmemory.NewTrustedDevices()
 	}
 	app, err := identity.New(identity.Deps{
-		Users:     userService,
-		Store:     authStore,
-		Accounts:  nil,
-		PermCache: authmemory.NewPermCache(),
-		PreAuth:   authmemory.NewPreAuth(),
-		Issuer:    issuer,
-		Hasher:    hasher,
-		Limiter:   authmemory.NewAttemptLimiter(maxLoginAttempts, limiterWindow),
-		TOTP:      totp.New(),
-		WebAuthn:  webauthnPort,
-		Mailer:    mailer,
-		Entry:     o.entry,
-		Config:    cfg,
+		Users:        userService,
+		Store:        authStore,
+		Accounts:     nil,
+		PermCache:    authmemory.NewPermCache(),
+		PreAuth:      authmemory.NewPreAuth(),
+		Issuer:       issuer,
+		Hasher:       hasher,
+		Limiter:      authmemory.NewAttemptLimiter(maxLoginAttempts, limiterWindow),
+		TOTP:         totp.New(),
+		WebAuthn:     webauthnPort,
+		Mailer:       mailer,
+		Entry:        o.entry,
+		SessionScope: o.sessionScope,
+		Config:       cfg,
 	}, o.idOpts...)
 	if err != nil {
 		tb.Fatalf("identitytest: wire service: %v", err)

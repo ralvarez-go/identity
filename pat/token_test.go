@@ -90,8 +90,8 @@ func TestPersonalAccessToken_Check(t *testing.T) {
 
 	tests := []struct {
 		want error
-		tok  PersonalAccessToken
 		name string
+		tok  PersonalAccessToken
 	}{
 		{name: "no expiry", tok: PersonalAccessToken{}},
 		{name: "future expiry", tok: PersonalAccessToken{ExpiresAt: &future}},

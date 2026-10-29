@@ -13,16 +13,22 @@ import (
 
 const saveRefreshToken = `-- name: SaveRefreshToken :exec
 INSERT INTO refresh_tokens (id, user_id, rotated_from_id, hash, user_agent, ip, created_at, expires_at,
-                            session_started_at, pool_id)
-VALUES ($1, $2, $3, $4,
-        $5, $6, $7, $8,
-        $9,
-        (SELECT u.pool_id FROM users u WHERE u.id = $2))
+                            session_started_at, pool_id, app_id, shared)
+SELECT $1, u.id, $2, $3,
+       $4, $5, $6, $7,
+       $8, u.pool_id,
+       $9::uuid,
+       COALESCE((SELECT up.session_scope = 'pool' AND NOT a.isolated
+                   FROM applications a
+                   JOIN user_pools up ON up.id = a.pool_id
+                  WHERE a.id = $9::uuid
+                    AND a.pool_id = u.pool_id), false)
+  FROM users u
+ WHERE u.id = $10
 `
 
 type SaveRefreshTokenParams struct {
 	ID               string
-	UserID           string
 	RotatedFromID    pgtype.UUID
 	Hash             string
 	UserAgent        string
@@ -30,12 +36,13 @@ type SaveRefreshTokenParams struct {
 	CreatedAt        pgtype.Timestamptz
 	ExpiresAt        pgtype.Timestamptz
 	SessionStartedAt pgtype.Timestamptz
+	AppID            string
+	UserID           string
 }
 
 func (q *Queries) SaveRefreshToken(ctx context.Context, arg SaveRefreshTokenParams) error {
 	_, err := q.db.Exec(ctx, saveRefreshToken,
 		arg.ID,
-		arg.UserID,
 		arg.RotatedFromID,
 		arg.Hash,
 		arg.UserAgent,
@@ -43,6 +50,8 @@ func (q *Queries) SaveRefreshToken(ctx context.Context, arg SaveRefreshTokenPara
 		arg.CreatedAt,
 		arg.ExpiresAt,
 		arg.SessionStartedAt,
+		arg.AppID,
+		arg.UserID,
 	)
 	return err
 }

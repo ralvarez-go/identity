@@ -12,13 +12,29 @@ import (
 )
 
 const listSessionsByUser = `-- name: ListSessionsByUser :many
-SELECT id, user_agent, ip, created_at, COALESCE(last_used_at, created_at)::timestamptz AS last_used_at
-  FROM refresh_tokens
- WHERE user_id    = $1
-   AND revoked_at IS NULL
-   AND expires_at > now()
- ORDER BY created_at DESC
+SELECT rt.id, rt.user_agent, rt.ip, rt.created_at, COALESCE(rt.last_used_at, rt.created_at)::timestamptz AS last_used_at
+  FROM refresh_tokens rt
+ WHERE rt.user_id    = $1
+   AND rt.pool_id    = $2::uuid
+   AND rt.revoked_at IS NULL
+   AND rt.expires_at > now()
+   AND (
+       $3::text = ''
+       OR EXISTS (
+       SELECT 1
+         FROM applications a
+         JOIN user_pools p ON p.id = a.pool_id
+        WHERE a.id = NULLIF($3::text, '')::uuid
+          AND a.pool_id = rt.pool_id
+          AND (rt.app_id = a.id OR (rt.shared AND p.session_scope = 'pool' AND NOT a.isolated))))
+ ORDER BY rt.created_at DESC
 `
+
+type ListSessionsByUserParams struct {
+	UserID string
+	PoolID string
+	AppID  string
+}
 
 type ListSessionsByUserRow struct {
 	ID         string
@@ -28,8 +44,8 @@ type ListSessionsByUserRow struct {
 	LastUsedAt pgtype.Timestamptz
 }
 
-func (q *Queries) ListSessionsByUser(ctx context.Context, userID string) ([]ListSessionsByUserRow, error) {
-	rows, err := q.db.Query(ctx, listSessionsByUser, userID)
+func (q *Queries) ListSessionsByUser(ctx context.Context, arg ListSessionsByUserParams) ([]ListSessionsByUserRow, error) {
+	rows, err := q.db.Query(ctx, listSessionsByUser, arg.UserID, arg.PoolID, arg.AppID)
 	if err != nil {
 		return nil, err
 	}

@@ -10,18 +10,37 @@ import (
 )
 
 const revokeTrustedDevice = `-- name: RevokeTrustedDevice :execrows
-DELETE FROM trusted_devices
- WHERE id = $1
-   AND user_id = $2
+DELETE FROM trusted_devices t
+ WHERE t.id      = $1
+   AND t.user_id = $2
+   AND t.pool_id = $3::uuid
+   AND (
+       $4::text = ''
+       OR EXISTS (
+           SELECT 1
+             FROM applications a
+             JOIN user_pools p ON p.id = a.pool_id
+            WHERE a.id = $4::uuid
+              AND a.pool_id = t.pool_id
+              AND (t.app_id = a.id OR (t.shared AND p.session_scope = 'pool' AND NOT a.isolated))
+       )
+   )
 `
 
 type RevokeTrustedDeviceParams struct {
 	ID     string
 	UserID string
+	PoolID string
+	AppID  string
 }
 
 func (q *Queries) RevokeTrustedDevice(ctx context.Context, arg RevokeTrustedDeviceParams) (int64, error) {
-	result, err := q.db.Exec(ctx, revokeTrustedDevice, arg.ID, arg.UserID)
+	result, err := q.db.Exec(ctx, revokeTrustedDevice,
+		arg.ID,
+		arg.UserID,
+		arg.PoolID,
+		arg.AppID,
+	)
 	if err != nil {
 		return 0, err
 	}

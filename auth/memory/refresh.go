@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 // SaveRefreshToken implements auth.RefreshTokenStore. Like the Postgres insert
@@ -27,6 +28,10 @@ func (s *Store) SaveRefreshToken(ctx context.Context, t auth.RefreshToken) error
 		if cur.ID == t.ID {
 			return fmt.Errorf("memory: save refresh token: %w", errDuplicateID)
 		}
+	}
+	t.PoolID = scope.Pool(ctx)
+	if t.AppID == "" {
+		t.AppID = scope.ApplicationID(ctx)
 	}
 	s.refresh[t.Hash] = t
 
@@ -78,7 +83,8 @@ func (s *Store) FindRefreshTokenByHash(ctx context.Context, hash string) (auth.R
 	defer s.mu.Unlock()
 
 	t, ok := s.refresh[hash]
-	if !ok {
+	app := applicationOn(ctx)
+	if !ok || t.PoolID != scope.Pool(ctx) || !accepts(t.AppID, t.Shared, app) {
 		return auth.RefreshToken{}, auth.ErrNotFound
 	}
 	t.Rotated = s.hasChild(t.ID)
@@ -99,9 +105,11 @@ func (s *Store) ListSessionsByUser(ctx context.Context, userID string) ([]auth.S
 	defer s.mu.Unlock()
 
 	now := time.Now()
+	app := applicationOn(ctx)
 	out := make([]auth.Session, 0, len(s.refresh))
 	for hash, t := range s.refresh {
-		if t.UserID != userID || t.RevokedAt != nil || !t.ExpiresAt.After(now) {
+		if t.UserID != userID || t.RevokedAt != nil || !t.ExpiresAt.After(now) ||
+			t.PoolID != scope.Pool(ctx) || !accepts(t.AppID, t.Shared, app) {
 			continue
 		}
 		out = append(out, auth.Session{
@@ -134,8 +142,13 @@ func (s *Store) RotateRefreshToken(ctx context.Context, oldHash string, newToken
 	defer s.mu.Unlock()
 
 	old, ok := s.refresh[oldHash]
-	if !ok || old.RevokedAt != nil {
+	app := applicationOn(ctx)
+	if !ok || old.RevokedAt != nil || old.PoolID != scope.Pool(ctx) || !accepts(old.AppID, old.Shared, app) {
 		return auth.ErrTokenReuse
+	}
+	newToken.PoolID = scope.Pool(ctx)
+	if newToken.AppID == "" {
+		newToken.AppID = app
 	}
 	now := time.Now()
 	old.RevokedAt = &now
@@ -172,6 +185,15 @@ func (s *Store) revokeByID(id string) {
 
 		return
 	}
+}
+
+// usedAt returns the last-used time of a token, falling back to its creation
+// time as the SQL's COALESCE does. Callers hold the lock.
+// accepts reports whether a credential issued at appID is accepted at app. An
+// empty appID is a row issued before the binding existed (tests and the
+// single-pool migration window); Postgres never stores one after 040.
+func accepts(appID string, shared bool, app string) bool {
+	return app == "" || appID == "" || appID == app || shared
 }
 
 // usedAt returns the last-used time of a token, falling back to its creation
