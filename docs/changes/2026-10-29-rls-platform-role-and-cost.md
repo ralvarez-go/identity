@@ -47,9 +47,28 @@ The prefix search was never an RLS problem. The plan is an index scan on `users_
 20,000 users per pool, policies or not. The exact lookup on the same table is 46 µs. The write roughly
 doubles (41 → 88 µs) because the policy is applied to the old row and checked on the new one.
 
+## Concurrency (same run)
+
+16 workers × 250 calls each on a pool of 16 connections (p50 over all 4,000 calls):
+
+| Statement | No policies | Policies on |
+|---|---|---|
+| users by email + pool | 157 µs, 59.0k calls/s | 165 µs, 82.4k calls/s |
+| users by id + pool | 159 µs, 80.4k calls/s | 171 µs, 77.7k calls/s |
+| refresh token by hash | 233 µs, 50.6k calls/s | 251 µs, 52.0k calls/s |
+| access token is active | 226 µs, 56.2k calls/s | 240 µs, 58.0k calls/s |
+| sessions of a user | 226 µs, 56.4k calls/s | 263 µs, 49.0k calls/s |
+| users search by prefix (`ILIKE`) | 13.4 ms, 1,208 calls/s | 13.7 ms, 1,178 calls/s |
+| update user name by id + pool | 137 µs, 91.8k calls/s | 286 µs, 46.7k calls/s |
+
+The policies add no lock, so throughput holds within the noise of one run, except on the write, which halves
+as it does one call at a time, and on the prefix search, which was already CPU-bound: 4,000 calls of a scan
+divide the same throughput. The p50 at 16 clients is two to four times the sequential one everywhere — the
+pool and the container's CPU are shared, not the policy.
+
 ## Not done
 
-- Concurrency and a database larger than memory are still unmeasured.
+- A database larger than memory is still unmeasured.
 - `PruneTokens` and `PruneAudit` were not exercised under each role; the audit half is covered by
   `TestAudit_AppendOnlyRoleCannotRewriteHistory` and the token half follows from the policies, not from a test.
 - The gaps the [guide](../guides/row-level-security.md) lists remain open: the lookups by secret before the

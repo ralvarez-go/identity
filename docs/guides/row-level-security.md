@@ -103,8 +103,10 @@ the row it writes and checked on the result. The prefix search is slow with or w
 serves `ILIKE`, so it scans the pool's users and stops at the limit, and the policy adds nothing measurable on
 top. Compare it with the exact lookup, which is 46 µs.
 
-Not measured: concurrency, a database larger than memory, and the memory adapters (they mirror the Go-side
-rules, not the policies).
+Not measured: a database larger than memory, and the memory adapters (they mirror the Go-side rules, not the
+policies). Under 16 concurrent clients on the same run, throughput held within the noise (users by id 80k →
+78k calls/s, refresh 51k → 52k) except on the write, which halves as it does one call at a time, and on the
+prefix search, which was already CPU-bound at ~1,200 calls/s either way: a policy adds work and no lock.
 
 ## What is not covered
 
