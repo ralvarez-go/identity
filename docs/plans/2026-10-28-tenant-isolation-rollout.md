@@ -33,7 +33,9 @@ steps (A in code, C row-level security, B roles per slice) and the audit and loc
 6. **C1, denormalise `pool_id` (not needed, see the change note):** forward-only migration adding `pool_id` to the child tables, backfill from the
    parent, unique `(id, pool_id)` on parents, composite foreign keys; regenerate sqlc per slice.
 7. **C2, secret lookups (open):** decide for each of refresh, personal access, one-time and passkey tokens whether the pool
-   is known before the lookup or a `SECURITY DEFINER` function resolves it.
+   is known before the lookup or a `SECURITY DEFINER` function resolves it. The
+   [secret-lookups design](../designs/2026-10-29-secret-lookups-and-the-pool.md) inventories the flows and recommends
+   resolving the tenant from the application or host first, with the `SECURITY DEFINER` lookup in reserve.
 8. **C3, policies behind an opt-in (done, `migrations/rls`):** `ENABLE`/`FORCE ROW LEVEL SECURITY` and the `USING`/`WITH CHECK` policies in
    an optional migration set, the platform role with `BYPASSRLS`, `set_config` in the transactor, the counter for
    transactions without the setting.
@@ -57,4 +59,5 @@ steps (A in code, C row-level security, B roles per slice) and the audit and loc
       administration does (`TestRowLevelSecurity_PlatformRoleAdministersPools`) and pruning audit does
       (`AuditAppendOnly`); token pruning is not exercised under each role.
 - [x] The application role cannot `UPDATE` or `DELETE` an audit row, proved by an integration test.
-- [x] RLS overhead on the hot lookups is measured and recorded (`TestMeasure`, also the `ILIKE` search and a write).
+- [x] RLS overhead on the hot lookups is measured and recorded (`TestMeasure`, also the `ILIKE` search, a write, and a
+      16-client pass: throughput holds, the write halves).
