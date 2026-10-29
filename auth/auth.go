@@ -119,7 +119,7 @@ var (
 
 	// ErrApplicationMismatch is returned when a credential was issued for one
 	// application and is presented at another (or for another), including a
-	// token whose azp names a different application than the request.
+	// token whose client_id names a different application than the request.
 	ErrApplicationMismatch = errors.New("auth: credential belongs to another application")
 	// ErrNotMember is returned when a user may not enter the application the
 	// call acts for: no active membership of an invite-only application, or a
@@ -172,11 +172,12 @@ type Claims struct {
 	AuthTime time.Time
 	Subject  string
 	UserID   string
-	// AuthorizedParty is azp: the id of the application the token was minted
-	// for. A token is accepted only while the request acts for that same
-	// application; empty on a token minted before azp existed, which a strict
-	// multi-pool issuer refuses.
-	AuthorizedParty string
+	// ClientID is the client_id claim of the JWT access-token profile
+	// (RFC 9068): the id of the application the token was minted for, which plays
+	// the client id in this deployment. A token is accepted only while the request
+	// acts for that same application; empty on a token minted before the claim
+	// existed, which a strict multi-pool issuer refuses.
+	ClientID string
 	// Actor is the id of the administrator acting as UserID under an
 	// impersonation token (the "act" claim of RFC 8693); empty for an ordinary
 	// session. Code that must not run under an impersonation checks it, or gets

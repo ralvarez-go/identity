@@ -150,7 +150,7 @@ func (i *KeyedIssuer) issueAccess(
 // RequireApplication makes the issuer refuse a call whose context carries no
 // application, so a multi-pool deployment cannot fall back to the
 // deployment-wide audience, and every token it mints is bound to an
-// application with azp. It returns the issuer for chaining.
+// application with client_id. It returns the issuer for chaining.
 func (i *KeyedIssuer) RequireApplication() *KeyedIssuer {
 	i.requireApplication = true
 	return i
@@ -175,7 +175,7 @@ func (i *KeyedIssuer) sign(
 	subject, userID, actor string,
 	authTime time.Time,
 	audience []string,
-	authorizedParty string,
+	clientID string,
 	ttl time.Duration,
 ) (auth.AccessToken, error) {
 	id := uuid.NewV7()
@@ -183,16 +183,16 @@ func (i *KeyedIssuer) sign(
 	exp := now.Add(ttl)
 
 	jc := jwtClaims{
-		ID:              id.String(),
-		Subject:         subject,
-		Issuer:          i.issuer,
-		Audience:        audience,
-		IssuedAt:        gojwt.NewNumericDate(now),
-		ExpiresAt:       gojwt.NewNumericDate(exp),
-		AuthTime:        numericDate(authTime),
-		Actor:           actorFor(actor),
-		AuthorizedParty: authorizedParty,
-		UserID:          userID,
+		ID:        id.String(),
+		Subject:   subject,
+		Issuer:    i.issuer,
+		Audience:  audience,
+		IssuedAt:  gojwt.NewNumericDate(now),
+		ExpiresAt: gojwt.NewNumericDate(exp),
+		AuthTime:  numericDate(authTime),
+		Actor:     actorFor(actor),
+		ClientID:  clientID,
+		UserID:    userID,
 	}
 	if i.notBefore {
 		jc.NotBefore = gojwt.NewNumericDate(now)
@@ -228,7 +228,7 @@ func (i *KeyedIssuer) IssueRefresh(
 // It does not check revocation.
 //
 // When the context is scoped to an application, the token's audience must be
-// that application's code and its azp that application's id: a token minted for
+// that application's code and its client_id the application's id: a token minted for
 // one application is not accepted while acting for another. With no scope the
 // issuer's configured audience applies, as before — unless RequireApplication
 // made a missing application a refusal.
@@ -255,14 +255,14 @@ func (i *KeyedIssuer) ValidateAccess(ctx context.Context, raw string) (auth.Clai
 	if err := checkAudience(jc, appCode); err != nil {
 		return auth.Claims{}, err
 	}
-	if err := checkAuthorizedParty(jc, appID); err != nil {
+	if err := checkClientID(jc, appID); err != nil {
 		return auth.Claims{}, err
 	}
 
 	return auth.Claims{
 		Subject: jc.Subject, UserID: jc.UserID, TokenID: jc.ID,
-		AuthorizedParty: jc.AuthorizedParty,
-		IssuedAt:        claimTime(jc.IssuedAt), AuthTime: claimTime(jc.AuthTime), Actor: actorOf(jc),
+		ClientID: jc.ClientID,
+		IssuedAt: claimTime(jc.IssuedAt), AuthTime: claimTime(jc.AuthTime), Actor: actorOf(jc),
 	}, nil
 }
 

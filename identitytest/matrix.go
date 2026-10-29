@@ -42,7 +42,7 @@ func MatrixPhaseOne() []string {
 		"refresh token of X at Y / Z",
 		"PAT, magic link, email code, one-time token, trusted-device cookie of X at Y / Z",
 		"pre-auth, OAuth state and passkey ceremony begun at X completed at Y",
-		"application deleted, code reused in another pool, old token presented (azp)",
+		"application deleted, code reused in another pool, old token presented (client_id)",
 		"pool with session_scope = application: session of X refreshed at Y",
 		"pool with session_scope = pool: session of X refreshed at Y / refused at Z",
 		"pool switched from pool to application, then back",

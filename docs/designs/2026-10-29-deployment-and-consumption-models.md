@@ -103,7 +103,7 @@ Practical notes:
 - **Per-pool signing keys only make sense when the signer is per pool**, that is, in N × 1 (or N × 2 with one pool
   each). In a single instance serving several pools, the signer holds every key: per-pool keys add rotation work and
   protect nothing.
-- **Every application inside a pool must verify the audience it serves** (`aud`, and `azp` with the application id
+- **Every application inside a pool must verify the audience it serves** (`aud`, and `client_id` with the application id
   from v3). Without it, a token of application X is accepted by application Y of the same pool.
 
 ## Moving between models
@@ -125,7 +125,7 @@ and the consumers.
   stores, `auth` scoped in the use case, row-level security opt-in, the platform role and its guide.
 - **Tenant resolution**: `identitygin.Tenant`/`Tenants`/`Middleware`
   ([design](2026-10-29-tenant-resolution.md)).
-- **Not yet**: the audience check per request (`ValidateAccessTokenFor`) and `azp` (v3); a `self` endpoint for a
+- **Not yet**: the audience check per request (`ValidateAccessTokenFor`) and `client_id` (v3); a `self` endpoint for a
   client to read its own application; a `TenantSource` for a boot-time read of the application row; and the C2
   authentication flow itself (a service token for a service account, plus the pool bootstrap above).
 
@@ -153,7 +153,7 @@ A client of a central service proves itself with its service account (client id 
   pool.
 
 The end state: the client presents id and secret **once**, receives a short-lived service token (the account id as
-its subject, the application id in `azp`, the service as `aud`), and every request validates that token like any
+its subject, the application id in `client_id`, the service as `aud`), and every request validates that token like any
 other bearer — signature, active row, audience — not the raw secret. Revocation is the account's row; last use is
 recorded best-effort.
 

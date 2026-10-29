@@ -20,7 +20,7 @@ claim that turns out wrong is fixed in the design in the same commit.
 
 ## Ground rules
 
-- Additive changes; a behavior change that cannot be additive (credentials bound to the application, `azp` required) is behind
+- Additive changes; a behavior change that cannot be additive (credentials bound to the application, `client_id` required) is behind
   the multi-pool mode and recorded for v3. No tag, no push.
 - Test first: the attack matrix of the design (`identitytest.NewMultiPool`) goes red before each piece and green after, on the
   memory and the Postgres adapters, with RLS on and off.
@@ -44,9 +44,9 @@ Order, each step a green commit:
    `Classify(err) Kind`; point `identitygin/errors.go` at it.
 3. **L0-1 multi-pool mode.** `WithMultiPool`, a strict `scope.PoolSetting`, `WithRequiredPool` on the `auth` store,
    `scope.RequireApplication` and `ErrNoApplication`; `New` refuses a multi-pool config that leaves any of them off.
-4. **L0-2 and L0-3 tokens.** `azp` claim and `Claims.AuthorizedParty`, `RequireApplication` on `KeyedIssuer`, the older `Issuer`
+4. **L0-2 and L0-3 tokens.** `client_id` claim and `Claims.AuthorizedParty`, `RequireApplication` on `KeyedIssuer`, the older `Issuer`
    made application-aware or refused in multi-pool, `jwt.Verifier.ValidateAccessFor` with the JWKS cache, one issuer conformance
-   test run against every issuer. No compatibility window: a token without `azp` is refused in strict mode. Add the pool filter
+   test run against every issuer. No compatibility window: a token without `client_id` is refused in strict mode. Add the pool filter
    to `IsAccessTokenActive` (the application filter comes with phase 1).
 5. **L0-4 membership.** `Deps.Entry` (`tenancy.CanEnter`) called by login, 2FA completion, OAuth, passkey, magic link, email code
    and refresh.
@@ -88,7 +88,7 @@ moves to `FORCE ROW LEVEL SECURITY` with role checks (not the owner, no `BYPASSR
 
 Prefixed client ids (generate, `ParseClientID`, the data migration for other pools, the legacy policy), `ServiceToken`,
 `AuthenticateCaller`, `RevokeAllForApplication`, rotation overlap; the caller side of `identitygin` and the reference layout under
-level 0; the new modules `identityconnect` and `identitygrpc`; `identityclient` checks `azp`; `oauth.yaml` and the additive
+level 0; the new modules `identityconnect` and `identitygrpc`; `identityclient` checks `client_id`; `oauth.yaml` and the additive
 `identity.v1` changes in `contracts`; the strict mode as the v3 default.
 
 ## Cross-repo hand-offs
@@ -97,7 +97,7 @@ level 0; the new modules `identityconnect` and `identitygrpc`; `identityclient` 
 |---|---|---|
 | `contracts` | additive `identity.v1` changes, `oauth.yaml` | phase 1 and 3 |
 | `identity-service` | migrate onto the library: delete its service-account wrapper, `Tokens` and `callerauth`; `/oauth/token` over `ServiceToken`; keep its `identity.v1` servers | phase 3 |
-| `identityclient` | check the token's `azp`, surface the new error reasons | phase 3 |
+| `identityclient` | check the token's `client_id`, surface the new error reasons | phase 3 |
 | consumers (finance, ralvagym, repuestos, notifier) | mount `Tenants`, delete ad-hoc tenant code, audit who sets `scope.WithPool` and `WithApplication`, two-pool end-to-end tests | after phase 0, again after phase 3 |
 
 ## Exit criteria

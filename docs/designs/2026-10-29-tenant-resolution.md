@@ -122,7 +122,7 @@ application and pool — the check a reviewer actually performs.
 | Boot resolution against the row (S2/S3) | a deleted or unknown application, a stale `code`/`pool` copy | a `host → app id` swap between two live applications |
 | Deploy-time validation (S1) | the same, at deploy time, without a runtime privilege | the same swap |
 | 404 on an undeclared host | an unmapped host reaching the default pool | a misrouted but declared host |
-| Audience check per request + `azp` (pending) | a token of another application, a recycled code | a token minted for the app the host wrongly declares |
+| Audience check per request + `client_id` (pending) | a token of another application, a recycled code | a token minted for the app the host wrongly declares |
 
 **The residual risk is the `host → app id` edge itself.** It is deployment data, of the same kind as DNS and the
 TLS certificate; if it points at another live application, every layer above is internally consistent and wrong.
@@ -137,7 +137,7 @@ on different hosts still share one audience list. To close that:
 
 - add `identity.Service.ValidateAccessTokenFor(ctx, raw, audience)` over the issuer port (the `jwt` verifier already
   has `ValidateAccessFor`), and have `identitygin.RequireAuth` use it when the context carries an application code;
-- at v3, put the **application id** in `azp` so the binding does not depend on a string that a soft delete can
+- at v3, put the **application id** in `client_id` so the binding does not depend on a string that a soft delete can
   recycle (`applications_code_active_idx` is unique only among live rows).
 
 ## Lifecycle
@@ -166,7 +166,7 @@ on different hosts still share one audience list. To close that:
    the audience check per request.
 3. **Then:** S3 (service-account self-lookup) as the low-privilege alternative to S2, with the two-pool end-to-end
    test; wire the consumers and delete their ad-hoc tenant code.
-4. **v3:** `azp` with the application id; the release notes state the new claim.
+4. **v3:** `client_id` with the application id; the release notes state the new claim.
 
 ## Open questions
 

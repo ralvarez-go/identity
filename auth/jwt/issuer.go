@@ -38,10 +38,11 @@ type jwtClaims struct {
 	AuthTime *gojwt.NumericDate `json:"auth_time,omitempty"`
 	// Actor is the "act" claim (RFC 8693): who acts as the subject.
 	Actor *actorClaim `json:"act,omitempty"`
-	// AuthorizedParty is the "azp" claim: the id of the application the token
-	// was minted for. Omitted when the token was minted outside an application
-	// (a single-pool deployment or a legacy token).
-	AuthorizedParty string `json:"azp,omitempty"`
+	// ClientID is the "client_id" claim of the JWT access-token profile
+	// (RFC 9068): the application the token was minted for, whose id plays the
+	// client id in this deployment. Omitted when the token was minted outside an
+	// application (a single-pool deployment or a legacy token).
+	ClientID string `json:"client_id,omitempty"`
 	gojwt.RegisteredClaims
 	UserID string `json:"uid"`
 }
@@ -113,7 +114,7 @@ func NewChecked(cfg Config) (*Issuer, error) {
 // RequireApplication makes the issuer refuse a call whose context carries no
 // application, so a multi-pool deployment cannot fall back to the
 // deployment-wide audience, and every token it mints is bound to an
-// application with azp. It returns the issuer for chaining.
+// application with client_id. It returns the issuer for chaining.
 func (i *Issuer) RequireApplication() *Issuer {
 	i.requireApplication = true
 	return i
@@ -209,20 +210,20 @@ func (i *Issuer) buildAccessClaims(
 	id, subject, userID, actor string,
 	authTime time.Time,
 	audience []string,
-	authorizedParty string,
+	clientID string,
 	now, exp time.Time,
 ) jwtClaims {
 	jc := jwtClaims{
-		ID:              id,
-		Subject:         subject,
-		Issuer:          i.issuer,
-		Audience:        audience,
-		IssuedAt:        gojwt.NewNumericDate(now),
-		ExpiresAt:       gojwt.NewNumericDate(exp),
-		AuthTime:        numericDate(authTime),
-		Actor:           actorFor(actor),
-		AuthorizedParty: authorizedParty,
-		UserID:          userID,
+		ID:        id,
+		Subject:   subject,
+		Issuer:    i.issuer,
+		Audience:  audience,
+		IssuedAt:  gojwt.NewNumericDate(now),
+		ExpiresAt: gojwt.NewNumericDate(exp),
+		AuthTime:  numericDate(authTime),
+		Actor:     actorFor(actor),
+		ClientID:  clientID,
+		UserID:    userID,
 	}
 	if i.notBefore {
 		jc.NotBefore = gojwt.NewNumericDate(now)
@@ -285,7 +286,7 @@ func newRefreshToken(userID string, device auth.DeviceInfo, ttl time.Duration) (
 // or auth.ErrTokenInvalid; does NOT check revocation — that is the caller's job.
 //
 // When the context is scoped to an application, the token's audience must be
-// that application's code and its azp that application's id; a token minted for
+// that application's code and its client_id the application's id; a token minted for
 // one application is not accepted while acting for another. A strict issuer
 // (RequireApplication) refuses a context with no application.
 func (i *Issuer) ValidateAccess(ctx context.Context, raw string) (auth.Claims, error) {
@@ -294,7 +295,7 @@ func (i *Issuer) ValidateAccess(ctx context.Context, raw string) (auth.Claims, e
 		return auth.Claims{}, appErr
 	}
 
-	// Parse and validate the signature; the application audience and azp are
+	// Parse and validate the signature; the application audience and client_id are
 	// compared below so a token of another application is an application
 	// mismatch, not a generic invalid token.
 	audience := i.audienceFor(appCode)
@@ -314,18 +315,18 @@ func (i *Issuer) ValidateAccess(ctx context.Context, raw string) (auth.Claims, e
 	if err := checkAudience(jc, appCode); err != nil {
 		return auth.Claims{}, err
 	}
-	if err := checkAuthorizedParty(jc, appID); err != nil {
+	if err := checkClientID(jc, appID); err != nil {
 		return auth.Claims{}, err
 	}
 
 	return auth.Claims{
-		Subject:         jc.Subject,
-		UserID:          jc.UserID,
-		TokenID:         jc.ID,
-		AuthorizedParty: jc.AuthorizedParty,
-		IssuedAt:        claimTime(jc.IssuedAt),
-		AuthTime:        claimTime(jc.AuthTime),
-		Actor:           actorOf(jc),
+		Subject:  jc.Subject,
+		UserID:   jc.UserID,
+		TokenID:  jc.ID,
+		ClientID: jc.ClientID,
+		IssuedAt: claimTime(jc.IssuedAt),
+		AuthTime: claimTime(jc.AuthTime),
+		Actor:    actorOf(jc),
 	}, nil
 }
 

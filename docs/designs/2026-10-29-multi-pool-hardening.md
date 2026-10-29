@@ -36,7 +36,7 @@ Taken by the owner after the first version of this document; the sections below 
 3. **Legacy rows:** a pool with exactly one application gives it to its existing credentials; the rest are revoked.
 4. **The library owns the whole service-account lifecycle** (resolve, authenticate, issue, verify the caller, manage),
    so identity-service and any later host reuse it instead of carrying their own. See S8.
-5. **A forced sign-in at deploy is accepted.** No compatibility window for tokens without `azp`
+5. **A forced sign-in at deploy is accepted.** No compatibility window for tokens without `client_id`
    (`AcceptLegacyAudience` is dropped).
 6. **Who changes the pool settings: a pool administrator**, through `tenancy`, audited (the consumer decides which of its
    roles may call it). Because the call runs scoped to the pool, RLS already keeps that administrator inside it.
@@ -86,7 +86,7 @@ Taken by the owner after the first version of this document; the sections below 
 | F2 | **Membership is never enforced.** `tenancy.CanEnter` and `applications.require_membership` have no caller outside `tenancy`. Any user of the pool signs in to an invite-only application | grep: no reference outside `tenancy/` | I4 |
 | F3 | **The pool fails open to the default pool.** `scope.PoolSetting` always returns a value (`Pool(ctx)` falls back to `DefaultPoolID`), and the `auth` store has no `WithRequiredPool`. With RLS on and a forgotten middleware, `auth` runs in the default pool instead of finding nothing | `scope/scope.go`, `auth/postgres/store.go:44` | I3 |
 | F4 | **The audience check depends on the issuer.** `KeyedIssuer` reads `scope.ApplicationCode`; the older `Issuer` and the remote `Verifier` do not read `scope`. Without an application on the context the check silently falls back to the deployment-wide audience. `IsAccessTokenActive` looks up the `jti` with no pool or application filter, so a replay is stopped by the audience or by RLS, not by the query | `auth/jwt/keyed.go:204,228`, `issuer.go`, `verifier.go`, `auth/postgres/queries/is_active_access_token.sql` | I1, I3, I5 |
-| F5 | **`aud` is a recyclable code.** It is unique only among live applications; a deleted code can be taken by an application of another pool. No `azp` with the application id | ADR 0007 fact 2, `applications_code_active_idx` | I1 |
+| F5 | **`aud` is a recyclable code.** It is unique only among live applications; a deleted code can be taken by an application of another pool. No `client_id` with the application id | ADR 0007 fact 2, `applications_code_active_idx` | I1 |
 | F6 | **`RepointApplication` leaves credentials alive.** It drops memberships but not tokens; a token with the same `aud` now points at another pool's users | `tenancy/service.go:235` | I1 |
 | F7 | **`auth` reads are filtered only by RLS.** `FindRefreshTokenByHash`, `ListSessionsByUser`, `GetPermissionsForUser`... have no pool in the SQL; RLS is opt-in and `enable.sql` uses `ENABLE` without `FORCE` (the application role must not own the tables). The memory adapter of `auth` does not model pools | backlog "Tenant isolation, rest of the plan", `migrations/rls/enable.sql` | I5 |
 | F8 | **WebAuthn has one relying party.** `ContextWebAuthnPort` (a relying party per application) exists as an optional port, but no implementation ships; `auth/webauthn.Adapter` takes one `RPID` and one origin list | `auth/webauthn_ctx.go`, `auth/webauthn/adapter.go` | I1 |
@@ -104,13 +104,18 @@ Implementation re-checked the claims this document relies on and changed three d
 - **F7 and F10 hold as written.** `migrations/rls/enable.sql` uses `ENABLE ROW LEVEL SECURITY` and no `FORCE`,
   and identity-service calls `serviceaccount.Authenticate` with the request context, which carries no pool, so it
   authenticates the default pool only.
+- **Access tokens use `client_id` (RFC 9068), not `azp` (2026-10-29, after phase 0).** Each token uses the field of
+  its own standard: the access-token profile names the client with `client_id`, while `azp` belongs to the OpenID
+  Connect ID Token. The application id plays the client id in this deployment, so the claim carries
+  `scope.ApplicationID`. ADR 0007 decision 3 named `azp`; it is an accepted ADR and is not edited, so **ADR 0008
+  amends it** when it is written.
 - **L0-3: the method that binds both halves is `jwt.Verifier.ValidateAccessForApplication`.** `ValidateAccessFor`
-  already existed and checked only the audience; its contract is kept (it checks `azp` when the context carries an
+  already existed and checked only the audience; its contract is kept (it checks `client_id` when the context carries an
   application), and the new method names the audience and the application id explicitly. The JWKS cache it needs
   already exists (`jwt.JWKSClient`).
 - **The pool filter of `IsAccessTokenActive` is phase 0, not phase 1.** It needs no column; only the application
   half waits for (`app_id`). The matrix row "application deleted, code reused in another pool, old token
-  presented" also turns green in phase 0, because `azp` and the tombstone do not depend on the migration.
+  presented" also turns green in phase 0, because `client_id` and the tombstone do not depend on the migration.
 - **The membership gate is called in one place.** `auth.Service.IssueTokenPair` is the end of every sign-in flow
   (password, 2FA completion, OAuth, passkey, magic link, email code) and `Refresh` checks again; a per-flow call
   would duplicate the same check seven times. A checker error is joined into `auth.ErrNotMember` and therefore
@@ -149,7 +154,7 @@ to **different pools** (and so to different accounts), or to different instances
 The cases:
 1. **One account, separate sessions** (the default): signing in to X and to Y are two sessions, listed and revoked per application.
 2. **One login for several applications**: `session_scope = pool`. A session started at X refreshes at Y (the new access
-   token is minted for Y, `aud` and `azp` = Y, after Y's own `CanEnter` check).
+   token is minted for Y, `aud` and `client_id` = Y, after Y's own `CanEnter` check).
 3. **A console that must stay isolated inside a shared pool**: `applications.isolated = true`. An isolated application issues
    credentials with `shared = false` and accepts only its own, whatever the pool says. The flag is **narrowing-only**: it can
    close what the pool opened, never open what the pool closed.
@@ -167,7 +172,7 @@ Rules that keep the choice safe:
   existing sessions.
 - Changing the pool from `pool` to `application` **revokes the shared credentials** of the pool. Refusing them at the
   check would not be enough: switching back would bring unexpired ones back to life.
-- An access token is **always minted for the application that serves the request** (`aud` and `azp`), so sharing a session
+- An access token is **always minted for the application that serves the request** (`aud` and `client_id`), so sharing a session
   never lets one application's token be accepted by another; only the refresh step crosses.
 - Sharing never skips S2: every application re-checks membership on its own refresh.
 - A deployment-wide switch (`Config.AllowSharedScopes`, default off in multi-pool mode) lets an operator forbid `pool`
@@ -178,7 +183,7 @@ Rules that keep the choice safe:
 
 **Backfill and the forced sign-in** (decisions 3 and 5): a pool with exactly one live application gives that application
 to its credential rows (`shared = false`); in any other pool the live credentials are revoked and the rows get the pool's
-oldest application only to satisfy `NOT NULL`. Access tokens carry no `azp` and are refused from the first request after
+oldest application only to satisfy `NOT NULL`. Access tokens carry no `client_id` and are refused from the first request after
 deploy. Users sign in once.
 
 **Ceremonies (F9)**: the pre-auth value becomes `{user_id, app_id}`; the OAuth, WebAuthn and magic-link ceremonies carry
@@ -208,19 +213,19 @@ Recommended: A now, C after S1. When `require_membership = false` every user of 
 1. **Contract and conformance.** Document that `ValidateAccess` reads `scope`; add one issuer conformance test
    ("token minted for X is refused under Y; refused with no application when strict") run against **every** issuer and
    the remote verifier. An issuer that cannot pass is not usable in multi-pool, and `New` says so.
-2. **`azp` with the application id** (additive claim, as ADR 0007 decided), compared with `scope.ApplicationID(ctx)`.
-   No compatibility window (decision 5): after deploy a token without `azp` is refused, and users sign in once.
+2. **`client_id` with the application id** (additive claim, as ADR 0007 decided), compared with `scope.ApplicationID(ctx)`.
+   No compatibility window (decision 5): after deploy a token without `client_id` is refused, and users sign in once.
 3. **Filter the active check in Go.** `IsAccessTokenActive(ctx, id)` adds `AND pool_id = $2` (and `app_id` with S1).
 4. **Retire the code recycling (F5).** Option 1: `DeleteApplication` tombstones the code (`code || ':' || id`).
    Option 2: forbid reuse of a deleted code for N days. Option 1 is a data change in one function and needs no policy.
-   With `azp` the exposure is already closed; the tombstone is for log and audit clarity.
+   With `client_id` the exposure is already closed; the tombstone is for log and audit clarity.
 
 ### S5. Repointing an application (F6)
 
 | Option | What |
 |---|---|
 | **A. Forbid it in multi-pool** (recommended) | Moving an application to another pool is "create a new application, migrate users"; the operation stays only for the platform role and for an application with no live credentials |
-| B. Allow it and revoke | Revoke every credential of the application (needs S1-A) and bump its `azp` generation |
+| B. Allow it and revoke | Revoke every credential of the application (needs S1-A) and bump its `client_id` generation |
 
 ### S6. `auth` reads filtered in Go and RLS enforced (F7)
 
@@ -246,8 +251,8 @@ Today `serviceaccount.Service` does create, authenticate, rotate, revoke and lis
 | Piece | Where | What |
 |---|---|---|
 | Resolver | `serviceaccount.Resolver` port, Postgres adapter | `client id -> (account id, app id, pool id)` **without** a pool on the context; returns no secret and no hash |
-| Exchange | `identity.Service.ServiceToken(ctx, clientID, secret)` | resolve, scope the context to the answer, `Authenticate` inside that pool, check the application is live, issue a short token (`sub = sa:<client id>`, `aud` = application code, `azp` = application id), audit, observe, rate-limit by client id and IP |
-| Caller verification | `identity.Service.AuthenticateCaller(ctx, raw)` | signature, expiry, `aud == azp-resolved application code`, the account row is live and still points at the same application; returns the caller and a context scoped to its application and pool. A user token is refused |
+| Exchange | `identity.Service.ServiceToken(ctx, clientID, secret)` | resolve, scope the context to the answer, `Authenticate` inside that pool, check the application is live, issue a short token (`sub = sa:<client id>`, `aud` = application code, `client_id` = application id), audit, observe, rate-limit by client id and IP |
+| Caller verification | `identity.Service.AuthenticateCaller(ctx, raw)` | signature, expiry, `aud == client_id-resolved application code`, the account row is live and still points at the same application; returns the caller and a context scoped to its application and pool. A user token is refused |
 | Management | existing `Create`, `RotateSecret`, `Revoke`, `List`, plus `RevokeAllForApplication` and `RotateSecret(id, keepPrevious time.Duration)`: the previous secret also authenticates until it expires; zero (the default and the answer to a leak) keeps today's immediate cut. Both hashes are always compared in constant time, and the audit says which one was used | the consumer decides who may call them |
 | Transport | `identitygin` middleware (`RequireCaller`) and the token endpoint; **`identityconnect`** and **`identitygrpc`**, two modules, each with the caller interceptor (the current `callerauth`) | thin: they call `AuthenticateCaller` and nothing else |
 | identity-service | deletes its `ServiceAccountRepository` wrapper, `Tokens` and `callerauth`; `/oauth/token` becomes a thin adapter over `ServiceToken` | the table is already the library's `service_accounts` |
@@ -274,7 +279,7 @@ How D works in the library:
   dot is a **legacy** id and resolves to the default pool, so every account that works today keeps working; a malformed
   prefix is an authentication failure that still burns the constant-time comparison.
 - **Exchange:** `ServiceToken` scopes the context to the parsed pool and then calls `Authenticate`. After it, the account's
-  application, its pool and the token's `aud`/`azp` come from the account row, never from the request.
+  application, its pool and the token's `aud`/`client_id` come from the account row, never from the request.
 - **Migration:** the accounts of pools other than the default one (which cannot authenticate today, F10) get prefixed ids
   by a data migration, and their owners read the new id from the console. Accounts of the default pool keep their
   ids; a later `identity` command can prefix them on request.
@@ -353,7 +358,7 @@ RLS on and off:
 | PAT, magic link, email code, OTT, trusted-device cookie of X at Y / Z | refused |
 | Pre-auth, OAuth `state`, passkey ceremony begun at X completed at Y | refused |
 | Non-member signs in to an invite-only application; member suspended then refreshes | refused |
-| Application deleted, code reused in another pool, old token presented | refused (`azp`) |
+| Application deleted, code reused in another pool, old token presented | refused (`client_id`) |
 | `RepointApplication` with live sessions | refused, or all revoked |
 | No pool / no application on the context, with the multi-pool mode on | `ErrNoPool` / `ErrNoApplication`, in every slice |
 | C2 caller sends another `pool_id`, `app_id` or `user_id` | ignored or "not found", never served |
@@ -370,7 +375,7 @@ RLS on and off:
 
 | Phase | Items | Schema | Compatibility |
 |---|---|---|---|
-| 0, no migration | S3-A (mode, strict `PoolSetting`, `RequireApplication`), S4-1/2/3 (conformance, `azp`, Go filter on the active check), S2-A (membership at issue and refresh), S5-A, S7 (router), the matrix harness | none | additive; strict only with the mode on |
+| 0, no migration | S3-A (mode, strict `PoolSetting`, `RequireApplication`), S4-1/2/3 (conformance, `client_id`, Go filter on the active check), S2-A (membership at issue and refresh), S5-A, S7 (router), the matrix harness | none | additive; strict only with the mode on |
 | 1, one migration | S1-A (`app_id`, `shared`, the two policy columns on `applications`), S2-C (revoke on change), ceremonies bound, the backfill and the forced sign-in | forward-only | additive; legacy credentials revoked |
 | 2 | S6-B (Go filters in `auth`), S6-A in `validate`, S9 | none | additive |
 | 3 | S8 (the service-account lifecycle in the library, identity-service migrated onto it); v3: S3-C strict by default | a function or a client-id migration, per the resolver decision | additive in `identity`; identity-service drops its copies |
@@ -406,8 +411,8 @@ version of this document.
 | # | Piece | Module | Closes | Phase | Status |
 |---|---|---|---|---|---|
 | L0-1 | **Multi-pool mode**: `WithMultiPool`, a strict `PoolSetting`, `WithRequiredPool` on the `auth` store, `scope.RequireApplication` and `ErrNoApplication`; `New` refuses a multi-pool config that leaves any off | `identity`, `scope` | F3, F11 | 0 | new |
-| L0-2 | **Application-bound tokens**: the `azp` claim and `Claims.AuthorizedParty`, `RequireApplication` on `KeyedIssuer`, the older `Issuer` made application-aware or refused in multi-pool, one issuer conformance test | `auth/jwt` | F4, F5 | 0 | extends |
-| L0-3 | **Resource-server verification (added)**: `jwt.Verifier.ValidateAccessFor` bound to the application (`aud` and `azp`) with a JWKS cache, for services that verify tokens without holding identity | `auth/jwt` | F4 | 0 | extends |
+| L0-2 | **Application-bound tokens**: the `client_id` claim and `Claims.AuthorizedParty`, `RequireApplication` on `KeyedIssuer`, the older `Issuer` made application-aware or refused in multi-pool, one issuer conformance test | `auth/jwt` | F4, F5 | 0 | extends |
+| L0-3 | **Resource-server verification (added)**: `jwt.Verifier.ValidateAccessFor` bound to the application (`aud` and `client_id`) with a JWKS cache, for services that verify tokens without holding identity | `auth/jwt` | F4 | 0 | extends |
 | L0-4 | **Membership gate**: a `Deps.Entry` port (`tenancy.CanEnter`) called by login, 2FA completion, OAuth, passkey, magic link, email code and refresh | `identity`, `auth` | F2 | 0 | new |
 | L0-5 | **Application lifecycle safety**: repoint forbidden in multi-pool, the code tombstoned on delete | `tenancy` | F5, F6 | 0 | extends |
 | L0-6 | **Credential binding**: `app_id` and `shared` on five tables, the stores, the backfill and the forced sign-in; pre-auth, OAuth, WebAuthn and one-time-token ceremonies carry `(pool, app)` | migration, `auth`, `pat` | F1, F9 | 1 | new |
@@ -422,7 +427,7 @@ version of this document.
 | L0-15 | **Deploy gates**: `identity validate --multi-pool` and `--mapping`; `migrations/rls/enable.sql` moves to `FORCE ROW LEVEL SECURITY` (today it only `ENABLE`s; `FORCE` is named in a comment) with role checks (not the owner, no `BYPASSRLS`) | `cmd/identity`, `migrations/rls` | F7, F11 | 2 | extends |
 | L0-16 | **`identitygin` caller side and reference layout**: `RequireCaller`, the token endpoint as a pathless handler, a start-up assertion that the tenant middleware runs before `RequireAuth`; every route of the reference layout (`AccountRoutes`, `PasskeyRoutes`, `EmailSignInRoutes`...) prepends a `requireTenant` check that, in multi-pool mode, refuses a request whose context has no pool and application; the layout runs the conformance suite through an HTTP `Driver` and is tested against `openapi/` | `identitygin` | F10, I2, I3 | 3 | new |
 | L0-17 | **`identityconnect` and `identitygrpc` (new modules)**: caller interceptor, tenant interceptor (host or `:authority` through `Tenants`), a permission interceptor driven by a procedure-to-permission map the service supplies, the error mapper (a `Kind` to a connect or gRPC code, over L0-12), and the metadata helpers (bearer token, client IP through trusted proxies, user agent). None depends on a message type | new modules | F10, I2 | 3 | new |
-| L0-18 | **`identityclient` (added)**: the SDK of the identity service built on the library, not part of the library; check the service token azp against the application the client expects and surface the new error reasons | `identityclient` | I2 | 3 | extends |
+| L0-18 | **`identityclient` (added)**: the SDK of the identity service built on the library, not part of the library; check the service token client_id against the application the client expects and surface the new error reasons | `identityclient` | I2 | 3 | extends |
 | L0-19 | **Conformance suite and harness**: `identitytest.NewMultiPool` and the attack matrix, written against a small `Driver` interface in neutral Go types (`Login`, `Refresh`, `CreatePAT`...). The library runs it over `*identity.Service` and over its own HTTP glue; a service that wants proof writes a thin `Driver` over **its own** transport and models and runs the same suite | `identitytest`, each service | all | harness in 0, grows each phase | new |
 | L0-20 | **Contracts**: the additive `identity.v1` changes and `oauth.yaml`. They serve identity-service, `identityclient` and the frontends; the library does not import them | `contracts` | | 1 and 3 | extends |
 | L0-21 | **Docs**: an ADR for application-bound credentials and pool settings (before the structural change), a multi-pool operation guide, the upgrade notes for the forced sign-in, the threat-model update, the TCB statement | `docs/` | | every phase | new |
@@ -484,14 +489,14 @@ what.
 | Layer | Policy |
 |---|---|
 | `identity` and the transport modules | Import no generated contract. They offer use cases, middleware, interceptors and helpers (level 0 and 1) |
-| `identity.v1` | Owned with identity-service and `identityclient`. Changes are **additive only** (`buf breaking` with `FILE` stays green); behavior a schema cannot say (a token without `azp` is refused, a PAT's scope) goes in the field comments and the guide |
+| `identity.v1` | Owned with identity-service and `identityclient`. Changes are **additive only** (`buf breaking` with `FILE` stays green); behavior a schema cannot say (a token without `client_id` is refused, a PAT's scope) goes in the field comments and the guide |
 | `identity.admin.v1`, `identity.audit.v1`, `app.audit.v1` | In `contracts` only so frontends and clients can import them; they describe identity-service's console, and **their implementation is the product's** |
 | A consumer's own API (finance's gRPC API, for instance) | Stays in the consumer, as the module's guide says |
 | A service that serves `identity.v1`, or its own contract | Maps messages to the use cases itself and owns that mapping. The guarantees are the library's as long as it goes through level 0; it proves it with the conformance suite through its own `Driver` |
 
 Additive changes identity-service and `identityclient` need (to confirm against each message when writing them):
 - `PoolService`: the `session_scope` and `pat_scope_max` fields on `Pool` and an `UpdatePoolSettings` call.
-- `AuthService`: the session message gains `application_id` and `shared`; `ValidateAccessTokenResponse` gains the token's `azp`.
+- `AuthService`: the session message gains `application_id` and `shared`; `ValidateAccessTokenResponse` gains the token's `client_id`.
 - `PATService.CreatePAT`: a `scope` enum (application or pool).
 - `ServiceAccountService.RotateServiceAccountSecret`: a `keep_previous` duration; the documentation of `client_id` describes the prefix.
 - `common.v1` errors: reasons for "application mismatch" and "not a member".

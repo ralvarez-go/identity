@@ -98,17 +98,18 @@ func applicationScope(ctx context.Context, require bool) (id, code string, err e
 	return "", "", nil
 }
 
-// checkAuthorizedParty compares the token's azp with the application the call
-// acts for. A token minted for an application is accepted only there: an empty
-// azp did not exist when the token was minted, and both a mismatch and a
-// missing application on the validating side are a refusal.
-func checkAuthorizedParty(jc *jwtClaims, appID string) error {
+// checkClientID compares the token's client_id (RFC 9068) with the application
+// the call acts for; the application id is the client id in this deployment. A
+// token minted for an application is accepted only there: an empty client_id
+// did not exist when the token was minted, and both a mismatch and a missing
+// application on the validating side are a refusal.
+func checkClientID(jc *jwtClaims, appID string) error {
 	switch {
-	case appID == "" && jc.AuthorizedParty == "":
+	case appID == "" && jc.ClientID == "":
 		return nil
 	case appID == "":
 		return fmt.Errorf("%w: %w", auth.ErrApplicationMismatch, auth.ErrTokenInvalid)
-	case jc.AuthorizedParty != appID:
+	case jc.ClientID != appID:
 		return fmt.Errorf("%w: %w", auth.ErrApplicationMismatch, auth.ErrTokenInvalid)
 	default:
 		return nil

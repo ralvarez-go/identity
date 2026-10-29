@@ -47,16 +47,18 @@ store or the user store does not require a pool, or the issuer does not require 
 `scope.PoolSettingStrict` is the setting a store hands to `pgkit.NewContextDB` when it must not set
 the default pool.
 
-The mode is a deploy-time decision: from the first request, a token without `azp` is refused and
+The mode is a deploy-time decision: from the first request, a token without `client_id` is refused and
 users sign in once. There is no compatibility window.
 
 ## 3. What a token is bound to (phase 0)
 
-- An access token minted while serving application X has `aud = X.code` and `azp = X.id`. It is
+- An access token minted while serving application X has `aud = X.code` and `client_id = X.id` (the
+  JWT access-token profile, RFC 9068; the application id is the client id in this deployment). It is
   accepted only while the call acts for X: `ValidateAccess` reads the scope, and
   `jwt.Verifier.ValidateAccessForApplication(ctx, raw, code, id)` is the resource-server form for a
   service that knows which application it serves. Another application is `ErrApplicationMismatch`
-  (joined with `ErrTokenInvalid` for callers that already mapped it).
+  (joined with `ErrTokenInvalid` for callers that already mapped it). `azp` is reserved for an
+  OpenID Connect ID Token, if the platform ever issues one; no access token carries it.
 - `IsAccessTokenActive` filters the pool in SQL and in the memory adapter, so with the policies off
   a token of another pool is still not active.
 - Refresh tokens, PATs, one-time tokens, trusted devices and ceremonies are **not yet** bound to an
@@ -80,7 +82,7 @@ instance.
   application would carry its audience and its credentials to another pool's users. Create a new
   application and migrate the users.
 - `DeleteApplication` tombstones the code (`code:id`), so a code can be reused by a new application.
-  A token of the deleted application still names the old `azp` and is refused at the new one.
+  A token of the deleted application still names the old `client_id` and is refused at the new one.
 
 ## 6. Prove it
 

@@ -13,7 +13,7 @@ import (
 
 // TestIssuersBindTokensToTheApplication is the issuer conformance test of
 // L0-2: every issuer refuses a call without an application in strict mode,
-// writes azp for the application it serves, and refuses the token elsewhere.
+// writes client_id for the application it serves, and refuses the token elsewhere.
 func TestIssuersBindTokensToTheApplication(t *testing.T) {
 	t.Parallel()
 
@@ -41,7 +41,7 @@ func TestIssuersBindTokensToTheApplication(t *testing.T) {
 
 			claims, err := issuer.ValidateAccess(x, token.Raw)
 			require.NoError(t, err)
-			require.Equal(t, "00000000-0000-7000-8000-0000000000a1", claims.AuthorizedParty)
+			require.Equal(t, "00000000-0000-7000-8000-0000000000a1", claims.ClientID)
 			require.Equal(t, "user-1", claims.UserID)
 
 			_, err = issuer.ValidateAccess(y, token.Raw)
@@ -55,10 +55,10 @@ func TestIssuersBindTokensToTheApplication(t *testing.T) {
 	}
 }
 
-// TestIssuerRefusesALegacyTokenWithoutAZP is the forced sign-in of decision 5:
-// in strict mode a token minted before azp existed is refused from the first
+// TestIssuerRefusesALegacyTokenWithoutClientID is the forced sign-in of decision 5:
+// in strict mode a token minted before client_id existed is refused from the first
 // request, with no compatibility window.
-func TestIssuerRefusesALegacyTokenWithoutAZP(t *testing.T) {
+func TestIssuerRefusesALegacyTokenWithoutClientID(t *testing.T) {
 	t.Parallel()
 
 	legacy, err := jwt.NewChecked(jwt.Config{
@@ -79,9 +79,9 @@ func TestIssuerRefusesALegacyTokenWithoutAZP(t *testing.T) {
 	require.ErrorIs(t, err, auth.ErrApplicationMismatch)
 }
 
-// TestVerifierChecksAudienceAndAZP is the resource-server half of L0-3: a
+// TestVerifierChecksAudienceAndClientID is the resource-server half of L0-3: a
 // verifier that knows the application it serves accepts only its tokens.
-func TestVerifierChecksAudienceAndAZP(t *testing.T) {
+func TestVerifierChecksAudienceAndClientID(t *testing.T) {
 	t.Parallel()
 
 	issuer, key := newKeyed(t, nil)
@@ -119,7 +119,7 @@ func TestVerifierChecksAudienceAndAZP(t *testing.T) {
 
 	claims, err = verifier.ValidateAccess(x, token.Raw)
 	require.NoError(t, err)
-	require.Equal(t, "00000000-0000-7000-8000-0000000000a1", claims.AuthorizedParty)
+	require.Equal(t, "00000000-0000-7000-8000-0000000000a1", claims.ClientID)
 
 	_, err = verifier.ValidateAccess(y, token.Raw)
 	require.ErrorIs(t, err, auth.ErrApplicationMismatch)

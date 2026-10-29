@@ -28,15 +28,15 @@ the ones that need no migration and builds the matrix that phase 1 turns green.
   row-level-security setting path (`SendBatch`). `user/*` exposes `RequiresPool()` (the store) and
   `user.Service` forwards it.
 - **Application-bound access tokens (L0-2).** Every access token minted while the context carries an
-  application now has `azp = scope.ApplicationID`, and `aud` is that application's code; both
+  application now has `client_id = scope.ApplicationID`, and `aud` is that application's code; both
   issuers (`jwt.Issuer` and `jwt.KeyedIssuer`) and both modes are covered by one conformance test.
   `RequireApplication()` on either issuer makes a missing application `scope.ErrNoApplication`, and
   a token minted for another application is `auth.ErrApplicationMismatch` joined with
   `auth.ErrTokenInvalid` (so a caller that already maps the old sentinel keeps answering 401). No
-  compatibility window: in strict mode a token without `azp` is refused.
+  compatibility window: in strict mode a token without `client_id` is refused.
 - **Resource-server verification (L0-3).** `jwt.Verifier.RequireApplication()` and
   `ValidateAccessForApplication(ctx, raw, code, appID)` check both halves. `ValidateAccessFor`
-  keeps its audience-only contract when the context carries no application, and now also checks azp
+  keeps its audience-only contract when the context carries no application, and now also checks client_id
   when it does. The JWKS cache (`JWKSClient`) is unchanged.
 - **The active-token check names the pool (L0-2/L0-4 step).** `IsAccessTokenActive` filters
   `pool_id` in SQL and in the memory adapter, so a token of another pool is not active even with
@@ -49,7 +49,7 @@ the ones that need no migration and builds the matrix that phase 1 turns green.
 - **Application lifecycle (L0-5).** `tenancy.WithMultiPool()` makes `RepointApplication` return
   `ErrRepointNotAllowed` before touching the store. `DeleteApplication` tombstones the code
   (`code || ':' || id`) in Postgres and memory, so a deleted code can be reused by a new
-  application without reviving the old one's tokens; `azp` refuses them.
+  application without reviving the old one's tokens; the `client_id` check refuses them.
 - **WebAuthn per application (L0-11).** `webauthn.Router` implements `auth.ContextWebAuthnPort`
   (and the plain port and `DiscoverableLoginPort` over its default) and picks the relying party by
   application id, then code, then default. An application with no relying party is
@@ -74,7 +74,7 @@ the ones that need no migration and builds the matrix that phase 1 turns green.
 ## Compatibility
 
 - Single-pool deployments change only where they already scoped an application: a token minted with
-  `scope.WithApplication` now carries `azp`, and validating it without the application is refused.
+  `scope.WithApplication` now carries `client_id`, and validating it without the application is refused.
   A deployment that never sets an application is unchanged.
 - `identity.WithMultiPool()` is opt-in and is the only way to get the strict refusals; turning it on
   is the deploy-time decision with the forced sign-in of decision 5.
