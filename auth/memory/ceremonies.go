@@ -13,6 +13,8 @@ var _ auth.CeremonyStore = (*Ceremonies)(nil)
 // ceremony is a stored WebAuthn ceremony.
 type ceremony struct {
 	userID string
+	poolID string
+	appID  string
 	state  []byte
 }
 
@@ -33,6 +35,17 @@ func (c *Ceremonies) SaveCeremony(_ context.Context, id, userID string, state []
 	return nil
 }
 
+// SaveCeremonyScoped implements auth.ScopedCeremonyStore.
+func (c *Ceremonies) SaveCeremonyScoped(
+	_ context.Context, id, userID, poolID, appID string, state []byte, ttl time.Duration,
+) error {
+	c.items.set(id, ceremony{
+		userID: userID, poolID: poolID, appID: appID, state: append([]byte(nil), state...),
+	}, ttl)
+
+	return nil
+}
+
 // TakeCeremony implements auth.CeremonyStore: it returns and deletes the
 // ceremony, so one ceremony can be finished once.
 func (c *Ceremonies) TakeCeremony(_ context.Context, id string) (userID string, state []byte, ok bool, err error) {
@@ -42,4 +55,18 @@ func (c *Ceremonies) TakeCeremony(_ context.Context, id string) (userID string, 
 	}
 
 	return got.userID, got.state, true, nil
+}
+
+// TakeCeremonyScoped implements auth.ScopedCeremonyStore.
+//
+//nolint:gocritic // the store round-trips the ceremony's scope by design
+func (c *Ceremonies) TakeCeremonyScoped(
+	_ context.Context, id string,
+) (userID, poolID, appID string, state []byte, ok bool, err error) {
+	got, ok := c.items.take(id)
+	if !ok {
+		return "", "", "", nil, false, nil
+	}
+
+	return got.userID, got.poolID, got.appID, got.state, true, nil
 }

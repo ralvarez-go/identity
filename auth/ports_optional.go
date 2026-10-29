@@ -135,6 +135,16 @@ type CeremonyStore interface {
 	TakeCeremony(ctx context.Context, id string) (userID string, state []byte, ok bool, err error)
 }
 
+// ScopedCeremonyStore is the optional extension of CeremonyStore that also
+// keeps the pool and application that began the ceremony, so a stored
+// WebAuthn ceremony cannot be finished elsewhere.
+type ScopedCeremonyStore interface {
+	SaveCeremonyScoped(ctx context.Context, id, userID, poolID, appID string, state []byte, ttl time.Duration) error
+	TakeCeremonyScoped(ctx context.Context, id string) (
+		userID, poolID, appID string, state []byte, ok bool, err error,
+	)
+}
+
 // SecretBox is an OPTIONAL port encrypting TOTP secrets at rest. The AES-GCM
 // implementation lives in auth/totp. Secrets written while a box is configured
 // carry a version prefix; unprefixed (legacy) secrets are read as plaintext.

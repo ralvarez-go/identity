@@ -34,13 +34,7 @@ func (s *Service) BeginWebAuthnRegistration(
 	ceremony.PoolID, ceremony.AppID = scope.Pool(ctx), scope.ApplicationID(ctx)
 	if s.ceremonies != nil {
 		ceremony.ID = ceremonyIDPrefixRegister + generateToken(TokenLength)
-		if err = s.ceremonies.SaveCeremony(
-			ctx,
-			ceremony.ID,
-			ceremony.UserID,
-			ceremony.State,
-			s.cfg.CeremonyTTL,
-		); err != nil {
+		if err = s.saveCeremony(ctx, ceremony.ID, ceremony.UserID, ceremony.State); err != nil {
 			return nil, RegistrationCeremony{}, fmt.Errorf("auth: save webauthn ceremony: %w", err)
 		}
 	} else if s.ceremonySigningActive() {
@@ -57,18 +51,51 @@ func (s *Service) atCredentialCap(n int) bool {
 // takeCeremony consumes a stored ceremony by id, enforcing single use and the
 // expected kind prefix. Missing/expired/consumed maps to
 // ErrWebAuthnVerificationFailed.
-func (s *Service) takeCeremony(ctx context.Context, id, prefix string) (userID string, state []byte, err error) {
+func (s *Service) takeCeremony(
+	ctx context.Context, id, prefix string,
+) (userID, poolID, appID string, state []byte, err error) {
 	if !strings.HasPrefix(id, prefix) {
-		return "", nil, fmt.Errorf("%w: unknown ceremony", ErrWebAuthnVerificationFailed)
+		return "", "", "", nil, fmt.Errorf("%w: unknown ceremony", ErrWebAuthnVerificationFailed)
+	}
+	if store, ok := s.ceremonies.(ScopedCeremonyStore); ok {
+		userID, poolID, appID, state, ok, err = store.TakeCeremonyScoped(ctx, id)
+		if err != nil {
+			return "", "", "", nil, fmt.Errorf("auth: take webauthn ceremony: %w", err)
+		}
+		if !ok {
+			return "", "", "", nil, fmt.Errorf("%w: ceremony expired or already used", ErrWebAuthnVerificationFailed)
+		}
+
+		return userID, poolID, appID, state, nil
 	}
 	userID, state, ok, err := s.ceremonies.TakeCeremony(ctx, id)
 	if err != nil {
-		return "", nil, fmt.Errorf("auth: take webauthn ceremony: %w", err)
+		return "", "", "", nil, fmt.Errorf("auth: take webauthn ceremony: %w", err)
 	}
 	if !ok {
-		return "", nil, fmt.Errorf("%w: ceremony expired or already used", ErrWebAuthnVerificationFailed)
+		return "", "", "", nil, fmt.Errorf("%w: ceremony expired or already used", ErrWebAuthnVerificationFailed)
 	}
-	return userID, state, nil
+
+	return userID, "", "", state, nil
+}
+
+// saveCeremony stores a ceremony with its pool and application when the store
+// supports it.
+func (s *Service) saveCeremony(ctx context.Context, id, userID string, state []byte) error {
+	if store, ok := s.ceremonies.(ScopedCeremonyStore); ok {
+		if err := store.SaveCeremonyScoped(
+			ctx, id, userID, scope.Pool(ctx), scope.ApplicationID(ctx), state, s.cfg.CeremonyTTL,
+		); err != nil {
+			return fmt.Errorf("auth: save scoped ceremony: %w", err)
+		}
+
+		return nil
+	}
+	if err := s.ceremonies.SaveCeremony(ctx, id, userID, state, s.cfg.CeremonyTTL); err != nil {
+		return fmt.Errorf("auth: save ceremony: %w", err)
+	}
+
+	return nil
 }
 
 // FinishWebAuthnRegistrationFor is FinishWebAuthnRegistration that additionally
@@ -94,21 +121,22 @@ func (s *Service) finishWebAuthnRegistration(
 	if err := s.checkCeremonyConfig(); err != nil {
 		return err
 	}
-	if err := s.checkCeremonyScope(ctx, ceremony.PoolID, ceremony.AppID); err != nil {
-		return err
-	}
 	if s.ceremonies != nil {
-		userID, state, err := s.takeCeremony(ctx, ceremony.ID, ceremonyIDPrefixRegister)
+		userID, poolID, appID, state, err := s.takeCeremony(ctx, ceremony.ID, ceremonyIDPrefixRegister)
 		if err != nil {
 			return err
 		}
 		ceremony.UserID, ceremony.State = userID, state
+		ceremony.PoolID, ceremony.AppID = poolID, appID
 	} else if s.ceremonySigningActive() {
 		if err := s.verifyCeremony(
 			ceremonyKindRegister, ceremony.UserID, ceremony.State, ceremony.ExpiresAt, ceremony.Signature,
 		); err != nil {
 			return err
 		}
+	}
+	if err := s.checkCeremonyScope(ctx, ceremony.PoolID, ceremony.AppID); err != nil {
+		return err
 	}
 	if expectedUserID == "" || ceremony.UserID != expectedUserID {
 		return errCeremonyUserMismatch()
@@ -184,13 +212,7 @@ func (s *Service) BeginWebAuthnLogin(ctx context.Context, email string) ([]byte,
 	ceremony.PoolID, ceremony.AppID = scope.Pool(ctx), scope.ApplicationID(ctx)
 	if s.ceremonies != nil {
 		ceremony.ID = ceremonyIDPrefixLogin + generateToken(TokenLength)
-		if err = s.ceremonies.SaveCeremony(
-			ctx,
-			ceremony.ID,
-			ceremony.UserID,
-			ceremony.State,
-			s.cfg.CeremonyTTL,
-		); err != nil {
+		if err = s.saveCeremony(ctx, ceremony.ID, ceremony.UserID, ceremony.State); err != nil {
 			return nil, LoginCeremony{}, fmt.Errorf("auth: save webauthn ceremony: %w", err)
 		}
 	} else if s.ceremonySigningActive() {
@@ -229,21 +251,22 @@ func (s *Service) finishWebAuthnLogin(
 	if err := s.checkCeremonyConfig(); err != nil {
 		return Result{}, err
 	}
-	if err := s.checkCeremonyScope(ctx, ceremony.PoolID, ceremony.AppID); err != nil {
-		return Result{}, err
-	}
 	if s.ceremonies != nil {
-		userID, state, err := s.takeCeremony(ctx, ceremony.ID, ceremonyIDPrefixLogin)
+		userID, poolID, appID, state, err := s.takeCeremony(ctx, ceremony.ID, ceremonyIDPrefixLogin)
 		if err != nil {
 			return Result{}, err
 		}
 		ceremony.UserID, ceremony.State = userID, state
+		ceremony.PoolID, ceremony.AppID = poolID, appID
 	} else if s.ceremonySigningActive() {
 		if err := s.verifyCeremony(
 			ceremonyKindLogin, ceremony.UserID, ceremony.State, ceremony.ExpiresAt, ceremony.Signature,
 		); err != nil {
 			return Result{}, err
 		}
+	}
+	if err := s.checkCeremonyScope(ctx, ceremony.PoolID, ceremony.AppID); err != nil {
+		return Result{}, err
 	}
 	if expectedUserID != "" && ceremony.UserID != expectedUserID {
 		return Result{}, errCeremonyUserMismatch()
@@ -300,7 +323,7 @@ func (s *Service) BeginDiscoverableWebAuthnLogin(ctx context.Context) ([]byte, L
 	ceremony.PoolID, ceremony.AppID = scope.Pool(ctx), scope.ApplicationID(ctx)
 	if s.ceremonies != nil {
 		ceremony.ID = ceremonyIDPrefixLogin + generateToken(TokenLength)
-		if err = s.ceremonies.SaveCeremony(ctx, ceremony.ID, "", ceremony.State, s.cfg.CeremonyTTL); err != nil {
+		if err = s.saveCeremony(ctx, ceremony.ID, "", ceremony.State); err != nil {
 			return nil, LoginCeremony{}, fmt.Errorf("auth: save webauthn ceremony: %w", err)
 		}
 	} else if s.ceremonySigningActive() {
@@ -375,17 +398,21 @@ func (s *Service) FinishDiscoverableWebAuthnLogin(
 // signature, and requires it to have been begun with no user.
 func (s *Service) openDiscoverableCeremony(ctx context.Context, ceremony *LoginCeremony) error {
 	if s.ceremonies != nil {
-		userID, state, err := s.takeCeremony(ctx, ceremony.ID, ceremonyIDPrefixLogin)
+		userID, poolID, appID, state, err := s.takeCeremony(ctx, ceremony.ID, ceremonyIDPrefixLogin)
 		if err != nil {
 			return err
 		}
 		ceremony.UserID, ceremony.State = userID, state
+		ceremony.PoolID, ceremony.AppID = poolID, appID
 	} else if s.ceremonySigningActive() {
 		if err := s.verifyCeremony(
 			ceremonyKindLogin, ceremony.UserID, ceremony.State, ceremony.ExpiresAt, ceremony.Signature,
 		); err != nil {
 			return err
 		}
+	}
+	if err := s.checkCeremonyScope(ctx, ceremony.PoolID, ceremony.AppID); err != nil {
+		return err
 	}
 	// A ceremony begun for a known user is not a discoverable one; letting it
 	// finish here would skip the credential list that user's login was limited to.
