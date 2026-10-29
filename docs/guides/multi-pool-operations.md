@@ -24,7 +24,7 @@ ctx = scope.WithPool(ctx, app.PoolID)
 ctx = scope.WithApplicationNamed(ctx, app.ID, app.Code, app.Name)
 ```
 
-`identitygin.Tenants`/`Middleware` does it from a static map (ADR 0007). A host the map does not
+`identitygin.HostMap`/`Middleware` does it from a static map (ADR 0007). A host the map does not
 declare is refused; a consumer that already resolves its tenant keeps its middleware and sets the
 same scope. The pool and the application are never read from the token.
 

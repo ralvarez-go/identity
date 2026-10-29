@@ -56,6 +56,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-29 | [Every tenant row carries its pool](changes/2026-10-29-every-tenant-row-carries-its-pool.md) | done |
 | 2026-10-29 | [Multi-pool phase 1: the revoker, the ceremony rows and one-transaction approvals](changes/2026-10-29-multi-pool-phase-1-residuals.md) | done |
 | 2026-10-29 | [L0-9: the auth store filters by pool in Go, not only with RLS](changes/2026-10-29-auth-store-pool-filters.md) | done |
+| 2026-10-29 | [L0-14: the host map and the application source](changes/2026-10-29-host-map-and-application-source.md) | done |
 
 ## designs/
 

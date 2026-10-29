@@ -7,8 +7,8 @@ related: [adr/0007-resolve-the-tenant-at-the-edge.md, designs/2026-10-29-secret-
 
 # Host → application resolution at the edge: where the map comes from
 
-> The file name keeps the historical “tenant” word, and so do the shipped
-> `identitygin.Tenant`/`Tenants` names. In this document “tenant” is a business
+> The file name keeps the historical “tenant” word. The `identitygin` API is
+> `HostApplication`/`HostMap`; the file name is historical. In this document “tenant” is a business
 > word, not the pool: the map is **host → application**, and the pool is the
 > identity directory and data boundary. See the vocabulary in
 > [deployment and consumption models](2026-10-29-deployment-and-consumption-models.md).
@@ -30,7 +30,7 @@ shapes a deployment can take, and what each one guarantees, is in
 
 ```
 request ──▶ consumer process
-              ├─ the host-map middleware (`Tenants.Middleware`): host → application → scope.WithPool + scope.WithApplication
+              ├─ the host-map middleware (`HostMap.Middleware`): host → application → scope.WithPool + scope.WithApplication
               ├─ RequireAuth: token checked in that pool (and, when it lands, against that app's code)
               └─ use case: login / refresh / magic link / passkey / PAT, all pool-scoped
 ```
@@ -55,9 +55,9 @@ fields the row already knows. S1, the default shipped first, keeps the copy and 
 
 ## Implemented today
 
-`identitygin.Tenant{Host, AppID, Code, Pool}`, `NewTenants` and `Tenants.Middleware` (2026-10-29):
+`identitygin.HostApplication{Host, AppID, Code, Pool}`, `NewHostMap` and `HostMap.Middleware` (2026-10-29):
 
-- `NewTenants` refuses an empty map, an entry missing any of the four fields, a duplicate host once normalized, and
+- `NewHostMap` refuses an empty map, an entry missing any of the four fields, a duplicate host once normalized, and
   a host with a scheme, path, wildcard or non-default port. Hosts are lower-cased and stripped of a trailing dot and
   of `:80`/`:443`.
 - `Middleware` sets `scope.WithApplication(ctx, AppID, Code)` and `scope.WithPool(ctx, Pool)` on the request before
@@ -136,7 +136,7 @@ application and pool — the check a reviewer actually performs.
 
 | Control | Catches | Does not catch |
 |---|---|---|
-| `NewTenants` shape validation | an incomplete entry, a duplicate host, a malformed host | a wrong but well-formed app id |
+| `NewHostMap` shape validation | an incomplete entry, a duplicate host, a malformed host | a wrong but well-formed app id |
 | Boot resolution against the row (S2/S3) | a deleted or unknown application, a stale `code`/`pool` copy | a `host → app id` swap between two live applications |
 | Deploy-time validation (S1) | the same, at deploy time, without a runtime privilege | the same swap |
 | 404 on an undeclared host | an unmapped host reaching the default pool | a misrouted but declared host |
@@ -179,7 +179,7 @@ on different hosts still share one audience list. To close that:
 
 ## Phases
 
-1. **Now (shipped):** `Tenant`/`Tenants`/`Middleware` with the four fields in configuration; 404 fail-closed.
+1. **Now (shipped):** `HostApplication`/`HostMap`/`Middleware` with the four fields in configuration; 404 fail-closed.
 2. **Next:** the `ApplicationSource` port, the S1 static source, the host-map builder and the deploy-time check
    (`cmd/identity validate --mapping`, platform role); the audience check per request. S2/S3 stay optional.
 3. **Then:** S3 (service-account self-lookup) as the low-privilege alternative to S2, with the two-pool end-to-end

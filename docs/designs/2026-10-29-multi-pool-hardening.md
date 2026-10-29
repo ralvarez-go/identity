@@ -17,7 +17,7 @@ which made the **pool** a database-enforced boundary. The pool is no longer the 
 
 **Terminology.** This document says **pool** for the identity directory and data boundary, **application** for the
 client/OIDC row, **instance** for the trust boundary, and **host map** for the host → application route. The shipped
-names `identitygin.Tenant`/`Tenants` are the historical name of that host map, not a business tenant. A business
+names `identitygin.HostApplication`/`HostMap` are the names of that host map, not a business tenant. A business
 tenant is an organization (the future `org/` slice) or a deployment grouping; and the auth policy (`auth.Config`) is
 per instance, not per pool. Where older text says “tenant table” or “tenant row”, read a table or row that carries
 `pool_id`. See the vocabulary in
@@ -82,7 +82,7 @@ Taken by the owner after the first version of this document; the sections below 
 - All 18 pool-scoped tables carry `pool_id`, pinned to the parent by a composite foreign key; the RLS policies are one equality.
 - `KeyedIssuer` writes `aud = application code` and, when the context carries an application, requires it back.
 - The permission cache key includes the application; lockouts, flow limits and audit are per pool.
-- The `identitygin` host-map middleware (`Tenants.Middleware`) refuses an undeclared host.
+- The `identitygin` host-map middleware (`HostMap.Middleware`) refuses an undeclared host.
 - identity-service derives the application and pool of a C2 caller **from its service-account token**, never from a
   parameter (`transport/callerauth`): the right shape for I2.
 
@@ -256,7 +256,7 @@ Recommended: A now, C after S1. When `require_membership = false` every user of 
 ### S7. WebAuthn per application (F8)
 
 Ship a `webauthn.Router` that implements `ContextWebAuthnPort` and picks the relying party from the application on the
-context, built from the same `Tenants` config (host → RP ID and origins). The ceremony records which relying party
+context, built from the same host map config (host → RP ID and origins). The ceremony records which relying party
 began it and `Finish` uses the same one. The browser already scopes a credential to its RP ID; the router makes the
 server refuse the rest.
 
@@ -451,7 +451,7 @@ version of this document.
 | L0-11 | **WebAuthn `Router`** implementing `ContextWebAuthnPort`, one relying party per application | `auth/webauthn` | F8 | 0 | new |
 | L0-12 | **Error classification (added)**: the new sentinels (`ErrApplicationMismatch`, `ErrNotMember`, `ErrNoApplication`, `ErrSharedScopeDenied`) and a transport-neutral `Classify(err) Kind`, so each transport maps one table. Today `identitygin/errors.go` and identity-service's `rpc/errors.go` each carry their own | `auth`, `identity` | consistency of every refusal | 0 | new |
 | L0-13 | **Observability and audit of the new decisions (added)**: audit events for cross-application refusal, membership refusal, service token issued or denied, pool setting changed, shared sessions revoked; `Observer` methods; a counter of pooled calls that start without a pool | `identity`, `identityotel` | detection | 0 to 3 | extends |
-| L0-14 | **Host-map source (added)**: an `ApplicationSource` port, the S1 static source and a builder that produces the host → application map; no database read in `identitygin`; the deploy-time `--mapping` (L0-15) validates the application rows with the platform role | `identitygin` and each transport | F11 | 2 | new |
+| L0-14 | **Host-map source (added)**: an `ApplicationSource` port, the S1 static source and a builder that produces the host → application map; no database read in `identitygin`; the deploy-time `--mapping` (L0-15) validates the application rows with the platform role | `identitygin` and each transport | F11 | 2 | done |
 | L0-15 | **Deploy gates**: `identity validate --multi-pool` and `--mapping`; `migrations/rls/enable.sql` moves to `FORCE ROW LEVEL SECURITY` (today it only `ENABLE`s; `FORCE` is named in a comment) with role checks (not the owner, no `BYPASSRLS`) | `cmd/identity`, `migrations/rls` | F7, F11 | 2 | extends |
 | L0-16 | **`identitygin` caller side and reference layout**: `RequireCaller`, the token endpoint as a pathless handler, a start-up assertion that the host-map middleware runs before `RequireAuth`; every route of the reference layout (`AccountRoutes`, `PasskeyRoutes`, `EmailSignInRoutes`...) prepends a `requireHostMap` check that, in multi-pool mode, refuses a request whose context has no pool and application; the layout runs the conformance suite through an HTTP `Driver` and is tested against `openapi/` | `identitygin` | F10, I2, I3 | 3 | new |
 | L0-17 | **`identityconnect` and `identitygrpc` (new modules)**: caller interceptor, host-map interceptor (host or `:authority` through the host map), a permission interceptor driven by a procedure-to-permission map the service supplies, the error mapper (a `Kind` to a connect or gRPC code, over L0-12), and the metadata helpers (bearer token, client IP through trusted proxies, user agent). None depends on a message type | new modules | F10, I2 | 3 | new |
@@ -471,7 +471,7 @@ The library never decides a path, a service list, an API shape or a request mode
 - **The use cases are the reusable layer.** `identity.Service` already takes and returns plain Go types. A handler of any
   transport is: decode the service's own message, call the use case, encode the result. That part is the service's, because
   the message is the service's contract.
-- **REST (`identitygin`).** The cross-cutting glue stays in the library: `RequireAuth`, `RequirePermission`, `Tenants`,
+- **REST (`identitygin`).** The cross-cutting glue stays in the library: `RequireAuth`, `RequirePermission`, `HostMap`,
   `RequireCaller`, `Cookies`, `RequireSameOrigin`, `DeviceInfo`, the error-to-problem mapper. A **handler** ships only where a
   standard fixes the shape: the token endpoint (RFC 6749), the JWKS document (RFC 7517) and the OAuth callbacks. Each is a
   pathless `gin.HandlerFunc` the service mounts where it wants. The route sets that exist today (`AccountRoutes`,

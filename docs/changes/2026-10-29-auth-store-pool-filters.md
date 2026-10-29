@@ -66,6 +66,6 @@ the guarantee; RLS stays as defense in depth.
 
 ## Still open in phase 2
 
-- L0-14 (`Tenants` from the applications table with the boot self-check) and L0-15
+- L0-14 (the `ApplicationSource` + S1 static builder for the host map, no database read in `identitygin`) and L0-15
   (`identity validate --multi-pool`/`--mapping`, `FORCE ROW LEVEL SECURITY` and the role
   checks).

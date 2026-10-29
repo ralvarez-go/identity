@@ -22,7 +22,7 @@ The vocabulary is overloaded, so this document uses three precise terms:
 | **Application** | A client: a web app, a mobile app, an MCP server, a service. It has an id, a code (the token audience) and a pool. Token authentication is an application, or a user of it | `applications` |
 | **Pool** | The **identity directory and data boundary**: a set of users, their credentials, sessions and the applications that sign them in. Email is unique inside a pool (`users_pool_email_active_key`, migration 021), not globally | `user_pools` |
 | **Instance** | One running deployment: one process (or set), one DSN, one set of signing keys, one operator. Called **trust domain** below | deployment |
-| **Host map (edge)** | The host → application route a deployment serves. `identitygin.Tenant` and `identitygin.Tenants` are the historical names for this map; they are not a business tenant | deployment config |
+| **Host map (edge)** | The host → application route a deployment serves. `identitygin.HostApplication` and `HostMap` are the names for this map; they are not a business tenant | deployment config |
 | **Organization** | A business tenant inside a pool: one identity can belong to several organizations. Not modeled yet; it is the future `org/` slice | — |
 | **Auth config** | Password policy, MFA, SSO and the other `auth.Config` values. One per instance, not per pool | instance config |
 | "Tenant" | A business word, not a technical one. It maps to an organization (business tenancy inside a pool) or to a trust domain (isolation). This document avoids it | — |
@@ -135,8 +135,8 @@ and the consumers.
 - **C1 and C2**: the same library; in C2 the client is the service account of `serviceaccount`.
 - **Model 1 and 2**: the pool on the context, the pool filters in the `user`, `pat`, `serviceaccount` and `tenancy`
   stores, `auth` scoped in the use case, row-level security opt-in, the platform role and its guide.
-- **Host → application resolution**: `identitygin.Tenant`/`Tenants`/`Middleware` (the historical names for the
-  host map; [design](2026-10-29-tenant-resolution.md)).
+- **Host → application resolution**: `identitygin.HostApplication`/`HostMap`/`Middleware`
+  ([design](2026-10-29-tenant-resolution.md)).
 - **Not yet**: the audience check per request (`ValidateAccessTokenFor`) and `client_id` (v3); a `self` endpoint for a
   client to read its own application; a boot-time `ApplicationSource` (S2/S3; L0-14 ships the port and the S1 static
   source, with no database read in `identitygin`); and the C2 authentication flow itself (a service token for a

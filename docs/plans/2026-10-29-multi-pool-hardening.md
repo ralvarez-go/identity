@@ -96,10 +96,12 @@ Needs the two open questions of the design closed (S10 and the reading of the re
 
 Status: L0-9 is done (2026-10-29, [change note](../changes/2026-10-29-auth-store-pool-filters.md)):
 `auth` filters by pool in Go, the memory adapter models pools, the conformance suite and the
-matrix cover cross-pool ids with the RLS setting on and off. Remaining: L0-14 (the
-`ApplicationSource` port, the S1 static source and the host → application builder; no database
-read in `identitygin`) and L0-15 (`identity validate --multi-pool` and `--mapping`, where the
-platform role reads the application rows, `FORCE ROW LEVEL SECURITY` and the role checks).
+matrix cover cross-pool ids with the RLS setting on and off. L0-14 is done (2026-10-29,
+[change note](../changes/2026-10-29-host-map-and-application-source.md)): `identitygin`
+exposes `HostApplication`/`HostMap`, the `ApplicationSource` port, the S1
+`StaticApplicationSource` and `NewHostMapFromSource`; the transport never reads the database.
+Remaining: L0-15 (`identity validate --multi-pool` and `--mapping`, where the platform role
+reads the application rows, `FORCE ROW LEVEL SECURITY` and the role checks).
 
 The host map is host → application, not a business tenant. A pool is the identity directory and
 data boundary; an organization (`org/`) or a deployment grouping is the business-tenant layer.
@@ -120,7 +122,7 @@ level 0; the new modules `identityconnect` and `identitygrpc`; `identityclient` 
 | `contracts` | additive `identity.v1` changes, `oauth.yaml` | phase 1 and 3 |
 | `identity-service` | migrate onto the library: delete its service-account wrapper, `Tokens` and `callerauth`; `/oauth/token` over `ServiceToken`; keep its `identity.v1` servers | phase 3 |
 | `identityclient` | check the token's `client_id`, surface the new error reasons | phase 3 |
-| consumers (finance, ralvagym, repuestos, notifier) | mount `Tenants`, delete ad-hoc tenant code, audit who sets `scope.WithPool` and `WithApplication`, two-pool end-to-end tests | after phase 0, again after phase 3 |
+| consumers (finance, ralvagym, repuestos, notifier) | mount `HostMap`, delete ad-hoc host-map code, audit who sets `scope.WithPool` and `WithApplication`, two-pool end-to-end tests | after phase 0, again after phase 3 |
 
 ## Exit criteria
 
