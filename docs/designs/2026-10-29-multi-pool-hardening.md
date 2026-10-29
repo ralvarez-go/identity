@@ -60,7 +60,8 @@ Taken by the owner after the first version of this document; the sections below 
 16. **The reference layout of `identitygin` is part of level 0**: verified by the same suite and fail-closed, though mounting
     it stays optional (to confirm, see the open questions).
 17. **Delegated administration follows S10**: ceilings that only narrow downwards, narrowing cheap and widening costly,
-    structural guardrails in the library (proposed, to confirm).
+    structural guardrails in the library (confirmed 2026-10-29, with an optional platform-wide two-person approval for
+    widening).
 18. **`identityclient` is its own module**, like identity-service: neither is part of the library, both are versioned on their
     own and stay where they are. The library never depends on either.
 19. **Legacy client ids follow option C of S8**: an id without a pool prefix is refused in multi-pool mode unless
@@ -310,7 +311,11 @@ Security first, so the model is least privilege plus four rules:
    role only, behind `AllowSharedScopes`); the pool chooses within it (`session_scope`, `pat_scope_max`); an application can
    close further (`isolated`). No level can open what the level above closed.
 2. **Narrowing is cheap, widening is costly.** Closing needs the permission only. Opening needs the permission **and** a
-   fresh session (`RequireFresh`), is audited with the old and new value, and never goes above the ceiling.
+   fresh session (`RequireFresh`), is audited with the old and new value, and never goes above the ceiling. A deployment
+   may also require a **second approver** for widening (two-person approval), configured at the platform level: when it
+   is on, the single-person widening path is refused and the operation waits for another administrator's approval. The
+   switch is the platform's because it is a trust decision, not a pool's; the default is off so a single-operator
+   deployment keeps working.
 3. **Structural guardrails live in the library, authorization in the consumer.** The library cannot know your roles, so it
    exports the permission codes for each operation (every service names them the same) and the consumer maps them to roles.
    What no role can change is enforced by the library: the call acts in `scope.Pool(ctx)` (RLS), a `pool_id` in a request
@@ -325,7 +330,7 @@ Security first, so the model is least privilege plus four rules:
 | Grant, suspend or revoke a membership | yes; revoking cuts the credentials of that application |
 | `require_membership` | closing: yes; opening: widening (fresh session) |
 | `applications.isolated` | setting it: an application administrator or the pool's; clearing it: the pool's, fresh session |
-| `session_scope`, `pat_scope_max` | narrowing: yes; widening: fresh session, only if the platform ceiling is on |
+| `session_scope`, `pat_scope_max` | narrowing: yes; widening: fresh session (and a second approver when the platform requires it), only if the platform ceiling is on |
 | Service accounts of the pool's applications | create (fresh session), rotate (the overlap is capped by `MaxRotationOverlap`), revoke |
 | Read audit | the pool's events only; events with no pool (the platform's) never |
 | Create, delete or rename a pool; move an application between pools | **platform only** |
@@ -499,7 +504,13 @@ Release order: `identity`, then `identitygin`, `identityconnect` and `identitygr
 
 ## Open questions
 
-1. Is the permission model of S10 right? In particular: widening needs a fresh session but not a second person; a deployment
-   that wants two-person approval would set `AllowSharedScopes` off and keep widening with the platform.
-2. The reference layout of `identitygin` is read here as "level 0, verified and fail-closed, but optional to mount". If the
-   intent was that a service must mount it, say so; it would contradict decision 12.
+Resolved on 2026-10-29, before phase 1:
+
+1. **The S10 model: approved with an optional second approver.** Ceilings narrow downwards, narrowing needs the
+   permission only, and widening needs a fresh session and the platform ceiling. The deployment may additionally
+   require **two-person approval for widening**, configured at the platform level (off by default): when it is on, a
+   widening request waits for a second administrator instead of completing with one. Do not make it a per-pool
+   switch: a pool cannot choose its own trust bar.
+2. **The reference layout of `identitygin` is level 0, verified and fail-closed, but optional to mount.** A service
+   may mount its own routes; the same suite proves the layout and nothing depends on it being mounted. This keeps
+   decision 12 (level 1 imposes no routes).

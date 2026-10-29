@@ -72,8 +72,9 @@ Needs the two open questions of the design closed (S10 and the reading of the re
    design (one sentence); ceremonies (pre-auth, OAuth, WebAuthn, magic link) carry `(pool, app)` and compare on completion;
    the pre-auth value becomes `{user_id, app_id}`.
 3. `tenancy.UpdatePoolSettings` and the delegated-administration guardrails (S10): ceilings that only narrow downwards, a fresh
-   session to widen, the system application and reserved codes protected, audit with old and new value, revoke on narrowing
-   and on `isolated`; the exported permission codes.
+   session to widen, the optional platform-wide two-person approval for widening (off by default), the system application
+   and reserved codes protected, audit with old and new value, revoke on narrowing and on `isolated`; the exported
+   permission codes.
 4. L0-8: revoke on membership or scope change.
 5. `storetest` isolation cases for the new columns; the phase-1 rows of the matrix green; upgrade notes for the forced sign-in.
 
