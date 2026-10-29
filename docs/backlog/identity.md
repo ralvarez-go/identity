@@ -10,24 +10,24 @@ D1, A2, A4, A5, C8 (keys), C4, A3a, C3, B1, B2, B3 and most of C closed on 2026-
 
 On 2026-10-29 the tenant-isolation second part closed: the platform role of the policies is proved and documented, every tenant table carries `pool_id` (migrations 034-039) with a composite foreign key to its parent, every policy is one equality, and the `pat`, `serviceaccount` and `tenancy` stores filter by the pool on the context with `WithRequiredPool()`. That also closed two writes the schema used to allow (a role granted to a user of another pool, a role paired with another application's permission) and removed the last foreign-key gap on `user_roles`. The prefix search, a single-row write and 16 concurrent clients were measured. Tenant resolution then closed with [ADR 0007](../adr/0007-resolve-the-tenant-at-the-edge.md) (the deployment declares host → application, the application row is the only source for its code and pool, the pool is never a token claim) and `identitygin.Tenant`/`Tenants`/`Middleware`; three designs record the reasoning ([secret lookups](../designs/2026-10-29-secret-lookups-and-the-pool.md), [tenant resolution](../designs/2026-10-29-tenant-resolution.md) and [deployment and consumption models](../designs/2026-10-29-deployment-and-consumption-models.md)). Reading the code for that question turned up that the **application**, not the pool, is the remaining weak point: [multi-pool hardening](../designs/2026-10-29-multi-pool-hardening.md) is the plan for it. See [done/2026-10.md](done/2026-10.md).
 
-On 2026-10-29 the [multi-pool hardening design](../designs/2026-10-29-multi-pool-hardening.md) fixed 19 decisions (credentials bound to the application with a pool-level session scope and a narrowing-only per-application flag, the pool id as the prefix of the service-account client id, delegated administration with ceilings that only narrow, the library never importing the owner's `identity.v1`, a forced sign-in at deploy accepted) and the [execution plan](../plans/2026-10-29-multi-pool-hardening.md) orders its 22 level-0 pieces in four phases. All of it is P1; phases 0 and 1 are below, phases 2 and 3 are the first block of `Later` because they wait on phase 1.
+On 2026-10-29 the [multi-pool hardening design](../designs/2026-10-29-multi-pool-hardening.md) fixed 19 decisions (credentials bound to the application with a pool-level session scope and a narrowing-only per-application flag, the pool id as the prefix of the service-account client id, delegated administration with ceilings that only narrow, the library never importing the owner's `identity.v1`, a forced sign-in at deploy accepted) and the [execution plan](../plans/2026-10-29-multi-pool-hardening.md) orders its 22 level-0 pieces in four phases. All of it is P1; phases 0 and 1 are below, phase 2 is the first item of `Next`, and phase 3 waits in `Later`. Phase 1 closed its residuals on 2026-10-29: the concrete `CredentialRevoker`, the end-to-end ceremony rows, the one-transaction approval apply and migration 041 (`ott_kind` for magic link and email code).
 
 - [x] Multi-pool hardening, **phase 0, no migration**: the multi-pool mode (strict pool and application, `WithRequiredPool` on `auth`), tokens bound to the application (`client_id`, `RequireApplication`, the pool filter on the active-token check, the older issuer and the remote verifier brought in line), the membership gate at every sign-in point and at refresh, a repoint refused and the code tombstoned, the WebAuthn router per application, the error classification (`Classify`) and the audit of the new refusals, and the `identitytest.NewMultiPool` harness with the attack matrix red first  #identity  P1 — done 2026-10-29
   plan: [multi-pool hardening](../plans/2026-10-29-multi-pool-hardening.md)
   design: [multi-pool hardening](../designs/2026-10-29-multi-pool-hardening.md)
   adr: [ADR 0007](../adr/0007-resolve-the-tenant-at-the-edge.md)
   change: [phase 0](../changes/2026-10-29-multi-pool-phase-0.md), [guide](../guides/multi-pool-operations.md)
-- [x] Multi-pool hardening, **phase 1, one migration**: `app_id` and `shared` on the five credential tables with composite foreign keys, the pool settings (`session_scope`, `pat_scope_max`, the platform ceiling `allow_shared`) and `applications.isolated`, ceremonies bound to `(pool, app)`, the backfill and the accepted forced sign-in, `tenancy.UpdatePoolSettings` with the delegated-administration guardrails (the library-owned `pool_setting_approvals`/`pool_setting_approval_votes` tables and `WithRequiredApprovals(n)`, 1 by default, 2 for two-person), revoke on membership or scope change, with ADR 0008 accepted on 2026-10-29  #identity  P1 — core done 2026-10-29
+- [x] Multi-pool hardening, **phase 1 core (migration 040)**: `app_id` and `shared` on the five credential tables with composite foreign keys, the pool settings (`session_scope`, `pat_scope_max`, the platform ceiling `allow_shared`) and `applications.isolated`, ceremonies bound to `(pool, app)`, the backfill and the accepted forced sign-in, `tenancy.UpdatePoolSettings` with the delegated-administration guardrails (the library-owned `pool_setting_approvals`/`pool_setting_approval_votes` tables and `WithRequiredApprovals(n)`, 1 by default, 2 for two-person), revoke on membership or scope change, with ADR 0008 accepted on 2026-10-29  #identity  P1 — done 2026-10-29
   plan: [multi-pool hardening](../plans/2026-10-29-multi-pool-hardening.md)
   design: [multi-pool hardening](../designs/2026-10-29-multi-pool-hardening.md)
   adr: [ADR 0008](../adr/0008-bind-credentials-to-the-application.md)
-  change: [phase 1](../changes/2026-10-29-multi-pool-phase-1.md)
-- [x] Multi-pool hardening, **phase 1 residuals**, the pieces the core left open before phase 2: the concrete `CredentialRevoker` over the auth/PAT stores (bulk revoke by pool and by user+application, memory and Postgres, wired through `tenancy.WithCredentialRevoker`), the end-to-end matrix rows that move a magic link, a trusted device, a pending 2FA and an OAuth/WebAuthn ceremony between applications, the one-transaction apply of an approval, and migration 041 extending `ott_kind` with `magic_link` and `email_code`  #identity  P1 — done 2026-10-29
-  plan: [multi-pool hardening](../plans/2026-10-29-multi-pool-hardening.md)
-  design: [multi-pool hardening](../designs/2026-10-29-multi-pool-hardening.md)
   change: [phase 1](../changes/2026-10-29-multi-pool-phase-1.md), [residuals](../changes/2026-10-29-multi-pool-phase-1-residuals.md)
 
 ## Next
+
+- [ ] Multi-pool hardening, **phase 2, gates and the `auth` store** (L0-9, 14, 15): every `auth` store read and write filters by the pool in Go (`AND pool_id = …`, not RLS only), the memory adapter models pools, and an isolation conformance case per method, so the matrix row "auth store method called under pool B with a pool A id, with RLS off" turns green; `Tenants` built from the `applications` table at start with a boot self-check of id, code and pool; `identity validate --multi-pool` and `--mapping` (policies enabled and forced, the role is not the owner and lacks `BYPASSRLS`, each declared host resolves to a live application); and `migrations/rls/enable.sql` moved to `FORCE ROW LEVEL SECURITY` with the role checks. No new numbered migration is expected: 041 already closed the `ott_kind` gap  #identity  P1
+  plan: [multi-pool hardening](../plans/2026-10-29-multi-pool-hardening.md)
+  design: [multi-pool hardening](../designs/2026-10-29-multi-pool-hardening.md), [row-level security guide](../guides/row-level-security.md)
 
 Phase B is done in this repo: OAuth sign-in, account linking and email sign-in, on top of the
 foundations (accounts, options constructor, session freshness), the key versions, the hooks and
@@ -48,8 +48,6 @@ newer APIs, so it builds only inside the temporary `libraries/go/go.work` (delet
   change: [CLI validate](../changes/2026-10-28-cli-validate.md)
   guide: [upgrade the consumers](../guides/upgrading-consumers.md)
   plan: [publish the ecosystem](../plans/2026-10-27-publish-the-ecosystem.md)
-- [ ] Protect the `ralvarez.dev` domain and deploy the `go.ralvarez.dev` Worker with an allowlist of modules: auto-renewal for years, registrar lock, 2FA, DNSSEC, a second recovery contact; prove it from a clean directory with `GOFLAGS=-mod=mod GOPROXY=direct go get`  #identity  P1
-  adr: [ADR 0005](../adr/0005-vanity-import-path-and-publication.md)
 - [ ] Prepare the ecosystem for public: scan the full git history of every repository for secrets, generalize the docs that name private projects (`finance`, `ralvagym`, the notifier), add `SECURITY.md`, `CONTRIBUTING`, a code of conduct and a threat model, state that the code is single-maintainer and unaudited, add the README attribution to Better Auth linking the [comparison review](../reviews/2026-10-26-better-auth-comparison.md), and, if third parties are to consume it, publish an SBOM with signed tags and artifacts (provenance)  #identity  P1
   plan: [publish the ecosystem](../plans/2026-10-27-publish-the-ecosystem.md)
 - [ ] Migrate the module path to `go.ralvarez.dev/<module>` in dependency order (corekit; email, pgkit, ratelimit, restkit; ginkit, mcpkit, identity; identitygin, identityclient; then the applications), updating `go.work`, Taskfiles and docs, with `GOWORK=off` builds as the check  #identity  P1
@@ -57,19 +55,21 @@ newer APIs, so it builds only inside the temporary `libraries/go/go.work` (delet
 
 ## Later
 
-Multi-pool hardening, the rest (all P1; each waits on the phase before it, see the [plan](../plans/2026-10-29-multi-pool-hardening.md)).
+Multi-pool hardening, what remains after phase 2 (all P1; phase 3 waits on phase 2 in `Next`, see the [plan](../plans/2026-10-29-multi-pool-hardening.md)).
 
 - [x] Close the two open questions of the design before phase 1 starts: the delegated-administration model of S10 and the reading of the `identitygin` reference layout. Answered on 2026-10-29: S10 as proposed with an optional platform-wide **two-person approval for widening** (off by default), and the reference layout as level 0, verified and fail-closed but **optional to mount**. Decided on 2026-10-29: the legacy client-id policy (option C, refused in multi-pool unless allowed, plus a migration command with a transition window) and `identityclient` as its own module  #identity  P1
   design: [multi-pool hardening](../designs/2026-10-29-multi-pool-hardening.md)
-- [ ] Multi-pool hardening, **phase 2, gates and the `auth` store**: `auth` store filters by pool in Go with the memory adapter modeling pools and an isolation case per method, `Tenants` built from the `applications` table at start with a self-check, `identity validate --multi-pool` and `--mapping`, and `migrations/rls/enable.sql` moved to `FORCE ROW LEVEL SECURITY` with role checks (not the owner, no `BYPASSRLS`)  #identity  P1
-  plan: [multi-pool hardening](../plans/2026-10-29-multi-pool-hardening.md)
-  design: [multi-pool hardening](../designs/2026-10-29-multi-pool-hardening.md), [row-level security guide](../guides/row-level-security.md)
 - [ ] Multi-pool hardening, **phase 3, service accounts and transports**: prefixed client ids (`<pool id>.<random>`, parsed in the library, a migration for other pools, the legacy policy and its command), `ServiceToken`, `AuthenticateCaller`, `RevokeAllForApplication`, rotation overlap, the caller side and the token endpoint of `identitygin` with the reference layout under level 0, the new `identityconnect` and `identitygrpc` modules (interceptors, error mapper, metadata helpers, no message types), the conformance suite through a `Driver`, and the strict mode as the v3 default  #identity  P1
   plan: [multi-pool hardening](../plans/2026-10-29-multi-pool-hardening.md)
   design: [multi-pool hardening](../designs/2026-10-29-multi-pool-hardening.md), [deployment and consumption models](../designs/2026-10-29-deployment-and-consumption-models.md)
 - [ ] Adopt the hardening in the services (their own backlogs are not updated): identity-service drops its service-account wrapper, token issuer and `callerauth` for the library and keeps its `identity.v1` servers; `contracts` gets the additive `identity.v1` changes and `oauth.yaml`; `identityclient` checks the token's `client_id`; finance, ralvagym, repuestos and the notifier mount `Tenants`, delete their ad-hoc tenant code, and gain a two-pool end-to-end test; audit who sets `scope.WithPool` and `scope.WithApplication`  #identity  P1
   plan: [multi-pool hardening](../plans/2026-10-29-multi-pool-hardening.md)
   design: [tenant resolution at the edge](../designs/2026-10-29-tenant-resolution.md)
+
+Publication hardening.
+
+- [ ] Protect the `ralvarez.dev` domain and deploy the `go.ralvarez.dev` Worker with an allowlist of modules: auto-renewal for years, registrar lock, 2FA, DNSSEC, a second recovery contact; prove it from a clean directory with `GOFLAGS=-mod=mod GOPROXY=direct go get`  #identity  P1
+  adr: [ADR 0005](../adr/0005-vanity-import-path-and-publication.md)
 
 Phase A leftovers: events, once a consumer names the need.
 
