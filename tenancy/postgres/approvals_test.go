@@ -12,26 +12,33 @@ import (
 	"github.com/ralvarezdev/identity/v2/tenancy"
 )
 
+const (
+	// deleteApprovalsSQL, deleteApplicationsSQL and deletePoolSQL clean up the
+	// rows a committed approval test created.
+	deleteApprovalsSQL    = `DELETE FROM pool_setting_approvals WHERE pool_id = $1`
+	deleteApplicationsSQL = `DELETE FROM applications WHERE pool_id = $1`
+	deletePoolSQL         = `DELETE FROM user_pools WHERE id = $1`
+	// insertDeletedApplicationSQL seeds an application that the approval can
+	// name but a policy update cannot change.
+	insertDeletedApplicationSQL = `INSERT INTO applications (id, code, name, pool_id, deleted_at)
+		 VALUES ($1, $2, $2, $3, now())`
+)
+
 // approvalPool creates a committed pool that the test removes afterwards. The
 // store opens its own transactions, so the rows cannot live in the per-test
 // transaction helper.
-func approvalPool(t *testing.T) (string, context.Context) {
+func approvalPool(t *testing.T, store *Store) (string, context.Context) {
 	t.Helper()
 
 	ctx := context.Background()
-	id := uuid.New().String()
-	if _, err := testPool.Exec(ctx,
-		`INSERT INTO user_pools (id, code, name) VALUES ($1, $2, $2)`,
-		id, "ap-"+id[:8]); err != nil {
-		t.Fatalf("seed pool: %v", err)
-	}
+	pool := mustPool(t, store, "ap-"+uuid.New().String()[:8])
 	t.Cleanup(func() {
-		_, _ = testPool.Exec(ctx, `DELETE FROM pool_setting_approvals WHERE pool_id = $1`, id)
-		_, _ = testPool.Exec(ctx, `DELETE FROM applications WHERE pool_id = $1`, id)
-		_, _ = testPool.Exec(ctx, `DELETE FROM user_pools WHERE id = $1`, id)
+		_, _ = testPool.Exec(ctx, deleteApprovalsSQL, pool.ID)
+		_, _ = testPool.Exec(ctx, deleteApplicationsSQL, pool.ID)
+		_, _ = testPool.Exec(ctx, deletePoolSQL, pool.ID)
 	})
 
-	return id, scope.WithPool(ctx, id)
+	return pool.ID, scope.WithPool(ctx, pool.ID)
 }
 
 // softDeletedApp inserts an application in pool and soft-deletes it. The
@@ -42,9 +49,7 @@ func softDeletedApp(t *testing.T, poolID string) string {
 
 	ctx := context.Background()
 	id := uuid.New().String()
-	if _, err := testPool.Exec(ctx,
-		`INSERT INTO applications (id, code, name, pool_id, deleted_at)
-		 VALUES ($1, $2, $2, $3, now())`,
+	if _, err := testPool.Exec(ctx, insertDeletedApplicationSQL,
 		id, "gone-"+id[:8], poolID); err != nil {
 		t.Fatalf("seed deleted application: %v", err)
 	}
@@ -77,7 +82,7 @@ func TestStore_ApplyApprovalAppliesOnce(t *testing.T) {
 	t.Parallel()
 
 	store := NewStore(testPool)
-	poolID, poolCtx := approvalPool(t)
+	poolID, poolCtx := approvalPool(t, store)
 	approval := createApproval(t, store, poolID, tenancy.ApprovalSessionScope, "", 2)
 
 	type result struct {
@@ -125,7 +130,7 @@ func TestStore_ApplyApprovalFailureRollsBack(t *testing.T) {
 	t.Parallel()
 
 	store := NewStore(testPool)
-	poolID, poolCtx := approvalPool(t)
+	poolID, poolCtx := approvalPool(t, store)
 	approval := createApproval(t, store, poolID, tenancy.ApprovalApplicationIsolated, softDeletedApp(t, poolID), 1)
 	actor := uuid.New().String()
 

@@ -486,18 +486,8 @@ func ensureApplication(t *testing.T, tx pgx.Tx, pool string) string {
 	if err == nil {
 		return id
 	}
-	id = uuid.New().String()
-	if _, err = tx.Exec(
-		context.Background(),
-		`INSERT INTO applications (id, code, name, pool_id) VALUES ($1::text::uuid, $2::text, $2::text, $3::text::uuid)`,
-		id,
-		"app-"+id,
-		pool,
-	); err != nil {
-		t.Fatalf("seed application: %v", err)
-	}
 
-	return id
+	return newAppInPool(t, tx, pool, "app-"+uuid.New().String())
 }
 
 func seedSession(t *testing.T, store *Store, userID string) string {

@@ -10,13 +10,15 @@ import (
 	"github.com/ralvarezdev/identity/v2/auth/storetest"
 )
 
+// insertPoolSQL seeds a user pool.
+const insertPoolSQL = `INSERT INTO user_pools (id, code, name) VALUES ($1, $2, $2)`
+
 // insertTestPool seeds a user pool, for the account pool-scoping cases.
 func insertTestPool(t *testing.T, tx pgx.Tx) string {
 	t.Helper()
 
 	id := uuid.New().String()
-	if _, err := tx.Exec(context.Background(),
-		`INSERT INTO user_pools (id, code, name) VALUES ($1, $2, $2)`, id, "conf-"+id[:8]); err != nil {
+	if _, err := tx.Exec(context.Background(), insertPoolSQL, id, "conf-"+id[:8]); err != nil {
 		t.Fatalf("seed pool: %v", err)
 	}
 

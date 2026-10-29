@@ -14,6 +14,12 @@ import (
 	patdb "github.com/ralvarezdev/identity/v2/pat/postgres/db"
 )
 
+// insertApplicationSQL seeds an application in a pool.
+const insertApplicationSQL = `INSERT INTO applications (id, code, name, pool_id) VALUES ($1, $2, $2, $3)`
+
+// insertPoolSQL seeds a user pool.
+const insertPoolSQL = `INSERT INTO user_pools (id, code, name) VALUES ($1::uuid, $1::text, $1::text)`
+
 // newTestStore returns a Store bound to a per-test transaction that is rolled
 // back on cleanup, so parallel tests never see each other's rows.
 func newTestStore(t *testing.T) (store *Store, tx pgx.Tx) { //nolint:ireturn // pgx exposes no concrete Tx type
@@ -46,6 +52,18 @@ func insertTestUser(t *testing.T, tx pgx.Tx, pool string) string {
 	return id
 }
 
+// insertApp seeds a live application in pool and returns its id.
+func insertApp(t *testing.T, tx pgx.Tx, pool, code string) string {
+	t.Helper()
+
+	id := uuid.New().String()
+	if _, err := tx.Exec(context.Background(), insertApplicationSQL, id, code, pool); err != nil {
+		t.Fatalf("seed application: %v", err)
+	}
+
+	return id
+}
+
 // ensureApplication seeds a live application in pool when it has none, so the
 // credential binding has an application to point at. It returns the id.
 func ensureApplication(t *testing.T, tx pgx.Tx, pool string) string {
@@ -56,26 +74,15 @@ func ensureApplication(t *testing.T, tx pgx.Tx, pool string) string {
 	if err == nil {
 		return id
 	}
-	id = uuid.New().String()
-	if _, err = tx.Exec(
-		context.Background(),
-		`INSERT INTO applications (id, code, name, pool_id) VALUES ($1::text::uuid, $2::text, $2::text, $3::text::uuid)`,
-		id,
-		"app-"+id,
-		pool,
-	); err != nil {
-		t.Fatalf("seed application: %v", err)
-	}
 
-	return id
+	return insertApp(t, tx, pool, "app-"+uuid.New().String())
 }
 
 // insertTestPool seeds a user pool and returns its id.
 func insertTestPool(t *testing.T, tx pgx.Tx) string {
 	t.Helper()
 	id := uuid.New().String()
-	if _, err := tx.Exec(context.Background(),
-		`INSERT INTO user_pools (id, code, name) VALUES ($1::text::uuid, $1::text, $1::text)`, id); err != nil {
+	if _, err := tx.Exec(context.Background(), insertPoolSQL, id); err != nil {
 		t.Fatalf("seed pool: %v", err)
 	}
 	ensureApplication(t, tx, id)

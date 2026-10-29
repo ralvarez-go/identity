@@ -12,34 +12,10 @@ import (
 	"github.com/ralvarezdev/identity/v2/scope"
 )
 
-// seedRevokePool inserts a pool and returns it.
-func seedRevokePool(t *testing.T, tx pgx.Tx) string {
-	t.Helper()
+// setRevokeScopeSQL sets the pool's sharing policy so Insert stamps the bit.
+const setRevokeScopeSQL = `UPDATE user_pools SET session_scope = $2, allow_shared = $3 WHERE id = $1`
 
-	id := uuid.New().String()
-	if _, err := tx.Exec(context.Background(),
-		`INSERT INTO user_pools (id, code, name) VALUES ($1, $2, $2)`, id, "rp-"+id[:8]); err != nil {
-		t.Fatalf("seed pool: %v", err)
-	}
-
-	return id
-}
-
-// seedRevokeApp inserts an application in pool and returns it.
-func seedRevokeApp(t *testing.T, tx pgx.Tx, pool string) string {
-	t.Helper()
-
-	id := uuid.New().String()
-	if _, err := tx.Exec(context.Background(),
-		`INSERT INTO applications (id, code, name, pool_id) VALUES ($1, $2, $2, $3)`,
-		id, "app-"+id[:8], pool); err != nil {
-		t.Fatalf("seed application: %v", err)
-	}
-
-	return id
-}
-
-// setRevokeScope sets the pool's sharing policy so Insert stamps the bit.
+// setRevokeScope runs setRevokeScopeSQL.
 func setRevokeScope(t *testing.T, tx pgx.Tx, pool string, sharing bool) {
 	t.Helper()
 
@@ -47,9 +23,7 @@ func setRevokeScope(t *testing.T, tx pgx.Tx, pool string, sharing bool) {
 	if sharing {
 		value = "pool"
 	}
-	if _, err := tx.Exec(context.Background(),
-		`UPDATE user_pools SET session_scope = $2, allow_shared = $3 WHERE id = $1`,
-		pool, value, sharing); err != nil {
+	if _, err := tx.Exec(context.Background(), setRevokeScopeSQL, pool, value, sharing); err != nil {
 		t.Fatalf("set pool scope: %v", err)
 	}
 }
@@ -91,9 +65,9 @@ func TestStore_RevokeSharedByPool(t *testing.T) {
 	t.Parallel()
 
 	store, tx := newTestStore(t)
-	poolA, poolB := seedRevokePool(t, tx), seedRevokePool(t, tx)
+	poolA, poolB := insertTestPool(t, tx), insertTestPool(t, tx)
 	userA, userB := insertTestUser(t, tx, poolA), insertTestUser(t, tx, poolB)
-	appA, appB := seedRevokeApp(t, tx, poolA), seedRevokeApp(t, tx, poolB)
+	appA, appB := insertApp(t, tx, poolA, "shared-a"), insertApp(t, tx, poolB, "shared-b")
 
 	setRevokeScope(t, tx, poolA, false)
 	private := insertScopedPAT(t, store, poolA, appA, userA, pat.ScopeApplication)
@@ -122,9 +96,9 @@ func TestStore_RevokeUserApplication(t *testing.T) {
 	t.Parallel()
 
 	store, tx := newTestStore(t)
-	pool := seedRevokePool(t, tx)
+	pool := insertTestPool(t, tx)
 	user, other := insertTestUser(t, tx, pool), insertTestUser(t, tx, pool)
-	appX, appY := seedRevokeApp(t, tx, pool), seedRevokeApp(t, tx, pool)
+	appX, appY := insertApp(t, tx, pool, "user-x"), insertApp(t, tx, pool, "user-y")
 
 	setRevokeScope(t, tx, pool, false)
 	atX := insertScopedPAT(t, store, pool, appX, user, pat.ScopeApplication)

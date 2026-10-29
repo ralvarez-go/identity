@@ -13,20 +13,24 @@ import (
 	"github.com/ralvarezdev/identity/v2/tenancy"
 )
 
+// insertApplicationSQL seeds an application in a pool.
+const insertApplicationSQL = `INSERT INTO applications (id, code, name, pool_id) VALUES ($1, $2, $2, $3)`
+
 // newApp inserts an application in the default pool, returning the app id. The
 // RBAC cases grant roles to users of that pool: a role can only be granted inside
 // its own pool.
 func newApp(t *testing.T, tx pgx.Tx, code string) string {
 	t.Helper()
 
+	return newAppInPool(t, tx, tenancy.DefaultPoolID, code)
+}
+
+// newAppInPool inserts an application in pool, returning the app id.
+func newAppInPool(t *testing.T, tx pgx.Tx, pool, code string) string {
+	t.Helper()
+
 	appID := uuid.New().String()
-	if _, err := tx.Exec(
-		context.Background(),
-		`INSERT INTO applications (id, code, name, pool_id) VALUES ($1, $2, $2, $3)`,
-		appID,
-		code,
-		tenancy.DefaultPoolID,
-	); err != nil {
+	if _, err := tx.Exec(context.Background(), insertApplicationSQL, appID, code, pool); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
 

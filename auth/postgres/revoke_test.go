@@ -13,6 +13,10 @@ import (
 	"github.com/ralvarezdev/identity/v2/scope"
 )
 
+// setPoolScopeSQL sets a pool's session scope and the platform ceiling, so the
+// Save* queries stamp the shared bit the test needs.
+const setPoolScopeSQL = `UPDATE user_pools SET session_scope = $2, allow_shared = $3 WHERE id = $1`
+
 // revocableRows is one set of credentials saved for a user at an application.
 type revocableRows struct {
 	accessID    string
@@ -21,28 +25,11 @@ type revocableRows struct {
 	deviceHash  string
 }
 
-// seedApp creates a live application in pool and returns its id.
-func seedApp(t *testing.T, tx pgx.Tx, pool, code string) string {
-	t.Helper()
-
-	id := uuid.New().String()
-	if _, err := tx.Exec(context.Background(),
-		`INSERT INTO applications (id, code, name, pool_id) VALUES ($1, $2, $2, $3)`,
-		id, code+"-"+id[:8], pool); err != nil {
-		t.Fatalf("seed application: %v", err)
-	}
-
-	return id
-}
-
-// setPoolScope sets a pool's session scope and the platform ceiling, so the
-// Save* queries stamp the shared bit the test needs.
+// setPoolScope runs setPoolScopeSQL.
 func setPoolScope(t *testing.T, tx pgx.Tx, pool, scopeValue string, allow bool) {
 	t.Helper()
 
-	if _, err := tx.Exec(context.Background(),
-		`UPDATE user_pools SET session_scope = $2, allow_shared = $3 WHERE id = $1`,
-		pool, scopeValue, allow); err != nil {
+	if _, err := tx.Exec(context.Background(), setPoolScopeSQL, pool, scopeValue, allow); err != nil {
 		t.Fatalf("set pool scope: %v", err)
 	}
 }
@@ -113,20 +100,11 @@ func revoked(ctx context.Context, t *testing.T, store *Store, rows revocableRows
 func TestStore_RevokeSharedByPool(t *testing.T) {
 	t.Parallel()
 
-	ctx := context.Background()
 	store, tx := newTestStore(t)
-	poolA, poolB := uuid.New().String(), uuid.New().String()
-	if _, err := tx.Exec(ctx, `INSERT INTO user_pools (id, code, name) VALUES ($1, $2, $2)`,
-		poolA, "ra-"+poolA[:8]); err != nil {
-		t.Fatalf("seed pool A: %v", err)
-	}
-	if _, err := tx.Exec(ctx, `INSERT INTO user_pools (id, code, name) VALUES ($1, $2, $2)`,
-		poolB, "rb-"+poolB[:8]); err != nil {
-		t.Fatalf("seed pool B: %v", err)
-	}
+	poolA, poolB := insertTestPool(t, tx), insertTestPool(t, tx)
 	user := insertTestUserInPool(t, tx, poolA)
 	other := insertTestUserInPool(t, tx, poolB)
-	appA, appB := seedApp(t, tx, poolA, "shared-a"), seedApp(t, tx, poolB, "shared-b")
+	appA, appB := newAppInPool(t, tx, poolA, "shared-a"), newAppInPool(t, tx, poolB, "shared-b")
 
 	// Application-scoped rows first, then turn sharing on for the shared ones.
 	setPoolScope(t, tx, poolA, "application", false)
@@ -153,16 +131,11 @@ func TestStore_RevokeSharedByPool(t *testing.T) {
 func TestStore_RevokeUserApplication(t *testing.T) {
 	t.Parallel()
 
-	ctx := context.Background()
 	store, tx := newTestStore(t)
-	pool := uuid.New().String()
-	if _, err := tx.Exec(ctx, `INSERT INTO user_pools (id, code, name) VALUES ($1, $2, $2)`,
-		pool, "ru-"+pool[:8]); err != nil {
-		t.Fatalf("seed pool: %v", err)
-	}
+	pool := insertTestPool(t, tx)
 	user := insertTestUserInPool(t, tx, pool)
 	other := insertTestUserInPool(t, tx, pool)
-	appX, appY := seedApp(t, tx, pool, "user-x"), seedApp(t, tx, pool, "user-y")
+	appX, appY := newAppInPool(t, tx, pool, "user-x"), newAppInPool(t, tx, pool, "user-y")
 
 	setPoolScope(t, tx, pool, "application", false)
 	atX := saveRows(scoped(pool, appX), t, store, user)
