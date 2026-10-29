@@ -112,7 +112,14 @@ func seed(ctx context.Context, t *testing.T, tx pgx.Tx) {
 // to the policies sees with app.pool_id set to pool ("" leaves it unset).
 func counts(ctx context.Context, t *testing.T, tx pgx.Tx, pool string) map[string]int {
 	t.Helper()
-	mustExec(ctx, t, tx, `SET LOCAL ROLE rls_probe`)
+
+	return countsAs(ctx, t, tx, "rls_probe", pool)
+}
+
+// countsAs is counts as an arbitrary role.
+func countsAs(ctx context.Context, t *testing.T, tx pgx.Tx, role, pool string) map[string]int {
+	t.Helper()
+	mustExec(ctx, t, tx, `SET LOCAL ROLE `+role)
 	defer mustExec(ctx, t, tx, `RESET ROLE`)
 	if pool != "" {
 		mustExec(ctx, t, tx, `SELECT set_config('app.pool_id', $1, true)`, pool)
@@ -127,6 +134,47 @@ func counts(ctx context.Context, t *testing.T, tx pgx.Tx, pool string) map[strin
 	}
 
 	return out
+}
+
+// TestBypassRoleSeesEveryPool pins the claim the platform role rests on: a role
+// with BYPASSRLS ignores the policies whether or not the setting is present, so
+// it can administer pools and run a job across them. The application role, with
+// no setting, sees nothing.
+//
+//nolint:paralleltest // it seeds the same fixed rows another test does
+func TestBypassRoleSeesEveryPool(t *testing.T) {
+	ctx := t.Context()
+	tx := testhelper.BeginTx(t, testPool)
+	mustExec(ctx, t, tx, rls.Enable())
+	for _, sql := range []string{
+		`CREATE ROLE rls_bypass NOLOGIN BYPASSRLS`,
+		`GRANT ALL ON ALL TABLES IN SCHEMA public TO rls_bypass`,
+		`CREATE ROLE rls_plain NOLOGIN`,
+		`GRANT ALL ON ALL TABLES IN SCHEMA public TO rls_plain`,
+	} {
+		mustExec(ctx, t, tx, sql)
+	}
+	seed(ctx, t, tx)
+
+	total := map[string]int{}
+	for _, table := range covered {
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM `+table).Scan(&n); err != nil {
+			t.Fatalf("count %s: %v", table, err)
+		}
+		total[table] = n
+	}
+
+	bypass := countsAs(ctx, t, tx, "rls_bypass", "")
+	for _, table := range covered {
+		if bypass[table] != total[table] {
+			t.Errorf("%s: the bypass role sees %d rows with no setting, want every %d",
+				table, bypass[table], total[table])
+		}
+	}
+	if plain := countsAs(ctx, t, tx, "rls_plain", ""); plain["users"] != 0 {
+		t.Errorf("the application role sees %d users with no setting, want 0", plain["users"])
+	}
 }
 
 func TestEnable_isolatesEveryTenantTableByPool(t *testing.T) {
