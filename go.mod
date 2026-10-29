@@ -11,7 +11,7 @@ require (
 	github.com/pquerna/otp v1.5.0
 	github.com/pressly/goose/v3 v3.29.0
 	github.com/ralvarezdev/email v0.5.0
-	github.com/ralvarezdev/pgkit v0.9.0
+	github.com/ralvarezdev/pgkit v0.10.0
 	github.com/ralvarezdev/ratelimit v0.6.0
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
