@@ -51,6 +51,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-28 | [`users.email` and `pending_email` are `text`, kept lower case by a trigger](changes/2026-10-28-email-column-text.md) | done |
 | 2026-10-29 | [The platform role is proved and documented; the prefix search and the write path are measured](changes/2026-10-29-rls-platform-role-and-cost.md) | done |
 | 2026-10-29 | [The child rows carry their pool, and the stores filter on it](changes/2026-10-29-child-rows-carry-their-pool.md) | done |
+| 2026-10-29 | [Every tenant row carries its pool](changes/2026-10-29-every-tenant-row-carries-its-pool.md) | done |
 
 ## designs/
 

@@ -80,9 +80,9 @@ The stores set `app.pool_id` with `set_config(..., true)` — transaction-local,
 nothing to the next request. Outside a transaction the `set_config` and the statement travel in one batch and
 one round trip (`pgkit.ContextDB`, `pgkit` v0.11.0).
 
-Most tables have no pool column and ask their parent (`EXISTS (SELECT 1 FROM users u WHERE u.id = user_id)`);
-the child rows that do carry one — personal access tokens, service accounts and memberships, since migrations
-035–037 — compare it directly, and a composite foreign key keeps it equal to the parent's.
+Every tenant table compares a column of its own — `pool_id`, or `id` on `user_pools` — so no policy runs a
+subquery. The child rows copy their parent's pool (migrations 035–039) and a composite foreign key keeps the copy
+equal to it, which also means a row can never name another tenant's user, application, role or permission.
 
 ## What it costs
 
@@ -101,11 +101,15 @@ container. The absolute numbers move between runs; the comparison is what counts
 | users search by prefix (`ILIKE`) | 5,899 µs | 6,000 µs |
 
 (p50.) The parameter rides in the same round trip as the statement, so its cost is a few microseconds (the
-first run measured ~3 µs, and this one's noise swamps it); the child tables that ask their parent add a
-primary-key probe; the single-row update is the one that roughly doubles, because the policy is evaluated on
-the row it writes and checked on the result. The prefix search is slow with or without the policies: no index
-serves `ILIKE`, so it scans the pool's users and stops at the limit, and the policy adds nothing measurable on
-top. Compare it with the exact lookup, which is 46 µs.
+first run measured ~3 µs, and this one's noise swamps it); the single-row update is the one that roughly
+doubles, because the policy is evaluated on the row it writes and checked on the result. The prefix search is
+slow with or without the policies: no index serves `ILIKE`, so it scans the pool's users and stops at the limit,
+and the policy adds nothing measurable on top. Compare it with the exact lookup, which is 46 µs.
+
+This table predates migrations 038–039. Until then the ten tables that reached their pool through a parent paid a
+primary-key probe per row (`+10` to `+20 µs`, measured); every policy is an equality now, so that probe is gone.
+On this host the wall-clock difference sits inside the noise between runs, so it is not claimed here: the plan
+changed, the numbers barely do.
 
 Not measured: a database larger than memory, and the memory adapters (they mirror the Go-side rules, not the
 policies). Under 16 concurrent clients on the same run, throughput held within the noise (users by id 80k →
@@ -124,6 +128,7 @@ prefix search, which was already CPU-bound at ~1,200 calls/s either way: a polic
   [the change note](../changes/2026-10-29-child-rows-carry-their-pool.md)): those stores filter by the pool on
   the context whether or not the policies are on, so the policies are their backstop. `auth` is the exception:
   its isolation lives in the use case (`userInScope`, the pooled sessions and audit) and its store ports do not
-  carry the pool, so there the policies are the wall.
+  carry the pool, so there the policies are the wall — though its rows do carry the column
+  ([migrations 038–039](../changes/2026-10-29-every-tenant-row-carries-its-pool.md)).
 - **Unique indexes and foreign keys span pools.** A collision with another pool's row still reports a
   conflict, and an insert naming another pool's id can reveal that it exists.

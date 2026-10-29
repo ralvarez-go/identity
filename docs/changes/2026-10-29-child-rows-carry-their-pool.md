@@ -60,6 +60,9 @@ composite-key cases. `WithRequiredPool()` has a test on each store. The `tenancy
 now scope their application and membership calls, and the platform-role test reads an application in its pool.
 The RLS suite seeds the new column and still passes with the simpler policies.
 
+**Update, same day:** [every tenant row carries its pool](2026-10-29-every-tenant-row-carries-its-pool.md) gave
+the remaining ten tenant tables the column, so no policy asks a parent any more.
+
 ## Not done
 
 - `auth` keeps its isolation in the use case (`userInScope`, the pooled sessions and audit) with the policies as
