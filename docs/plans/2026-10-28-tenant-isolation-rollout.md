@@ -1,0 +1,49 @@
+---
+status: draft
+project: identity
+date: 2026-10-28
+related: [designs/2026-10-28-tenant-isolation-threat-model.md, adr/0006-transaction-port-for-use-cases.md, backlog/identity.md]
+---
+
+# Tenant isolation rollout
+
+## Scope
+
+In: closing the findings of the [threat model](../designs/2026-10-28-tenant-isolation-threat-model.md) in three
+steps (A in code, C row-level security, B roles per slice) and the audit and lockout gaps. Out: a database per pool
+(D), which waits for a contract that requires it.
+
+## Phases
+
+1. **A1, isolation suite** (`user`, then `auth`, `pat`, `tenancy` `storetest`): for each store, two pools, every id
+   read, list, count and write proven not to cross. Starts red on the by-id calls. `OtherPoolIsolation` exists in
+   `user/storetest` and is uncommitted until A2 lands.
+2. **A2, pool on every by-id statement** (`feat!`, decision pending): `AND pool_id` on `FindUserByID`,
+   `FindUsersByIDs` and the thirteen user writes, mirrored in the memory adapter; audit the consumers that cross pools by
+   id first; note it in `docs/guides/upgrading-consumers.md`.
+3. **A3, fail closed:** `scope.RequirePool` and `Config.MultiPool`, with `scope.ErrNoPool`; pool in the lockout and
+   step-up keys (`login:v2:`, counters reset once).
+4. **A4, audit and attempts:** nullable `pool_id` on `audit_events` and a pool filter in `ListAuditEvents`; decide
+   with the owner whether tenant admins read audit through identity.
+5. **Accept ADR 0006** (transaction port) with its pgkit mechanism. Prerequisite of C and B.
+6. **C1, denormalise `pool_id`:** forward-only migration adding `pool_id` to the child tables, backfill from the
+   parent, unique `(id, pool_id)` on parents, composite foreign keys; regenerate sqlc per slice.
+7. **C2, secret lookups:** decide for each of refresh, personal access, one-time and passkey tokens whether the pool
+   is known before the lookup or a `SECURITY DEFINER` function resolves it.
+8. **C3, policies behind an opt-in:** `ENABLE`/`FORCE ROW LEVEL SECURITY` and the `USING`/`WITH CHECK` policies in
+   an optional migration set, the platform role with `BYPASSRLS`, `set_config` in the transactor, the counter for
+   transactions without the setting.
+9. **C4, measure:** benchmark `find_user_by_email` and the token lookups with RLS on and off on pooled connections;
+   decide whether it is on by default.
+10. **B, roles per slice (optional):** `NOLOGIN` roles with grants only on their slice, switched with
+    `SET LOCAL ROLE` in the transaction; only if a review asks for slice separation in the database.
+
+## Exit criteria
+
+- [ ] The isolation suite passes for all four stores on both adapters.
+- [ ] Every id read and write in `user` carries the pool; the upgrade guide names the change.
+- [ ] A multi-pool deployment errors on an unscoped call instead of using the default pool.
+- [ ] With RLS enabled, a connection with no `app.pool_id` or another pool's value reads and writes no row of a
+      tenant table, proved by an integration test per table group.
+- [ ] The platform jobs (`LegacyDataReport`, sweeps, pruning, `migrate`) run under the bypass role and pass.
+- [ ] RLS overhead on the hot lookups is measured and recorded.

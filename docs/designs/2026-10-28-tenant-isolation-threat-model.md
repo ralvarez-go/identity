@@ -126,6 +126,63 @@ Each option closes different findings. They stack; none is a prerequisite for th
   per database. Cross-pool features (`accounts` linking by subject, platform admin) become fan-out.
 - Not recommended unless a customer contract requires it; C gives most of the assurance for a fraction of the cost.
 
+## Row-level security in detail (option C)
+
+### Mechanism
+
+- Each tenant table enables `ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` (so the table owner is not exempt),
+  with one policy for `USING` (reads, updates, deletes) and `WITH CHECK` (inserts and updates), both
+  `pool_id = nullif(current_setting('app.pool_id', true), '')::uuid`. Unset or empty yields no rows.
+- The store opens a transaction for every call and runs `SELECT set_config('app.pool_id', $1, true)` first, from
+  `scope.Pool(ctx)`. The third argument makes it transaction-local, so a pooled connection carries nothing to the next
+  request. Callers pass nothing: the setting is the store's job, behind the transaction port of
+  [ADR 0006](../adr/0006-transaction-port-for-use-cases.md).
+- The `set_config` travels in the same round trip as the first statement (a pgx batch), so the cost is parsing, not
+  latency; measure it on `find_user_by_email` and the token lookups before enabling it by default.
+- Two database roles: the application role (subject to RLS) and a platform role with `BYPASSRLS` for the work that
+  spans pools. The bypass is the single documented exception.
+- Denormalised `pool_id` on every child table, pinned to its parent with a composite foreign key such as
+  `(user_id, pool_id) REFERENCES users (id, pool_id)`, so a child can never name a different pool than its parent.
+  This needs a unique `(id, pool_id)` on the parent, a forward-only migration and a backfill from the parent.
+- A counter for pooled transactions that start without the setting: an unset setting looks like "not found" and would
+  otherwise hide a missing `set_config`.
+
+### Which tables
+
+| Group | Tables | Policy |
+|---|---|---|
+| Own `pool_id` today | `users`, `accounts`, `applications` | equality on `pool_id` |
+| Reach a pool through `app_id` | `roles`, `permissions`, `role_permissions`, `app_memberships`, `service_accounts` | add `pool_id`, equality |
+| Reach a pool through `user_id` | `access_tokens`, `refresh_tokens`, `one_time_tokens`, `backup_codes`, `webauthn_credentials`, `personal_access_tokens`, `trusted_devices`, `user_roles` | add `pool_id`, equality |
+| No pool today | `audit_events` | nullable `pool_id`; a tenant sees its own rows, `NULL` rows (platform events) only through the platform role |
+| No pool today | `auth_attempts` | add `pool_id` and key the row by pool and hash, or keep it pool-agnostic and put the pool in the key (Option A) |
+| The pool table itself | `user_pools` | `id = app.pool_id`, so a tenant sees only its own row |
+
+### Operations that do not fit
+
+1. **Lookups by a secret before the pool is known.** Refresh token, personal access token, one-time token and
+   usernameless passkey credential are found by hash or credential id, and the pool comes out of that row. With RLS on,
+   such a lookup returns nothing unless the pool was already set. Either the application or host determines the pool
+   *before* the lookup (clean, but the consumer's middleware decides it), or a narrow `SECURITY DEFINER` function does
+   only that lookup and returns the pool. Each flow needs its own decision; this is the delicate part of C.
+2. **Cross-pool platform work.** `LegacyDataReport`, `ReactivateExpired`, token and audit pruning, `migrate`, and
+   `tenancy` administration (create and list pools) run as the platform role.
+3. **Foreign keys.** FK checks ignore RLS, so an insert naming another pool's id can reveal that it exists through
+   the error. Review the messages returned, and prefer the composite FK above, which fails on pool mismatch.
+4. **Unique indexes.** Uniqueness spans all rows, so an insert in pool A that collides with pool B's row reports a
+   conflict. Today's per-pool uniqueness (`users (pool_id, email)`, `roles (app_id, code)`) already keys on the pool,
+   so check each remaining unique index for the same property.
+
+### Relation between the options
+
+- **A before C.** A puts the pool on every call and every by-id statement. C needs the same value at the transaction
+  boundary. A's isolation suite is the proof that C works, and without A, C would turn forgotten filters into silent
+  "not found" instead of fixing them.
+- **C does not require B.** C bounds a leak by tenant. B bounds it by slice (a statement from `pat` reading `users`),
+  a different axis. Do B only if a review asks for slice separation in the database; it shares C's prerequisite (the
+  transaction in the context), so it is cheap to add after C and not before.
+- **D** stays out unless a contract names physical separation.
+
 ## Recommendation
 
 1. **Do A now.** It is additive, closes the likeliest failure (F1, F2), and the isolation conformance suite turns the
@@ -156,6 +213,11 @@ Each option closes different findings. They stack; none is a prerequisite for th
   leave it to each consumer.
 
 ## Open questions
+
+- **Decided scope for A (pending the owner):** filter reads and writes by id on the pool, always, with `NotFound` on a
+  mismatch and no flag; a consumer that must act across pools sets `scope.WithPool` to the user's pool. This changes the
+  documented "by primary key" contract of `user.RecordReader.FindByID` and ships as `feat!` with a note in the upgrade
+  guide. Consumers that cross pools by id are not yet audited.
 
 - Do tenant admins read audit through identity, or only the platform operator? (decides F3.)
 - Is there a customer or contract that names physical separation? (decides D.)
