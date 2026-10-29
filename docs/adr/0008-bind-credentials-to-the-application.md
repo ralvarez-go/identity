@@ -85,8 +85,9 @@ moves an account to the prefixed id with a transition window (option C of the de
 decides whether a pool may ever share (`user_pools.allow_shared`, `AllowSharedScopes`), the pool
 chooses within it (`session_scope`, `pat_scope_max`), an application can close further (`isolated`).
 Narrowing needs the permission; widening needs the permission and a fresh session, and the platform
-may require a **second approver** for widening (off by default). The library exports the permission
-codes and enforces the structural guardrails; the consumer maps permissions to roles.
+may require **N approvers** for widening (`N = 1` by default). The approvals live in the library's
+database, not behind a consumer port, so every host enforces the same flow. The library exports the
+permission codes and enforces the structural guardrails; the consumer maps permissions to roles.
 
 ## Decision
 
@@ -127,8 +128,15 @@ Adopt the design's 19 decisions:
 16. **The reference layout of `identitygin` is level 0**: verified by the same suite and fail-closed,
     but **optional to mount** (confirmed 2026-10-29).
 17. **Delegated administration follows S10** (confirmed 2026-10-29): ceilings narrow downwards,
-    narrowing is cheap, widening needs a fresh session and optionally a platform-wide **two-person
-    approval**, and everything is audited.
+    narrowing is cheap, widening needs a fresh session and optionally **N approvers**, and everything
+    is audited. The approval state is the library's: migration 040 adds `pool_setting_approvals`
+    (pool, operation, target, old and new value, requester, the `required_approvals` snapshot, status
+    and expiry) and `pool_setting_approval_votes` (one row per approver, unique per request, carrying
+    `pool_id` and pinned by a composite foreign key). `tenancy.WithRequiredApprovals(n)` is the
+    platform's switch: `1` is a single approver and the default, `2` is two-person approval; the
+    request snapshots `n`, the requester cannot approve their own request, and the change is applied
+    once when the votes reach `n`, in the same transaction as the audit and the revokes. A rejection
+    or an expiry applies nothing.
 18. **`identityclient` is its own module**, like identity-service; the library never depends on
     either.
 19. **Legacy client ids follow option C:** an id without a pool prefix is refused in multi-pool

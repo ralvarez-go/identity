@@ -317,10 +317,18 @@ Security first, so the model is least privilege plus four rules:
    close further (`isolated`). No level can open what the level above closed.
 2. **Narrowing is cheap, widening is costly.** Closing needs the permission only. Opening needs the permission **and** a
    fresh session (`RequireFresh`), is audited with the old and new value, and never goes above the ceiling. A deployment
-   may also require a **second approver** for widening (two-person approval), configured at the platform level: when it
-   is on, the single-person widening path is refused and the operation waits for another administrator's approval. The
-   switch is the platform's because it is a trust decision, not a pool's; the default is off so a single-operator
-   deployment keeps working.
+   may also require **N approvers** for widening, configured at the platform level: `N = 1` is a single approver (the
+   default), `N = 2` is two-person approval. The request snapshots `N` when it is created, so changing the setting does
+   not move an in-flight approval. The switch is the platform's because it is a trust decision, not a pool's.
+   **Where an approval lives:** the library owns it in the database, not behind a consumer port. Migration 040 adds
+   `pool_setting_approvals` (one pending request: pool, operation, target application when the operation is
+   `isolated`, old and new value, requester, `required_approvals` snapshot, status, expiry) and
+   `pool_setting_approval_votes` (one row per approver, unique per request, carrying `pool_id` and pinned by a
+   composite foreign key). A widening with `N > 1` creates a pending request and changes nothing; another
+   administrator votes once, the requester cannot approve their own request, and when the votes reach `N` the change
+   is applied once in the same transaction as the audit and the revokes. A rejection or an expiry applies nothing. The
+   exported `tenancy.WithRequiredApprovals(n)` is the platform's switch; the service maps the operation to its
+   permission and the consumer maps permissions to roles.
 3. **Structural guardrails live in the library, authorization in the consumer.** The library cannot know your roles, so it
    exports the permission codes for each operation (every service names them the same) and the consumer maps them to roles.
    What no role can change is enforced by the library: the call acts in `scope.Pool(ctx)` (RLS), a `pool_id` in a request
@@ -334,8 +342,8 @@ Security first, so the model is least privilege plus four rules:
 | Delete a non-system application | yes; the code is tombstoned and its credentials revoked |
 | Grant, suspend or revoke a membership | yes; revoking cuts the credentials of that application |
 | `require_membership` | closing: yes; opening: widening (fresh session) |
-| `applications.isolated` | setting it: an application administrator or the pool's; clearing it: the pool's, fresh session |
-| `session_scope`, `pat_scope_max` | narrowing: yes; widening: fresh session (and a second approver when the platform requires it), only if the platform ceiling is on |
+| `applications.isolated` | setting it: an application administrator or the pool's; clearing it: the pool's, fresh session (and N approvers when required) |
+| `session_scope`, `pat_scope_max` | narrowing: yes; widening: fresh session (and N approvers when required), only if the platform ceiling is on |
 | Service accounts of the pool's applications | create (fresh session), rotate (the overlap is capped by `MaxRotationOverlap`), revoke |
 | Read audit | the pool's events only; events with no pool (the platform's) never |
 | Create, delete or rename a pool; move an application between pools | **platform only** |
@@ -416,7 +424,7 @@ version of this document.
 | L0-4 | **Membership gate**: a `Deps.Entry` port (`tenancy.CanEnter`) called by login, 2FA completion, OAuth, passkey, magic link, email code and refresh | `identity`, `auth` | F2 | 0 | new |
 | L0-5 | **Application lifecycle safety**: repoint forbidden in multi-pool, the code tombstoned on delete | `tenancy` | F5, F6 | 0 | extends |
 | L0-6 | **Credential binding**: `app_id` and `shared` on five tables, the stores, the backfill and the forced sign-in; pre-auth, OAuth, WebAuthn and one-time-token ceremonies carry `(pool, app)` | migration, `auth`, `pat` | F1, F9 | 1 | new |
-| L0-7 | **Pool settings and the per-application flag**: `session_scope` and `pat_scope_max` on `user_pools`, `applications.isolated`, `tenancy.UpdatePoolSettings`, audit, revoke on narrowing, `AllowSharedScopes` and the platform ceiling per pool (S10), the PAT scope at creation | migration, `tenancy`, `pat` | F1 | 1 | new |
+| L0-7 | **Pool settings and the per-application flag**: `session_scope` and `pat_scope_max` on `user_pools`, `applications.isolated`, `tenancy.UpdatePoolSettings`, the approval flow for widening, audit, revoke on narrowing, `AllowSharedScopes` and the platform ceiling per pool (S10), the PAT scope at creation | migration, `tenancy`, `pat` | F1 | 1 | new |
 | L0-8 | **Revoke on membership or scope change** (needs L0-6) | `auth`, `tenancy` | F2 | 1 | new |
 | L0-9 | **`auth` store filters in Go**, the memory adapter models pools, an isolation conformance case per store method | `auth/postgres`, `auth/memory`, `auth/storetest` | F7 | 2 | extends |
 | L0-10 | **Service-account lifecycle**: prefixed client ids (generate, `ParseClientID`, the migration), `ServiceToken`, `AuthenticateCaller` and `Caller`, `RevokeAllForApplication`, rotation overlap, rate limits, audit | `serviceaccount`, `identity` | F10 | 3 | new |
@@ -431,7 +439,7 @@ version of this document.
 | L0-19 | **Conformance suite and harness**: `identitytest.NewMultiPool` and the attack matrix, written against a small `Driver` interface in neutral Go types (`Login`, `Refresh`, `CreatePAT`...). The library runs it over `*identity.Service` and over its own HTTP glue; a service that wants proof writes a thin `Driver` over **its own** transport and models and runs the same suite | `identitytest`, each service | all | harness in 0, grows each phase | new |
 | L0-20 | **Contracts**: the additive `identity.v1` changes and `oauth.yaml`. They serve identity-service, `identityclient` and the frontends; the library does not import them | `contracts` | | 1 and 3 | extends |
 | L0-21 | **Docs**: an ADR for application-bound credentials and pool settings (before the structural change), a multi-pool operation guide, the upgrade notes for the forced sign-in, the threat-model update, the TCB statement | `docs/` | | every phase | new |
-| L0-22 | **Delegated administration guardrails (added)**: the pool-scoped operations of `tenancy` a pool administrator may call, with ceilings that only narrow downwards (platform, pool, application), a fresh session to widen, the system application and reserved codes protected, rate limits and audit (S10) | `tenancy` | F6, I4 | 1 | new |
+| L0-22 | **Delegated administration guardrails (added)**: the pool-scoped operations of `tenancy` a pool administrator may call, with ceilings that only narrow downwards (platform, pool, application), a fresh session to widen, the library-owned approval tables and `WithRequiredApprovals(n)` for widening, the system application and reserved codes protected, rate limits and audit (S10) | `tenancy` | F6, I4 | 1 | new |
 
 Seven pieces were missing from the first version (L0-3, L0-12, L0-13, L0-14, L0-18, L0-22, and `FORCE` inside L0-15). Of the
 rest, L0-1, L0-2, L0-4, L0-5, L0-11, L0-12, L0-13 and the harness of L0-19 need no migration and are Phase 0.
@@ -511,11 +519,12 @@ Release order: `identity`, then `identitygin`, `identityconnect` and `identitygr
 
 Resolved on 2026-10-29, before phase 1:
 
-1. **The S10 model: approved with an optional second approver.** Ceilings narrow downwards, narrowing needs the
+1. **The S10 model: approved with a configurable number of approvers.** Ceilings narrow downwards, narrowing needs the
    permission only, and widening needs a fresh session and the platform ceiling. The deployment may additionally
-   require **two-person approval for widening**, configured at the platform level (off by default): when it is on, a
-   widening request waits for a second administrator instead of completing with one. Do not make it a per-pool
-   switch: a pool cannot choose its own trust bar.
+   require **N approvers for widening** (`N = 1` by default, `N = 2` for two-person), configured at the platform level
+   and snapshotted into each request. The approvals live in the library's tables (`pool_setting_approvals` and its
+   votes), so every host enforces the same flow. Do not make it a per-pool switch: a pool cannot choose its own trust
+   bar.
 2. **The reference layout of `identitygin` is level 0, verified and fail-closed, but optional to mount.** A service
    may mount its own routes; the same suite proves the layout and nothing depends on it being mounted. This keeps
    decision 12 (level 1 imposes no routes).

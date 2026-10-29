@@ -67,15 +67,19 @@ row bound to `app_id`/`shared`, the session and PAT scopes, and the ceremony pay
 Needs the two open questions of the design closed (S10 and the reading of the reference layout), and ADR 0008 accepted (2026-10-29). Decided: the legacy client-id policy (option C) and `identityclient` as its own module.
 1. Migration `040`: `app_id` (+ `shared`) on `refresh_tokens`, `access_tokens`, `one_time_tokens`, `trusted_devices`,
    `personal_access_tokens`, composite FK `(app_id, pool_id)` to `applications`; `user_pools.session_scope`, `pat_scope_max`,
-   `allow_shared`; `applications.isolated`. Backfill: a pool with one live application gives it to its credentials; elsewhere
-   the live ones are revoked. The forced sign-in is accepted.
+   `allow_shared`; `applications.isolated`; `pool_setting_approvals` (the pending widening request and its
+   `required_approvals` snapshot) and `pool_setting_approval_votes` (one row per approver, unique per request), both with
+   `pool_id`, a composite FK and an RLS policy. Backfill: a pool with one live application gives it to its credentials;
+   elsewhere the live ones are revoked. The forced sign-in is accepted.
 2. Stores and use cases: `Refresh`, one-time-token consumption, trusted-device and PAT checks apply the acceptance rule of the
    design (one sentence); ceremonies (pre-auth, OAuth, WebAuthn, magic link) carry `(pool, app)` and compare on completion;
    the pre-auth value becomes `{user_id, app_id}`.
 3. `tenancy.UpdatePoolSettings` and the delegated-administration guardrails (S10): ceilings that only narrow downwards, a fresh
-   session to widen, the optional platform-wide two-person approval for widening (off by default), the system application
-   and reserved codes protected, audit with old and new value, revoke on narrowing and on `isolated`; the exported
-   permission codes.
+   session to widen, and the library-owned approval flow for widening: `tenancy.WithRequiredApprovals(n)` (1 by default,
+   2 for two-person), a pending request with a `required_approvals` snapshot, one vote per other administrator, no
+   self-approval, apply once at the threshold in the same transaction as the audit and the revokes, rejection and
+   expiry applying nothing; the system application and reserved codes protected, audit with old and new value, revoke on
+   narrowing and on `isolated`; the exported permission codes.
 4. L0-8: revoke on membership or scope change.
 5. `storetest` isolation cases for the new columns; the phase-1 rows of the matrix green; upgrade notes for the forced sign-in.
 
