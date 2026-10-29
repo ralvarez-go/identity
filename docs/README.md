@@ -29,6 +29,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-27 | [Publish the Go libraries under a vanity import path on an owned domain](adr/0005-vanity-import-path-and-publication.md) | proposed |
 | 2026-10-27 | [OAuth sign-in: server-held state, a browser binding, no 2FA bypass, sign-up off by default](adr/0004-oauth-sign-in-trust-model.md) | accepted |
 | 2026-10-28 | [A transaction port for use cases that span stores](adr/0006-transaction-port-for-use-cases.md) | accepted |
+| 2026-10-29 | [Resolve the tenant at the edge, never from the token](adr/0007-resolve-the-tenant-at-the-edge.md) | accepted |
 
 ## archive/
 

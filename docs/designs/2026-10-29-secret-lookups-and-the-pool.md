@@ -2,7 +2,7 @@
 status: draft
 project: identity
 date: 2026-10-29
-related: [designs/2026-10-28-tenant-isolation-threat-model.md, plans/2026-10-28-tenant-isolation-rollout.md, guides/row-level-security.md, backlog/identity.md]
+related: [adr/0007-resolve-the-tenant-at-the-edge.md, designs/2026-10-28-tenant-isolation-threat-model.md, plans/2026-10-28-tenant-isolation-rollout.md, guides/row-level-security.md, backlog/identity.md]
 ---
 
 # Which pool does a call act in? The flows that start from a secret
@@ -15,6 +15,10 @@ database refuse a tenant row when `app.pool_id` is unset. Both are opt-in or new
 the front of every request: **who decides the pool, and when?** This design answers it per flow, because the
 answer is not the same for all of them, and recommends a model that needs no `SECURITY DEFINER`. It is a
 decision document: nothing here changes code.
+
+**Decided on 2026-10-29:** [ADR 0007](../adr/0007-resolve-the-tenant-at-the-edge.md) accepts option A —
+the deployment declares the host → application map, the edge sets the pool and the application, and the
+pool is never a token claim. The rest of this document is the analysis behind it.
 
 ## What is true today
 
