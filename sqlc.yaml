@@ -51,6 +51,7 @@ sql:
       - migrations/038_pool_id_on_user_children.sql
       - migrations/039_pool_id_on_rbac.sql
       - migrations/040_credential_application_binding.sql
+      - migrations/041_extend_ott_kind.sql
     queries: "auth/postgres/queries/"
     gen:
       go:

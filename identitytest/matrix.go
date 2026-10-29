@@ -297,12 +297,9 @@ func enableTOTP(t *testing.T, mp *MultiPool, app App, person Person) {
 	}
 }
 
-// rowOTTStaysInItsApplication requests a one-time token at X and consumes it at
-// Y: the token is bound to the application that issued it, so Y answers
-// ErrTokenInvalid. It uses the password-reset kind because the Postgres
-// ott_kind enum does not include magic_link or email_code yet (a pre-existing
-// gap recorded in the phase-1 residuals note); the binding code is the same for
-// every kind.
+// rowOTTStaysInItsApplication requests a magic link at X and consumes it at Y:
+// the one-time token is bound to the application that issued it, so Y answers
+// ErrTokenInvalid and the token is still available at X.
 func rowOTTStaysInItsApplication(t *testing.T, mp *MultiPool) {
 	t.Helper()
 
@@ -310,18 +307,23 @@ func rowOTTStaysInItsApplication(t *testing.T, mp *MultiPool) {
 		t.Fatal("the harness records no mail: NewMultiPool must expose its Mailer")
 	}
 	mp.Mailer.Reset()
-	if err := mp.RequestPasswordReset(mp.Context(mp.X), mp.Alice.Email); err != nil {
-		t.Fatalf("request a password reset at X: %v", err)
+	if err := mp.RequestMagicLink(mp.Context(mp.X), mp.Alice.Email); err != nil {
+		t.Fatalf("request a magic link at X: %v", err)
 	}
 	token, ok := mp.Mailer.LastToken()
 	if !ok || token == "" {
-		t.Fatal("the password-reset mail carried no token")
+		t.Fatal("the magic link carried no token")
 	}
 
-	if err := mp.ResetPassword(mp.Context(mp.Y), token, "a-new-password-1"); !errors.Is(
+	if _, err := mp.FinishMagicLink(mp.Context(mp.Y), token, auth.DeviceInfo{}); !errors.Is(
 		err, auth.ErrTokenInvalid,
 	) {
-		t.Errorf("the one-time token of X at Y = %v, want auth.ErrTokenInvalid", err)
+		t.Errorf("the magic link of X at Y = %v, want auth.ErrTokenInvalid", err)
+	}
+	// The refusal did not spend the token: the application that issued it can
+	// still sign the user in.
+	if _, err := mp.FinishMagicLink(mp.Context(mp.X), token, auth.DeviceInfo{}); err != nil {
+		t.Errorf("the magic link at its own application: %v", err)
 	}
 }
 

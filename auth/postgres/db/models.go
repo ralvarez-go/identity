@@ -18,6 +18,8 @@ const (
 	OttKindEmailVerification OttKind = "email_verification"
 	OttKindPasswordReset     OttKind = "password_reset"
 	OttKindEmailChange       OttKind = "email_change"
+	OttKindMagicLink         OttKind = "magic_link"
+	OttKindEmailCode         OttKind = "email_code"
 )
 
 func (e *OttKind) Scan(src interface{}) error {
