@@ -56,7 +56,7 @@ func TestAuthenticate_StepUpDemandsProofAfterAddressBudget(t *testing.T) {
 			t.Fatalf("Authenticate(%q) = %v, want ErrInvalidCredentials", email, err)
 		}
 	}
-	if n := r.limiter.counts[stepUpKey(stepUpTestEmail)]; n != 2 {
+	if n := r.limiter.counts[stepUpKey(context.Background(), stepUpTestEmail)]; n != 2 {
 		t.Fatalf("step-up counter = %d, want 2 (counts: %v)", n, r.limiter.counts)
 	}
 	if len(v.proofs) != 0 {
@@ -68,10 +68,10 @@ func TestAuthenticate_StepUpDemandsProofAfterAddressBudget(t *testing.T) {
 	if _, err := r.svc.Authenticate(ctx, stepUpTestEmail, "nope", fresh); !errors.Is(err, ErrChallengeRequired) {
 		t.Fatalf("failure from a fresh IP = %v, want ErrChallengeRequired", err)
 	}
-	if n := r.limiter.counts[loginKey(stepUpTestEmail, fresh.IP)]; n != 0 {
+	if n := r.limiter.counts[loginKey(context.Background(), stepUpTestEmail, fresh.IP)]; n != 0 {
 		t.Errorf("a refused challenge consumed an attempt: %d", n)
 	}
-	if n := r.limiter.counts[stepUpKey(stepUpTestEmail)]; n != 2 {
+	if n := r.limiter.counts[stepUpKey(context.Background(), stepUpTestEmail)]; n != 2 {
 		t.Errorf("a refused challenge grew the budget: %d", n)
 	}
 
@@ -85,7 +85,7 @@ func TestAuthenticate_StepUpDemandsProofAfterAddressBudget(t *testing.T) {
 	if len(v.proofs) != 1 || v.proofs[0] != want {
 		t.Fatalf("proofs = %+v, want [%+v]", v.proofs, want)
 	}
-	if n := r.limiter.counts[stepUpKey(stepUpTestEmail)]; n != 3 {
+	if n := r.limiter.counts[stepUpKey(context.Background(), stepUpTestEmail)]; n != 3 {
 		t.Errorf("step-up counter = %d, want 3", n)
 	}
 }
@@ -109,10 +109,10 @@ func TestAuthenticate_StepUpRejectedProofIsChallengeRequired(t *testing.T) {
 		t.Errorf("err = %v, want it to keep the verifier's cause", err)
 	}
 	// The refused attempt was neither counted nor checked.
-	if n := r.limiter.counts[loginKey(stepUpTestEmail, dev.IP)]; n != 1 {
+	if n := r.limiter.counts[loginKey(context.Background(), stepUpTestEmail, dev.IP)]; n != 1 {
 		t.Errorf("per-IP counter = %d, want 1", n)
 	}
-	if n := r.limiter.counts[stepUpKey(stepUpTestEmail)]; n != 1 {
+	if n := r.limiter.counts[stepUpKey(context.Background(), stepUpTestEmail)]; n != 1 {
 		t.Errorf("step-up counter = %d, want 1", n)
 	}
 }
@@ -135,7 +135,7 @@ func TestAuthenticate_StepUpResetsOnSuccessfulLogin(t *testing.T) {
 	); err != nil {
 		t.Fatalf("sign-in with a proof = %v, want a sign-in", err)
 	}
-	if n := r.limiter.counts[stepUpKey(stepUpTestEmail)]; n != 0 {
+	if n := r.limiter.counts[stepUpKey(context.Background(), stepUpTestEmail)]; n != 0 {
 		t.Errorf("step-up counter after a sign-in = %d, want 0", n)
 	}
 	// A correct password refills the budget for the next run of failures.

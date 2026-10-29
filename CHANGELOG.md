@@ -7,6 +7,7 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `scope.HasPool`, `scope.RequirePool` and `scope.ErrNoPool`, and the `WithRequiredPool()` option of `user/postgres.NewStore` and `user/memory.NewStore`: a store so configured returns `scope.ErrNoPool` for a call whose context carries no pool, instead of acting in the default pool. Opt-in; without it nothing changes.
 - Remembered devices for the second factor (migration 029): `auth.TrustedDeviceStore` (Postgres and memory), `auth.Service.TrustDevice`/`TrustedDeviceLogin`, the `identity` wrappers and `identitygin`'s `__Host-trusted_device` cookie helpers (HttpOnly, Secure, SameSite=Lax). 30-day TTL; a device is revoked on password change, TOTP disable, sign-out everywhere and erasure. The `identitygin` routes (`GET /trusted-devices`, `DELETE /trusted-devices/:id`), the storetest suite and the end-to-end TOTP test are in.
 
 - `cmd/identity`, a cobra CLI: `migrate up|status|down` (with `--dsn`/`IDENTITY_DSN` and a repeatable `--slice name=dir`), `keys generate jwt|secretbox|pepper`, which prints the key id, the PKCS#8 PEM and the public key (or the 32 random bytes in base64) to stdout and never writes a secret to disk, and `validate`, which checks the DSN, that no migration the binary carries is pending, and that the JWT PEM, the TOTP SecretBox key, the backup-code pepper and the ceremony signing key decode (a seal/open probe for the SecretBox); `--keys-only` runs it without a database. `ensure-admin` waits for the shared bootstrap.
@@ -51,6 +52,7 @@ to [Semantic Versioning](https://semver.org/).
 - Three more values are configurable, with zero or a negative value keeping today's setting: `auth.Config.BackupCodeCount` (the number of backup codes `GenerateTOTPSetup` and `RegenerateBackupCodes` issue; default 10), `identity.Config.MaxUserPageSize` and `identity.Config.MaxUserSearchResults` (the caps of `ListUsers`, `ListUsersFiltered` and `SearchUsersByEmail`; defaults 200 and 20), and `authvalkey.NewPermCacheWithVersionTTL(client, ttl)` (the lifetime of the permission-cache version keys; default `authvalkey.DefaultPermVersionTTL`, 24 h).
 
 ### Changed
+- The password-login and step-up limiter keys carry the context's pool (`login@<pool>:`, `stepup@<pool>:`), so the same address in two pools has two budgets. The default pool keeps the plain `login:`/`stepup:` keys, so a single-pool deployment keeps its counters; other pools start from zero once.
 - **Breaking:** the user store scopes every read and write by id to the pool on the context (`FindByID`, `FindByIDs`, the targeted writes, `Update`, `CountUsersWithRole`); an id from another pool is `user.ErrNotFound`, and `Update` of such an id changes nothing. Before, a call scoped to one pool could read and change a user of another. The in-memory and Postgres stores both run the new `OtherPoolIsolation` conformance case.
 - `sqlc.yaml`: the `user` section lists only the migrations that shape `users` and `user_roles` (generated models 21 → 10), completing the per-slice scoping; no behaviour change.
 

@@ -89,7 +89,7 @@ func (s *Service) checkStepUp(ctx context.Context, email, challenge, ip string) 
 // the limiter's own threshold); otherwise the limiter's lockout of the
 // step-up key is the signal, as with Config.MaxTwoFAAttempts.
 func (s *Service) stepUpRequired(ctx context.Context, email string) (bool, error) {
-	key := stepUpKey(email)
+	key := stepUpKey(ctx, email)
 	if s.counter != nil {
 		n, err := s.counter.Attempts(ctx, key)
 		if err != nil {
@@ -117,7 +117,7 @@ func (s *Service) recordStepUpFailure(ctx context.Context, email string) {
 	if !s.stepUpActive() {
 		return
 	}
-	_ = s.limiter.RecordFailure(ctx, stepUpKey(email))
+	_ = s.limiter.RecordFailure(ctx, stepUpKey(ctx, email))
 }
 
 // resetStepUp clears the address-wide budget after a correct password: the
@@ -126,7 +126,7 @@ func (s *Service) resetStepUp(ctx context.Context, email string) {
 	if !s.stepUpActive() {
 		return
 	}
-	_ = s.limiter.Reset(ctx, stepUpKey(email))
+	_ = s.limiter.Reset(ctx, stepUpKey(ctx, email))
 }
 
 // checkStepUpConfig is the startup gate for Config.StepUpAfter and the

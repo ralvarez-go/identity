@@ -43,7 +43,7 @@ func (s *Service) authenticate(
 	if err := s.checkStepUp(ctx, email, challenge, device.IP); err != nil {
 		return Result{}, err
 	}
-	key := loginKey(email, device.IP)
+	key := loginKey(ctx, email, device.IP)
 	if err := s.beginLoginAttempt(ctx, key); err != nil {
 		return Result{}, err
 	}

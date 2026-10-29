@@ -15,14 +15,15 @@ steps (A in code, C row-level security, B roles per slice) and the audit and loc
 
 ## Phases
 
-1. **A1, isolation suite** (`user`, then `auth`, `pat`, `tenancy` `storetest`): for each store, two pools, every id
+1. **A1, isolation suite** (done for `user`; `auth`, `pat`, `tenancy` `storetest` wait for C1, where their rows get a pool): for each store, two pools, every id
    read, list, count and write proven not to cross. Starts red on the by-id calls. `OtherPoolIsolation` exists in
    `user/storetest` and is uncommitted until A2 lands.
-2. **A2, pool on every by-id statement** (`feat!`, decision pending): `AND pool_id` on `FindUserByID`,
+2. **A2, pool on every by-id statement** (`feat!`, done for `user` in ae3311d): `AND pool_id` on `FindUserByID`,
    `FindUsersByIDs` and the thirteen user writes, mirrored in the memory adapter; audit the consumers that cross pools by
    id first; note it in `docs/guides/upgrading-consumers.md`.
-3. **A3, fail closed:** `scope.RequirePool` and `Config.MultiPool`, with `scope.ErrNoPool`; pool in the lockout and
-   step-up keys (`login:v2:`, counters reset once).
+3. **A3, fail closed (done for `user`):** `scope.RequirePool`, `scope.ErrNoPool` and a `WithRequiredPool()` store
+   option instead of `Config.MultiPool` (see the change note); pool in the lockout and step-up keys (done, default pool
+   keeps its keys). The auth, `pat` and tenancy stores follow with C1.
 4. **A4, audit and attempts:** nullable `pool_id` on `audit_events` and a pool filter in `ListAuditEvents`; decide
    with the owner whether tenant admins read audit through identity.
 5. **Accept ADR 0006** (transaction port) with its pgkit mechanism. Prerequisite of C and B.
