@@ -13,7 +13,8 @@ The phase-1 core bound every credential to `(pool, application)`, but three piec
 still open: `tenancy.CredentialRevoker` had no concrete implementation, the attack matrix
 did not move a one-time token, a remembered device, a pending second factor or an OAuth or
 WebAuthn ceremony between applications, and a widening approval recorded its vote and
-applied the change in separate steps. This note closes those, without a new migration.
+applied the change in separate steps. This note closes those, with one forward-only migration
+(041) for the Postgres `ott_kind` enum.
 
 ## What changed
 
@@ -26,8 +27,12 @@ applied the change in separate steps. This note closes those, without a new migr
   `tenancy.CredentialRevoker`, scoping the context to the pool argument so
   `WithRequiredPool` and the RLS setting see the right tenant. `identitytest.NewMultiPool`
   and `NewMultiPoolPostgres` wire it, so the matrix now proves the revocation.
+- **Migration 041 extends `ott_kind`.** The Postgres enum now includes `magic_link` and `email_code`, so the
+  email sign-in flows can store their one-time tokens. The migration is `NO TRANSACTION` (`ALTER TYPE ...
+  ADD VALUE`), and its down rebuilds the type only when no row uses the new values; otherwise it fails with
+  an actionable message. The matrix now uses a real magic link for the OTT row.
 - **The ceremony rows.** `identitytest.RunAttackMatrix` gained the rows the phase-1 core
-  could not prove: a one-time token issued in X is `auth.ErrTokenInvalid` in Y, a trusted
+  could not prove: a magic link issued in X is `auth.ErrTokenInvalid` in Y, a trusted
   device remembered in X is `auth.ErrTokenInvalid` at Y, a pending second factor begun in
   X is `auth.ErrTokenInvalid` at Y, an OAuth ceremony of X is `auth.ErrOAuthStateInvalid`
   at Y, and a passkey ceremony of X at Y is `auth.ErrApplicationMismatch` joined with
@@ -35,7 +40,6 @@ applied the change in separate steps. This note closes those, without a new migr
   narrowing `session_scope`, narrowing `pat_scope_max` or isolating an application, the
   shared refresh token and the pool-scoped PAT stop authenticating; suspending a
   membership cuts the user's session and the revoked token stays dead after a re-grant.
-  The one-time-token row uses the password-reset kind; see the known gap below.
 - **One-transaction approvals.** `tenancy.ApprovalApplier` is the optional atomic extension
   of `ApprovalStore`; `tenancy/postgres` implements it with the approval row locked
   (`SELECT ... FOR UPDATE`) inside `pgkit.Transactor`, and `tenancy/memory` under its single
@@ -61,25 +65,18 @@ applied the change in separate steps. This note closes those, without a new migr
 - The memory auth and PAT stores cannot read the pool's `session_scope` or an
   application's `isolated` flag, so their `RevokeUserApplication` revokes every shared
   credential of the user: a safe superset. Postgres applies the current policy exactly.
+- Migration 041 is forward-only: run it with the rest. Its down rebuilds `ott_kind` only
+  when no row uses `magic_link` or `email_code`, and otherwise fails with an actionable
+  message.
 
 ## Verification
 
 - `go test ./...` (memory and Postgres; the matrix runs with the RLS setting on and off).
 - `task test:integration` runs both Postgres matrix variants.
+- `go test ./migrate` applies and rolls back migration 041.
 - `task check`: every step passes except `govulncheck`, which still reports only the Go
   1.27.1 standard-library advisories fixed in 1.27.2.
 - `python3 -I .claude/skills/docs-architect/scripts/docs_lint.py docs`.
-
-## Known gap (needs a decision before phase 2)
-
-The Postgres `ott_kind` enum has only `email_verification`, `password_reset` and
-`email_change`. `auth.OTTMagicLink` and `auth.OTTEmailCode` are defined and the memory
-stores accept them, but the Postgres stores cannot save them (`SQLSTATE 22P02`), so the
-magic-link and email-code flows are unusable on Postgres. Fixing it needs a new forward-only
-migration (`ALTER TYPE ott_kind ADD VALUE ...`). This was deliberately not added here: the
-task said to stop and ask before an unplanned migration, and the question UI was not
-available. The matrix proves the OTT binding with the password-reset kind until the
-decision is made.
 
 ## Still open
 

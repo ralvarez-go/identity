@@ -93,5 +93,5 @@ The three items above are closed in
 [the phase-1 residuals note](2026-10-29-multi-pool-phase-1-residuals.md): the revoker is
 `identity.NewCredentialRevoker` over the auth/PAT stores, the matrix rows run, and
 `ApprovalApplier` applies a vote and its change in one transaction. That note also records
-the one gap this phase left: the Postgres `ott_kind` enum does not include `magic_link` or
-`email_code`, so those two flows need a forward-only migration before phase 2.
+migration 041, which extends the Postgres `ott_kind` enum with `magic_link` and
+`email_code`.

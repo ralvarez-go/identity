@@ -62,17 +62,14 @@ and Postgres with it on (the test database does not enable the policies). Deferr
 row bound to `app_id`/`shared`, the session and PAT scopes, and the ceremony payloads. Deferred to phase 2: the
 `FORCE` policies and the deploy gates.
 
-### Phase 1: one migration (done 2026-10-29; see the phase-1 and residuals change notes)
+### Phase 1: migrations 040 and 041 (done 2026-10-29; see the phase-1 and residuals change notes)
 
 Status: migration 040, the credential bindings, the pool settings, the approval flow, the
 PAT scope, the scoped ceremonies, the revocation port and its concrete adapter
-(`identity.NewCredentialRevoker`), the end-to-end one-time-token, trusted-device, pending
+(`identity.NewCredentialRevoker`), the end-to-end magic-link, trusted-device, pending
 2FA, OAuth and WebAuthn rows of the matrix, and the one-transaction approval apply are in.
-(L0-6, 7, 8, 22 and the identity-side of 20)
-
-Known gap: the Postgres `ott_kind` enum lacks `magic_link` and `email_code`, so those two
-flows cannot store a token until a new forward-only migration extends the enum. The matrix
-proves the OTT binding with the password-reset kind.
+Migration 041 extends the Postgres `ott_kind` enum with `magic_link` and `email_code`, so
+the email sign-in flows store their tokens. (L0-6, 7, 8, 22 and the identity-side of 20)
 
 Needs the two open questions of the design closed (S10 and the reading of the reference layout), and ADR 0008 accepted (2026-10-29). Decided: the legacy client-id policy (option C) and `identityclient` as its own module.
 1. Migration `040`: `app_id` (+ `shared`) on `refresh_tokens`, `access_tokens`, `one_time_tokens`, `trusted_devices`,
@@ -81,6 +78,8 @@ Needs the two open questions of the design closed (S10 and the reading of the re
    `required_approvals` snapshot) and `pool_setting_approval_votes` (one row per approver, unique per request), both with
    `pool_id`, a composite FK and an RLS policy. Backfill: a pool with one live application gives it to its credentials;
    elsewhere the live ones are revoked. The forced sign-in is accepted.
+1b. Migration `041`: extend `ott_kind` with `magic_link` and `email_code`, so the email sign-in flows store their
+   one-time tokens on Postgres.
 2. Stores and use cases: `Refresh`, one-time-token consumption, trusted-device and PAT checks apply the acceptance rule of the
    design (one sentence); ceremonies (pre-auth, OAuth, WebAuthn, magic link) carry `(pool, app)` and compare on completion;
    the pre-auth value becomes `{user_id, app_id}`.

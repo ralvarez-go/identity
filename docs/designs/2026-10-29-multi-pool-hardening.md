@@ -126,11 +126,11 @@ Implementation re-checked the claims this document relies on and changed three d
   `CredentialRevoker` port. The concrete revoker over the auth/PAT stores, the end-to-end ceremony rows of
   the matrix and the one-transaction approval apply are the phase-1 residuals, done on 2026-10-29 (see the
   phase-1 residuals change note).
-- **The Postgres `ott_kind` enum is missing two kinds.** It has `email_verification`, `password_reset` and
-  `email_change` only, while `auth.OTTMagicLink` and `auth.OTTEmailCode` are defined and the memory stores
-  accept them. The magic-link and email-code flows cannot store a token in Postgres until a forward-only
-  migration extends the enum; the matrix proves the OTT binding with the password-reset kind in the
-  meantime. This is a phase-2 blocker, recorded in the residuals note.
+- **Migration 041 extends the Postgres `ott_kind` enum** with `magic_link` and `email_code`. The
+  library already defined `auth.OTTMagicLink` and `auth.OTTEmailCode`, and the memory stores accepted
+  them, but the Postgres enum had only the three original values and rejected the rows (`SQLSTATE
+  22P02`). The migration is forward-only (`ALTER TYPE ... ADD VALUE`), and the matrix now uses a real
+  magic link for the OTT row.
 - The design's matrix runs on memory and Postgres through `identitytest.NewMultiPool` and
   `NewMultiPoolPostgres`; the test database does not enable the policies, so "RLS on" in the harness proves the
   Go-side filters with the setting applied, not the database half (phase 2 owns `FORCE` and the role checks).
@@ -394,7 +394,7 @@ RLS on and off:
 | Phase | Items | Schema | Compatibility |
 |---|---|---|---|
 | 0, no migration | S3-A (mode, strict `PoolSetting`, `RequireApplication`), S4-1/2/3 (conformance, `client_id`, Go filter on the active check), S2-A (membership at issue and refresh), S5-A, S7 (router), the matrix harness | none | additive; strict only with the mode on |
-| 1, one migration | S1-A (`app_id`, `shared`, the two policy columns on `applications`), S2-C (revoke on change), ceremonies bound, the backfill and the forced sign-in | forward-only | additive; legacy credentials revoked |
+| 1, two migrations (040, 041) | S1-A (`app_id`, `shared`, the two policy columns on `applications`), S2-C (revoke on change), ceremonies bound, the backfill and the forced sign-in; 041 extends `ott_kind` for the email sign-in flows | forward-only | additive; legacy credentials revoked |
 | 2 | S6-B (Go filters in `auth`), S6-A in `validate`, S9 | none | additive |
 | 3 | S8 (the service-account lifecycle in the library, identity-service migrated onto it); v3: S3-C strict by default | a function or a client-id migration, per the resolver decision | additive in `identity`; identity-service drops its copies |
 
