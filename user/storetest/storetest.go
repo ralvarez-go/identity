@@ -606,12 +606,16 @@ func expiredSuspensionsSweep(t *testing.T, h Harness) {
 	if err != nil || got.Status != user.StatusActive || got.Suspension != nil {
 		t.Errorf("elapsed suspension: %s, %+v, %v; want active with no details", got.Status, got.Suspension, err)
 	}
-	for _, u := range []struct {
-		ctx  context.Context
+	for _, c := range []struct {
 		user user.User
-	}{{ctx, upcoming}, {ctx, open}, {otherCtx, other}} {
-		if again, err := h.Store.FindByID(u.ctx, u.user.ID); err != nil || again.Status != user.StatusSuspended {
-			t.Errorf("%s: %s, %v; want still suspended", u.user.Email, again.Status, err)
+		pool bool
+	}{{upcoming, false}, {open, false}, {other, true}} {
+		at := ctx
+		if c.pool {
+			at = otherCtx
+		}
+		if again, err := h.Store.FindByID(at, c.user.ID); err != nil || again.Status != user.StatusSuspended {
+			t.Errorf("%s: %s, %v; want still suspended", c.user.Email, again.Status, err)
 		}
 	}
 
@@ -727,7 +731,10 @@ func otherPoolIsolation(t *testing.T, h Harness) {
 	}{
 		{func() error { return h.Store.SetName(other, u.ID, "hijacked", at) }, "SetName"},
 		{func() error { return h.Store.SetPasswordHash(other, u.ID, "hijacked", at) }, "SetPasswordHash"},
-		{func() error { return h.Store.SwapPasswordHash(other, u.ID, u.PasswordHash, "hijacked", at) }, "SwapPasswordHash"},
+		{
+			func() error { return h.Store.SwapPasswordHash(other, u.ID, u.PasswordHash, "hijacked", at) },
+			"SwapPasswordHash",
+		},
 		{func() error {
 			return h.Store.SetStatus(other, u.ID, user.StatusActive, user.StatusSuspended, at)
 		}, "SetStatus"},

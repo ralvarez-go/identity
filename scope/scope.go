@@ -18,6 +18,10 @@ const (
 	DefaultApplicationName = "identity"
 )
 
+// ErrNoPool is returned by a store configured to require a pool when the call's
+// context carries none, instead of acting in DefaultPoolID.
+var ErrNoPool = errors.New("scope: no pool on the context")
+
 type (
 	poolKey        struct{}
 	applicationKey struct{}
@@ -84,10 +88,6 @@ func ApplicationName(ctx context.Context) string {
 	}
 	return DefaultApplicationName
 }
-
-// ErrNoPool is returned by a store configured to require a pool when the call's
-// context carries none, instead of acting in DefaultPoolID.
-var ErrNoPool = errors.New("scope: no pool on the context")
 
 // HasPool reports whether ctx carries a pool set with WithPool.
 func HasPool(ctx context.Context) bool {

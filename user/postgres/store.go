@@ -513,7 +513,10 @@ func (s *Store) EnableTOTP(ctx context.Context, id string, now time.Time) error 
 	if err := s.guard(ctx); err != nil {
 		return err
 	}
-	n, err := s.q.EnableUserTOTP(ctx, udb.EnableUserTOTPParams{PoolID: scope.Pool(ctx), ID: id, UpdatedAt: pgkit.Timestamptz(now)})
+	n, err := s.q.EnableUserTOTP(
+		ctx,
+		udb.EnableUserTOTPParams{PoolID: scope.Pool(ctx), ID: id, UpdatedAt: pgkit.Timestamptz(now)},
+	)
 	return affected(n, err, user.ErrStateConflict, "enable totp")
 }
 
@@ -522,7 +525,10 @@ func (s *Store) ClearTOTP(ctx context.Context, id string, now time.Time) error {
 	if err := s.guard(ctx); err != nil {
 		return err
 	}
-	n, err := s.q.ClearUserTOTP(ctx, udb.ClearUserTOTPParams{PoolID: scope.Pool(ctx), ID: id, UpdatedAt: pgkit.Timestamptz(now)})
+	n, err := s.q.ClearUserTOTP(
+		ctx,
+		udb.ClearUserTOTPParams{PoolID: scope.Pool(ctx), ID: id, UpdatedAt: pgkit.Timestamptz(now)},
+	)
 	return affected(n, err, user.ErrNotFound, "clear totp")
 }
 
