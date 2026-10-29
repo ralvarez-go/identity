@@ -12,6 +12,7 @@ sql:
       - migrations/023_scope_rbac_to_applications.sql
       - migrations/028_user_suspension.sql
       - migrations/030_password_recheck.sql
+      - migrations/032_email_to_text.sql
     queries: "user/postgres/queries/"
     gen:
       go:
@@ -20,8 +21,6 @@ sql:
         sql_package: "pgx/v5"
         overrides:
           - db_type: "uuid"
-            go_type: "string"
-          - db_type: "citext"
             go_type: "string"
           - db_type: "user_status"
             go_type:
@@ -44,6 +43,7 @@ sql:
       - migrations/027_create_accounts.sql
       - migrations/029_create_trusted_devices.sql
       - migrations/031_audit_events_pool.sql
+      - migrations/032_email_to_text.sql
     queries: "auth/postgres/queries/"
     gen:
       go:
@@ -52,8 +52,6 @@ sql:
         sql_package: "pgx/v5"
         overrides:
           - db_type: "uuid"
-            go_type: "string"
-          - db_type: "citext"
             go_type: "string"
           - db_type: "ott_kind"
             go_type:

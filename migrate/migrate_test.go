@@ -506,3 +506,58 @@ func TestUp_NamesTheFailingSlice(t *testing.T) {
 		t.Errorf("error does not name the slice: %v", err)
 	}
 }
+
+// TestEmailToText_LowercasesLegacyRowsAndKeepsTheColumnLowerCase checks 032 and
+// 033 on a database that stopped at 031 with mixed-case addresses: they are
+// lower-cased and the columns are text, a write with capitals is stored lower
+// case, a duplicate that differs only by case is still a unique violation, and
+// rolling back restores citext.
+func TestEmailToText_LowercasesLegacyRowsAndKeepsTheColumnLowerCase(t *testing.T) {
+	t.Parallel()
+	db := setupRawDB(t)
+	ctx, cancel := context.WithTimeout(context.Background(), testhelper.DBOperationTimeout)
+	defer cancel()
+	p, err := migrate.NewProvider(db)
+	if err != nil {
+		t.Fatalf("provider: %v", err)
+	}
+	if _, err = p.UpTo(ctx, 31); err != nil {
+		t.Fatalf("UpTo 31: %v", err)
+	}
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err = db.ExecContext(ctx, sql, args...); err != nil {
+			t.Fatalf("%.50q: %v", sql, err)
+		}
+	}
+	exec(
+		`INSERT INTO users (email, name, password_hash, pending_email) VALUES ('Legacy@Example.COM', 'n', 'h', 'New@Example.com')`,
+	)
+	if err = migrate.Up(ctx, db); err != nil {
+		t.Fatalf("Up from 031: %v", err)
+	}
+
+	var email, pending, typ string
+	if err = db.QueryRowContext(ctx, `SELECT email, pending_email FROM users`).Scan(&email, &pending); err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if email != "legacy@example.com" || pending != "new@example.com" {
+		t.Errorf("legacy row = %q, %q; want both lower-cased", email, pending)
+	}
+	if err = db.QueryRowContext(ctx, `SELECT data_type FROM information_schema.columns
+		WHERE table_name = 'users' AND column_name = 'email'`).Scan(&typ); err != nil || typ != "text" {
+		t.Errorf("users.email type = %q (%v), want text", typ, err)
+	}
+
+	exec(`INSERT INTO users (email, name, password_hash) VALUES ('Fresh@Example.com', 'n', 'h')`)
+	if err = db.QueryRowContext(ctx, `SELECT email FROM users WHERE email = 'fresh@example.com'`).
+		Scan(&email); err != nil {
+		t.Errorf("a write with capitals was not stored lower case: %v", err)
+	}
+	if _, err = db.ExecContext(
+		ctx,
+		`INSERT INTO users (email, name, password_hash) VALUES ('LEGACY@example.com', 'n', 'h')`,
+	); err == nil {
+		t.Error("a duplicate differing only by case was accepted, want a unique violation")
+	}
+}

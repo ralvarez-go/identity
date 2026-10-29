@@ -188,22 +188,6 @@ func TestMeasure(t *testing.T) {
 		a, b, c, d := run(withSetting, p)
 		report(p, "policies on, set_config", a, b, c, d)
 	}
-	var leakproof bool
-	if err := admin.QueryRow(ctx, `SELECT proleakproof FROM pg_proc WHERE proname = 'citext_eq'`).
-		Scan(&leakproof); err != nil {
-		t.Fatal(err)
-	}
-	fmt.Fprintf(&out, "\ncitext_eq is leakproof before the change: %v\n", leakproof)
-	if _, err := admin.Exec(ctx, `ALTER FUNCTION citext_eq(citext, citext) LEAKPROOF`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := admin.Exec(ctx, `ANALYZE`); err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range probes[:1] {
-		a, b, c, d := run(withSetting, p)
-		report(p, "policies on, citext_eq LEAKPROOF", a, b, c, d)
-	}
 	t.Log(out.String())
 
 	// The plan of the costliest-looking lookup with the policies on.

@@ -144,7 +144,10 @@ func (s *Store) FindByEmail(ctx context.Context, email string) (user.User, error
 	if err := s.guard(ctx); err != nil {
 		return user.User{}, err
 	}
-	row, err := s.q.FindUserByEmail(ctx, udb.FindUserByEmailParams{Email: email, PoolID: scope.Pool(ctx)})
+	row, err := s.q.FindUserByEmail(
+		ctx,
+		udb.FindUserByEmailParams{Email: strings.ToLower(email), PoolID: scope.Pool(ctx)},
+	)
 	if err != nil {
 		return user.User{}, pgkit.MapNoRows(err, user.ErrNotFound, "postgres: find user by email")
 	}
