@@ -19,6 +19,8 @@ decision document: nothing here changes code.
 **Decided on 2026-10-29:** [ADR 0007](../adr/0007-resolve-the-tenant-at-the-edge.md) accepts option A —
 the deployment declares the host → application map, the edge sets the pool and the application, and the
 pool is never a token claim. The rest of this document is the analysis behind it.
+[Tenant resolution at the edge](2026-10-29-tenant-resolution.md) is the implementation design: which fields
+come from configuration and which from the application's row.
 
 ## What is true today
 
