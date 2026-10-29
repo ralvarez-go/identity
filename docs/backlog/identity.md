@@ -25,7 +25,7 @@ On 2026-10-29 the [multi-pool hardening design](../designs/2026-10-29-multi-pool
 
 ## Next
 
-- [ ] Multi-pool hardening, **phase 2, gates and the remaining auth work** (L0-14, L0-15; L0-9 done 2026-10-29): `Tenants` built from the `applications` table at start with a boot self-check of id, code and pool; `identity validate --multi-pool` and `--mapping` (policies enabled and forced, the role is not the owner and lacks `BYPASSRLS`, each declared host resolves to a live application); and `migrations/rls/enable.sql` moved to `FORCE ROW LEVEL SECURITY` with the role checks. L0-9 already made every `auth` read and write filter by the pool in Go, modeled pools in memory and added the isolation conformance case and matrix row. No new numbered migration is expected: 041 already closed the `ott_kind` gap  #identity  P1
+- [ ] Multi-pool hardening, **phase 2, gates and the remaining auth work** (L0-14, L0-15; L0-9 done 2026-10-29): L0-14 adds the `ApplicationSource` port, the S1 static source and the host → application builder; `identitygin` does not read the database. L0-15 adds `identity validate --multi-pool` and `--mapping` (the platform role reads the application rows; policies enabled and forced, the role is not the owner and lacks `BYPASSRLS`) and moves `migrations/rls/enable.sql` to `FORCE ROW LEVEL SECURITY` with the role checks. The host map is not a business tenant: a pool is the identity directory/data boundary, and an organization (`org/`) or a deployment grouping is the business layer. L0-9 already made every `auth` read and write filter by the pool in Go. No new numbered migration is expected: 041 already closed the `ott_kind` gap  #identity  P1
   plan: [multi-pool hardening](../plans/2026-10-29-multi-pool-hardening.md)
   design: [multi-pool hardening](../designs/2026-10-29-multi-pool-hardening.md), [row-level security guide](../guides/row-level-security.md)
   change: [L0-9 auth filters](../changes/2026-10-29-auth-store-pool-filters.md)
@@ -102,6 +102,7 @@ v3 structural consolidations (evaluated on 2026-10-28; the cheap ones are done).
 
 Enterprise readiness (evaluated on 2026-10-28; none of these blocks the current consumers, they are what a larger buyer asks).
 
+- [ ] Decide per-pool or per-organization auth policy: `auth.Config` (password policy, MFA, SSO, WebAuthn RP) is per instance, and `user_pools` only holds `session_scope`, `pat_scope_max` and `allow_shared`. If business tenants need different policies inside one instance, add a per-pool/organization policy or require separate instances. Document the chosen model.  #identity  P3
 - [ ] Give the database a role per schema: today one application role holds grants on every identity table, so the codegen boundary is the only wall; a role per slice (its own credentials or `SET LOCAL ROLE` per transaction) with grants only to its schema would make the base refuse a cross-slice read even if a query slipped through. Decide the connection model first (pool per slice vs role per transaction)  #identity  P3
 - [ ] Tenant isolation, what the multi-pool hardening does not cover: decide whether a customer ever needs a database per pool, and whether the policies stay opt-in outside multi-pool mode. Whether `auth`'s store filters by the pool is decided (yes, phase 2 of the hardening)  #identity  P3
   design: [tenant isolation threat model](../designs/2026-10-28-tenant-isolation-threat-model.md), [multi-pool hardening](../designs/2026-10-29-multi-pool-hardening.md)
@@ -136,7 +137,7 @@ Phase E, when a consumer asks (listed here while it is wanted but unscheduled).
 
 ## Someday
 
-- [ ] Design the `org/` slice (organizations, members, invitations, teams, per-org roles) once finance or ralvagym need customer-level tenants  #identity  P3
+- [ ] Design the `org/` slice (organizations = business tenants, members, invitations, teams, per-org roles) for the shared-pool model: one identity can belong to several organizations. A pool is an identity directory and data boundary, not a business tenant. One pool can host many organizations; one business tenant can span several pools only with a business-layer mapping. Decide this against the pool-per-business-tenant model (separate identities; email is unique per pool).  #identity  P3
   adr: [ADR 0001](../adr/0001-feature-modules-own-slice-ports-and-migrations.md)
 - [ ] OIDC provider through `fosite` or `zitadel/oidc` (P4 of the app-scoped RBAC design)  #identity  P3
   plan: [adoption plan, E](../plans/2026-10-26-better-auth-adoption.md)

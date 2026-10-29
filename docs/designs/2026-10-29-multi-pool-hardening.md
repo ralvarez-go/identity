@@ -15,6 +15,14 @@ nothing here changes code. It was written by reading the code (not by running te
 ([threat model](2026-10-28-tenant-isolation-threat-model.md), [ADR 0007](../adr/0007-resolve-the-tenant-at-the-edge.md)),
 which made the **pool** a database-enforced boundary. The pool is no longer the weak point; the **application** is.
 
+**Terminology.** This document says **pool** for the identity directory and data boundary, **application** for the
+client/OIDC row, **instance** for the trust boundary, and **host map** for the host → application route. The shipped
+names `identitygin.Tenant`/`Tenants` are the historical name of that host map, not a business tenant. A business
+tenant is an organization (the future `org/` slice) or a deployment grouping; and the auth policy (`auth.Config`) is
+per instance, not per pool. Where older text says “tenant table” or “tenant row”, read a table or row that carries
+`pool_id`. See the vocabulary in
+[deployment and consumption models](2026-10-29-deployment-and-consumption-models.md).
+
 ## Invariants the design must give
 
 | | Invariant |
@@ -71,10 +79,10 @@ Taken by the owner after the first version of this document; the sections below 
 ## What is already good
 
 - `user`, `pat`, `serviceaccount` and `tenancy` stores filter every read and write by the pool; `WithRequiredPool()` exists.
-- All 18 tenant tables carry `pool_id`, pinned to the parent by a composite foreign key; the RLS policies are one equality.
+- All 18 pool-scoped tables carry `pool_id`, pinned to the parent by a composite foreign key; the RLS policies are one equality.
 - `KeyedIssuer` writes `aud = application code` and, when the context carries an application, requires it back.
 - The permission cache key includes the application; lockouts, flow limits and audit are per pool.
-- `identitygin.Tenants.Middleware` refuses an undeclared host.
+- The `identitygin` host-map middleware (`Tenants.Middleware`) refuses an undeclared host.
 - identity-service derives the application and pool of a C2 caller **from its service-account token**, never from a
   parameter (`transport/callerauth`): the right shape for I2.
 
@@ -313,11 +321,13 @@ the application in the token; moving or revoking the account cuts it at the next
 ### S9. Deploy-time gates (F11)
 
 `cmd/identity validate` grows a `--multi-pool` check, which fails closed:
-- every tenant table has RLS enabled and forced; the connecting role does not own them and lacks `BYPASSRLS`;
+- every pool-scoped table has RLS enabled and forced; the connecting role does not own them and lacks `BYPASSRLS`;
 - `--mapping`: each declared host's application exists, is live, has the declared id, code and pool (platform role);
 - the issuer is strict (`RequireApplication`) and the `auth` store requires the pool;
 - a single-pool instance is not flagged.
-It also runs as a start-up self-check in `identity.New` when `MultiPool` is on (mapping against the row, once).
+With a source that reads the row at boot (S2/S3), the start-up self-check belongs to the transport's host-map
+builder, not to `identity.New` (which has no hosts and cannot import `identitygin`). With the S1 static source, the
+check is the deploy-time `--mapping`.
 
 ### S10. Delegated administration: what a pool administrator may do (accepted 2026-10-29)
 
@@ -441,10 +451,10 @@ version of this document.
 | L0-11 | **WebAuthn `Router`** implementing `ContextWebAuthnPort`, one relying party per application | `auth/webauthn` | F8 | 0 | new |
 | L0-12 | **Error classification (added)**: the new sentinels (`ErrApplicationMismatch`, `ErrNotMember`, `ErrNoApplication`, `ErrSharedScopeDenied`) and a transport-neutral `Classify(err) Kind`, so each transport maps one table. Today `identitygin/errors.go` and identity-service's `rpc/errors.go` each carry their own | `auth`, `identity` | consistency of every refusal | 0 | new |
 | L0-13 | **Observability and audit of the new decisions (added)**: audit events for cross-application refusal, membership refusal, service token issued or denied, pool setting changed, shared sessions revoked; `Observer` methods; a counter of pooled calls that start without a pool | `identity`, `identityotel` | detection | 0 to 3 | extends |
-| L0-14 | **Tenant source (added)**: build `Tenants` from the `applications` table at start (platform role) as an optional builder, with a boot self-check of id, code and pool | `identitygin` and each transport | F11 | 2 | new |
+| L0-14 | **Host-map source (added)**: an `ApplicationSource` port, the S1 static source and a builder that produces the host → application map; no database read in `identitygin`; the deploy-time `--mapping` (L0-15) validates the application rows with the platform role | `identitygin` and each transport | F11 | 2 | new |
 | L0-15 | **Deploy gates**: `identity validate --multi-pool` and `--mapping`; `migrations/rls/enable.sql` moves to `FORCE ROW LEVEL SECURITY` (today it only `ENABLE`s; `FORCE` is named in a comment) with role checks (not the owner, no `BYPASSRLS`) | `cmd/identity`, `migrations/rls` | F7, F11 | 2 | extends |
-| L0-16 | **`identitygin` caller side and reference layout**: `RequireCaller`, the token endpoint as a pathless handler, a start-up assertion that the tenant middleware runs before `RequireAuth`; every route of the reference layout (`AccountRoutes`, `PasskeyRoutes`, `EmailSignInRoutes`...) prepends a `requireTenant` check that, in multi-pool mode, refuses a request whose context has no pool and application; the layout runs the conformance suite through an HTTP `Driver` and is tested against `openapi/` | `identitygin` | F10, I2, I3 | 3 | new |
-| L0-17 | **`identityconnect` and `identitygrpc` (new modules)**: caller interceptor, tenant interceptor (host or `:authority` through `Tenants`), a permission interceptor driven by a procedure-to-permission map the service supplies, the error mapper (a `Kind` to a connect or gRPC code, over L0-12), and the metadata helpers (bearer token, client IP through trusted proxies, user agent). None depends on a message type | new modules | F10, I2 | 3 | new |
+| L0-16 | **`identitygin` caller side and reference layout**: `RequireCaller`, the token endpoint as a pathless handler, a start-up assertion that the host-map middleware runs before `RequireAuth`; every route of the reference layout (`AccountRoutes`, `PasskeyRoutes`, `EmailSignInRoutes`...) prepends a `requireHostMap` check that, in multi-pool mode, refuses a request whose context has no pool and application; the layout runs the conformance suite through an HTTP `Driver` and is tested against `openapi/` | `identitygin` | F10, I2, I3 | 3 | new |
+| L0-17 | **`identityconnect` and `identitygrpc` (new modules)**: caller interceptor, host-map interceptor (host or `:authority` through the host map), a permission interceptor driven by a procedure-to-permission map the service supplies, the error mapper (a `Kind` to a connect or gRPC code, over L0-12), and the metadata helpers (bearer token, client IP through trusted proxies, user agent). None depends on a message type | new modules | F10, I2 | 3 | new |
 | L0-18 | **`identityclient` (added)**: the SDK of the identity service built on the library, not part of the library; check the service token client_id against the application the client expects and surface the new error reasons | `identityclient` | I2 | 3 | extends |
 | L0-19 | **Conformance suite and harness**: `identitytest.NewMultiPool` and the attack matrix, written against a small `Driver` interface in neutral Go types (`Login`, `Refresh`, `CreatePAT`...). The library runs it over `*identity.Service` and over its own HTTP glue; a service that wants proof writes a thin `Driver` over **its own** transport and models and runs the same suite | `identitytest`, each service | all | harness in 0, grows each phase | new |
 | L0-20 | **Contracts**: the additive `identity.v1` changes and `oauth.yaml`. They serve identity-service, `identityclient` and the frontends; the library does not import them | `contracts` | | 1 and 3 | extends |

@@ -19,7 +19,7 @@ the guarantee; RLS stays as defense in depth.
 
 ## What changed
 
-- **Postgres.** Every tenant-scoped `auth` query now carries `pool_id = $pool` (or the
+- **Postgres.** Every pool-scoped `auth` query now carries `pool_id = $pool` (or the
   parent's `pool_id`), including roles, permissions, `user_roles`, `role_permissions`,
   credentials, backup codes, accounts' `TouchAccountLastUsed`, access and refresh token
   revocation, one-time-token consumption and revocation, trusted-device touch and revoke,

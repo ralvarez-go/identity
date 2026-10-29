@@ -71,7 +71,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-27 | [Magic link and email code sign-in (B3)](designs/2026-10-27-email-sign-in.md) | active |
 | 2026-10-28 | [Tenant isolation between pools: threat model and options](designs/2026-10-28-tenant-isolation-threat-model.md) | draft |
 | 2026-10-29 | [Which pool does a call act in? The flows that start from a secret](designs/2026-10-29-secret-lookups-and-the-pool.md) | draft |
-| 2026-10-29 | [Tenant resolution at the edge: where the map comes from](designs/2026-10-29-tenant-resolution.md) | draft |
+| 2026-10-29 | [Host → application resolution at the edge: where the map comes from](designs/2026-10-29-tenant-resolution.md) | draft |
 | 2026-10-29 | [How identity can be deployed and consumed](designs/2026-10-29-deployment-and-consumption-models.md) | draft |
 
 ## guides/

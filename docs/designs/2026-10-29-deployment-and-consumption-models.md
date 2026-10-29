@@ -20,11 +20,23 @@ The vocabulary is overloaded, so this document uses three precise terms:
 | Term | What it is | Where it lives |
 |---|---|---|
 | **Application** | A client: a web app, a mobile app, an MCP server, a service. It has an id, a code (the token audience) and a pool. Token authentication is an application, or a user of it | `applications` |
-| **Pool** | The **data boundary**: a set of users, their credentials, sessions and the applications that sign them in | `user_pools` |
+| **Pool** | The **identity directory and data boundary**: a set of users, their credentials, sessions and the applications that sign them in. Email is unique inside a pool (`users_pool_email_active_key`, migration 021), not globally | `user_pools` |
 | **Instance** | One running deployment: one process (or set), one DSN, one set of signing keys, one operator. Called **trust domain** below | deployment |
-| "Tenant" | A business word, not a technical one. It maps either to a pool (data) or to a trust domain (isolation). This document avoids it | — |
+| **Host map (edge)** | The host → application route a deployment serves. `identitygin.Tenant` and `identitygin.Tenants` are the historical names for this map; they are not a business tenant | deployment config |
+| **Organization** | A business tenant inside a pool: one identity can belong to several organizations. Not modeled yet; it is the future `org/` slice | — |
+| **Auth config** | Password policy, MFA, SSO and the other `auth.Config` values. One per instance, not per pool | instance config |
+| "Tenant" | A business word, not a technical one. It maps to an organization (business tenancy inside a pool) or to a trust domain (isolation). This document avoids it | — |
 
 The one sentence that orders everything: **the pool is a data boundary; the instance is the trust boundary.**
+
+A pool is not a business tenant. A business tenant can be modeled in two ways:
+
+- **as an organization inside a shared pool** — one identity per person, belonging to several organizations, with the `org/` slice providing memberships, roles and isolation at the business layer (not built yet);
+- **as a pool per business tenant** — separate identity directories, so the same email registers again in each pool and users of one pool do not exist in the other (the model the data layer supports today).
+
+A third case is a business tenant that spans several pools (employees and end customers, for example): it is several pools/applications, and the business layer maps the tenant to them; the library does not need to know.
+
+The practical limit is **auth config**: `auth.Config` is per instance, and a pool only carries `session_scope`, `pat_scope_max` and `allow_shared` (ADR 0008). If two business tenants need different MFA, SSO or password policy inside one instance, the library does not provide it per pool today: the answer is a separate instance (N × 1 or N × 2) or a future per-pool/per-organization auth policy. Pools in one instance are isolated by code and RLS **against bugs**, not cryptographically or against the operator.
 
 ## Two ways to consume identity
 
@@ -123,11 +135,12 @@ and the consumers.
 - **C1 and C2**: the same library; in C2 the client is the service account of `serviceaccount`.
 - **Model 1 and 2**: the pool on the context, the pool filters in the `user`, `pat`, `serviceaccount` and `tenancy`
   stores, `auth` scoped in the use case, row-level security opt-in, the platform role and its guide.
-- **Tenant resolution**: `identitygin.Tenant`/`Tenants`/`Middleware`
-  ([design](2026-10-29-tenant-resolution.md)).
+- **Host → application resolution**: `identitygin.Tenant`/`Tenants`/`Middleware` (the historical names for the
+  host map; [design](2026-10-29-tenant-resolution.md)).
 - **Not yet**: the audience check per request (`ValidateAccessTokenFor`) and `client_id` (v3); a `self` endpoint for a
-  client to read its own application; a `TenantSource` for a boot-time read of the application row; and the C2
-  authentication flow itself (a service token for a service account, plus the pool bootstrap above).
+  client to read its own application; a boot-time `ApplicationSource` (S2/S3; L0-14 ships the port and the S1 static
+  source, with no database read in `identitygin`); and the C2 authentication flow itself (a service token for a
+  service account, plus the pool bootstrap above).
 
 ## What a C2 service must guarantee (checklist)
 

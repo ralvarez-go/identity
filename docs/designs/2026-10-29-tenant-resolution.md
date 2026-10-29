@@ -5,12 +5,18 @@ date: 2026-10-29
 related: [adr/0007-resolve-the-tenant-at-the-edge.md, designs/2026-10-29-secret-lookups-and-the-pool.md, designs/2026-10-28-tenant-isolation-threat-model.md, guides/row-level-security.md, guides/upgrading-consumers.md]
 ---
 
-# Tenant resolution at the edge: where the map comes from
+# Host → application resolution at the edge: where the map comes from
+
+> The file name keeps the historical “tenant” word, and so do the shipped
+> `identitygin.Tenant`/`Tenants` names. In this document “tenant” is a business
+> word, not the pool: the map is **host → application**, and the pool is the
+> identity directory and data boundary. See the vocabulary in
+> [deployment and consumption models](2026-10-29-deployment-and-consumption-models.md).
 
 ## Scope
 
-[ADR 0007](../adr/0007-resolve-the-tenant-at-the-edge.md) decides *that* the tenant is resolved at the edge from a
-host → application map and *that* the pool is never a token claim. This design is the implementation: which fields
+[ADR 0007](../adr/0007-resolve-the-tenant-at-the-edge.md) decides *that* the host → application route (the ADR's
+“tenant”) is resolved at the edge from a host → application map and *that* the pool is never a token claim. This design is the implementation: which fields
 come from configuration, which from the database, how the map is built and validated, what that does and does not
 guarantee, and how it evolves when an application can authenticate for its own row. It does not re-open the ADR.
 
@@ -24,7 +30,7 @@ shapes a deployment can take, and what each one guarantees, is in
 
 ```
 request ──▶ consumer process
-              ├─ Tenants.Middleware: host → application → scope.WithPool + scope.WithApplication
+              ├─ the host-map middleware (`Tenants.Middleware`): host → application → scope.WithPool + scope.WithApplication
               ├─ RequireAuth: token checked in that pool (and, when it lands, against that app's code)
               └─ use case: login / refresh / magic link / passkey / PAT, all pool-scoped
 ```
@@ -40,11 +46,12 @@ three of the four fields:
 | `host` | Deployment data (DNS, proxy, cert) | configuration | configuration |
 | `app id` | The deployment's choice of which application this host serves | configuration | configuration |
 | `code` | The application's, the token audience | configuration (copy) | **the row** |
-| `pool` | The application's tenant | configuration (copy) | **the row** |
+| `pool` | The application's pool | configuration (copy) | **the row** |
 
 The copy is the weak point: nothing at runtime can tell that a configured `(code, pool)` belongs to the configured
 app id, because reading `applications` needs the pool first. That is why the target is to stop copying the two
-fields the row already knows.
+fields the row already knows. S1, the default shipped first, keeps the copy and validates it at deploy with
+`--mapping`; S2/S3 remove it by reading the row at boot.
 
 ## Implemented today
 
@@ -63,16 +70,26 @@ fields the row already knows.
 
 Keep `host → app id` in configuration and read `code` and `pool` from the row, so the application → pool edge can
 never be mistyped, and a `RepointApplication` only needs a restart (or a cache expiry) instead of a hand edit.
+S1 (static, validated at deploy) still copies `code` and `pool`; it validates them against the row with
+`cmd/identity validate --mapping`. S2/S3 remove the copy by reading the row at boot.
 
 Behind a port, so `identitygin` does not care where the map comes from and a consumer picks its trust model:
 
 ```go
-// TenantSource resolves the application a host serves. The consumer supplies the
-// implementation; identitygin ships the static one and documents the other two.
-type TenantSource interface {
-	// Lookup returns the application's code and pool for appID, or an error when
-	// the application does not exist, is not live, or cannot be read.
-	Lookup(ctx context.Context, appID string) (code, pool string, err error)
+// ApplicationIdentity is the part of an application row the host map needs.
+type ApplicationIdentity struct {
+	ID   string
+	Code string
+	Pool string
+}
+
+// ApplicationSource resolves the application a host serves. The consumer
+// supplies the implementation; identitygin ships the static one and documents
+// the other two.
+type ApplicationSource interface {
+	// Lookup returns the application for appID, or an error when the application
+	// does not exist, is not live, or cannot be read.
+	Lookup(ctx context.Context, appID string) (ApplicationIdentity, error)
 }
 ```
 
@@ -82,7 +99,7 @@ Three implementations, in order of privilege:
 |---|---|---|---|
 | **S1. Static, validated at deploy** | the four fields in config; `cmd/identity validate --mapping` with the platform role | none at runtime | the default; the smallest change |
 | **S2. Platform read at boot** | a second DSN with the platform role, opened once | a privileged credential in the process | hosts change without redeploy, but the operator accepts the DSN |
-| **S3. Authenticated self-lookup** | the application's own service-account secret | a tenant credential | the deployment wants least privilege, or tenants provision themselves |
+| **S3. Authenticated self-lookup** | the application's own service-account secret | an application credential | the deployment wants least privilege, or applications provision themselves |
 
 ### S3 in detail: the application authenticates for its own row
 
@@ -94,12 +111,13 @@ row. So at boot the process can:
 3. assert the returned `id` equals the configured app id — a swapped credential or a wrong app id fails the boot;
 4. cache the answer for the life of the process (or a TTL), and start.
 
-This removes the platform DSN from every process: the credential a deployment holds can only read its own tenant.
+This removes the platform DSN from every process: the credential a deployment holds can only read its own
+application and pool.
 It does **not** remove the host → app id edge, and it adds a boot dependency on the identity endpoint, which the
 process handles by retrying and failing closed.
 
 What it must not become: an **unauthenticated** `host → app` lookup. That would be an open enumeration of the
-deployment's tenants and would let a caller choose its pool by naming a host.
+deployment's applications and pools and would let a caller choose its pool by naming a host.
 
 ### Boot protocol (any source)
 
@@ -153,8 +171,8 @@ on different hosts still share one audience list. To close that:
 ## Tests
 
 - `identitygin`: shape validation, normalization, 404 on an unknown host, scope set before the handler (done);
-  plus a `TenantSource` fake for the boot path (to add).
-- Cross-pool end to end with `identitytest`: two pools, two tenants in the map, a login, a refresh and a PAT from B
+  plus an `ApplicationSource` fake for the boot path (to add).
+- Cross-pool end to end with `identitytest`: two pools, two host → application entries, a login, a refresh and a PAT from B
   succeed on B's host; the same refresh on A's host is `ErrTokenInvalid` and leaves B's session intact.
 - Same-pool, two applications: a token of app X presented on Y's host is rejected by the audience check (to add).
 - Boot: a source that returns a different app id than the configured one refuses to start (to add).
@@ -162,10 +180,10 @@ on different hosts still share one audience list. To close that:
 ## Phases
 
 1. **Now (shipped):** `Tenant`/`Tenants`/`Middleware` with the four fields in configuration; 404 fail-closed.
-2. **Next:** `TenantSource` plus S1 and the deploy-time check (`cmd/identity validate --mapping`, platform role);
-   the audience check per request.
+2. **Next:** the `ApplicationSource` port, the S1 static source, the host-map builder and the deploy-time check
+   (`cmd/identity validate --mapping`, platform role); the audience check per request. S2/S3 stay optional.
 3. **Then:** S3 (service-account self-lookup) as the low-privilege alternative to S2, with the two-pool end-to-end
-   test; wire the consumers and delete their ad-hoc tenant code.
+   test; wire the consumers and delete their ad-hoc host-map code.
 4. **v3:** `client_id` with the application id; the release notes state the new claim.
 
 ## Open questions
@@ -173,7 +191,7 @@ on different hosts still share one audience list. To close that:
 - Does any consumer serve several pools under one hostname? If so, the map needs a path or a subdomain, or the
   `SECURITY DEFINER` exception the ADR reserves.
 - Is the deploy-time check enough for S1, or does the operator want the row read at boot (S2/S3) as the default?
-- Should a central resolver live in identity-service for the tenants it manages, or does each deployment resolve
+- Should a central resolver live in identity-service for the pools and applications it manages, or does each deployment resolve
   its own? This design assumes the latter; a central one would be one more consumer of the same pieces. The
   deployment shapes are compared in [deployment and consumption models](2026-10-29-deployment-and-consumption-models.md).
 - TTL for a cached row (S2/S3): a repoint is rare, so a restart-first policy with a generous TTL is likely enough.

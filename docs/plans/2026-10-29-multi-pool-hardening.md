@@ -96,13 +96,15 @@ Needs the two open questions of the design closed (S10 and the reading of the re
 
 Status: L0-9 is done (2026-10-29, [change note](../changes/2026-10-29-auth-store-pool-filters.md)):
 `auth` filters by pool in Go, the memory adapter models pools, the conformance suite and the
-matrix cover cross-pool ids with the RLS setting on and off. Remaining: L0-14 (`Tenants` from
-`applications` at start with the self-check) and L0-15 (`identity validate --multi-pool` and
-`--mapping`, `FORCE ROW LEVEL SECURITY` and the role checks).
+matrix cover cross-pool ids with the RLS setting on and off. Remaining: L0-14 (the
+`ApplicationSource` port, the S1 static source and the host → application builder; no database
+read in `identitygin`) and L0-15 (`identity validate --multi-pool` and `--mapping`, where the
+platform role reads the application rows, `FORCE ROW LEVEL SECURITY` and the role checks).
 
-`auth` store filters by pool in Go and the memory adapter models pools, with an isolation case per method; `Tenants` built from
-the `applications` table at start with a self-check; `identity validate --multi-pool` and `--mapping`; `migrations/rls/enable.sql`
-moves to `FORCE ROW LEVEL SECURITY` with role checks (not the owner, no `BYPASSRLS`).
+The host map is host → application, not a business tenant. A pool is the identity directory and
+data boundary; an organization (`org/`) or a deployment grouping is the business-tenant layer.
+`identitygin` never reads the database: S1 keeps `host → app id` in configuration and validates
+`code`/`pool` at deploy, S2/S3 (optional, later) read the row through an application source.
 
 ### Phase 3: service accounts, transports, v3 (L0-10, 16, 17, 18 and the rest of 20)
 
