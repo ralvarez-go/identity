@@ -108,60 +108,6 @@ type AccessToken struct {
 	CreatedAt pgtype.Timestamptz
 }
 
-type Account struct {
-	ID            string
-	UserID        string
-	PoolID        string
-	Provider      string
-	Subject       string
-	Email         string
-	EmailVerified bool
-	SealedTokens  pgtype.Text
-	CreatedAt     pgtype.Timestamptz
-	LastUsedAt    pgtype.Timestamptz
-}
-
-type AppMembership struct {
-	UserID    string
-	AppID     string
-	Status    string
-	GrantedBy string
-	GrantedAt pgtype.Timestamptz
-}
-
-type Application struct {
-	ID                string
-	Code              string
-	Name              string
-	Description       pgtype.Text
-	PoolID            string
-	RequireMembership bool
-	IsSystem          bool
-	CreatedAt         pgtype.Timestamptz
-	UpdatedAt         pgtype.Timestamptz
-	DeletedAt         pgtype.Timestamptz
-	DeletedBy         pgtype.UUID
-}
-
-type AuditEvent struct {
-	ID         string
-	OccurredAt pgtype.Timestamptz
-	ActorID    string
-	Action     string
-	TargetID   string
-	Outcome    string
-	Ip         string
-	UserAgent  string
-	RequestID  string
-	Detail     []byte
-}
-
-type AuthAttempt struct {
-	KeyHash     []byte
-	Attempts    int32
-	WindowStart pgtype.Timestamptz
-}
-
 type BackupCode struct {
 	ID        string
 	UserID    string
@@ -187,30 +133,16 @@ type Permission struct {
 	AppID       string
 }
 
-type PersonalAccessToken struct {
-	ID          string
-	UserID      string
-	Name        string
-	TokenHash   string
-	TokenPrefix string
-	ExpiresAt   pgtype.Timestamptz
-	RevokedAt   pgtype.Timestamptz
-	LastUsedAt  pgtype.Timestamptz
-	CreatedAt   pgtype.Timestamptz
-}
-
 type RefreshToken struct {
-	ID               string
-	UserID           string
-	RotatedFromID    pgtype.UUID
-	Hash             string
-	UserAgent        string
-	Ip               string
-	CreatedAt        pgtype.Timestamptz
-	ExpiresAt        pgtype.Timestamptz
-	RevokedAt        pgtype.Timestamptz
-	LastUsedAt       pgtype.Timestamptz
-	SessionStartedAt pgtype.Timestamptz
+	ID            string
+	UserID        string
+	RotatedFromID pgtype.UUID
+	Hash          string
+	UserAgent     string
+	Ip            string
+	CreatedAt     pgtype.Timestamptz
+	ExpiresAt     pgtype.Timestamptz
+	RevokedAt     pgtype.Timestamptz
 }
 
 type Role struct {
@@ -228,28 +160,6 @@ type Role struct {
 type RolePermission struct {
 	RoleID       string
 	PermissionID string
-}
-
-type ServiceAccount struct {
-	ID         string
-	ClientID   string
-	Name       string
-	AppID      string
-	SecretHash string
-	CreatedAt  pgtype.Timestamptz
-	LastUsedAt pgtype.Timestamptz
-	RevokedAt  pgtype.Timestamptz
-}
-
-type TrustedDevice struct {
-	ID         string
-	UserID     string
-	TokenHash  string
-	UserAgent  string
-	Ip         string
-	CreatedAt  pgtype.Timestamptz
-	ExpiresAt  pgtype.Timestamptz
-	LastUsedAt pgtype.Timestamptz
 }
 
 type User struct {
@@ -288,14 +198,4 @@ type UserRole struct {
 	RoleID    string
 	GrantedBy string
 	GrantedAt pgtype.Timestamptz
-}
-
-type WebauthnCredential struct {
-	ID              string
-	UserID          string
-	PublicKey       []byte
-	AttestationType string
-	Transports      string
-	SignCount       int64
-	CreatedAt       pgtype.Timestamptz
 }

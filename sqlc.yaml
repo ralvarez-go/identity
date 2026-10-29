@@ -1,7 +1,17 @@
 version: "2"
 sql:
   - engine: "postgresql"
-    schema: "migrations"
+    schema:
+      - migrations/001_create_users.sql
+      - migrations/002_create_auth_tables.sql
+      - migrations/003_add_enums.sql
+      - migrations/006_add_uuidv7_defaults.sql
+      - migrations/007_use_citext_for_email.sql
+      - migrations/012_scope_users_email_unique_to_active.sql
+      - migrations/021_create_user_pools.sql
+      - migrations/023_scope_rbac_to_applications.sql
+      - migrations/028_user_suspension.sql
+      - migrations/030_password_recheck.sql
     queries: "user/postgres/queries/"
     gen:
       go:

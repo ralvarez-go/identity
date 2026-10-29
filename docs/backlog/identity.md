@@ -60,8 +60,6 @@ Phase C, hardening.
 
 v3 structural consolidations (evaluated on 2026-10-28; the cheap ones are done).
 
-- [ ] Finish scoping `sqlc` to the slices: `auth`, `tenancy`, `pat` and `serviceaccount` already list only the migrations they query (2026-10-28), but `user` still reads the whole schema because `002` bundles `user_roles` with the auth tables and `003` changes `user_status` and `one_time_tokens.kind`; either move `CountUsersWithRole` to `auth` or give `user` a snapshot (`schema/user.sql`) with a drift check. No migration file moved  #identity  P3
-  change: [sqlc scoped to slices](../changes/2026-10-28-sqlc-scoped-to-slices.md)
 
 
 - [ ] Retire the legacy data readers once `LegacyDataReport` reaches zero in every pool: plain-text TOTP secrets, `h2:`/bare SHA-256 backup codes and bcrypt verification. Decided 2026-10-28: the readers stay until the data is migrated; the report is the gate (unversioned ceremony signatures live minutes and need no count)  #identity  P3
