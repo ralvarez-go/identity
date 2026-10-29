@@ -132,6 +132,7 @@ type AuditEvent struct {
 	UserAgent  string
 	RequestID  string
 	Detail     []byte
+	PoolID     pgtype.UUID
 }
 
 type AuthAttempt struct {

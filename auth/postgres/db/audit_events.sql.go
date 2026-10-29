@@ -12,11 +12,12 @@ import (
 )
 
 const insertAuditEvent = `-- name: InsertAuditEvent :exec
-INSERT INTO audit_events (actor_id, action, target_id, outcome, ip, user_agent, request_id, detail)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO audit_events (pool_id, actor_id, action, target_id, outcome, ip, user_agent, request_id, detail)
+VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9)
 `
 
 type InsertAuditEventParams struct {
+	PoolID    string
 	ActorID   string
 	Action    string
 	TargetID  string
@@ -29,6 +30,7 @@ type InsertAuditEventParams struct {
 
 func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) error {
 	_, err := q.db.Exec(ctx, insertAuditEvent,
+		arg.PoolID,
 		arg.ActorID,
 		arg.Action,
 		arg.TargetID,
@@ -44,14 +46,16 @@ func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventPara
 const listAuditEvents = `-- name: ListAuditEvents :many
 SELECT id, occurred_at, actor_id, action, target_id, outcome, ip, user_agent, request_id, detail
 FROM audit_events
-WHERE ($1::text = '' OR actor_id = $1)
-  AND ($2::text = '' OR action = $2)
-  AND (NOT $3::boolean OR (occurred_at, id) < ($4::timestamptz, $5::uuid))
+WHERE pool_id = $1::uuid
+  AND ($2::text = '' OR actor_id = $2)
+  AND ($3::text = '' OR action = $3)
+  AND (NOT $4::boolean OR (occurred_at, id) < ($5::timestamptz, $6::uuid))
 ORDER BY occurred_at DESC, id DESC
-LIMIT $6
+LIMIT $7
 `
 
 type ListAuditEventsParams struct {
+	PoolID    string
 	ActorID   string
 	Action    string
 	HasCursor bool
@@ -60,11 +64,25 @@ type ListAuditEventsParams struct {
 	PageLimit int32
 }
 
+type ListAuditEventsRow struct {
+	ID         string
+	OccurredAt pgtype.Timestamptz
+	ActorID    string
+	Action     string
+	TargetID   string
+	Outcome    string
+	Ip         string
+	UserAgent  string
+	RequestID  string
+	Detail     []byte
+}
+
 // Newest first. An empty actor_id or action means no filter; has_cursor false
 // means the first page, and before_at/before_id are the last row of the page
-// before.
-func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]AuditEvent, error) {
+// before. Only the pool's own events: a NULL pool_id (a platform event) matches no pool.
+func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]ListAuditEventsRow, error) {
 	rows, err := q.db.Query(ctx, listAuditEvents,
+		arg.PoolID,
 		arg.ActorID,
 		arg.Action,
 		arg.HasCursor,
@@ -76,9 +94,9 @@ func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams
 		return nil, err
 	}
 	defer rows.Close()
-	var items []AuditEvent
+	var items []ListAuditEventsRow
 	for rows.Next() {
-		var i AuditEvent
+		var i ListAuditEventsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.OccurredAt,

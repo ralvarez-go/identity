@@ -4,8 +4,10 @@ import (
 	"context"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 func TestAudit_RecordsAndListsNewestFirst(t *testing.T) {
@@ -132,5 +134,32 @@ func TestAudit_RefusesAnUnknownOutcome(t *testing.T) {
 
 	if err := store.RecordAudit(context.Background(), auth.AuditEvent{Action: "x", Outcome: "meh"}); err == nil {
 		t.Error("an outcome outside the enumeration was stored")
+	}
+}
+
+func TestAudit_ListsOnlyTheContextsPool(t *testing.T) {
+	t.Parallel()
+	store, _ := newTestStore(t)
+	a := scope.WithPool(context.Background(), uuid.New().String())
+	b := scope.WithPool(context.Background(), uuid.New().String())
+
+	if err := store.RecordAudit(a, auth.AuditEvent{Action: "auth.login", Outcome: auth.AuditSuccess}); err != nil {
+		t.Fatalf("RecordAudit in pool a: %v", err)
+	}
+	if err := store.RecordAudit(b, auth.AuditEvent{
+		Action: "auth.login", Outcome: auth.AuditFailure, Detail: map[string]any{"email": "b@example.com"},
+	}); err != nil {
+		t.Fatalf("RecordAudit in pool b: %v", err)
+	}
+
+	got, err := store.ListAudit(a, auth.AuditFilter{})
+	if err != nil {
+		t.Fatalf("ListAudit: %v", err)
+	}
+	if len(got) != 1 || got[0].Outcome != auth.AuditSuccess {
+		t.Errorf("pool a sees %+v, want only its own success event", got)
+	}
+	if got, _ := store.ListAudit(scope.WithPool(context.Background(), uuid.New().String()), auth.AuditFilter{}); len(got) != 0 {
+		t.Errorf("an unrelated pool sees %d events, want 0", len(got))
 	}
 }

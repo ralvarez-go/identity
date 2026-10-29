@@ -20,7 +20,7 @@ can adopt and what it must change when it moves.
 |---|---|
 | `identity.New` takes `Deps` and options | replace the positional constructor; `NewFromDeps` is **removed** |
 | `migrate.Status` returns segments; `Up` takes slices | read `[]migrate.SegmentStatus`; pass optional slices to `Up` |
-| Migrations **028** (`suspended_*`), **029** (`trusted_devices`) and **030** (`must_change_password`, `password_rechecked_at`) | run `migrate up` (or `cmd/identity migrate up`) |
+| Migrations **028** (`suspended_*`), **029** (`trusted_devices`), **030** (`must_change_password`, `password_rechecked_at`) and **031** (`audit_events.pool_id`) | run `migrate up` (or `cmd/identity migrate up`) |
 | Login lockout is keyed by address **and IP** | `CheckAttempts`/`RecordFailure`/`ResetAttempts` take the IP; `DeviceInfo.IP` must come from a trusted source |
 | Email change requires a fresh session and mails twice | call `RequestEmailChangeFresh`; the old address gets the first notice |
 | Password-taking `DeleteAccount` and `DisableTOTP` are **removed** | use `DeleteAccountFresh`/`DisableTOTPFresh` with the validated claims; map `auth.ErrStaleSession` |
@@ -35,6 +35,7 @@ can adopt and what it must change when it moves.
 | `identitytest.WithoutAccounts` uses `DisableAccounts` | only affects consumer tests |
 | `WithAfterLogin` now fires for passkey sign-ins | no action, but a hook that assumed otherwise changes |
 | User reads and writes **by id are scoped to the pool** on the context | an id from another pool is `user.ErrNotFound`; a caller that acts on a user across pools must put that user's pool on the context with `scope.WithPool` first |
+| `ListAudit` returns only the context's pool | an operator reading every pool's audit must call it per pool with `scope.WithPool` (a platform-wide reader is not offered yet) |
 
 ## New features a consumer can adopt (opt-in)
 

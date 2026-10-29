@@ -43,6 +43,7 @@ sql:
       - migrations/023_scope_rbac_to_applications.sql
       - migrations/027_create_accounts.sql
       - migrations/029_create_trusted_devices.sql
+      - migrations/031_audit_events_pool.sql
     queries: "auth/postgres/queries/"
     gen:
       go:

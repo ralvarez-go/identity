@@ -10,6 +10,7 @@ import (
 
 	"github.com/ralvarezdev/identity/v2/auth"
 	adb "github.com/ralvarezdev/identity/v2/auth/postgres/db"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 const (
@@ -36,6 +37,7 @@ func (s *Store) RecordAudit(ctx context.Context, e auth.AuditEvent) error {
 		detail = b
 	}
 	if err := s.q.InsertAuditEvent(ctx, adb.InsertAuditEventParams{
+		PoolID:    scope.Pool(ctx),
 		ActorID:   e.ActorID,
 		Action:    e.Action,
 		TargetID:  e.TargetID,
@@ -65,6 +67,7 @@ func (s *Store) ListAudit(ctx context.Context, f auth.AuditFilter) ([]auth.Audit
 		beforeID = zeroUUID
 	}
 	rows, err := s.q.ListAuditEvents(ctx, adb.ListAuditEventsParams{
+		PoolID:    scope.Pool(ctx),
 		ActorID:   f.ActorID,
 		Action:    f.Action,
 		HasCursor: !f.BeforeAt.IsZero(),

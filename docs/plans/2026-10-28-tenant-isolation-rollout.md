@@ -24,8 +24,9 @@ steps (A in code, C row-level security, B roles per slice) and the audit and loc
 3. **A3, fail closed (done for `user`):** `scope.RequirePool`, `scope.ErrNoPool` and a `WithRequiredPool()` store
    option instead of `Config.MultiPool` (see the change note); pool in the lockout and step-up keys (done, default pool
    keeps its keys). The auth, `pat` and tenancy stores follow with C1.
-4. **A4, audit and attempts:** nullable `pool_id` on `audit_events` and a pool filter in `ListAuditEvents`; decide
-   with the owner whether tenant admins read audit through identity.
+4. **A4, audit (done, migration 031):** nullable `pool_id` on `audit_events` and a pool filter in `ListAuditEvents`.
+   `auth_attempts` needs no column: its key already carries the pool (A3). Whether tenant admins read audit through
+   identity is still open; a platform-wide reader is not added.
 5. **Accept ADR 0006** (transaction port) with its pgkit mechanism. Prerequisite of C and B.
 6. **C1, denormalise `pool_id`:** forward-only migration adding `pool_id` to the child tables, backfill from the
    parent, unique `(id, pool_id)` on parents, composite foreign keys; regenerate sqlc per slice.
