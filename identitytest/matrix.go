@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/pat"
 	"github.com/ralvarezdev/identity/v2/scope"
 	"github.com/ralvarezdev/identity/v2/tenancy"
 )
@@ -30,6 +31,9 @@ func RunAttackMatrix(t *testing.T, mp *MultiPool) {
 	})
 	t.Run("pool session scope shares a session", func(t *testing.T) {
 		rowPoolSessionScope(t, mp)
+	})
+	t.Run("PAT scope follows the pool ceiling", func(t *testing.T) {
+		rowPATScope(t, mp)
 	})
 	// This row deletes X, so it runs last.
 	t.Run("repoint is refused and a code is tombstoned", func(t *testing.T) {
@@ -206,5 +210,47 @@ func rowPoolSessionScope(t *testing.T, mp *MultiPool) {
 		err, auth.ErrTokenInvalid,
 	) {
 		t.Errorf("refresh at an isolated application = %v, want auth.ErrTokenInvalid", err)
+	}
+}
+
+func rowPATScope(t *testing.T, mp *MultiPool) {
+	t.Helper()
+
+	ctxP := mp.PoolContext(mp.P)
+	if _, err := mp.Tenancy.SetApplicationIsolated(mp.Context(mp.Y), mp.Y.ID, testGrantedBy, false); err != nil {
+		t.Fatalf("clear Y's isolation: %v", err)
+	}
+	if _, err := mp.Tenancy.UpdatePoolSettings(ctxP, mp.P.ID, testGrantedBy, tenancy.PoolSettings{
+		SessionScope: tenancy.ScopePool, PATScopeMax: tenancy.ScopePool,
+	}); err != nil {
+		t.Fatalf("open the PAT scope: %v", err)
+	}
+	poolPAT, err := mp.CreatePATWithScope(mp.Context(mp.X), mp.Alice.ID, "pool", nil, pat.ScopePool)
+	if err != nil {
+		t.Fatalf("create a pool-scoped PAT: %v", err)
+	}
+	if _, err := mp.AuthenticatePAT(mp.Context(mp.Y), poolPAT.Raw); err != nil {
+		t.Errorf("the pool-scoped PAT at the sibling application: %v", err)
+	}
+	if _, err := mp.AuthenticatePAT(mp.Context(mp.Z), poolPAT.Raw); !errors.Is(err, pat.ErrNotFound) {
+		t.Errorf("the pool-scoped PAT at another pool = %v, want pat.ErrNotFound", err)
+	}
+
+	appPAT, err := mp.CreatePATWithScope(mp.Context(mp.X), mp.Alice.ID, "app", nil, pat.ScopeApplication)
+	if err != nil {
+		t.Fatalf("create an application PAT: %v", err)
+	}
+	if _, err := mp.AuthenticatePAT(mp.Context(mp.Y), appPAT.Raw); !errors.Is(err, pat.ErrNotFound) {
+		t.Errorf("an application PAT at Y = %v, want pat.ErrNotFound", err)
+	}
+	if _, err := mp.Tenancy.UpdatePoolSettings(ctxP, mp.P.ID, testGrantedBy, tenancy.PoolSettings{
+		SessionScope: tenancy.ScopePool, PATScopeMax: tenancy.ScopeApplication,
+	}); err != nil {
+		t.Fatalf("close the PAT scope: %v", err)
+	}
+	if _, err := mp.CreatePATWithScope(mp.Context(mp.X), mp.Alice.ID, "late", nil, pat.ScopePool); !errors.Is(
+		err, pat.ErrScopeDenied,
+	) {
+		t.Errorf("a pool PAT under an application ceiling = %v, want pat.ErrScopeDenied", err)
 	}
 }

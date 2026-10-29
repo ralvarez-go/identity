@@ -59,6 +59,7 @@ type options struct {
 	hasher       auth.PasswordHasher
 	entry        auth.EntryChecker
 	sessionScope auth.SessionScope
+	patScope     identity.PATScopePolicy
 	cfg          *identity.Config
 	tenancyStore *tenancymemory.Store
 	password     string
@@ -161,6 +162,14 @@ func WithSessionScope(scope auth.SessionScope) Option {
 	}
 }
 
+// WithPATScope wires the PAT scope policy (identity.PATScopePolicy), as a
+// deployment does with tenancy.Service.
+func WithPATScope(policy identity.PATScopePolicy) Option {
+	return func(o *options) {
+		o.patScope = policy
+	}
+}
+
 // WithTenancyStore makes the service use store instead of a fresh in-memory
 // one, so a test can build the tenancy use cases (and the membership gate over
 // them) before it wires identity.New.
@@ -243,6 +252,7 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 		Mailer:       mailer,
 		Entry:        o.entry,
 		SessionScope: o.sessionScope,
+		PATScope:     o.patScope,
 		Config:       cfg,
 	}, o.idOpts...)
 	if err != nil {

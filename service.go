@@ -144,6 +144,7 @@ type Service struct {
 	oauth *oauthRuntime
 	// flowLimits are cfg.flowLimits wrapped to fail open.
 	flowLimits map[Flow]ratelimit.Limiter
+	patScope   PATScopePolicy
 	cfg        Config
 	// scopeRefusals counts the calls refused for a missing or mismatched pool
 	// or application.
@@ -231,6 +232,7 @@ func newService(d Deps) *Service {
 		cfg:     cfg,
 
 		accounts:   d.Accounts,
+		patScope:   d.PATScope,
 		flowLimits: wrapFlowLimits(cfg.flowLimits, cfg.Logger),
 	}
 	if cfg.AsyncMail {

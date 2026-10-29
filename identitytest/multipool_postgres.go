@@ -89,6 +89,7 @@ func NewMultiPoolPostgres(tb testing.TB, pool *pgxpool.Pool, rls bool) *MultiPoo
 		Mailer:       &Mailer{},
 		Entry:        tenancyService,
 		SessionScope: tenancyService,
+		PATScope:     tenancyService,
 		Config:       cfg,
 	}, identity.WithMultiPool())
 	if err != nil {

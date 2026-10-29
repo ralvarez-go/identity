@@ -3,6 +3,9 @@ package pat
 import "errors"
 
 var (
+	// ErrScopeDenied is returned when a pool-scoped PAT is not allowed by the
+	// pool ceiling or the application is isolated.
+	ErrScopeDenied = errors.New("pat: pool scope denied")
 	// ErrNotFound is returned when no PAT matches the lookup, or when Revoke
 	// targets a PAT the caller does not own (or that is already revoked).
 	ErrNotFound = errors.New("pat: not found")

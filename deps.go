@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -24,6 +25,12 @@ var ErrMultiPoolConfig = errors.New("app: multi-pool mode needs a strict pool an
 // mode.
 type poolRequirer interface {
 	RequiresPool() bool
+}
+
+// PATScopePolicy decides whether a personal access token may be created with
+// the scope the caller asks for. It is satisfied by tenancy.Service.
+type PATScopePolicy interface {
+	PATScopeAllowed(ctx context.Context, poolID, appID, scope string) (bool, error)
 }
 
 // applicationRequirer is the capability an issuer or verifier has when it
@@ -77,7 +84,10 @@ type Deps struct {
 	// SessionScope is the optional pool session policy (tenancy.Service).
 	// Leave it nil to keep every credential application-scoped.
 	SessionScope auth.SessionScope
-	Config       Config
+	// PATScope is the optional personal-access-token scope policy. Leave it nil
+	// to keep every PAT application-scoped.
+	PATScope PATScopePolicy
+	Config   Config
 }
 
 // Option customizes the configuration New builds the service with. Options

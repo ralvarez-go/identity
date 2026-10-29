@@ -362,6 +362,32 @@ func (s *Service) Shared(ctx context.Context, poolID, appID string) (bool, error
 	return !policy.Isolated, nil
 }
 
+// PATScopeAllowed reports whether a PAT may be created with scope at appID:
+// application scope is always allowed; pool scope needs the pool's
+// pat_scope_max, the platform ceiling and a non-isolated application.
+func (s *Service) PATScopeAllowed(ctx context.Context, poolID, appID, patScope string) (bool, error) {
+	if patScope != string(ScopePool) {
+		return true, nil
+	}
+	store, ok := s.repo.(SettingsStore)
+	if !ok {
+		return false, ErrNotSupported
+	}
+	settings, err := store.GetPoolSettings(ctx, poolID)
+	if err != nil {
+		return false, fmt.Errorf("tenancy: pat scope: %w", err)
+	}
+	if settings.PATScopeMax != ScopePool || !settings.AllowShared {
+		return false, nil
+	}
+	policy, err := store.GetApplicationPolicy(ctx, appID, poolID)
+	if err != nil {
+		return false, fmt.Errorf("tenancy: pat scope: %w", err)
+	}
+
+	return !policy.Isolated, nil
+}
+
 // CanEnter reports whether a user of pool poolID may use application appID: the
 // user's pool must be the application's pool, and an invite-only application
 // additionally needs an active membership. It returns nil when entry is

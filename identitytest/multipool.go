@@ -115,6 +115,7 @@ func NewMultiPool(tb testing.TB, opts ...Option) *MultiPool {
 		WithTenancyStore(tenancyStore),
 		WithEntry(tenancyService),
 		WithSessionScope(tenancyService),
+		WithPATScope(tenancyService),
 		WithOptions(identity.WithMultiPool()),
 	}, opts...)...)
 

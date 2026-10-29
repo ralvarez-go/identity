@@ -10,6 +10,7 @@ import (
 
 	"github.com/ralvarezdev/identity/v2/auth"
 	"github.com/ralvarezdev/identity/v2/pat"
+	"github.com/ralvarezdev/identity/v2/scope"
 	"github.com/ralvarezdev/identity/v2/tokenhash"
 	"github.com/ralvarezdev/identity/v2/user"
 )
@@ -36,6 +37,18 @@ type CreatedPAT struct {
 // non-future expiry. When Config.PATMaxTTL is positive a nil expiry, or one
 // beyond now+PATMaxTTL, yields ErrPATTTLExceeded.
 func (a *Service) CreatePAT(ctx context.Context, userID, name string, expiresAt *time.Time) (CreatedPAT, error) {
+	return a.CreatePATWithScope(ctx, userID, name, expiresAt, pat.ScopeApplication)
+}
+
+// CreatePATWithScope is CreatePAT with the PAT's reach. A pool-scoped token is
+// refused with pat.ErrScopeDenied unless the pool's pat_scope_max allows it and
+// the application is not isolated.
+func (a *Service) CreatePATWithScope(
+	ctx context.Context,
+	userID, name string,
+	expiresAt *time.Time,
+	patScope pat.Scope,
+) (CreatedPAT, error) {
 	if a.cfg.PATs == nil {
 		return CreatedPAT{}, ErrPATsNotConfigured
 	}
@@ -50,6 +63,21 @@ func (a *Service) CreatePAT(ctx context.Context, userID, name string, expiresAt 
 		return CreatedPAT{}, ErrPATTTLExceeded
 	}
 
+	if patScope == "" {
+		patScope = pat.ScopeApplication
+	}
+	if patScope == pat.ScopePool && a.patScope != nil {
+		allowed, scopeErr := a.patScope.PATScopeAllowed(
+			ctx, scope.Pool(ctx), scope.ApplicationID(ctx), string(patScope),
+		)
+		if scopeErr != nil {
+			return CreatedPAT{}, fmt.Errorf("app: create pat: %w", scopeErr)
+		}
+		if !allowed {
+			return CreatedPAT{}, pat.ErrScopeDenied
+		}
+	}
+
 	id := uuid.NewV7()
 	raw, hash, err := pat.GenerateToken(a.cfg.PATPrefix)
 	if err != nil {
@@ -59,10 +87,12 @@ func (a *Service) CreatePAT(ctx context.Context, userID, name string, expiresAt 
 	rec, err := a.cfg.PATs.Insert(ctx, pat.InsertParams{
 		ID:          id.String(),
 		UserID:      userID,
+		AppID:       scope.ApplicationID(ctx),
 		Name:        name,
 		TokenHash:   hash,
 		TokenPrefix: pat.DisplayPrefix(raw),
 		ExpiresAt:   expiresAt,
+		Scope:       patScope,
 	})
 	if err != nil {
 		return CreatedPAT{}, fmt.Errorf("app: create pat: %w", err)
