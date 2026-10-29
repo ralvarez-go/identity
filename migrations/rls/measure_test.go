@@ -27,9 +27,10 @@ const (
 )
 
 type probe struct {
-	arg  func(r *rand.Rand) []any
-	name string
-	sql  string
+	arg   func(r *rand.Rand) []any
+	name  string
+	sql   string
+	write bool
 }
 
 // TestMeasure compares the hot lookups with and without the policies. It prints
@@ -108,6 +109,21 @@ func TestMeasure(t *testing.T) {
 			sql:  `SELECT id FROM refresh_tokens WHERE user_id = $1::uuid AND revoked_at IS NULL AND expires_at > now() ORDER BY created_at DESC`,
 			arg:  func(r *rand.Rand) []any { return []any{uid(odd(r))} },
 		},
+		{
+			// SearchByEmail: an ILIKE prefix match, which no index on email serves.
+			name: "users search by prefix",
+			sql: `SELECT id FROM users WHERE deleted_at IS NULL AND pool_id = $1::uuid AND email ILIKE $2
+			      ORDER BY email LIMIT 20`,
+			arg: func(r *rand.Rand) []any {
+				return []any{scope.DefaultPoolID, fmt.Sprintf("u%d%%", 1+r.IntN(9))}
+			},
+		},
+		{
+			name:  "update user name by id+pool",
+			write: true,
+			sql:   `UPDATE users SET name = 'n', updated_at = now() WHERE id = $1::uuid AND pool_id = $2::uuid`,
+			arg:   func(r *rand.Rand) []any { return []any{uid(odd(r)), scope.DefaultPoolID} },
+		},
 	}
 
 	restricted := func() *pgxpool.Pool {
@@ -135,15 +151,21 @@ func TestMeasure(t *testing.T) {
 		for i := range measureWarm + measureCalls {
 			args := p.arg(r)
 			start := time.Now()
-			rs, err := db.Query(ctx, p.sql, args...)
-			if err != nil {
-				t.Fatalf("%s: %v", p.name, err)
-			}
-			for rs.Next() {
-			}
-			rs.Close()
-			if err := rs.Err(); err != nil {
-				t.Fatalf("%s: %v", p.name, err)
+			if p.write {
+				if _, err := db.Exec(ctx, p.sql, args...); err != nil {
+					t.Fatalf("%s: %v", p.name, err)
+				}
+			} else {
+				rs, err := db.Query(ctx, p.sql, args...)
+				if err != nil {
+					t.Fatalf("%s: %v", p.name, err)
+				}
+				for rs.Next() {
+				}
+				rs.Close()
+				if err := rs.Err(); err != nil {
+					t.Fatalf("%s: %v", p.name, err)
+				}
 			}
 			if i >= measureWarm {
 				ds = append(ds, time.Since(start))
@@ -167,7 +189,7 @@ func TestMeasure(t *testing.T) {
 		measureUsers*2,
 		measureCalls,
 	)
-	fmt.Fprintf(&out, "%-26s %-26s %9s %9s %9s %9s\n", "lookup", "condition", "p50", "p95", "p99", "mean")
+	fmt.Fprintf(&out, "%-26s %-26s %9s %9s %9s %9s\n", "statement", "condition", "p50", "p95", "p99", "mean")
 	report := func(p probe, cond string, a, b, c, d time.Duration) {
 		fmt.Fprintf(&out, "%-26s %-26s %9s %9s %9s %9s\n", p.name, cond, a.Round(time.Microsecond),
 			b.Round(time.Microsecond), c.Round(time.Microsecond), d.Round(time.Microsecond))
@@ -202,6 +224,7 @@ func TestMeasure(t *testing.T) {
 	for _, q := range []string{
 		`EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY OFF) SELECT user_id FROM refresh_tokens WHERE hash = 'rt-1-1'`,
 		`EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY OFF) SELECT id FROM refresh_tokens WHERE user_id = '` + uid(1) + `'::uuid AND revoked_at IS NULL`,
+		`EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY OFF) SELECT id FROM users WHERE deleted_at IS NULL AND pool_id = '` + scope.DefaultPoolID + `'::uuid AND email ILIKE 'u1%' ORDER BY email LIMIT 20`,
 	} {
 		rs, err := tx.Query(ctx, q)
 		if err != nil {
