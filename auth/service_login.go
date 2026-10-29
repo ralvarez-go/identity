@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 // Authenticate implements Authenticator.
@@ -213,7 +215,7 @@ func (s *Service) failTwoFA(ctx context.Context, key, preAuthToken string, attem
 // is re-checked after the pre-auth token resolves: a user disabled or
 // unverified in the meantime gets ErrUserInactive.
 func (s *Service) CompleteTwoFA(ctx context.Context, preAuthToken, code string, device DeviceInfo) (Result, error) {
-	userID, ok, err := s.preAuth.Get(ctx, preAuthToken)
+	userID, ok, err := s.getPreAuth(ctx, preAuthToken)
 	if err != nil {
 		return Result{}, fmt.Errorf("auth: get pre-auth: %w", err)
 	}
@@ -274,8 +276,60 @@ func userInfoFrom(u UserIdentity) *UserInfo {
 
 func (s *Service) issuePreAuth(ctx context.Context, userID string) (string, error) {
 	token := generateToken(TokenLength)
-	if err := s.preAuth.Set(ctx, token, userID, s.cfg.PreAuthTTL); err != nil {
+	if err := s.setPreAuth(ctx, token, userID); err != nil {
 		return "", fmt.Errorf("auth: set pre-auth token: %w", err)
 	}
 	return token, nil
+}
+
+// setPreAuth stores the pending second factor with the pool and application
+// that began it when the store supports it, so it cannot complete elsewhere.
+func (s *Service) setPreAuth(ctx context.Context, token, userID string) error {
+	if store, ok := s.preAuth.(ScopedPreAuthStore); ok && scope.HasApplication(ctx) {
+		if err := store.SetScoped(
+			ctx, token, userID, scope.Pool(ctx), scope.ApplicationID(ctx), s.cfg.PreAuthTTL,
+		); err != nil {
+			return fmt.Errorf("auth: set scoped pre-auth: %w", err)
+		}
+
+		return nil
+	}
+	if err := s.preAuth.Set(ctx, token, userID, s.cfg.PreAuthTTL); err != nil {
+		return fmt.Errorf("auth: set pre-auth: %w", err)
+	}
+
+	return nil
+}
+
+// getPreAuth reads the pending second factor and refuses one begun in another
+// pool or application. A store without the scoped extension keeps the old
+// user-only lookup.
+func (s *Service) getPreAuth(ctx context.Context, token string) (userID string, ok bool, err error) {
+	store, scoped := s.preAuth.(ScopedPreAuthStore)
+	if !scoped {
+		userID, ok, err := s.preAuth.Get(ctx, token)
+		if err != nil {
+			return "", false, fmt.Errorf("auth: get pre-auth: %w", err)
+		}
+
+		return userID, ok, nil
+	}
+	userID, poolID, appID, found, err := store.GetScoped(ctx, token)
+	if err != nil {
+		return "", false, fmt.Errorf("auth: get scoped pre-auth: %w", err)
+	}
+	if found {
+		if poolID != scope.Pool(ctx) || (appID != "" && appID != scope.ApplicationID(ctx)) {
+			return "", false, nil
+		}
+
+		return userID, true, nil
+	}
+	// A token stored before the scoped extension lives in the plain map.
+	userID, ok, err = s.preAuth.Get(ctx, token)
+	if err != nil {
+		return "", false, fmt.Errorf("auth: get pre-auth: %w", err)
+	}
+
+	return userID, ok, nil
 }

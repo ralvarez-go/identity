@@ -58,7 +58,7 @@ func (s *Service) TrustedDeviceLogin(
 	if s.trusted == nil || raw == "" {
 		return Result{}, ErrTokenInvalid
 	}
-	userID, ok, err := s.preAuth.Get(ctx, preAuthToken)
+	userID, ok, err := s.getPreAuth(ctx, preAuthToken)
 	if err != nil {
 		return Result{}, fmt.Errorf("auth: get pre-auth: %w", err)
 	}

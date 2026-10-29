@@ -16,6 +16,7 @@ import (
 	"uuid"
 
 	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/scope"
 	"github.com/ralvarezdev/identity/v2/user"
 )
 
@@ -116,6 +117,10 @@ type oauthCeremony struct {
 	Verifier string `json:"verifier"`
 	ReturnTo string `json:"return_to,omitempty"`
 	Binding  string `json:"binding"`
+	// PoolID and AppID bind the ceremony to the tenant that began it; a
+	// callback finished under another pool or application is refused.
+	PoolID string `json:"pool_id,omitempty"`
+	AppID  string `json:"app_id,omitempty"`
 	// Link marks a flow a signed-in user started to link a provider; the user is
 	// the ceremony's user id, held by the store.
 	Link bool `json:"link,omitempty"`
@@ -308,7 +313,7 @@ func (a *Service) beginOAuth(ctx context.Context, provider, returnTo, userID str
 	state, nonce, verifier, binding := oauthCeremonyPrefix+secrets[0], secrets[1], secrets[2], secrets[3]
 	payload, err := json.Marshal(oauthCeremony{
 		Provider: provider, Nonce: nonce, Verifier: verifier, ReturnTo: dest, Binding: digest(binding),
-		Link: userID != "",
+		Link: userID != "", PoolID: scope.Pool(ctx), AppID: scope.ApplicationID(ctx),
 	})
 	if err != nil {
 		return OAuthBegin{}, fmt.Errorf("app: begin oauth: encode: %w", err)
@@ -359,6 +364,10 @@ func (o *oauthRuntime) takeCeremony(
 	// A link flow always carries its user, and a sign-in flow never does: a
 	// ceremony that disagrees with its own marker is not one this code wrote.
 	if c.Link != (userID != "") {
+		return oauthCeremony{}, "", auth.ErrOAuthStateInvalid
+	}
+	if (c.PoolID != "" && c.PoolID != scope.Pool(ctx)) ||
+		(c.AppID != "" && c.AppID != scope.ApplicationID(ctx)) {
 		return oauthCeremony{}, "", auth.ErrOAuthStateInvalid
 	}
 

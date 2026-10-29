@@ -26,31 +26,39 @@ type Credential struct {
 // and callers never inspect it, only persist and return it unchanged (e.g. in
 // a session or short-lived cache) between the two calls.
 type RegistrationCeremony struct {
-	// ID identifies the ceremony in a CeremonyStore. It is set by
-	// BeginWebAuthnRegistration only when a CeremonyStore is configured and
-	// must be passed back unchanged to FinishWebAuthnRegistration.
-	ID     string
-	UserID string
-	State  []byte
 
 	// ExpiresAt and Signature are set by BeginWebAuthnRegistration only when
 	// Config.CeremonySigningKey is configured and no CeremonyStore is. The
 	// signature (HMAC-SHA256 over kind, UserID, State and ExpiresAt) must be
 	// passed back unchanged to FinishWebAuthnRegistration[For].
 	ExpiresAt time.Time
+	// ID identifies the ceremony in a CeremonyStore. It is set by
+	// BeginWebAuthnRegistration only when a CeremonyStore is configured and
+	// must be passed back unchanged to FinishWebAuthnRegistration.
+	ID     string
+	UserID string
+	// PoolID and AppID bind the ceremony to the tenant that began it.
+	PoolID string
+	AppID  string
+	State  []byte
+
 	Signature []byte
 }
 
 // LoginCeremony holds the state for a WebAuthn login ceremony, persisted
 // between BeginWebAuthnLogin and FinishWebAuthnLogin.
 type LoginCeremony struct {
-	// ID identifies the ceremony in a CeremonyStore (see RegistrationCeremony.ID).
-	ID     string
-	UserID string
-	State  []byte
 
 	// ExpiresAt and Signature: see RegistrationCeremony.
 	ExpiresAt time.Time
+	// ID identifies the ceremony in a CeremonyStore (see RegistrationCeremony.ID).
+	ID     string
+	UserID string
+	// PoolID and AppID bind the ceremony to the tenant that began it.
+	PoolID string
+	AppID  string
+	State  []byte
+
 	Signature []byte
 }
 

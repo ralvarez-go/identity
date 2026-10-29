@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 // BeginWebAuthnRegistration implements Authenticator. With Config
@@ -29,6 +31,7 @@ func (s *Service) BeginWebAuthnRegistration(
 	if err != nil {
 		return nil, RegistrationCeremony{}, fmt.Errorf("auth: begin webauthn registration: %w", err)
 	}
+	ceremony.PoolID, ceremony.AppID = scope.Pool(ctx), scope.ApplicationID(ctx)
 	if s.ceremonies != nil {
 		ceremony.ID = ceremonyIDPrefixRegister + generateToken(TokenLength)
 		if err = s.ceremonies.SaveCeremony(
@@ -89,6 +92,9 @@ func (s *Service) finishWebAuthnRegistration(
 	attestationResponse []byte,
 ) error {
 	if err := s.checkCeremonyConfig(); err != nil {
+		return err
+	}
+	if err := s.checkCeremonyScope(ctx, ceremony.PoolID, ceremony.AppID); err != nil {
 		return err
 	}
 	if s.ceremonies != nil {
@@ -175,6 +181,7 @@ func (s *Service) BeginWebAuthnLogin(ctx context.Context, email string) ([]byte,
 	if err != nil {
 		return nil, LoginCeremony{}, fmt.Errorf("auth: begin webauthn login: %w", err)
 	}
+	ceremony.PoolID, ceremony.AppID = scope.Pool(ctx), scope.ApplicationID(ctx)
 	if s.ceremonies != nil {
 		ceremony.ID = ceremonyIDPrefixLogin + generateToken(TokenLength)
 		if err = s.ceremonies.SaveCeremony(
@@ -220,6 +227,9 @@ func (s *Service) finishWebAuthnLogin(
 	device DeviceInfo,
 ) (Result, error) {
 	if err := s.checkCeremonyConfig(); err != nil {
+		return Result{}, err
+	}
+	if err := s.checkCeremonyScope(ctx, ceremony.PoolID, ceremony.AppID); err != nil {
 		return Result{}, err
 	}
 	if s.ceremonies != nil {
@@ -287,6 +297,7 @@ func (s *Service) BeginDiscoverableWebAuthnLogin(ctx context.Context) ([]byte, L
 	if err != nil {
 		return nil, LoginCeremony{}, fmt.Errorf("auth: begin discoverable webauthn login: %w", err)
 	}
+	ceremony.PoolID, ceremony.AppID = scope.Pool(ctx), scope.ApplicationID(ctx)
 	if s.ceremonies != nil {
 		ceremony.ID = ceremonyIDPrefixLogin + generateToken(TokenLength)
 		if err = s.ceremonies.SaveCeremony(ctx, ceremony.ID, "", ceremony.State, s.cfg.CeremonyTTL); err != nil {
@@ -316,6 +327,9 @@ func (s *Service) FinishDiscoverableWebAuthnLogin(
 		return Result{}, ErrUnsupported
 	}
 	if err := s.checkCeremonyConfig(); err != nil {
+		return Result{}, err
+	}
+	if err := s.checkCeremonyScope(ctx, ceremony.PoolID, ceremony.AppID); err != nil {
 		return Result{}, err
 	}
 	if err := s.openDiscoverableCeremony(ctx, &ceremony); err != nil {
@@ -377,6 +391,18 @@ func (s *Service) openDiscoverableCeremony(ctx context.Context, ceremony *LoginC
 	// finish here would skip the credential list that user's login was limited to.
 	if ceremony.UserID != "" {
 		return fmt.Errorf("%w: the ceremony names a user", ErrWebAuthnVerificationFailed)
+	}
+
+	return nil
+}
+
+// checkCeremonyScope refuses a ceremony begun in another pool or application.
+func (s *Service) checkCeremonyScope(ctx context.Context, poolID, appID string) error {
+	if poolID == "" {
+		return nil
+	}
+	if poolID != scope.Pool(ctx) || (appID != "" && appID != scope.ApplicationID(ctx)) {
+		return fmt.Errorf("%w: %w", ErrApplicationMismatch, ErrWebAuthnVerificationFailed)
 	}
 
 	return nil
