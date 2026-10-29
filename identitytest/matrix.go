@@ -505,13 +505,13 @@ func rowPolicyRevocation(t *testing.T, mp *MultiPool) {
 func rowAuthStorePoolIsolation(t *testing.T, mp *MultiPool) {
 	t.Helper()
 
-	role, err := mp.AuthStore.CreateRole(mp.Context(mp.X), auth.Role{
+	role, err := mp.Roles.CreateRole(mp.Context(mp.X), auth.Role{
 		ID: uuid.New().String(), Code: "matrix-" + uuid.New().String()[:8], Name: "Matrix",
 	})
 	if err != nil {
 		t.Fatalf("CreateRole at X: %v", err)
 	}
-	perm, err := mp.AuthStore.CreatePermission(mp.Context(mp.X), auth.Permission{
+	perm, err := mp.Permissions.CreatePermission(mp.Context(mp.X), auth.Permission{
 		ID: uuid.New().String(), Code: "matrix:" + uuid.New().String()[:8],
 	})
 	if err != nil {
@@ -520,19 +520,19 @@ func rowAuthStorePoolIsolation(t *testing.T, mp *MultiPool) {
 	cred := auth.Credential{
 		ID: "matrix-" + uuid.New().String(), UserID: mp.Alice.ID, PublicKey: []byte{1},
 	}
-	if err = mp.AuthStore.SaveCredential(mp.Context(mp.X), cred); err != nil {
+	if err = mp.Credentials.SaveCredential(mp.Context(mp.X), cred); err != nil {
 		t.Fatalf("SaveCredential at X: %v", err)
 	}
 
-	if _, err = mp.AuthStore.GetRoleByID(mp.Context(mp.Z), role.ID); !errors.Is(err, auth.ErrRoleNotFound) {
+	if _, err = mp.Roles.GetRoleByID(mp.Context(mp.Z), role.ID); !errors.Is(err, auth.ErrRoleNotFound) {
 		t.Errorf("GetRoleByID at Z = %v, want auth.ErrRoleNotFound", err)
 	}
-	if _, err = mp.AuthStore.GetPermissionByID(mp.Context(mp.Z), perm.ID); !errors.Is(
+	if _, err = mp.Permissions.GetPermissionByID(mp.Context(mp.Z), perm.ID); !errors.Is(
 		err, auth.ErrPermissionNotFound,
 	) {
 		t.Errorf("GetPermissionByID at Z = %v, want auth.ErrPermissionNotFound", err)
 	}
-	if creds, credErr := mp.AuthStore.FindCredentialsByUserID(mp.Context(mp.Z), mp.Alice.ID); credErr != nil ||
+	if creds, credErr := mp.Credentials.FindCredentialsByUserID(mp.Context(mp.Z), mp.Alice.ID); credErr != nil ||
 		len(creds) != 0 {
 		t.Errorf("FindCredentialsByUserID at Z = %v, %v; want none", creds, credErr)
 	}

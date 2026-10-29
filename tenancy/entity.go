@@ -38,9 +38,9 @@ const (
 	ApprovalExpired ApprovalStatus = "expired"
 
 	// VoteApprove is the decision that approves the request.
-	VoteApprove = "approve"
+	VoteApprove ApprovalDecision = "approve"
 	// VoteReject is the decision that rejects it.
-	VoteReject = "reject"
+	VoteReject ApprovalDecision = "reject"
 
 	// MembershipActive lets the member use the application.
 	MembershipActive MembershipStatus = "active"
@@ -72,6 +72,9 @@ type ApprovalOperation string
 // ApprovalStatus is the state of a pending approval.
 type ApprovalStatus string
 
+// ApprovalDecision is the decision an administrator's vote carries.
+type ApprovalDecision string
+
 // Approval is one widening request waiting for its approvers.
 type Approval struct {
 	CreatedAt         time.Time
@@ -94,7 +97,7 @@ type ApprovalVote struct {
 	ApprovalID string
 	PoolID     string
 	ActorID    string
-	Decision   string
+	Decision   ApprovalDecision
 }
 
 // UpdatePoolSettingsResult reports whether a change was applied or is waiting

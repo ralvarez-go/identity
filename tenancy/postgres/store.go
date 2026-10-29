@@ -667,7 +667,7 @@ func (s *Store) ListApprovals(
 // AddVote implements tenancy.ApprovalStore.
 func (s *Store) AddVote(ctx context.Context, v tenancy.ApprovalVote) (int, error) {
 	n, err := s.q.InsertApprovalVote(ctx, tdb.InsertApprovalVoteParams{
-		ApprovalID: v.ApprovalID, PoolID: v.PoolID, ActorID: v.ActorID, Decision: v.Decision,
+		ApprovalID: v.ApprovalID, PoolID: v.PoolID, ActorID: v.ActorID, Decision: string(v.Decision),
 	})
 	if err != nil {
 		return 0, fmt.Errorf("postgres: add approval vote: %w", err)
