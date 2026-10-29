@@ -7,6 +7,8 @@ import (
 
 	"github.com/ralvarezdev/identity/v2"
 	"github.com/ralvarezdev/identity/v2/auth"
+	authmemory "github.com/ralvarezdev/identity/v2/auth/memory"
+	patmemory "github.com/ralvarezdev/identity/v2/pat/memory"
 	"github.com/ralvarezdev/identity/v2/scope"
 	"github.com/ralvarezdev/identity/v2/tenancy"
 	tenancymemory "github.com/ralvarezdev/identity/v2/tenancy/memory"
@@ -16,6 +18,9 @@ import (
 // testGrantedBy is a valid UUID for the granted_by column; the harness has no
 // real administrator account.
 const testGrantedBy = "00000000-0000-7000-8000-0000000000ff"
+
+// testOAuthProvider is the id of the fake provider NewMultiPool configures.
+const testOAuthProvider = "fake"
 
 // Pool is one pool of a MultiPool instance.
 type Pool struct {
@@ -96,6 +101,10 @@ type MultiPool struct {
 	Bob     Person
 	// Password is the password of every seeded account.
 	Password string
+	// Mailer records the mail the magic-link and email-code rows send.
+	Mailer *Mailer
+	// OAuth is the fake external provider the harness configures.
+	OAuth *OAuthProvider
 	// X and Y belong to P; Z belongs to Q.
 	X App
 	Y App
@@ -109,17 +118,45 @@ func NewMultiPool(tb testing.TB, opts ...Option) *MultiPool {
 	tb.Helper()
 
 	tenancyStore := tenancymemory.NewStore(tenancymemory.WithRequiredPool())
-	tenancyService := tenancy.NewService(tenancyStore, tenancy.WithMultiPool())
+	authStore := authmemory.NewStore(authmemory.WithRequiredPool())
+	patStore := patmemory.NewStore(patmemory.WithRequiredPool())
+	trusted := authmemory.NewTrustedDevices()
+	ceremonies := authmemory.NewCeremonies()
+	revoker := identity.NewCredentialRevoker(authStore, trusted, patStore)
+	tenancyService := tenancy.NewService(
+		tenancyStore,
+		tenancy.WithMultiPool(),
+		tenancy.WithCredentialRevoker(revoker),
+	)
+	provider := NewOAuthProvider(testOAuthProvider, auth.OAuthIdentity{
+		Subject: "subject-multipool", Email: "oauth@example.test", EmailVerified: true, Name: "OAuth User",
+	})
 	base := NewTestService(tb, append([]Option{
 		WithRequiredPool(),
 		WithTenancyStore(tenancyStore),
+		WithAuthStore(authStore),
+		WithPATStore(patStore),
+		WithTrustedDevices(trusted),
+		WithCeremonies(ceremonies),
+		WithAccounts(),
 		WithEntry(tenancyService),
 		WithSessionScope(tenancyService),
 		WithPATScope(tenancyService),
-		WithOptions(identity.WithMultiPool()),
+		WithOptions(
+			identity.WithMultiPool(),
+			identity.WithOAuth(identity.OAuthConfig{
+				RedirectURL: "https://app.example.test/auth/callback/{provider}",
+				Providers:   []auth.OAuthProvider{provider},
+			}),
+			identity.WithEmailSignIn(identity.EmailSignInConfig{MagicLink: true}),
+		),
 	}, opts...)...)
 
-	return seedMultiPool(tb, base.Service, tenancyService, base.users, base.Hasher, base.Password, "")
+	mp := seedMultiPool(tb, base.Service, tenancyService, base.users, base.Hasher, base.Password, "")
+	mp.Mailer = base.Mailer
+	mp.OAuth = provider
+
+	return mp
 }
 
 // seedMultiPool builds the fixture over an already wired service. suffix keeps
@@ -301,6 +338,20 @@ func (d ServiceDriver) Refresh(ctx context.Context, raw string) (auth.TokenPair,
 // ValidateAccess implements Driver.
 func (d ServiceDriver) ValidateAccess(ctx context.Context, raw string) (auth.Claims, error) {
 	return d.Service.ValidateAccessToken(ctx, raw) //nolint:wrapcheck // the driver forwards the use case error
+}
+
+// NewMember creates an active, verified account in pool and grants it access
+// to app, so a matrix row that needs its own user does not perturb the seeded
+// ones.
+func (m *MultiPool) NewMember(tb testing.TB, pool Pool, app App, emailAddr string) Person {
+	tb.Helper()
+
+	person := m.createPerson(tb, pool, emailAddr)
+	if _, err := m.Tenancy.GrantMembership(m.PoolContext(pool), person.ID, app.ID, testGrantedBy); err != nil {
+		tb.Fatalf("identitytest: grant %s membership of %s: %v", emailAddr, app.Code, err)
+	}
+
+	return person
 }
 
 func mustPool(tb testing.TB, svc *tenancy.Service, code, name string) Pool {

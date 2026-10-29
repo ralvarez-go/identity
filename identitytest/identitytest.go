@@ -60,11 +60,16 @@ type options struct {
 	entry        auth.EntryChecker
 	sessionScope auth.SessionScope
 	patScope     identity.PATScopePolicy
+	authStore    *authmemory.Store
+	patStore     *patmemory.Store
+	trusted      *authmemory.TrustedDevices
+	ceremonies   *authmemory.Ceremonies
 	cfg          *identity.Config
 	tenancyStore *tenancymemory.Store
 	password     string
 	idOpts       []identity.Option
 	noAccounts   bool
+	accounts     bool
 	requiredPool bool
 }
 
@@ -179,6 +184,47 @@ func WithTenancyStore(store *tenancymemory.Store) Option {
 	}
 }
 
+// WithAuthStore makes the service use store instead of a fresh in-memory one,
+// so a harness can wire the bulk credential revoker over the same store the
+// service writes.
+func WithAuthStore(store *authmemory.Store) Option {
+	return func(o *options) {
+		o.authStore = store
+	}
+}
+
+// WithPATStore makes the service use store instead of a fresh in-memory one.
+func WithPATStore(store *patmemory.Store) Option {
+	return func(o *options) {
+		o.patStore = store
+	}
+}
+
+// WithTrustedDevices makes the service use store instead of a fresh in-memory
+// one, so a harness can revoke the same remembered devices the service writes.
+func WithTrustedDevices(store *authmemory.TrustedDevices) Option {
+	return func(o *options) {
+		o.trusted = store
+	}
+}
+
+// WithCeremonies makes the service use store instead of a fresh in-memory one,
+// so a harness can assert on the ceremonies a flow leaves behind.
+func WithCeremonies(store *authmemory.Ceremonies) Option {
+	return func(o *options) {
+		o.ceremonies = store
+	}
+}
+
+// WithAccounts wires the linked-account store (the auth store implements it),
+// which the OAuth flows need. Off by default, as it was before OAuth was part
+// of the harness.
+func WithAccounts() Option {
+	return func(o *options) {
+		o.accounts = true
+	}
+}
+
 // NewTestService builds a service over fresh in-memory stores. Each call
 // returns an isolated service with no database, cache or network dependency.
 func NewTestService(tb testing.TB, opts ...Option) *Service {
@@ -198,6 +244,12 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 		authStore = authmemory.NewStore(authmemory.WithRequiredPool())
 		patStore = patmemory.NewStore(patmemory.WithRequiredPool())
 		tenancyStore = tenancymemory.NewStore(tenancymemory.WithRequiredPool())
+	}
+	if o.authStore != nil {
+		authStore = o.authStore
+	}
+	if o.patStore != nil {
+		patStore = o.patStore
 	}
 	if o.tenancyStore != nil {
 		tenancyStore = o.tenancyStore
@@ -233,15 +285,27 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 	cfg.PATs = patStore
 	cfg.DisableAccounts = o.noAccounts
 	if cfg.AuthExtensions.CeremonyStore == nil {
-		cfg.AuthExtensions.CeremonyStore = authmemory.NewCeremonies()
+		if o.ceremonies != nil {
+			cfg.AuthExtensions.CeremonyStore = o.ceremonies
+		} else {
+			cfg.AuthExtensions.CeremonyStore = authmemory.NewCeremonies()
+		}
 	}
 	if cfg.AuthExtensions.TrustedDevices == nil {
-		cfg.AuthExtensions.TrustedDevices = authmemory.NewTrustedDevices()
+		if o.trusted != nil {
+			cfg.AuthExtensions.TrustedDevices = o.trusted
+		} else {
+			cfg.AuthExtensions.TrustedDevices = authmemory.NewTrustedDevices()
+		}
+	}
+	var accounts auth.AccountStore
+	if o.accounts && !o.noAccounts {
+		accounts = authStore
 	}
 	app, err := identity.New(identity.Deps{
 		Users:        userService,
 		Store:        authStore,
-		Accounts:     nil,
+		Accounts:     accounts,
 		PermCache:    authmemory.NewPermCache(),
 		PreAuth:      authmemory.NewPreAuth(),
 		Issuer:       issuer,

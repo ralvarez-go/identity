@@ -8,6 +8,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/ralvarezdev/identity/v2"
+	"github.com/ralvarezdev/identity/v2/auth"
 	authjwt "github.com/ralvarezdev/identity/v2/auth/jwt"
 	authmemory "github.com/ralvarezdev/identity/v2/auth/memory"
 	"github.com/ralvarezdev/identity/v2/auth/password"
@@ -49,7 +50,12 @@ func NewMultiPoolPostgres(tb testing.TB, pool *pgxpool.Pool, rls bool) *MultiPoo
 	}
 
 	userService := user.NewService(userStore)
-	tenancyService := tenancy.NewService(tenancyStore, tenancy.WithMultiPool())
+	revoker := identity.NewCredentialRevoker(authStore, patStore)
+	tenancyService := tenancy.NewService(
+		tenancyStore,
+		tenancy.WithMultiPool(),
+		tenancy.WithCredentialRevoker(revoker),
+	)
 	hasher := password.New(bcrypt.DefaultCost)
 
 	issuer, err := authjwt.NewChecked(authjwt.Config{
@@ -75,10 +81,15 @@ func NewMultiPoolPostgres(tb testing.TB, pool *pgxpool.Pool, rls bool) *MultiPoo
 	cfg := identity.Config{PATs: patStore}
 	cfg.AuthExtensions.CeremonyStore = authmemory.NewCeremonies()
 	cfg.AuthExtensions.TrustedDevices = authmemory.NewTrustedDevices()
+	mailer := &Mailer{}
+	provider := NewOAuthProvider(testOAuthProvider, auth.OAuthIdentity{
+		Subject: "subject-multipool", Email: "oauth@example.test", EmailVerified: true, Name: "OAuth User",
+	})
 
 	svc, err := identity.New(identity.Deps{
 		Users:        userService,
 		Store:        authStore,
+		Accounts:     authStore,
 		PermCache:    authmemory.NewPermCache(),
 		PreAuth:      authmemory.NewPreAuth(),
 		Issuer:       issuer,
@@ -86,15 +97,25 @@ func NewMultiPoolPostgres(tb testing.TB, pool *pgxpool.Pool, rls bool) *MultiPoo
 		Limiter:      authmemory.NewAttemptLimiter(maxLoginAttempts, limiterWindow),
 		TOTP:         totp.New(),
 		WebAuthn:     webauthnPort,
-		Mailer:       &Mailer{},
+		Mailer:       mailer,
 		Entry:        tenancyService,
 		SessionScope: tenancyService,
 		PATScope:     tenancyService,
 		Config:       cfg,
-	}, identity.WithMultiPool())
+	}, identity.WithMultiPool(),
+		identity.WithOAuth(identity.OAuthConfig{
+			RedirectURL: "https://app.example.test/auth/callback/{provider}",
+			Providers:   []auth.OAuthProvider{provider},
+		}),
+		identity.WithEmailSignIn(identity.EmailSignInConfig{MagicLink: true}),
+	)
 	if err != nil {
 		tb.Fatalf("identitytest: wire the Postgres service: %v", err)
 	}
 
-	return seedMultiPool(tb, svc, tenancyService, userService, hasher, DefaultPassword, suffix)
+	mp := seedMultiPool(tb, svc, tenancyService, userService, hasher, DefaultPassword, suffix)
+	mp.Mailer = mailer
+	mp.OAuth = provider
+
+	return mp
 }

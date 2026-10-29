@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
+
+	totpgen "github.com/pquerna/otp/totp"
 
 	"github.com/ralvarezdev/identity/v2/auth"
 	"github.com/ralvarezdev/identity/v2/pat"
@@ -11,12 +14,12 @@ import (
 	"github.com/ralvarezdev/identity/v2/tenancy"
 )
 
-// RunAttackMatrix runs the phase-0 rows of the multi-pool attack matrix over
-// mp. It is the suite a service runs from its own test over its own Driver, so
-// "we did not skip level 0" is a command, not a claim. Rows that need
-// application-bound credential rows (refresh, PAT, one-time tokens, trusted
-// devices, ceremonies, session scope) are phase 1 and are listed in
-// matrixPhaseOne.
+// RunAttackMatrix runs the attack matrix over mp. It is the suite a service
+// runs from its own test over its own Driver, so "we did not skip level 0" is a
+// command, not a claim. The ceremony rows (one-time token, remembered device,
+// pending second factor, OAuth and WebAuthn) drive the library's use cases
+// through MultiPool.Service: a consumer's Driver proves its transport, and
+// these rows prove the credential binding every transport shares.
 func RunAttackMatrix(t *testing.T, mp *MultiPool) {
 	t.Helper()
 
@@ -29,11 +32,31 @@ func RunAttackMatrix(t *testing.T, mp *MultiPool) {
 	t.Run("membership gates sign-in and refresh", func(t *testing.T) {
 		rowMembershipGate(t, mp)
 	})
+	// The one-time token and trusted-device rows run before the pool opens
+	// sharing: a shared credential is accepted across applications by design.
+	t.Run("a one-time token stays in its application", func(t *testing.T) {
+		rowOTTStaysInItsApplication(t, mp)
+	})
+	t.Run("a trusted device stays in its application", func(t *testing.T) {
+		rowTrustedDeviceStaysInItsApplication(t, mp)
+	})
+	t.Run("a pending second factor stays in its application", func(t *testing.T) {
+		rowPreAuthStaysInItsApplication(t, mp)
+	})
+	t.Run("an oauth ceremony stays in its application", func(t *testing.T) {
+		rowOAuthCeremonyStaysInItsApplication(t, mp)
+	})
+	t.Run("a passkey ceremony stays in its application", func(t *testing.T) {
+		rowPasskeyCeremonyStaysInItsApplication(t, mp)
+	})
 	t.Run("pool session scope shares a session", func(t *testing.T) {
 		rowPoolSessionScope(t, mp)
 	})
 	t.Run("PAT scope follows the pool ceiling", func(t *testing.T) {
 		rowPATScope(t, mp)
+	})
+	t.Run("narrowing a policy revokes the shared credentials", func(t *testing.T) {
+		rowPolicyRevocation(t, mp)
 	})
 	// This row deletes X, so it runs last.
 	t.Run("repoint is refused and a code is tombstoned", func(t *testing.T) {
@@ -41,20 +64,12 @@ func RunAttackMatrix(t *testing.T, mp *MultiPool) {
 	})
 }
 
-// MatrixPhaseOne lists the attack rows that need the credential-binding
-// migration (app_id and shared on five tables) and the ceremonies bound to
-// (pool, app). They are not run here: a phase-0 instance cannot pass them, and
-// a test that skips forever is not a gate.
+// MatrixPhaseOne lists the attack rows the library does not run yet: they
+// belong to phase 2 (the auth store's Go-side filters under RLS off) and phase 3
+// (service accounts and the caller). They are not run here because a phase-1
+// instance cannot pass them, and a test that skips forever is not a gate.
 func MatrixPhaseOne() []string {
 	return []string{
-		"refresh token of X at Y / Z",
-		"PAT, magic link, email code, one-time token, trusted-device cookie of X at Y / Z",
-		"pre-auth, OAuth state and passkey ceremony begun at X completed at Y",
-		"application deleted, code reused in another pool, old token presented (client_id)",
-		"pool with session_scope = application: session of X refreshed at Y",
-		"pool with session_scope = pool: session of X refreshed at Y / refused at Z",
-		"pool switched from pool to application, then back",
-		"pool-wide PAT created where pat_scope_max = application",
 		"service token of account S presented with another aud, or after revoke/repoint",
 		"C2 caller sends another pool_id, app_id or user_id",
 		"auth store method called under pool B with a pool A id, with RLS off",
@@ -128,16 +143,25 @@ func rowMembershipGate(t *testing.T, mp *MultiPool) {
 	if err := mp.Tenancy.SuspendMembership(ctxP, mp.Alice.ID, mp.X.ID); err != nil {
 		t.Fatalf("suspend membership: %v", err)
 	}
+	// Suspending cuts the credentials of the application (L0-8), so the old
+	// session is revoked, not merely refused by the gate.
 	if _, err := mp.Driver.Refresh(mp.Context(mp.X), pair.Refresh); !errors.Is(
-		err, auth.ErrNotMember,
+		err, auth.ErrTokenRevoked,
 	) {
-		t.Errorf("refresh after suspension = %v, want auth.ErrNotMember", err)
+		t.Errorf("refresh after suspension = %v, want auth.ErrTokenRevoked", err)
 	}
 	if _, err := mp.Tenancy.GrantMembership(ctxP, mp.Alice.ID, mp.X.ID, testGrantedBy); err != nil {
 		t.Fatalf("re-grant membership: %v", err)
 	}
-	if _, err := mp.Driver.Refresh(mp.Context(mp.X), pair.Refresh); err != nil {
-		t.Errorf("refresh after re-granting = %v, want the session to still rotate", err)
+	// Re-granting lets the user sign in again, but never revives the token the
+	// revocation cut.
+	if _, err := mp.Driver.Refresh(mp.Context(mp.X), pair.Refresh); !errors.Is(
+		err, auth.ErrTokenRevoked,
+	) {
+		t.Errorf("refresh after re-granting = %v, want the revoked token to stay dead", err)
+	}
+	if _, err := mp.Driver.Login(mp.Context(mp.X), mp.Alice.Email, mp.Password); err != nil {
+		t.Errorf("a fresh login after re-granting: %v", err)
 	}
 }
 
@@ -208,8 +232,8 @@ func rowPoolSessionScope(t *testing.T, mp *MultiPool) {
 	}
 	if _, err := mp.Driver.Refresh(mp.Context(mp.Y), atY.Refresh); !errors.Is(
 		err, auth.ErrTokenInvalid,
-	) {
-		t.Errorf("refresh at an isolated application = %v, want auth.ErrTokenInvalid", err)
+	) && !errors.Is(err, auth.ErrTokenRevoked) {
+		t.Errorf("refresh at an isolated application = %v, want a refusal (invalid or revoked)", err)
 	}
 }
 
@@ -252,5 +276,220 @@ func rowPATScope(t *testing.T, mp *MultiPool) {
 		err, pat.ErrScopeDenied,
 	) {
 		t.Errorf("a pool PAT under an application ceiling = %v, want pat.ErrScopeDenied", err)
+	}
+}
+
+// enableTOTP turns the second factor on for a person in app, using a code the
+// real TOTP port accepts.
+func enableTOTP(t *testing.T, mp *MultiPool, app App, person Person) {
+	t.Helper()
+
+	setup, err := mp.GenerateTOTP(mp.Context(app), person.ID)
+	if err != nil {
+		t.Fatalf("generate TOTP for %s: %v", person.Email, err)
+	}
+	code, err := totpgen.GenerateCode(setup.Secret, time.Now())
+	if err != nil {
+		t.Fatalf("generate a TOTP code for %s: %v", person.Email, err)
+	}
+	if err = mp.EnableTOTP(mp.Context(app), person.ID, code); err != nil {
+		t.Fatalf("enable TOTP for %s: %v", person.Email, err)
+	}
+}
+
+// rowOTTStaysInItsApplication requests a one-time token at X and consumes it at
+// Y: the token is bound to the application that issued it, so Y answers
+// ErrTokenInvalid. It uses the password-reset kind because the Postgres
+// ott_kind enum does not include magic_link or email_code yet (a pre-existing
+// gap recorded in the phase-1 residuals note); the binding code is the same for
+// every kind.
+func rowOTTStaysInItsApplication(t *testing.T, mp *MultiPool) {
+	t.Helper()
+
+	if mp.Mailer == nil {
+		t.Fatal("the harness records no mail: NewMultiPool must expose its Mailer")
+	}
+	mp.Mailer.Reset()
+	if err := mp.RequestPasswordReset(mp.Context(mp.X), mp.Alice.Email); err != nil {
+		t.Fatalf("request a password reset at X: %v", err)
+	}
+	token, ok := mp.Mailer.LastToken()
+	if !ok || token == "" {
+		t.Fatal("the password-reset mail carried no token")
+	}
+
+	if err := mp.ResetPassword(mp.Context(mp.Y), token, "a-new-password-1"); !errors.Is(
+		err, auth.ErrTokenInvalid,
+	) {
+		t.Errorf("the one-time token of X at Y = %v, want auth.ErrTokenInvalid", err)
+	}
+}
+
+// rowTrustedDeviceStaysInItsApplication remembers a device at X and offers it at
+// Y (with a second factor begun at Y, so the pre-auth token is not the reason
+// for the refusal): a device issued by X is not found at Y.
+func rowTrustedDeviceStaysInItsApplication(t *testing.T, mp *MultiPool) {
+	t.Helper()
+
+	person := mp.NewMember(t, mp.P, mp.X, "trusted@example.test")
+	enableTOTP(t, mp, mp.X, person)
+	svc := mp.Service
+
+	raw, err := mp.TrustDevice(mp.Context(mp.X), person.ID, auth.DeviceInfo{})
+	if err != nil {
+		t.Fatalf("remember a device at X: %v", err)
+	}
+	res, err := svc.Login(mp.Context(mp.Y), person.Email, mp.Password, auth.DeviceInfo{})
+	if err != nil || !res.NeedsTwoFA || res.PreAuthToken == "" {
+		t.Fatalf("login at Y = %+v, %v; want a pending second factor", res, err)
+	}
+
+	if _, err = mp.TrustedDeviceLogin(
+		mp.Context(mp.Y), res.PreAuthToken, raw, auth.DeviceInfo{},
+	); !errors.Is(err, auth.ErrTokenInvalid) {
+		t.Errorf("the trusted device of X at Y = %v, want auth.ErrTokenInvalid", err)
+	}
+}
+
+// rowPreAuthStaysInItsApplication starts a password sign-in that needs a second
+// factor at X and completes it at Y: the pending factor is bound to X.
+func rowPreAuthStaysInItsApplication(t *testing.T, mp *MultiPool) {
+	t.Helper()
+
+	person := mp.NewMember(t, mp.P, mp.X, "preauth@example.test")
+	enableTOTP(t, mp, mp.X, person)
+	svc := mp.Service
+
+	res, err := svc.Login(mp.Context(mp.X), person.Email, mp.Password, auth.DeviceInfo{})
+	if err != nil || !res.NeedsTwoFA || res.PreAuthToken == "" {
+		t.Fatalf("login at X = %+v, %v; want a pending second factor", res, err)
+	}
+	if _, err = mp.CompleteTwoFA(
+		mp.Context(mp.Y), res.PreAuthToken, "000000", auth.DeviceInfo{},
+	); !errors.Is(err, auth.ErrTokenInvalid) {
+		t.Errorf("the pending factor of X completed at Y = %v, want auth.ErrTokenInvalid", err)
+	}
+}
+
+// rowOAuthCeremonyStaysInItsApplication begins a flow at X and finishes the
+// callback at Y: the ceremony names its tenant, so Y refuses it.
+func rowOAuthCeremonyStaysInItsApplication(t *testing.T, mp *MultiPool) {
+	t.Helper()
+
+	if mp.OAuth == nil {
+		t.Skip("the harness has no OAuth provider")
+	}
+	begin, err := mp.BeginOAuth(mp.Context(mp.X), mp.OAuth.ID(), "/")
+	if err != nil {
+		t.Fatalf("begin OAuth at X: %v", err)
+	}
+	if _, err = mp.FinishOAuth(
+		mp.Context(mp.Y), mp.OAuth.ID(), FakeOAuthCode, begin.State, begin.Binding, auth.DeviceInfo{},
+	); !errors.Is(err, auth.ErrOAuthStateInvalid) {
+		t.Errorf("the OAuth ceremony of X at Y = %v, want auth.ErrOAuthStateInvalid", err)
+	}
+}
+
+// rowPasskeyCeremonyStaysInItsApplication registers a passkey at X, begins a
+// login there and finishes the assertion at Y: the ceremony's tenant refuses
+// the move before the assertion is verified.
+func rowPasskeyCeremonyStaysInItsApplication(t *testing.T, mp *MultiPool) {
+	t.Helper()
+
+	person := mp.NewMember(t, mp.P, mp.X, "passkey@example.test")
+	passkey := NewPasskey(t)
+
+	options, registration, err := mp.BeginWebAuthnRegistration(mp.Context(mp.X), person.ID)
+	if err != nil {
+		t.Fatalf("begin passkey registration at X: %v", err)
+	}
+	attestation, err := passkey.Register(options)
+	if err != nil {
+		t.Fatalf("answer the registration: %v", err)
+	}
+	if err = mp.FinishWebAuthnRegistrationFor(
+		mp.Context(mp.X), person.ID, registration, attestation,
+	); err != nil {
+		t.Fatalf("finish passkey registration at X: %v", err)
+	}
+
+	options, login, err := mp.BeginWebAuthnLogin(mp.Context(mp.X), person.Email)
+	if err != nil {
+		t.Fatalf("begin passkey login at X: %v", err)
+	}
+	assertion, err := passkey.Assert(options)
+	if err != nil {
+		t.Fatalf("answer the assertion: %v", err)
+	}
+	_, err = mp.FinishWebAuthnLoginFor(
+		mp.Context(mp.Y), person.ID, login, assertion, auth.DeviceInfo{},
+	)
+	if !errors.Is(err, auth.ErrApplicationMismatch) || !errors.Is(err, auth.ErrWebAuthnVerificationFailed) {
+		t.Errorf("the passkey ceremony of X at Y = %v, want ErrApplicationMismatch joined with %v",
+			err, auth.ErrWebAuthnVerificationFailed)
+	}
+}
+
+// rowPolicyRevocation proves L0-8: narrowing the session scope, narrowing the
+// PAT ceiling or isolating an application cuts the shared credentials it issued.
+func rowPolicyRevocation(t *testing.T, mp *MultiPool) {
+	t.Helper()
+
+	ctxP := mp.PoolContext(mp.P)
+	if err := mp.Tenancy.SetPoolAllowShared(ctxP, mp.P.ID, true); err != nil {
+		t.Fatalf("allow sharing: %v", err)
+	}
+	open := func() {
+		t.Helper()
+		if _, err := mp.Tenancy.UpdatePoolSettings(ctxP, mp.P.ID, testGrantedBy, tenancy.PoolSettings{
+			SessionScope: tenancy.ScopePool, PATScopeMax: tenancy.ScopePool,
+		}); err != nil {
+			t.Fatalf("open the pool: %v", err)
+		}
+	}
+	open()
+
+	first := mp.Login(t, mp.X, mp.Alice)
+	firstPAT, err := mp.CreatePATWithScope(mp.Context(mp.X), mp.Alice.ID, "narrow", nil, pat.ScopePool)
+	if err != nil {
+		t.Fatalf("create a pool PAT: %v", err)
+	}
+	// Narrowing the session scope revokes every shared credential of the pool,
+	// including the PAT created under the wider ceiling.
+	if _, err = mp.Tenancy.UpdatePoolSettings(ctxP, mp.P.ID, testGrantedBy, tenancy.PoolSettings{
+		SessionScope: tenancy.ScopeApplication, PATScopeMax: tenancy.ScopePool,
+	}); err != nil {
+		t.Fatalf("narrow the session scope: %v", err)
+	}
+	if _, err = mp.Driver.Refresh(mp.Context(mp.X), first.Refresh); !errors.Is(
+		err, auth.ErrTokenRevoked,
+	) {
+		t.Errorf("refresh after the pool stopped sharing = %v, want auth.ErrTokenRevoked", err)
+	}
+	if _, err = mp.AuthenticatePAT(mp.Context(mp.X), firstPAT.Raw); !errors.Is(err, pat.ErrRevoked) {
+		t.Errorf("the pool PAT after the pool stopped sharing = %v, want pat.ErrRevoked", err)
+	}
+
+	// Isolating the application that issued a shared session cuts it the same
+	// way, whether the pool still allows sharing or not.
+	open()
+	second := mp.Login(t, mp.X, mp.Alice)
+	secondPAT, err := mp.CreatePATWithScope(mp.Context(mp.X), mp.Alice.ID, "isolated", nil, pat.ScopePool)
+	if err != nil {
+		t.Fatalf("create a second pool PAT: %v", err)
+	}
+	if _, err = mp.Tenancy.SetApplicationIsolated(mp.Context(mp.X), mp.X.ID, testGrantedBy, true); err != nil {
+		t.Fatalf("isolate X: %v", err)
+	}
+	if _, err = mp.Driver.Refresh(mp.Context(mp.X), second.Refresh); !errors.Is(
+		err, auth.ErrTokenRevoked,
+	) {
+		t.Errorf("refresh after X was isolated = %v, want auth.ErrTokenRevoked", err)
+	}
+	if _, err = mp.AuthenticatePAT(mp.Context(mp.X), secondPAT.Raw); !errors.Is(err, pat.ErrRevoked) {
+		t.Errorf("the pool PAT after X was isolated = %v, want pat.ErrRevoked", err)
+	}
+	if _, err = mp.Tenancy.SetApplicationIsolated(mp.Context(mp.X), mp.X.ID, testGrantedBy, false); err != nil {
+		t.Fatalf("clear X's isolation: %v", err)
 	}
 }
