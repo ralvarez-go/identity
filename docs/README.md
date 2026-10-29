@@ -27,8 +27,8 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-26 | [An `accounts` table for federated sign-in; password and TOTP stay on `users`](adr/0002-accounts-table-for-federated-sign-in.md) | accepted |
 | 2026-10-26 | [One outbox kit for jobs and events, port first](adr/0003-shared-outbox-kit.md) | proposed |
 | 2026-10-27 | [Publish the Go libraries under a vanity import path on an owned domain](adr/0005-vanity-import-path-and-publication.md) | proposed |
-| 2026-10-28 | [A transaction port for use cases that span stores](adr/0006-transaction-port-for-use-cases.md) | proposed |
 | 2026-10-27 | [OAuth sign-in: server-held state, a browser binding, no 2FA bypass, sign-up off by default](adr/0004-oauth-sign-in-trust-model.md) | accepted |
+| 2026-10-28 | [A transaction port for use cases that span stores](adr/0006-transaction-port-for-use-cases.md) | accepted |
 
 ## archive/
 
@@ -47,6 +47,9 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-28 | [Passkey sign-ins fire the login hooks](changes/2026-10-28-passkey-login-hooks.md) | done |
 | 2026-10-28 | [Passkey management routes; the passkey logins fire the hooks](changes/2026-10-28-identitygin-passkey-routes.md) | done |
 | 2026-10-28 | [The login lockout key includes the client IP](changes/2026-10-28-login-lockout-key.md) | done |
+| 2026-10-28 | [Row-level security by pool (opt-in)](changes/2026-10-28-row-level-security.md) | done |
+| 2026-10-28 | [`users.email` and `pending_email` are `text`, kept lower case by a trigger](changes/2026-10-28-email-column-text.md) | done |
+| 2026-10-29 | [The platform role is proved and documented; the prefix search and the write path are measured](changes/2026-10-29-rls-platform-role-and-cost.md) | done |
 
 ## designs/
 
@@ -60,12 +63,15 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-27 | [OAuth/OIDC relying party (B1)](designs/2026-10-27-oauth-relying-party.md) | active |
 | 2026-10-27 | [Account linking for a signed-in user (B2)](designs/2026-10-27-account-linking.md) | active |
 | 2026-10-27 | [Magic link and email code sign-in (B3)](designs/2026-10-27-email-sign-in.md) | active |
+| 2026-10-28 | [Tenant isolation between pools: threat model and options](designs/2026-10-28-tenant-isolation-threat-model.md) | draft |
 
 ## guides/
 
 | Date | Doc | Status |
 |---|---|---|
 | 2026-07-04 | [WebAuthn / Passkeys — Web Integration Guide](guides/webauthn-passkeys.md) | active |
+| 2026-10-28 | [Upgrading the consumers to identity v3](guides/upgrading-consumers.md) | active |
+| 2026-10-29 | [Operating identity with row-level security](guides/row-level-security.md) | active |
 
 ## ideas/
 
@@ -80,6 +86,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 |---|---|---|
 | 2026-10-26 | [Better Auth adoption: everything that is left](plans/2026-10-26-better-auth-adoption.md) | draft |
 | 2026-10-27 | [Publish the Go ecosystem under go.ralvarez.dev](plans/2026-10-27-publish-the-ecosystem.md) | draft |
+| 2026-10-28 | [Tenant isolation rollout](plans/2026-10-28-tenant-isolation-rollout.md) | draft |
 
 ## reviews/
 

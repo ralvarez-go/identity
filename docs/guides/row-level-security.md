@@ -1,0 +1,120 @@
+---
+status: active
+project: identity
+date: 2026-10-29
+related: [changes/2026-10-28-row-level-security.md, changes/2026-10-29-rls-platform-role-and-cost.md, designs/2026-10-28-tenant-isolation-threat-model.md, plans/2026-10-28-tenant-isolation-rollout.md]
+---
+
+# Operating identity with row-level security
+
+Row-level security (RLS) is the database half of tenant isolation: with the policies on, a connection that
+does not carry the pool reads and writes no tenant row, whatever the query says. It is **opt-in** and off
+unless a deployment turns it on. This guide is the operational half: which connection does what, how to turn
+it on, what it costs and what it does not cover. [`changes/2026-10-28-row-level-security.md`](../changes/2026-10-28-row-level-security.md)
+is the design of record.
+
+## Two roles
+
+A deployment needs two database roles. They are names you choose; nothing here creates them.
+
+| | Application role | Platform role |
+|---|---|---|
+| Policies | Subject to every policy | Skips them (`BYPASSRLS`) |
+| Tables | `GRANT` on the tenant tables it uses | Everything, including `TRUNCATE` and `DELETE` |
+| Pool on the context | **Required** | Not used |
+| Stores | Built with `WithRowLevelSecurity()` | Built without it |
+| Runs | every request | administration, retention, cross-pool jobs |
+
+The application role must not be the table owner: `rls.Enable()` uses `ENABLE ROW LEVEL SECURITY`, not
+`FORCE`, so an owner — and a superuser — is exempt. That is deliberate (migrations and backfills run as the
+owner) and the reason the application must connect as somebody else.
+
+The platform role is the one documented bypass. A superuser works too, but a `BYPASSRLS` role with only the
+grants it needs is a smaller exception; create it `NOLOGIN`, grant it what the jobs below touch, and let the
+operator connect through it (`SET ROLE`, a separate pool, or a bastion).
+
+### What needs the platform role
+
+| Operation | API | Why |
+|---|---|---|
+| Apply migrations and the policies | `migrate.Up`, `rls.Enable()` | The owner creates policies and backfills |
+| Create, rename or delete a pool | `tenancy.CreatePool`, `RenamePool`, `DeletePool` | `user_pools` policy: a tenant sees only its own row |
+| List or look up pools | `tenancy.ListPools`, `GetPool`, `GetPoolByCode` | Same policy |
+| Create an application in any pool, or move one | `tenancy.CreateApplication`, `RepointApplication` | The application's `pool_id` must match the setting |
+| Prune tokens and audit | `auth.TokenPruner.PruneTokens`, `PruneAudit` | The rows of every pool are invisible to a tenant |
+| Read the whole audit trail | `ListAudit` per pool, or raw SQL as the platform role | `ListAudit` filters by the pool on the context |
+
+Two consequences worth stating because both fail quietly:
+
+- **A retention job run as the application role deletes nothing and reports zero.** A policy with no setting
+  matches no row, so `DELETE` and `UPDATE` succeed with an affected count of 0. Watch the counts a prune
+  returns; a permanent 0 is a misconfigured role, not an empty table.
+- **Pools are administered only by the platform role.** An application-role connection cannot create a pool,
+  move an application or read another pool's row; the stores answer "not found", not "forbidden".
+
+Per-pool jobs are not in the table because they take the pool from the context and work under either role,
+one call per pool: `LegacyDataReport`, `ReactivateExpired` (one `UPDATE` for the pool), `PasswordHashReport`
+and the per-pool counts. A cross-pool report is a loop over `tenancy.ListPools` with the platform role.
+
+`auth_attempts` has no policy: its key is a hash that already carries the pool. The lockout counters are
+therefore shared infrastructure, not tenant data.
+
+## Turning it on
+
+1. Run the migrations (`cmd/identity migrate up` or `migrate.Up`). Migration 031 adds `audit_events.pool_id`;
+   032 and 033 make `users.email` `text`, kept lower case by a trigger.
+2. Create the two roles and grant them: the application role on the tables it uses, the platform role with
+   `BYPASSRLS` on the ones the jobs touch. `migrations/roles` renders the audit hardening:
+   `roles.AuditAppendOnly(appRole, platformRole)` leaves the application able to insert and read audit events
+   and not to change or remove them.
+3. Apply `rls.Enable()` once, as the table owner, after the schema is migrated. `rls.Disable()` reverses it
+   and is safe when it was never applied.
+4. Build the five Postgres stores with `WithRowLevelSecurity()` (`user`, `auth`, `pat`, `tenancy`,
+   `serviceaccount`) and connect them with the application role.
+5. Put the pool on every request context (`scope.WithPool`) before the first store call, and consider
+   `WithRequiredPool()` on the user stores so a call without one fails instead of acting in the default pool.
+6. Check the deployment: a query on `users` through the application role with `app.pool_id` unset must return
+   no rows, and every pool must see its own.
+
+The stores set `app.pool_id` with `set_config(..., true)` — transaction-local, so a pooled connection carries
+nothing to the next request. Outside a transaction the `set_config` and the statement travel in one batch and
+one round trip (`pgkit.ContextDB`, `pgkit` v0.11.0).
+
+## What it costs
+
+From `IDENTITY_RLS_MEASURE=1 go test -run 'TestMeasure$' -v ./migrations/rls/` on 2026-10-29: 40,000 users
+(20,000 per pool), 120,000 refresh tokens, 80,000 access tokens, 3,000 sequential calls per cell on a local
+container. The absolute numbers move between runs; the comparison is what counts.
+
+| Statement | No policies | Policies on |
+|---|---|---|
+| users by email + pool | 62 µs | 46 µs |
+| users by id + pool | 61 µs | 46 µs |
+| refresh token by hash | 74 µs | 77 µs |
+| access token is active | 66 µs | 56 µs |
+| sessions of a user | 63 µs | 75 µs |
+| update user name by id + pool | 41 µs | 88 µs |
+| users search by prefix (`ILIKE`) | 5,899 µs | 6,000 µs |
+
+(p50.) The parameter rides in the same round trip as the statement, so its cost is a few microseconds (the
+first run measured ~3 µs, and this one's noise swamps it); the child tables that ask their parent add a
+primary-key probe; the single-row update is the one that roughly doubles, because the policy is evaluated on
+the row it writes and checked on the result. The prefix search is slow with or without the policies: no index
+serves `ILIKE`, so it scans the pool's users and stops at the limit, and the policy adds nothing measurable on
+top. Compare it with the exact lookup, which is 46 µs.
+
+Not measured: concurrency, a database larger than memory, and the memory adapters (they mirror the Go-side
+rules, not the policies).
+
+## What is not covered
+
+- **Lookups by a secret before the pool is known** — refresh tokens, personal access tokens, one-time tokens
+  and usernameless passkey credentials are found by hash or credential id, and the pool comes out of the row.
+  With the policies on, the pool must already be on the context: the application or the host has to decide it
+  before the lookup, or a narrow `SECURITY DEFINER` function has to resolve it. This is open; see the
+  [rollout plan](../plans/2026-10-28-tenant-isolation-rollout.md), phase C2.
+- **The code-level filters in `auth`, `pat`, `tenancy` and `serviceaccount`.** Those stores have no `pool_id`
+  of their own and do not add a pool predicate to their queries; under the policies that is the wall, and it
+  is tested per store under a restricted role. Without the policies they are unscoped.
+- **Unique indexes and foreign keys span pools.** A collision with another pool's row still reports a
+  conflict, and an insert naming another pool's id can reveal that it exists.

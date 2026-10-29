@@ -67,6 +67,15 @@ can adopt and what it must change when it moves.
   `ListTrustedDevices`/`RevokeTrustedDevice(s)`, the `identitygin`
   `TrustedDeviceRoutes` (`GET /trusted-devices`, `DELETE
   /trusted-devices/:id`) and the `__Host-trusted_device` cookie helpers.
+- **Row-level security by pool** (opt-in, optional SQL): `rls.Enable()`/`Disable()`
+  in `migrations/rls`, `WithRowLevelSecurity()` on the five Postgres stores, and
+  `roles.AuditAppendOnly` for the audit trail. It needs **two** database roles: the
+  application one (subject to the policies, no `BYPASSRLS`, not the table owner)
+  and a platform one that bypasses them for pool administration, retention and
+  cross-pool reports. A connection of the application role without the pool on the
+  context reads and writes nothing — a prune that returns 0 forever is a
+  misconfigured role. Read [the operating guide](row-level-security.md) before
+  turning it on.
 
 ## Per consumer
 
