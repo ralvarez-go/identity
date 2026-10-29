@@ -47,6 +47,8 @@ applied the change in separate steps. This note closes those, with one forward-o
   failure leaves no vote or half-applied setting. `Service.ApproveSetting` uses it when the
   repository offers it and keeps the sequential path otherwise. A different `applied` result
   is reported by the store, so two concurrent approvers apply the change exactly once.
+  `ApprovalVote.Decision` is the typed `tenancy.ApprovalDecision` (`VoteApprove`/`VoteReject`),
+  not a bare string.
 - **The revoker's effect on the matrix.** A suspension or a narrowing now revokes the
   credential, so `Refresh` answers `auth.ErrTokenRevoked` (or `auth.ErrTokenInvalid` when
   the store no longer accepts the row) instead of only refusing through the membership
