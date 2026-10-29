@@ -102,6 +102,18 @@ type ApprovalStore interface { //nolint:interfacebloat // the approval lifecycle
 	DecideApproval(ctx context.Context, id, poolID string, status ApprovalStatus, at time.Time) error
 }
 
+// CredentialRevoker is the optional port that cuts credentials when a policy
+// narrows or a membership leaves the application. The library calls it; the
+// consumer wires it over its auth and PAT stores (L0-8).
+type CredentialRevoker interface {
+	// RevokeShared revokes the pool's shared credentials after the pool closed
+	// sharing or an application became isolated.
+	RevokeShared(ctx context.Context, poolID string) error
+	// RevokeUserApplication revokes userID's credentials for appID after the
+	// membership was suspended or removed.
+	RevokeUserApplication(ctx context.Context, poolID, userID, appID string) error
+}
+
 // Repository is the full tenancy persistence port. The Postgres adapter in
 // tenancy/postgres implements it.
 //

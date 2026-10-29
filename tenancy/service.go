@@ -31,6 +31,8 @@ var codePattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 // of a Repository.
 type Service struct {
 	repo Repository
+	// revoker cuts credentials when a policy narrows or a membership leaves.
+	revoker CredentialRevoker
 	// multiPool refuses RepointApplication: moving an application to another
 	// pool would carry its audience and the credentials minted for it to
 	// another set of users.
@@ -64,6 +66,12 @@ func WithRequiredApprovals(n int) Option {
 		}
 		s.requiredApprovals = n
 	}
+}
+
+// WithCredentialRevoker wires the port L0-8 calls when a policy narrows or a
+// membership is suspended or removed.
+func WithCredentialRevoker(revoker CredentialRevoker) Option {
+	return func(s *Service) { s.revoker = revoker }
 }
 
 // WithApprovalTTL overrides how long a pending approval waits (24 hours by
@@ -325,14 +333,31 @@ func (s *Service) SuspendMembership(ctx context.Context, userID, appID string) e
 	if err := s.repo.SetStatus(ctx, userID, appID, MembershipSuspended); err != nil {
 		return fmt.Errorf("tenancy: suspend membership: %w", err)
 	}
-
-	return nil
+	return s.revokeMembership(ctx, userID, appID)
 }
 
 // RevokeMembership removes the membership.
 func (s *Service) RevokeMembership(ctx context.Context, userID, appID string) error {
 	if err := s.repo.Revoke(ctx, userID, appID); err != nil {
 		return fmt.Errorf("tenancy: revoke membership: %w", err)
+	}
+	return s.revokeMembership(ctx, userID, appID)
+}
+
+// revokeMembership cuts the credentials a user held in an application after
+// losing the membership. It is best-effort only in the sense that the
+// membership change already happened; a revoker failure is returned so the
+// caller can retry it.
+func (s *Service) revokeMembership(ctx context.Context, userID, appID string) error {
+	if s.revoker == nil {
+		return nil
+	}
+	app, err := s.GetApplication(ctx, appID)
+	if err != nil {
+		return fmt.Errorf("tenancy: revoke membership credentials: %w", err)
+	}
+	if err := s.revoker.RevokeUserApplication(ctx, app.PoolID, userID, appID); err != nil {
+		return fmt.Errorf("tenancy: revoke membership credentials: %w", err)
 	}
 
 	return nil
@@ -494,6 +519,13 @@ func (s *Service) UpdatePoolSettings(
 	if err := store.UpdatePoolSettings(ctx, poolID, settings); err != nil {
 		return UpdatePoolSettingsResult{}, fmt.Errorf("tenancy: update pool settings: %w", err)
 	}
+	narrowed := (old.SessionScope == ScopePool && settings.SessionScope != ScopePool) ||
+		(old.PATScopeMax == ScopePool && settings.PATScopeMax != ScopePool)
+	if narrowed && s.revoker != nil {
+		if err := s.revoker.RevokeShared(ctx, poolID); err != nil {
+			return UpdatePoolSettingsResult{}, fmt.Errorf("tenancy: revoke shared credentials: %w", err)
+		}
+	}
 
 	return UpdatePoolSettingsResult{Applied: true}, nil
 }
@@ -546,6 +578,11 @@ func (s *Service) SetApplicationIsolated(
 	}
 	if err := store.UpdateApplicationPolicy(ctx, appID, app.PoolID, isolated); err != nil {
 		return UpdatePoolSettingsResult{}, fmt.Errorf("tenancy: set isolated: %w", err)
+	}
+	if isolated && s.revoker != nil {
+		if err := s.revoker.RevokeShared(ctx, app.PoolID); err != nil {
+			return UpdatePoolSettingsResult{}, fmt.Errorf("tenancy: revoke shared credentials: %w", err)
+		}
 	}
 
 	return UpdatePoolSettingsResult{Applied: true}, nil
