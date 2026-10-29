@@ -94,6 +94,12 @@ Needs the two open questions of the design closed (S10 and the reading of the re
 
 ### Phase 2: gates and the `auth` store (L0-9, 14, 15)
 
+Status: L0-9 is done (2026-10-29, [change note](../changes/2026-10-29-auth-store-pool-filters.md)):
+`auth` filters by pool in Go, the memory adapter models pools, the conformance suite and the
+matrix cover cross-pool ids with the RLS setting on and off. Remaining: L0-14 (`Tenants` from
+`applications` at start with the self-check) and L0-15 (`identity validate --multi-pool` and
+`--mapping`, `FORCE ROW LEVEL SECURITY` and the role checks).
+
 `auth` store filters by pool in Go and the memory adapter models pools, with an isolation case per method; `Tenants` built from
 the `applications` table at start with a self-check; `identity validate --multi-pool` and `--mapping`; `migrations/rls/enable.sql`
 moves to `FORCE ROW LEVEL SECURITY` with role checks (not the owner, no `BYPASSRLS`).

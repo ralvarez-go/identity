@@ -25,9 +25,10 @@ On 2026-10-29 the [multi-pool hardening design](../designs/2026-10-29-multi-pool
 
 ## Next
 
-- [ ] Multi-pool hardening, **phase 2, gates and the `auth` store** (L0-9, 14, 15): every `auth` store read and write filters by the pool in Go (`AND pool_id = …`, not RLS only), the memory adapter models pools, and an isolation conformance case per method, so the matrix row "auth store method called under pool B with a pool A id, with RLS off" turns green; `Tenants` built from the `applications` table at start with a boot self-check of id, code and pool; `identity validate --multi-pool` and `--mapping` (policies enabled and forced, the role is not the owner and lacks `BYPASSRLS`, each declared host resolves to a live application); and `migrations/rls/enable.sql` moved to `FORCE ROW LEVEL SECURITY` with the role checks. No new numbered migration is expected: 041 already closed the `ott_kind` gap  #identity  P1
+- [ ] Multi-pool hardening, **phase 2, gates and the remaining auth work** (L0-14, L0-15; L0-9 done 2026-10-29): `Tenants` built from the `applications` table at start with a boot self-check of id, code and pool; `identity validate --multi-pool` and `--mapping` (policies enabled and forced, the role is not the owner and lacks `BYPASSRLS`, each declared host resolves to a live application); and `migrations/rls/enable.sql` moved to `FORCE ROW LEVEL SECURITY` with the role checks. L0-9 already made every `auth` read and write filter by the pool in Go, modeled pools in memory and added the isolation conformance case and matrix row. No new numbered migration is expected: 041 already closed the `ott_kind` gap  #identity  P1
   plan: [multi-pool hardening](../plans/2026-10-29-multi-pool-hardening.md)
   design: [multi-pool hardening](../designs/2026-10-29-multi-pool-hardening.md), [row-level security guide](../guides/row-level-security.md)
+  change: [L0-9 auth filters](../changes/2026-10-29-auth-store-pool-filters.md)
 
 Phase B is done in this repo: OAuth sign-in, account linking and email sign-in, on top of the
 foundations (accounts, options constructor, session freshness), the key versions, the hooks and
