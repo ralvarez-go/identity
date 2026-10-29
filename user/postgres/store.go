@@ -53,7 +53,7 @@ func (s *Store) guard(ctx context.Context) error {
 // NewStore constructs a Store. pool must be configured with the identity_svc
 // Postgres role that has grants on the users table only (spec §8).
 func NewStore(pool *pgxpool.Pool, opts ...Option) *Store {
-	s := &Store{q: udb.New(pool), pool: pool}
+	s := &Store{q: udb.New(pgkit.NewContextDB(pool)), pool: pool}
 	for _, opt := range opts {
 		opt(s)
 	}

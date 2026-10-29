@@ -10,6 +10,8 @@ package postgres
 import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/ralvarezdev/pgkit"
+
 	"github.com/ralvarezdev/identity/v2/auth"
 	adb "github.com/ralvarezdev/identity/v2/auth/postgres/db"
 )
@@ -32,5 +34,5 @@ type Store struct {
 // NewStore constructs a Store. pool must be configured with the identity_svc
 // Postgres role that has grants on all identity tables (spec §8).
 func NewStore(pool *pgxpool.Pool) *Store {
-	return &Store{q: adb.New(pool), pool: pool}
+	return &Store{q: adb.New(pgkit.NewContextDB(pool)), pool: pool}
 }

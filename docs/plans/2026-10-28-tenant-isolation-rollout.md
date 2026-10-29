@@ -28,8 +28,8 @@ steps (A in code, C row-level security, B roles per slice) and the audit and loc
    `auth_attempts` needs no column: its key already carries the pool (A3). Whether tenant admins read audit through
    identity is still open; a platform-wide reader is not added.
 5. **ADR 0006 accepted (2026-10-28); `pgkit` mechanism written** (`WithTx`, `TxFromContext`, `DBTX`, `ContextDB`,
-   `Transactor`, commits 29dedf6 and 568caaf in `pgkit`, unreleased). Next: a `pgkit` tag so identity can require it,
-   then each Postgres adapter built over `ContextDB`. Prerequisite of C and B.
+   `Transactor`, commits 29dedf6 and 568caaf in `pgkit`, unreleased). `pgkit` v0.10.0 is tagged and pushed, and the five Postgres adapters are built over `ContextDB`. Next: `Deps.Transactor`
+   and the `set_config` step. Prerequisite of C and B.
 6. **C1, denormalise `pool_id`:** forward-only migration adding `pool_id` to the child tables, backfill from the
    parent, unique `(id, pool_id)` on parents, composite foreign keys; regenerate sqlc per slice.
 7. **C2, secret lookups:** decide for each of refresh, personal access, one-time and passkey tokens whether the pool

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -35,7 +34,7 @@ type Store struct {
 
 // NewStore constructs a Store over pool.
 func NewStore(pool *pgxpool.Pool) *Store {
-	return &Store{pool: pool, q: tdb.New(pool)}
+	return &Store{pool: pool, q: tdb.New(pgkit.NewContextDB(pool))}
 }
 
 // CreatePool implements tenancy.PoolStore.
@@ -214,8 +213,8 @@ func (s *Store) RepointApplication(ctx context.Context, id, poolID string) error
 	if s.pool == nil {
 		err = s.repoint(ctx, s.q, id, poolID)
 	} else {
-		err = pgkit.RunInTx(ctx, s.pool, func(tx pgx.Tx) error {
-			return s.repoint(ctx, s.q.WithTx(tx), id, poolID)
+		err = pgkit.NewTransactor(s.pool).WithinTx(ctx, func(ctx context.Context) error {
+			return s.repoint(ctx, s.q, id, poolID)
 		})
 	}
 	if err != nil {

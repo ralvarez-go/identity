@@ -2,9 +2,12 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 	"uuid"
+
+	"github.com/ralvarezdev/pgkit"
 
 	"github.com/ralvarezdev/identity/v2/auth"
 	"github.com/ralvarezdev/identity/v2/scope"
@@ -166,5 +169,39 @@ func TestAudit_ListsOnlyTheContextsPool(t *testing.T) {
 		got,
 	) != 0 {
 		t.Errorf("an unrelated pool sees %d events, want 0", len(got))
+	}
+}
+
+func TestAudit_JoinsATransactionCarriedByTheContext(t *testing.T) {
+	t.Parallel()
+	store := NewStore(testPool)
+	tr := pgkit.NewTransactor(testPool)
+	ctx := scope.WithPool(context.Background(), uuid.New().String())
+	boom := errors.New("boom")
+
+	err := tr.WithinTx(ctx, func(ctx context.Context) error {
+		if err := store.RecordAudit(
+			ctx,
+			auth.AuditEvent{Action: "auth.login", Outcome: auth.AuditSuccess},
+		); err != nil {
+			return err
+		}
+
+		return boom
+	})
+	if !errors.Is(err, boom) {
+		t.Fatalf("WithinTx = %v, want boom", err)
+	}
+	if got, _ := store.ListAudit(ctx, auth.AuditFilter{}); len(got) != 0 {
+		t.Fatalf("a rolled-back transaction left %d events", len(got))
+	}
+
+	if err := tr.WithinTx(ctx, func(ctx context.Context) error {
+		return store.RecordAudit(ctx, auth.AuditEvent{Action: "auth.login", Outcome: auth.AuditSuccess})
+	}); err != nil {
+		t.Fatalf("WithinTx commit: %v", err)
+	}
+	if got, _ := store.ListAudit(ctx, auth.AuditFilter{}); len(got) != 1 {
+		t.Errorf("a committed transaction left %d events, want 1", len(got))
 	}
 }

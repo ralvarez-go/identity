@@ -26,7 +26,7 @@ type Store struct {
 // NewStore constructs a Store. pool must be configured with the identity_svc
 // Postgres role that has grants on the personal_access_tokens table (spec §8).
 func NewStore(pool *pgxpool.Pool) *Store {
-	return &Store{q: patdb.New(pool)}
+	return &Store{q: patdb.New(pgkit.NewContextDB(pool))}
 }
 
 // Insert implements pat.Writer.

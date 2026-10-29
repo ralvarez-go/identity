@@ -27,7 +27,7 @@ type Store struct {
 
 // NewStore constructs a Store over pool.
 func NewStore(pool *pgxpool.Pool) *Store {
-	return &Store{q: sdb.New(pool)}
+	return &Store{q: sdb.New(pgkit.NewContextDB(pool))}
 }
 
 // Insert implements serviceaccount.Writer.

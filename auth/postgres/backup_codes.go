@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"uuid"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/ralvarezdev/pgkit"
 
 	"github.com/ralvarezdev/identity/v2/auth"
@@ -25,8 +23,8 @@ func (s *Store) SaveBackupCodes(ctx context.Context, userID string, hashes []str
 	if s.pool == nil {
 		return s.replaceBackupCodes(ctx, s.q, userID, hashes)
 	}
-	return pgkit.RunInTx(ctx, s.pool, func(tx pgx.Tx) error {
-		return s.replaceBackupCodes(ctx, s.q.WithTx(tx), userID, hashes)
+	return pgkit.NewTransactor(s.pool).WithinTx(ctx, func(ctx context.Context) error {
+		return s.replaceBackupCodes(ctx, s.q, userID, hashes)
 	})
 }
 
