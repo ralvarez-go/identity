@@ -167,7 +167,7 @@ func (r *Router) registration(
 	userID, userName, userDisplayName string,
 	existing []auth.Credential,
 ) ([]byte, auth.RegistrationCeremony, error) {
-	rp, err := r.pickOr(ctx)
+	rp, err := r.pick(ctx)
 	if err != nil {
 		return nil, auth.RegistrationCeremony{}, err
 	}
@@ -178,7 +178,7 @@ func (r *Router) registration(
 func (r *Router) finishRegistration(
 	ctx context.Context, ceremony auth.RegistrationCeremony, attestationResponse []byte,
 ) (auth.Credential, error) {
-	rp, err := r.pickOr(ctx)
+	rp, err := r.pick(ctx)
 	if err != nil {
 		return auth.Credential{}, err
 	}
@@ -189,7 +189,7 @@ func (r *Router) finishRegistration(
 func (r *Router) login(
 	ctx context.Context, userID string, credentials []auth.Credential,
 ) ([]byte, auth.LoginCeremony, error) {
-	rp, err := r.pickOr(ctx)
+	rp, err := r.pick(ctx)
 	if err != nil {
 		return nil, auth.LoginCeremony{}, err
 	}
@@ -203,26 +203,12 @@ func (r *Router) finishLogin(
 	credentials []auth.Credential,
 	assertionResponse []byte,
 ) (credentialID string, newSignCount uint32, err error) {
-	rp, err := r.pickOr(ctx)
+	rp, err := r.pick(ctx)
 	if err != nil {
 		return "", 0, err
 	}
 
 	return rp.FinishLogin(ceremony, credentials, assertionResponse)
-}
-
-// pickOr picks the relying party, treating a nil context as the unscoped call
-// the plain WebAuthnPort methods make.
-func (r *Router) pickOr(ctx context.Context) (*Adapter, error) {
-	if ctx == nil {
-		if r.defaultRP == nil {
-			return nil, ErrRelyingPartyUnknown
-		}
-
-		return r.defaultRP, nil
-	}
-
-	return r.pick(ctx)
 }
 
 // copyAdapters returns a copy of m, so a caller cannot mutate the router's

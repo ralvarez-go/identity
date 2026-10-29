@@ -23,8 +23,10 @@ func TestAttackMatrixMemory(t *testing.T) {
 	identitytest.RunAttackMatrix(t, identitytest.NewMultiPool(t))
 }
 
-func (r *scopeRecorder) Login(context.Context, identity.LoginObservation)     {}
-func (r *scopeRecorder) Refresh(context.Context, identity.RefreshObservation) {}
+func (r *scopeRecorder) Login(context.Context, identity.LoginObservation) {
+}
+func (r *scopeRecorder) Refresh(context.Context, identity.RefreshObservation) {
+}
 func (r *scopeRecorder) Impersonate(context.Context, identity.ImpersonationObservation) {
 }
 

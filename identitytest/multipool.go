@@ -329,4 +329,6 @@ func mustApp(tb testing.TB, svc *tenancy.Service, pool Pool, code, name string, 
 }
 
 // PersonFromUser is the seeded person view of a user.
-func PersonFromUser(u user.User) Person { return Person{ID: u.ID, Email: u.Email.String()} }
+func PersonFromUser(u user.User) Person {
+	return Person{ID: u.ID, Email: u.Email.String()}
+}

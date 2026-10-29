@@ -43,7 +43,9 @@ type Option func(*Service)
 // RepointApplication with ErrRepointNotAllowed: create a new application and
 // migrate the users instead. A single-pool instance keeps the operation.
 func WithMultiPool() Option {
-	return func(s *Service) { s.multiPool = true }
+	return func(s *Service) {
+		s.multiPool = true
+	}
 }
 
 // NewService returns a Service over repo.

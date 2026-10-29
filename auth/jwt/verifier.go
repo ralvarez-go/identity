@@ -94,7 +94,9 @@ func (v *Verifier) RequireApplication() *Verifier {
 }
 
 // RequiresApplication reports whether RequireApplication was set.
-func (v *Verifier) RequiresApplication() bool { return v.requireApplication }
+func (v *Verifier) RequiresApplication() bool {
+	return v.requireApplication
+}
 
 // ValidateAccess verifies an EdDSA access token. HS256 and "none" tokens are
 // always rejected here; revocation is not checked.

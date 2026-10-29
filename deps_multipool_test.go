@@ -23,11 +23,17 @@ type appIssuer struct {
 	required bool
 }
 
-func (s poolStore) RequiresPool() bool { return s.required }
+func (s poolStore) RequiresPool() bool {
+	return s.required
+}
 
-func (s poolUsers) RequiresPool() bool { return s.required }
+func (s poolUsers) RequiresPool() bool {
+	return s.required
+}
 
-func (s appIssuer) RequiresApplication() bool { return s.required }
+func (s appIssuer) RequiresApplication() bool {
+	return s.required
+}
 
 // TestValidateMultiPoolRefusesALooseConfiguration is L0-1's start-up gate: a
 // multi-pool instance refuses to build over a store that does not require the

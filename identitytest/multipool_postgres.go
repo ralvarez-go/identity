@@ -1,9 +1,8 @@
 package identitytest
 
 import (
-	"strconv"
 	"testing"
-	"time"
+	"uuid"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
@@ -33,7 +32,7 @@ import (
 func NewMultiPoolPostgres(tb testing.TB, pool *pgxpool.Pool, rls bool) *MultiPool {
 	tb.Helper()
 
-	suffix := "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	suffix := "-" + uuid.NewV7().String()
 	userStore := userpostgres.NewStore(pool, userpostgres.WithRequiredPool())
 	authStore := authpostgres.NewStore(pool, authpostgres.WithRequiredPool())
 	patStore := patpostgres.NewStore(pool, patpostgres.WithRequiredPool())

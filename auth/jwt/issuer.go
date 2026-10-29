@@ -121,7 +121,9 @@ func (i *Issuer) RequireApplication() *Issuer {
 }
 
 // RequiresApplication reports whether RequireApplication was called.
-func (i *Issuer) RequiresApplication() bool { return i.requireApplication }
+func (i *Issuer) RequiresApplication() bool {
+	return i.requireApplication
+}
 
 // IssueAccess signs a new HS256 JWT. The returned AccessToken.Raw is the
 // signed string; AccessToken.Hash is its SHA-256 hex digest for storage.

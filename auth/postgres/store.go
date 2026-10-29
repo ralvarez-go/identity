@@ -62,17 +62,25 @@ type errorRow struct{ err error }
 // the context. Use it in a deployment with several pools: it is the Go-side
 // half of the isolation, so a forgotten scope.WithPool refuses even with the
 // policies off.
-func WithRequiredPool() Option { return func(s *Store) { s.required = true } }
+func WithRequiredPool() Option {
+	return func(s *Store) {
+		s.required = true
+	}
+}
 
 // RequiresPool reports whether WithRequiredPool was set. identity.New checks it
 // in multi-pool mode.
-func (s *Store) RequiresPool() bool { return s.required }
+func (s *Store) RequiresPool() bool {
+	return s.required
+}
 
 // WithRowLevelSecurity makes the store set the pool parameter that the policies of
 // identity/migrations/rls read, on every call and transaction it runs. Use it once
 // those policies are enabled; without them it only costs the extra statement.
 func WithRowLevelSecurity() Option {
-	return func(s *Store) { s.settings = []pgkit.Setting{scope.PoolSetting} }
+	return func(s *Store) {
+		s.settings = []pgkit.Setting{scope.PoolSetting}
+	}
 }
 
 // NewStore constructs a Store. pool must be configured with the identity_svc
@@ -152,15 +160,23 @@ func (r errorBatchResults) Exec() (pgconn.CommandTag, error) {
 // Query implements pgx.BatchResults.
 //
 //nolint:ireturn // pgx exposes the interface, not a concrete type
-func (r errorBatchResults) Query() (pgx.Rows, error) { return nil, r.err }
+func (r errorBatchResults) Query() (pgx.Rows, error) {
+	return nil, r.err
+}
 
 // QueryRow implements pgx.BatchResults.
 //
 //nolint:ireturn // pgx exposes the interface, not a concrete type
-func (r errorBatchResults) QueryRow() pgx.Row { return errorRow(r) }
+func (r errorBatchResults) QueryRow() pgx.Row {
+	return errorRow(r)
+}
 
 // Close implements pgx.BatchResults.
-func (r errorBatchResults) Close() error { return r.err }
+func (r errorBatchResults) Close() error {
+	return r.err
+}
 
 // Scan implements pgx.Row.
-func (r errorRow) Scan(...any) error { return r.err }
+func (r errorRow) Scan(...any) error {
+	return r.err
+}

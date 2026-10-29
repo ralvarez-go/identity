@@ -98,30 +98,40 @@ type Mailer struct {
 // WithConfig overrides identity.Config fields. PATs is always replaced by the
 // in-memory store, and a CeremonyStore set here is kept.
 func WithConfig(cfg identity.Config) Option {
-	return func(o *options) { *o.cfg = cfg }
+	return func(o *options) {
+		*o.cfg = cfg
+	}
 }
 
 // WithOptions passes identity options (hooks, With) to identity.New, applied
 // after WithConfig.
 func WithOptions(opts ...identity.Option) Option {
-	return func(o *options) { o.idOpts = append(o.idOpts, opts...) }
+	return func(o *options) {
+		o.idOpts = append(o.idOpts, opts...)
+	}
 }
 
 // WithoutAccounts leaves the linked-account store out of the service, as a
 // deployment that never enabled federated sign-in has it.
 func WithoutAccounts() Option {
-	return func(o *options) { o.noAccounts = true }
+	return func(o *options) {
+		o.noAccounts = true
+	}
 }
 
 // WithHasher replaces the fast bcrypt hasher the test service uses, to test
 // against the hasher a deployment runs (auth/argon2id, say).
 func WithHasher(h auth.PasswordHasher) Option {
-	return func(o *options) { o.hasher = h }
+	return func(o *options) {
+		o.hasher = h
+	}
 }
 
 // WithPassword overrides DefaultPassword.
 func WithPassword(plain string) Option {
-	return func(o *options) { o.password = plain }
+	return func(o *options) {
+		o.password = plain
+	}
 }
 
 // WithRequiredPool makes every in-memory store refuse a call whose context
@@ -129,20 +139,26 @@ func WithPassword(plain string) Option {
 // NewMultiPool uses, so a forgotten scope fails closed as it does in a
 // multi-pool deployment.
 func WithRequiredPool() Option {
-	return func(o *options) { o.requiredPool = true }
+	return func(o *options) {
+		o.requiredPool = true
+	}
 }
 
 // WithEntry wires the membership gate (auth.EntryChecker), as a deployment
 // does with tenancy.Service.CanEnter.
 func WithEntry(entry auth.EntryChecker) Option {
-	return func(o *options) { o.entry = entry }
+	return func(o *options) {
+		o.entry = entry
+	}
 }
 
 // WithTenancyStore makes the service use store instead of a fresh in-memory
 // one, so a test can build the tenancy use cases (and the membership gate over
 // them) before it wires identity.New.
 func WithTenancyStore(store *tenancymemory.Store) Option {
-	return func(o *options) { o.tenancyStore = store }
+	return func(o *options) {
+		o.tenancyStore = store
+	}
 }
 
 // NewTestService builds a service over fresh in-memory stores. Each call

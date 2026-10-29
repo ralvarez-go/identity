@@ -41,17 +41,25 @@ type Option func(*Store)
 // carries no pool, instead of acting in scope.DefaultPoolID. Use it in a
 // deployment with several pools, where a forgotten scope.WithPool would
 // otherwise read or write the wrong tenant.
-func WithRequiredPool() Option { return func(s *Store) { s.required = true } }
+func WithRequiredPool() Option {
+	return func(s *Store) {
+		s.required = true
+	}
+}
 
 // RequiresPool reports whether WithRequiredPool was set. identity.New checks it
 // in multi-pool mode.
-func (s *Store) RequiresPool() bool { return s.required }
+func (s *Store) RequiresPool() bool {
+	return s.required
+}
 
 // WithRowLevelSecurity makes the store set the pool parameter that the policies of
 // identity/migrations/rls read, on every call it runs. Use it once those policies are
 // enabled; without them it only costs the extra statement.
 func WithRowLevelSecurity() Option {
-	return func(s *Store) { s.settings = []pgkit.Setting{scope.PoolSetting} }
+	return func(s *Store) {
+		s.settings = []pgkit.Setting{scope.PoolSetting}
+	}
 }
 
 // guard rejects a call without a pool when the store requires one.

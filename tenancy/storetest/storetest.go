@@ -70,7 +70,9 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 }
 
 // code returns a unique code for a pool or application.
-func code(prefix string) string { return prefix + "-" + uuid.New().String()[:8] }
+func code(prefix string) string {
+	return prefix + "-" + uuid.New().String()[:8]
+}
 
 // inPool returns the context of app's pool: the applications and memberships of
 // a pool are read and written in it.

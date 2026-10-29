@@ -108,11 +108,17 @@ func NewStore(opts ...Option) *Store {
 // carries no pool, as the Postgres store does with the same option. Use it in a
 // deployment with several pools: the memory adapter models the same refusal so
 // a test proves the behavior the database enforces.
-func WithRequiredPool() Option { return func(s *Store) { s.required = true } }
+func WithRequiredPool() Option {
+	return func(s *Store) {
+		s.required = true
+	}
+}
 
 // RequiresPool reports whether WithRequiredPool was set. identity.New checks it
 // in multi-pool mode.
-func (s *Store) RequiresPool() bool { return s.required }
+func (s *Store) RequiresPool() bool {
+	return s.required
+}
 
 // guard rejects a call without a pool when the store requires one.
 func (s *Store) guard(ctx context.Context) error {

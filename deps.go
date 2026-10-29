@@ -95,7 +95,9 @@ func With(fn func(*Config)) Option {
 // then fails closed instead of acting in the default pool or the
 // deployment-wide audience.
 func WithMultiPool() Option {
-	return func(cfg *Config) { cfg.MultiPool = true }
+	return func(cfg *Config) {
+		cfg.MultiPool = true
+	}
 }
 
 // New wires the ports in d into a Service and applies opts before wiring.

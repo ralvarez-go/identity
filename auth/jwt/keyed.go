@@ -157,7 +157,9 @@ func (i *KeyedIssuer) RequireApplication() *KeyedIssuer {
 }
 
 // RequiresApplication reports whether RequireApplication was called.
-func (i *KeyedIssuer) RequiresApplication() bool { return i.requireApplication }
+func (i *KeyedIssuer) RequiresApplication() bool {
+	return i.requireApplication
+}
 
 // IssueServiceAccess signs an access token for a non-human caller: the subject
 // is the service account's client id, there is no user, and the audience is the
