@@ -15,8 +15,9 @@ func TestStore_Conformance(t *testing.T) {
 		store, tx := newTestStore(t)
 
 		return storetest.Harness{
-			Store:   store,
-			NewUser: func() string { return seedUser(t, tx, tenancy.DefaultPoolID) },
+			Store:         store,
+			NewUser:       func() string { return seedUser(t, tx, tenancy.DefaultPoolID) },
+			NewUserInPool: func(pool string) string { return seedUser(t, tx, pool) },
 		}
 	})
 }

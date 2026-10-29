@@ -26,16 +26,34 @@ var _ serviceaccount.Repository = (*Store)(nil)
 type Store struct {
 	q        *sdb.Queries
 	settings []pgkit.Setting
+	required bool
 }
 
 // Option configures a Store.
 type Option func(*Store)
+
+// WithRequiredPool makes every call fail with scope.ErrNoPool when its context
+// carries no pool, instead of acting in scope.DefaultPoolID. Use it in a
+// deployment with several pools, where a forgotten scope.WithPool would
+// otherwise look in the wrong tenant.
+func WithRequiredPool() Option { return func(s *Store) { s.required = true } }
 
 // WithRowLevelSecurity makes the store set the pool parameter that the policies of
 // identity/migrations/rls read, on every call and transaction it runs. Use it once
 // those policies are enabled; without them it only costs the extra statement.
 func WithRowLevelSecurity() Option {
 	return func(s *Store) { s.settings = []pgkit.Setting{scope.PoolSetting} }
+}
+
+// pool returns the pool the call acts in: the one on its context, or the default
+// one when there is none and the store does not require it.
+func (s *Store) pool(ctx context.Context) (string, error) {
+	if s.required {
+		//nolint:wrapcheck // the sentinel is the contract; callers match it with errors.Is
+		return scope.RequirePool(ctx)
+	}
+
+	return scope.Pool(ctx), nil
 }
 
 // NewStore constructs a Store over pool.
@@ -49,14 +67,21 @@ func NewStore(pool *pgxpool.Pool, opts ...Option) *Store {
 	return s
 }
 
-// Insert implements serviceaccount.Writer.
+// Insert implements serviceaccount.Writer. The pool comes from the context and
+// the composite foreign key pins it to the application, so an application of
+// another pool is ErrUnknownApplication.
 func (s *Store) Insert(ctx context.Context, rec serviceaccount.Record) (serviceaccount.Account, error) {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return serviceaccount.Account{}, err
+	}
 	row, err := s.q.InsertServiceAccount(ctx, sdb.InsertServiceAccountParams{
 		ID:         rec.ID,
 		ClientID:   rec.ClientID,
 		Name:       rec.Name,
 		AppID:      rec.AppID,
 		SecretHash: rec.SecretHash,
+		PoolID:     pool,
 	})
 	if err != nil {
 		if pgerr.IsForeignKeyViolation(err) {
@@ -71,7 +96,14 @@ func (s *Store) Insert(ctx context.Context, rec serviceaccount.Record) (servicea
 
 // GetByClientID implements serviceaccount.Reader.
 func (s *Store) GetByClientID(ctx context.Context, clientID string) (serviceaccount.Record, error) {
-	row, err := s.q.GetServiceAccountByClientID(ctx, clientID)
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return serviceaccount.Record{}, err
+	}
+	row, err := s.q.GetServiceAccountByClientID(
+		ctx,
+		sdb.GetServiceAccountByClientIDParams{ClientID: clientID, PoolID: pool},
+	)
 	if err != nil {
 		return serviceaccount.Record{}, pgkit.MapNoRows(
 			err,
@@ -88,8 +120,12 @@ func (s *Store) GetByClientID(ctx context.Context, clientID string) (serviceacco
 
 // List implements serviceaccount.Reader.
 func (s *Store) List(ctx context.Context, appID string, page serviceaccount.Page) ([]serviceaccount.Account, error) {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.q.ListServiceAccounts(ctx, sdb.ListServiceAccountsParams{
-		AppID: appID, AfterID: page.After, PageLimit: int32(page.Limit),
+		AppID: appID, PoolID: pool, AfterID: page.After, PageLimit: int32(page.Limit),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list service accounts: %w", err)
@@ -108,9 +144,13 @@ func (s *Store) List(ctx context.Context, appID string, page serviceaccount.Page
 
 // SetSecretHash implements serviceaccount.Writer.
 func (s *Store) SetSecretHash(ctx context.Context, id, secretHash string) error {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return err
+	}
 	n, err := s.q.SetServiceAccountSecretHash(
 		ctx,
-		sdb.SetServiceAccountSecretHashParams{ID: id, SecretHash: secretHash},
+		sdb.SetServiceAccountSecretHashParams{ID: id, SecretHash: secretHash, PoolID: pool},
 	)
 	if err != nil {
 		return fmt.Errorf("postgres: set service account secret: %w", err)
@@ -124,7 +164,11 @@ func (s *Store) SetSecretHash(ctx context.Context, id, secretHash string) error 
 
 // Revoke implements serviceaccount.Writer.
 func (s *Store) Revoke(ctx context.Context, id string) error {
-	n, err := s.q.RevokeServiceAccount(ctx, id)
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return err
+	}
+	n, err := s.q.RevokeServiceAccount(ctx, sdb.RevokeServiceAccountParams{ID: id, PoolID: pool})
 	if err != nil {
 		return fmt.Errorf("postgres: revoke service account: %w", err)
 	}
@@ -137,8 +181,12 @@ func (s *Store) Revoke(ctx context.Context, id string) error {
 
 // TouchLastUsed implements serviceaccount.Writer.
 func (s *Store) TouchLastUsed(ctx context.Context, id string, at time.Time) error {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return err
+	}
 	if err := s.q.TouchServiceAccountLastUsed(ctx, sdb.TouchServiceAccountLastUsedParams{
-		ID: id, At: pgkit.Timestamptz(at),
+		ID: id, At: pgkit.Timestamptz(at), PoolID: pool,
 	}); err != nil {
 		return fmt.Errorf("postgres: touch service account: %w", err)
 	}

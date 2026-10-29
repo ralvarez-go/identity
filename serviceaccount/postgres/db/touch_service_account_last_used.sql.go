@@ -12,15 +12,19 @@ import (
 )
 
 const touchServiceAccountLastUsed = `-- name: TouchServiceAccountLastUsed :exec
-UPDATE service_accounts SET last_used_at = $1 WHERE id = $2
+UPDATE service_accounts
+   SET last_used_at = $1
+ WHERE id      = $2
+   AND pool_id = $3::uuid
 `
 
 type TouchServiceAccountLastUsedParams struct {
-	At pgtype.Timestamptz
-	ID string
+	At     pgtype.Timestamptz
+	ID     string
+	PoolID string
 }
 
 func (q *Queries) TouchServiceAccountLastUsed(ctx context.Context, arg TouchServiceAccountLastUsedParams) error {
-	_, err := q.db.Exec(ctx, touchServiceAccountLastUsed, arg.At, arg.ID)
+	_, err := q.db.Exec(ctx, touchServiceAccountLastUsed, arg.At, arg.ID, arg.PoolID)
 	return err
 }

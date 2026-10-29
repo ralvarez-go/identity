@@ -18,4 +18,5 @@ type PersonalAccessToken struct {
 	RevokedAt   pgtype.Timestamptz
 	LastUsedAt  pgtype.Timestamptz
 	CreatedAt   pgtype.Timestamptz
+	PoolID      string
 }

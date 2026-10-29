@@ -10,8 +10,10 @@
 --
 -- A table without a pool column of its own asks its parent: the subquery on
 -- users, applications or roles is itself filtered by that table's policy, so it
--- only sees the current pool's rows. auth_attempts is not covered: its key is
--- hashed and already carries the pool.
+-- only sees the current pool's rows. The child rows that carry their own pool_id
+-- (personal access tokens, service accounts and memberships, migrations 035-037)
+-- compare it directly: the composite foreign keys keep it equal to the parent's.
+-- auth_attempts is not covered: its key is hashed and already carries the pool.
 
 ALTER TABLE user_pools ENABLE ROW LEVEL SECURITY;
 CREATE POLICY pool_isolation ON user_pools
@@ -65,8 +67,8 @@ CREATE POLICY pool_isolation ON webauthn_credentials
 
 ALTER TABLE personal_access_tokens ENABLE ROW LEVEL SECURITY;
 CREATE POLICY pool_isolation ON personal_access_tokens
-    USING (EXISTS (SELECT 1 FROM users u WHERE u.id = user_id))
-    WITH CHECK (EXISTS (SELECT 1 FROM users u WHERE u.id = user_id));
+    USING (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid)
+    WITH CHECK (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid);
 
 ALTER TABLE trusted_devices ENABLE ROW LEVEL SECURITY;
 CREATE POLICY pool_isolation ON trusted_devices
@@ -90,15 +92,13 @@ CREATE POLICY pool_isolation ON permissions
 
 ALTER TABLE service_accounts ENABLE ROW LEVEL SECURITY;
 CREATE POLICY pool_isolation ON service_accounts
-    USING (EXISTS (SELECT 1 FROM applications a WHERE a.id = app_id))
-    WITH CHECK (EXISTS (SELECT 1 FROM applications a WHERE a.id = app_id));
+    USING (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid)
+    WITH CHECK (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid);
 
 ALTER TABLE app_memberships ENABLE ROW LEVEL SECURITY;
 CREATE POLICY pool_isolation ON app_memberships
-    USING (EXISTS (SELECT 1 FROM applications a WHERE a.id = app_id)
-         AND EXISTS (SELECT 1 FROM users u WHERE u.id = user_id))
-    WITH CHECK (EXISTS (SELECT 1 FROM applications a WHERE a.id = app_id)
-         AND EXISTS (SELECT 1 FROM users u WHERE u.id = user_id));
+    USING (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid)
+    WITH CHECK (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid);
 
 ALTER TABLE role_permissions ENABLE ROW LEVEL SECURITY;
 CREATE POLICY pool_isolation ON role_permissions

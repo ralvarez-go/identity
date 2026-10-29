@@ -61,6 +61,7 @@ sql:
   - engine: "postgresql"
     schema:
       - migrations/015_create_personal_access_tokens.sql
+      - migrations/035_pat_pool_id.sql
     queries: "pat/postgres/queries/"
     gen:
       go:
@@ -76,6 +77,7 @@ sql:
       - migrations/001_create_users.sql
       - migrations/021_create_user_pools.sql
       - migrations/022_create_applications.sql
+      - migrations/037_app_membership_pool_id.sql
     queries: "tenancy/postgres/queries/"
     gen:
       go:
@@ -89,6 +91,7 @@ sql:
   - engine: "postgresql"
     schema:
       - migrations/024_create_service_accounts.sql
+      - migrations/036_service_account_pool_id.sql
     queries: "serviceaccount/postgres/queries/"
     gen:
       go:

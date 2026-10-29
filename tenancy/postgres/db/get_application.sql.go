@@ -14,8 +14,15 @@ import (
 const getApplication = `-- name: GetApplication :one
 SELECT id, code, name, description, pool_id, require_membership, is_system, created_at
   FROM applications
- WHERE id = $1 AND deleted_at IS NULL
+ WHERE id      = $1
+   AND pool_id = $2::uuid
+   AND deleted_at IS NULL
 `
+
+type GetApplicationParams struct {
+	ID     string
+	PoolID string
+}
 
 type GetApplicationRow struct {
 	ID                string
@@ -28,8 +35,8 @@ type GetApplicationRow struct {
 	CreatedAt         pgtype.Timestamptz
 }
 
-func (q *Queries) GetApplication(ctx context.Context, id string) (GetApplicationRow, error) {
-	row := q.db.QueryRow(ctx, getApplication, id)
+func (q *Queries) GetApplication(ctx context.Context, arg GetApplicationParams) (GetApplicationRow, error) {
+	row := q.db.QueryRow(ctx, getApplication, arg.ID, arg.PoolID)
 	var i GetApplicationRow
 	err := row.Scan(
 		&i.ID,

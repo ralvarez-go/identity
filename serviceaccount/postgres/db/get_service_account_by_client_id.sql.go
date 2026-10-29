@@ -7,17 +7,36 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const getServiceAccountByClientID = `-- name: GetServiceAccountByClientID :one
 SELECT id, client_id, name, app_id, secret_hash, created_at, last_used_at, revoked_at
   FROM service_accounts
  WHERE client_id = $1
+   AND pool_id   = $2::uuid
 `
 
-func (q *Queries) GetServiceAccountByClientID(ctx context.Context, clientID string) (ServiceAccount, error) {
-	row := q.db.QueryRow(ctx, getServiceAccountByClientID, clientID)
-	var i ServiceAccount
+type GetServiceAccountByClientIDParams struct {
+	ClientID string
+	PoolID   string
+}
+
+type GetServiceAccountByClientIDRow struct {
+	ID         string
+	ClientID   string
+	Name       string
+	AppID      string
+	SecretHash string
+	CreatedAt  pgtype.Timestamptz
+	LastUsedAt pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) GetServiceAccountByClientID(ctx context.Context, arg GetServiceAccountByClientIDParams) (GetServiceAccountByClientIDRow, error) {
+	row := q.db.QueryRow(ctx, getServiceAccountByClientID, arg.ClientID, arg.PoolID)
+	var i GetServiceAccountByClientIDRow
 	err := row.Scan(
 		&i.ID,
 		&i.ClientID,

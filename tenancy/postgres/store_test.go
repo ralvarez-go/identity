@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ralvarezdev/identity/v2/internal/testhelper"
+	"github.com/ralvarezdev/identity/v2/scope"
 	"github.com/ralvarezdev/identity/v2/tenancy"
 	tdb "github.com/ralvarezdev/identity/v2/tenancy/postgres/db"
 )
@@ -187,24 +188,25 @@ func TestApplicationLifecycle(t *testing.T) {
 	ctx := context.Background()
 	pool := mustPool(t, s, "apps")
 	app := mustApp(t, s, "finance-x", pool.ID, false)
+	c := scope.WithPool(ctx, pool.ID)
 
 	got, err := s.GetApplicationByCode(ctx, "finance-x")
 	if err != nil || got.ID != app.ID {
 		t.Fatalf("by code: %+v, %v", got, err)
 	}
 
-	if err := s.SetRequireMembership(ctx, app.ID, true); err != nil {
+	if err := s.SetRequireMembership(c, app.ID, true); err != nil {
 		t.Fatalf("set require membership: %v", err)
 	}
-	got, _ = s.GetApplication(ctx, app.ID)
+	got, _ = s.GetApplication(c, app.ID)
 	if !got.RequireMembership {
 		t.Fatal("require_membership not persisted")
 	}
 
-	if err := s.DeleteApplication(ctx, app.ID, ""); err != nil {
+	if err := s.DeleteApplication(c, app.ID, ""); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
-	if _, err := s.GetApplication(ctx, app.ID); !errors.Is(err, tenancy.ErrApplicationNotFound) {
+	if _, err := s.GetApplication(c, app.ID); !errors.Is(err, tenancy.ErrApplicationNotFound) {
 		t.Fatalf("deleted application: want ErrApplicationNotFound, got %v", err)
 	}
 }
@@ -247,29 +249,30 @@ func TestMembershipGrantSuspendRevoke(t *testing.T) {
 	app := mustApp(t, s, "invite-only", pool.ID, true)
 	user := seedUser(t, tx, pool.ID)
 	admin := seedUser(t, tx, pool.ID)
+	c := scope.WithPool(ctx, pool.ID)
 
-	m, err := s.Grant(ctx, user, app.ID, admin)
+	m, err := s.Grant(c, user, app.ID, admin)
 	if err != nil || m.Status != tenancy.MembershipActive {
 		t.Fatalf("grant: %+v, %v", m, err)
 	}
 
-	if err := s.SetStatus(ctx, user, app.ID, tenancy.MembershipSuspended); err != nil {
+	if err := s.SetStatus(c, user, app.ID, tenancy.MembershipSuspended); err != nil {
 		t.Fatalf("suspend: %v", err)
 	}
-	got, _ := s.GetMembership(ctx, user, app.ID)
+	got, _ := s.GetMembership(c, user, app.ID)
 	if got.Status != tenancy.MembershipSuspended {
 		t.Fatalf("status = %q", got.Status)
 	}
 
-	m, _ = s.Grant(ctx, user, app.ID, admin)
+	m, _ = s.Grant(c, user, app.ID, admin)
 	if m.Status != tenancy.MembershipActive {
 		t.Fatal("granting again re-activates a suspended membership")
 	}
 
-	if err := s.Revoke(ctx, user, app.ID); err != nil {
+	if err := s.Revoke(c, user, app.ID); err != nil {
 		t.Fatalf("revoke: %v", err)
 	}
-	if err := s.Revoke(ctx, user, app.ID); !errors.Is(err, tenancy.ErrMembershipNotFound) {
+	if err := s.Revoke(c, user, app.ID); !errors.Is(err, tenancy.ErrMembershipNotFound) {
 		t.Fatalf("second revoke: want ErrMembershipNotFound, got %v", err)
 	}
 }
@@ -287,7 +290,8 @@ func TestDefaultApplicationIsNotProtectedButSystemOnesAre(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create system app: %v", err)
 	}
-	if err := s.DeleteApplication(ctx, sys.ID, ""); !errors.Is(err, tenancy.ErrApplicationProtected) {
+	deleteSys := s.DeleteApplication(scope.WithPool(ctx, pool.ID), sys.ID, "")
+	if err := deleteSys; !errors.Is(err, tenancy.ErrApplicationProtected) {
 		t.Fatalf("system app: want ErrApplicationProtected, got %v", err)
 	}
 }
@@ -345,7 +349,7 @@ func TestRepointApplicationDropsItsMemberships(t *testing.T) {
 		_, _ = testPool.Exec(ctx, `DELETE FROM user_pools WHERE id IN ($1, $2)`, oldPool.ID, newPool.ID)
 	})
 
-	if _, err := s.Grant(ctx, userID, app.ID, userID); err != nil {
+	if _, err := s.Grant(scope.WithPool(ctx, oldPool.ID), userID, app.ID, userID); err != nil {
 		t.Fatalf("grant: %v", err)
 	}
 
@@ -353,11 +357,12 @@ func TestRepointApplicationDropsItsMemberships(t *testing.T) {
 		t.Fatalf("repoint: %v", err)
 	}
 
-	got, _ := s.GetApplication(ctx, app.ID)
+	moved := scope.WithPool(ctx, newPool.ID)
+	got, _ := s.GetApplication(moved, app.ID)
 	if got.PoolID != newPool.ID {
 		t.Fatalf("pool_id = %q, want %q", got.PoolID, newPool.ID)
 	}
-	if _, err := s.GetMembership(ctx, userID, app.ID); !errors.Is(err, tenancy.ErrMembershipNotFound) {
+	if _, err := s.GetMembership(moved, userID, app.ID); !errors.Is(err, tenancy.ErrMembershipNotFound) {
 		t.Fatalf("memberships must not carry over a repoint: got %v", err)
 	}
 }
@@ -371,26 +376,27 @@ func TestMembershipsListInKeysetPagesAndCount(t *testing.T) {
 	pool := mustPool(t, s, "club")
 	app := mustApp(t, s, "club-app", pool.ID, true)
 	other := mustApp(t, s, "other-app", pool.ID, true)
+	c := scope.WithPool(ctx, pool.ID)
 	const members = 5
 	for range members {
-		if _, err := s.Grant(ctx, seedUser(t, tx, pool.ID), app.ID, tenancy.DefaultPoolID); err != nil {
+		if _, err := s.Grant(c, seedUser(t, tx, pool.ID), app.ID, tenancy.DefaultPoolID); err != nil {
 			t.Fatalf("grant: %v", err)
 		}
 	}
-	if _, err := s.Grant(ctx, seedUser(t, tx, pool.ID), other.ID, tenancy.DefaultPoolID); err != nil {
+	if _, err := s.Grant(c, seedUser(t, tx, pool.ID), other.ID, tenancy.DefaultPoolID); err != nil {
 		t.Fatalf("grant elsewhere: %v", err)
 	}
 
-	n, err := s.CountMemberships(ctx, app.ID)
+	n, err := s.CountMemberships(c, app.ID)
 	if err != nil || n != members {
 		t.Fatalf("count = %d, %v; want %d", n, err, members)
 	}
 
-	first, err := s.ListMemberships(ctx, app.ID, tenancy.Page{Limit: 3})
+	first, err := s.ListMemberships(c, app.ID, tenancy.Page{Limit: 3})
 	if err != nil || len(first) != 3 {
 		t.Fatalf("first page: %d rows, %v", len(first), err)
 	}
-	rest, err := s.ListMemberships(ctx, app.ID, tenancy.Page{After: first[2].UserID, Limit: 3})
+	rest, err := s.ListMemberships(c, app.ID, tenancy.Page{After: first[2].UserID, Limit: 3})
 	if err != nil || len(rest) != members-3 {
 		t.Fatalf("second page: %d rows, %v", len(rest), err)
 	}
@@ -430,21 +436,22 @@ func TestAnApplicationKeepsItsCodeWhenItsNameAndDescriptionChange(t *testing.T) 
 	ctx := context.Background()
 	pool := mustPool(t, s, "shop")
 	app := mustApp(t, s, "shop-app", pool.ID, false)
+	c := scope.WithPool(ctx, pool.ID)
 
-	if err := s.UpdateApplication(ctx, app.ID, "Shop", "Orders and carts"); err != nil {
+	if err := s.UpdateApplication(c, app.ID, "Shop", "Orders and carts"); err != nil {
 		t.Fatalf("update: %v", err)
 	}
-	got, err := s.GetApplication(ctx, app.ID)
+	got, err := s.GetApplication(c, app.ID)
 	if err != nil || got.Name != "Shop" || got.Description != "Orders and carts" || got.Code != "shop-app" {
 		t.Fatalf("after update: %+v, %v", got, err)
 	}
-	if err := s.UpdateApplication(ctx, app.ID, "Shop", ""); err != nil {
+	if err := s.UpdateApplication(c, app.ID, "Shop", ""); err != nil {
 		t.Fatalf("clear the description: %v", err)
 	}
-	if got, _ = s.GetApplication(ctx, app.ID); got.Description != "" {
+	if got, _ = s.GetApplication(c, app.ID); got.Description != "" {
 		t.Fatalf("description not cleared: %+v", got)
 	}
-	if err := s.UpdateApplication(ctx, uuid.New().String(), "x", ""); !errors.Is(err, tenancy.ErrApplicationNotFound) {
+	if err := s.UpdateApplication(c, uuid.New().String(), "x", ""); !errors.Is(err, tenancy.ErrApplicationNotFound) {
 		t.Fatalf("unknown application: want ErrApplicationNotFound, got %v", err)
 	}
 }

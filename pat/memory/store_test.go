@@ -13,8 +13,10 @@ func TestStore_Conformance(t *testing.T) {
 
 	storetest.Run(t, func(*testing.T) storetest.Harness {
 		return storetest.Harness{
-			Store:   memory.NewStore(),
-			NewUser: func() string { return uuid.New().String() },
+			Store:         memory.NewStore(),
+			NewUser:       func() string { return uuid.New().String() },
+			NewUserInPool: func(string) string { return uuid.New().String() },
+			NewPool:       func() string { return uuid.New().String() },
 		}
 	})
 }

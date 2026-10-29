@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const findPATByHash = `-- name: FindPATByHash :one
@@ -14,11 +16,29 @@ SELECT id, user_id, name, token_hash, token_prefix,
        expires_at, revoked_at, last_used_at, created_at
   FROM personal_access_tokens
  WHERE token_hash = $1
+   AND pool_id    = $2::uuid
 `
 
-func (q *Queries) FindPATByHash(ctx context.Context, tokenHash string) (PersonalAccessToken, error) {
-	row := q.db.QueryRow(ctx, findPATByHash, tokenHash)
-	var i PersonalAccessToken
+type FindPATByHashParams struct {
+	TokenHash string
+	PoolID    string
+}
+
+type FindPATByHashRow struct {
+	ID          string
+	UserID      string
+	Name        string
+	TokenHash   string
+	TokenPrefix string
+	ExpiresAt   pgtype.Timestamptz
+	RevokedAt   pgtype.Timestamptz
+	LastUsedAt  pgtype.Timestamptz
+	CreatedAt   pgtype.Timestamptz
+}
+
+func (q *Queries) FindPATByHash(ctx context.Context, arg FindPATByHashParams) (FindPATByHashRow, error) {
+	row := q.db.QueryRow(ctx, findPATByHash, arg.TokenHash, arg.PoolID)
+	var i FindPATByHashRow
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,

@@ -14,16 +14,18 @@ UPDATE personal_access_tokens
    SET revoked_at = now()
  WHERE id         = $1
    AND user_id    = $2
+   AND pool_id    = $3::uuid
    AND revoked_at IS NULL
 `
 
 type RevokePATParams struct {
 	ID     string
 	UserID string
+	PoolID string
 }
 
 func (q *Queries) RevokePAT(ctx context.Context, arg RevokePATParams) (int64, error) {
-	result, err := q.db.Exec(ctx, revokePAT, arg.ID, arg.UserID)
+	result, err := q.db.Exec(ctx, revokePAT, arg.ID, arg.UserID, arg.PoolID)
 	if err != nil {
 		return 0, err
 	}

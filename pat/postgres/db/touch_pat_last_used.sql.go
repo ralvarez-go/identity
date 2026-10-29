@@ -12,10 +12,16 @@ import (
 const touchPATLastUsed = `-- name: TouchPATLastUsed :exec
 UPDATE personal_access_tokens
    SET last_used_at = now()
- WHERE id = $1
+ WHERE id      = $1
+   AND pool_id = $2::uuid
 `
 
-func (q *Queries) TouchPATLastUsed(ctx context.Context, id string) error {
-	_, err := q.db.Exec(ctx, touchPATLastUsed, id)
+type TouchPATLastUsedParams struct {
+	ID     string
+	PoolID string
+}
+
+func (q *Queries) TouchPATLastUsed(ctx context.Context, arg TouchPATLastUsedParams) error {
+	_, err := q.db.Exec(ctx, touchPATLastUsed, arg.ID, arg.PoolID)
 	return err
 }

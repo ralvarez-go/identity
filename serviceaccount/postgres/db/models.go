@@ -17,4 +17,5 @@ type ServiceAccount struct {
 	CreatedAt  pgtype.Timestamptz
 	LastUsedAt pgtype.Timestamptz
 	RevokedAt  pgtype.Timestamptz
+	PoolID     string
 }

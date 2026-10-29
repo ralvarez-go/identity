@@ -12,8 +12,9 @@ import (
 )
 
 const insertServiceAccount = `-- name: InsertServiceAccount :one
-INSERT INTO service_accounts (id, client_id, name, app_id, secret_hash)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO service_accounts (id, client_id, name, app_id, secret_hash, pool_id)
+VALUES ($1, $2, $3, $4, $5,
+        $6::uuid)
 RETURNING id, client_id, name, app_id, created_at, last_used_at, revoked_at
 `
 
@@ -23,6 +24,7 @@ type InsertServiceAccountParams struct {
 	Name       string
 	AppID      string
 	SecretHash string
+	PoolID     string
 }
 
 type InsertServiceAccountRow struct {
@@ -42,6 +44,7 @@ func (q *Queries) InsertServiceAccount(ctx context.Context, arg InsertServiceAcc
 		arg.Name,
 		arg.AppID,
 		arg.SecretHash,
+		arg.PoolID,
 	)
 	var i InsertServiceAccountRow
 	err := row.Scan(

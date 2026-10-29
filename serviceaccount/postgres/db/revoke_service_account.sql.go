@@ -12,11 +12,17 @@ import (
 const revokeServiceAccount = `-- name: RevokeServiceAccount :execrows
 UPDATE service_accounts
    SET revoked_at = COALESCE(revoked_at, now())
- WHERE id = $1
+ WHERE id      = $1
+   AND pool_id = $2::uuid
 `
 
-func (q *Queries) RevokeServiceAccount(ctx context.Context, id string) (int64, error) {
-	result, err := q.db.Exec(ctx, revokeServiceAccount, id)
+type RevokeServiceAccountParams struct {
+	ID     string
+	PoolID string
+}
+
+func (q *Queries) RevokeServiceAccount(ctx context.Context, arg RevokeServiceAccountParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeServiceAccount, arg.ID, arg.PoolID)
 	if err != nil {
 		return 0, err
 	}

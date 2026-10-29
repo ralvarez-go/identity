@@ -15,12 +15,14 @@ const listApplications = `-- name: ListApplications :many
 SELECT id, code, name, description, pool_id, require_membership, is_system, created_at
   FROM applications
  WHERE deleted_at IS NULL
-   AND ($1::text = '' OR id > $1::uuid)
+   AND pool_id = $1::uuid
+   AND ($2::text = '' OR id > $2::uuid)
  ORDER BY id
- LIMIT $2
+ LIMIT $3
 `
 
 type ListApplicationsParams struct {
+	PoolID    string
 	AfterID   string
 	PageLimit int32
 }
@@ -38,7 +40,7 @@ type ListApplicationsRow struct {
 
 // Keyset page ordered by id; an empty after_id starts from the beginning.
 func (q *Queries) ListApplications(ctx context.Context, arg ListApplicationsParams) ([]ListApplicationsRow, error) {
-	rows, err := q.db.Query(ctx, listApplications, arg.AfterID, arg.PageLimit)
+	rows, err := q.db.Query(ctx, listApplications, arg.PoolID, arg.AfterID, arg.PageLimit)
 	if err != nil {
 		return nil, err
 	}

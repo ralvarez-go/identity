@@ -7,11 +7,13 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const upsertMembership = `-- name: UpsertMembership :one
-INSERT INTO app_memberships (user_id, app_id, status, granted_by)
-VALUES ($1, $2, 'active', $3)
+INSERT INTO app_memberships (user_id, app_id, status, granted_by, pool_id)
+VALUES ($1, $2, 'active', $3, $4::uuid)
 ON CONFLICT (user_id, app_id)
 DO UPDATE SET status = 'active', granted_by = EXCLUDED.granted_by, granted_at = now()
 RETURNING user_id, app_id, status, granted_by, granted_at
@@ -21,11 +23,25 @@ type UpsertMembershipParams struct {
 	UserID    string
 	AppID     string
 	GrantedBy string
+	PoolID    string
 }
 
-func (q *Queries) UpsertMembership(ctx context.Context, arg UpsertMembershipParams) (AppMembership, error) {
-	row := q.db.QueryRow(ctx, upsertMembership, arg.UserID, arg.AppID, arg.GrantedBy)
-	var i AppMembership
+type UpsertMembershipRow struct {
+	UserID    string
+	AppID     string
+	Status    string
+	GrantedBy string
+	GrantedAt pgtype.Timestamptz
+}
+
+func (q *Queries) UpsertMembership(ctx context.Context, arg UpsertMembershipParams) (UpsertMembershipRow, error) {
+	row := q.db.QueryRow(ctx, upsertMembership,
+		arg.UserID,
+		arg.AppID,
+		arg.GrantedBy,
+		arg.PoolID,
+	)
+	var i UpsertMembershipRow
 	err := row.Scan(
 		&i.UserID,
 		&i.AppID,

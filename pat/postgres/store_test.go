@@ -22,16 +22,36 @@ func newTestStore(t *testing.T) (store *Store, tx pgx.Tx) { //nolint:ireturn // 
 	return &Store{q: patdb.New(tx)}, tx
 }
 
-// insertTestUser seeds a bare user row; personal_access_tokens FKs to users(id).
-func insertTestUser(t *testing.T, tx pgx.Tx) string {
+// insertTestUser seeds a bare user row; personal_access_tokens FKs to users(id)
+// and pins its pool to the user's. An empty pool uses the default one.
+func insertTestUser(t *testing.T, tx pgx.Tx, pool string) string {
 	t.Helper()
 	id := uuid.New().String()
-	_, err := tx.Exec(context.Background(),
-		`INSERT INTO users (id, email, password_hash) VALUES ($1, $2, 'x')`,
-		id, id+"@example.com")
+	var err error
+	if pool == "" {
+		_, err = tx.Exec(context.Background(),
+			`INSERT INTO users (id, email, password_hash) VALUES ($1, $2, 'x')`,
+			id, id+"@example.com")
+	} else {
+		_, err = tx.Exec(context.Background(),
+			`INSERT INTO users (id, email, password_hash, pool_id) VALUES ($1, $2, 'x', $3)`,
+			id, id+"@example.com", pool)
+	}
 	if err != nil {
 		t.Fatalf("seed user: %v", err)
 	}
+	return id
+}
+
+// insertTestPool seeds a user pool and returns its id.
+func insertTestPool(t *testing.T, tx pgx.Tx) string {
+	t.Helper()
+	id := uuid.New().String()
+	if _, err := tx.Exec(context.Background(),
+		`INSERT INTO user_pools (id, code, name) VALUES ($1::text::uuid, $1::text, $1::text)`, id); err != nil {
+		t.Fatalf("seed pool: %v", err)
+	}
+
 	return id
 }
 
@@ -65,7 +85,7 @@ func TestStore_InsertAndGetByHash_RoundTrips(t *testing.T) {
 	t.Parallel()
 	s, tx := newTestStore(t)
 	ctx := context.Background()
-	userID := insertTestUser(t, tx)
+	userID := insertTestUser(t, tx, "")
 	exp := time.Now().Add(time.Hour).Truncate(time.Microsecond)
 
 	inserted, hash := insertPAT(t, s, userID, "mcp-server", &exp)
@@ -94,7 +114,7 @@ func TestStore_InsertAndGetByHash_RoundTrips(t *testing.T) {
 func TestStore_Insert_NoExpiry_StoresNull(t *testing.T) {
 	t.Parallel()
 	s, tx := newTestStore(t)
-	userID := insertTestUser(t, tx)
+	userID := insertTestUser(t, tx, "")
 
 	rec, _ := insertPAT(t, s, userID, "forever", nil)
 	if rec.ExpiresAt != nil {
@@ -105,7 +125,7 @@ func TestStore_Insert_NoExpiry_StoresNull(t *testing.T) {
 func TestStore_Insert_DuplicateHash_Fails(t *testing.T) {
 	t.Parallel()
 	s, tx := newTestStore(t)
-	userID := insertTestUser(t, tx)
+	userID := insertTestUser(t, tx, "")
 	_, hash := insertPAT(t, s, userID, "first", nil)
 
 	_, err := s.Insert(context.Background(), pat.InsertParams{
@@ -142,7 +162,7 @@ func TestStore_GetByHash_Revoked_ReturnsErrRevoked(t *testing.T) {
 	t.Parallel()
 	s, tx := newTestStore(t)
 	ctx := context.Background()
-	userID := insertTestUser(t, tx)
+	userID := insertTestUser(t, tx, "")
 	rec, hash := insertPAT(t, s, userID, "revoke-me", nil)
 
 	if err := s.Revoke(ctx, rec.ID, userID); err != nil {
@@ -157,7 +177,7 @@ func TestStore_GetByHash_Expired_ReturnsErrExpired(t *testing.T) {
 	t.Parallel()
 	s, tx := newTestStore(t)
 	past := time.Now().Add(-time.Hour)
-	_, hash := insertPAT(t, s, insertTestUser(t, tx), "expired", &past)
+	_, hash := insertPAT(t, s, insertTestUser(t, tx, ""), "expired", &past)
 
 	if _, err := s.GetByHash(context.Background(), hash); !errors.Is(err, pat.ErrExpired) {
 		t.Fatalf("err = %v, want pat.ErrExpired", err)
@@ -168,7 +188,7 @@ func TestStore_Revoke_ForeignUser_ReturnsNotFoundAndLeavesTokenUsable(t *testing
 	t.Parallel()
 	s, tx := newTestStore(t)
 	ctx := context.Background()
-	ownerID, otherID := insertTestUser(t, tx), insertTestUser(t, tx)
+	ownerID, otherID := insertTestUser(t, tx, ""), insertTestUser(t, tx, "")
 	rec, hash := insertPAT(t, s, ownerID, "owner-token", nil)
 
 	if err := s.Revoke(ctx, rec.ID, otherID); !errors.Is(err, pat.ErrNotFound) {
@@ -183,7 +203,7 @@ func TestStore_Revoke_AlreadyRevoked_ReturnsNotFound(t *testing.T) {
 	t.Parallel()
 	s, tx := newTestStore(t)
 	ctx := context.Background()
-	userID := insertTestUser(t, tx)
+	userID := insertTestUser(t, tx, "")
 	rec, _ := insertPAT(t, s, userID, "twice", nil)
 
 	if err := s.Revoke(ctx, rec.ID, userID); err != nil {
@@ -198,7 +218,7 @@ func TestStore_TouchLastUsed_SetsTimestamp(t *testing.T) {
 	t.Parallel()
 	s, tx := newTestStore(t)
 	ctx := context.Background()
-	rec, hash := insertPAT(t, s, insertTestUser(t, tx), "touched", nil)
+	rec, hash := insertPAT(t, s, insertTestUser(t, tx, ""), "touched", nil)
 
 	if err := s.TouchLastUsed(ctx, rec.ID); err != nil {
 		t.Fatalf("TouchLastUsed: %v", err)
@@ -216,7 +236,7 @@ func TestStore_ListByUser_ExcludesRevokedAndOtherUsers_NewestFirst(t *testing.T)
 	t.Parallel()
 	s, tx := newTestStore(t)
 	ctx := context.Background()
-	userID, otherID := insertTestUser(t, tx), insertTestUser(t, tx)
+	userID, otherID := insertTestUser(t, tx, ""), insertTestUser(t, tx, "")
 
 	first, _ := insertPAT(t, s, userID, "first", nil)
 	revoked, _ := insertPAT(t, s, userID, "revoked", nil)
@@ -245,7 +265,7 @@ func TestStore_ListByUser_None_ReturnsEmpty(t *testing.T) {
 	t.Parallel()
 	s, tx := newTestStore(t)
 
-	list, err := s.ListByUser(context.Background(), insertTestUser(t, tx))
+	list, err := s.ListByUser(context.Background(), insertTestUser(t, tx, ""))
 	if err != nil {
 		t.Fatalf("ListByUser: %v", err)
 	}
@@ -258,7 +278,7 @@ func TestStore_RevokeAllForUser_RevokesOnlyThatUsersTokens(t *testing.T) {
 	t.Parallel()
 	s, tx := newTestStore(t)
 	ctx := context.Background()
-	userID, otherID := insertTestUser(t, tx), insertTestUser(t, tx)
+	userID, otherID := insertTestUser(t, tx, ""), insertTestUser(t, tx, "")
 	_, h1 := insertPAT(t, s, userID, "one", nil)
 	_, h2 := insertPAT(t, s, userID, "two", nil)
 	_, otherHash := insertPAT(t, s, otherID, "theirs", nil)
@@ -280,7 +300,7 @@ func TestStore_RevokeAllForUser_IdempotentAndPreservesFirstRevocation(t *testing
 	t.Parallel()
 	s, tx := newTestStore(t)
 	ctx := context.Background()
-	userID := insertTestUser(t, tx)
+	userID := insertTestUser(t, tx, "")
 	rec, hash := insertPAT(t, s, userID, "one", nil)
 	if err := s.Revoke(ctx, rec.ID, userID); err != nil {
 		t.Fatalf("Revoke: %v", err)
@@ -304,7 +324,7 @@ func TestStore_RevokeAllForUser_IdempotentAndPreservesFirstRevocation(t *testing
 	if !after.Equal(before) {
 		t.Errorf("revoked_at changed from %v to %v; an already-revoked token must be left alone", before, after)
 	}
-	if err := s.RevokeAllForUser(ctx, insertTestUser(t, tx)); err != nil {
+	if err := s.RevokeAllForUser(ctx, insertTestUser(t, tx, "")); err != nil {
 		t.Errorf("user with no tokens: err = %v, want nil", err)
 	}
 }

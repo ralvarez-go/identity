@@ -107,7 +107,7 @@ func TestRowLevelSecurity_PlatformRoleAdministersPools(t *testing.T) {
 	if err != nil || created.ID != id {
 		t.Fatalf("CreatePool as the platform role = %+v, %v", created, err)
 	}
-	app, err := store.GetApplication(ctx, appA)
+	app, err := store.GetApplication(scope.WithPool(ctx, poolA), appA)
 	if err != nil || app.PoolID != poolA {
 		t.Fatalf("GetApplication of another pool = %+v, %v", app, err)
 	}
@@ -119,7 +119,8 @@ func TestRowLevelSecurity_PlatformRoleAdministersPools(t *testing.T) {
 	if err = store.RepointApplication(ctx, appA, created.ID); err != nil {
 		t.Fatalf("RepointApplication across pools: %v", err)
 	}
-	if app, err = store.GetApplication(ctx, appA); err != nil || app.PoolID != created.ID {
+	if app, err = store.GetApplication(scope.WithPool(ctx, created.ID), appA); err != nil ||
+		app.PoolID != created.ID {
 		t.Fatalf("the application was not moved: %+v, %v", app, err)
 	}
 
@@ -127,7 +128,7 @@ func TestRowLevelSecurity_PlatformRoleAdministersPools(t *testing.T) {
 	if err = store.DeletePool(ctx, created.ID, ""); !errors.Is(err, tenancy.ErrPoolInUse) {
 		t.Errorf("DeletePool of a pool with an application = %v, want tenancy.ErrPoolInUse", err)
 	}
-	if err = store.DeleteApplication(ctx, appA, ""); err != nil {
+	if err = store.DeleteApplication(scope.WithPool(ctx, created.ID), appA, ""); err != nil {
 		t.Fatalf("DeleteApplication as the platform role: %v", err)
 	}
 	if err = store.DeletePool(ctx, created.ID, ""); err != nil {

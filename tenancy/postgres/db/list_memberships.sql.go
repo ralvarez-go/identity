@@ -7,34 +7,51 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const listMemberships = `-- name: ListMemberships :many
 SELECT user_id, app_id, status, granted_by, granted_at
   FROM app_memberships
- WHERE app_id = $1
-   AND ($2::text = '' OR user_id > $2::uuid)
+ WHERE app_id  = $1
+   AND pool_id = $2::uuid
+   AND ($3::text = '' OR user_id > $3::uuid)
  ORDER BY user_id
- LIMIT $3
+ LIMIT $4
 `
 
 type ListMembershipsParams struct {
 	AppID     string
+	PoolID    string
 	AfterID   string
 	PageLimit int32
 }
 
+type ListMembershipsRow struct {
+	UserID    string
+	AppID     string
+	Status    string
+	GrantedBy string
+	GrantedAt pgtype.Timestamptz
+}
+
 // Keyset page of an application's memberships ordered by user id; an empty after_id starts from
 // the beginning.
-func (q *Queries) ListMemberships(ctx context.Context, arg ListMembershipsParams) ([]AppMembership, error) {
-	rows, err := q.db.Query(ctx, listMemberships, arg.AppID, arg.AfterID, arg.PageLimit)
+func (q *Queries) ListMemberships(ctx context.Context, arg ListMembershipsParams) ([]ListMembershipsRow, error) {
+	rows, err := q.db.Query(ctx, listMemberships,
+		arg.AppID,
+		arg.PoolID,
+		arg.AfterID,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []AppMembership
+	var items []ListMembershipsRow
 	for rows.Next() {
-		var i AppMembership
+		var i ListMembershipsRow
 		if err := rows.Scan(
 			&i.UserID,
 			&i.AppID,

@@ -12,17 +12,25 @@ import (
 const setMembershipStatus = `-- name: SetMembershipStatus :execrows
 UPDATE app_memberships
    SET status = $1
- WHERE user_id = $2 AND app_id = $3
+ WHERE user_id = $2
+   AND app_id  = $3
+   AND pool_id = $4::uuid
 `
 
 type SetMembershipStatusParams struct {
 	Status string
 	UserID string
 	AppID  string
+	PoolID string
 }
 
 func (q *Queries) SetMembershipStatus(ctx context.Context, arg SetMembershipStatusParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setMembershipStatus, arg.Status, arg.UserID, arg.AppID)
+	result, err := q.db.Exec(ctx, setMembershipStatus,
+		arg.Status,
+		arg.UserID,
+		arg.AppID,
+		arg.PoolID,
+	)
 	if err != nil {
 		return 0, err
 	}

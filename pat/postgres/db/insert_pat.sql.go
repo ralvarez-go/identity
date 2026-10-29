@@ -12,9 +12,9 @@ import (
 )
 
 const insertPAT = `-- name: InsertPAT :one
-INSERT INTO personal_access_tokens (id, user_id, name, token_hash, token_prefix, expires_at)
+INSERT INTO personal_access_tokens (id, user_id, name, token_hash, token_prefix, expires_at, pool_id)
 VALUES ($1, $2, $3, $4,
-        $5, $6)
+        $5, $6, $7::uuid)
 RETURNING id, user_id, name, token_hash, token_prefix,
           expires_at, revoked_at, last_used_at, created_at
 `
@@ -26,9 +26,22 @@ type InsertPATParams struct {
 	TokenHash   string
 	TokenPrefix string
 	ExpiresAt   pgtype.Timestamptz
+	PoolID      string
 }
 
-func (q *Queries) InsertPAT(ctx context.Context, arg InsertPATParams) (PersonalAccessToken, error) {
+type InsertPATRow struct {
+	ID          string
+	UserID      string
+	Name        string
+	TokenHash   string
+	TokenPrefix string
+	ExpiresAt   pgtype.Timestamptz
+	RevokedAt   pgtype.Timestamptz
+	LastUsedAt  pgtype.Timestamptz
+	CreatedAt   pgtype.Timestamptz
+}
+
+func (q *Queries) InsertPAT(ctx context.Context, arg InsertPATParams) (InsertPATRow, error) {
 	row := q.db.QueryRow(ctx, insertPAT,
 		arg.ID,
 		arg.UserID,
@@ -36,8 +49,9 @@ func (q *Queries) InsertPAT(ctx context.Context, arg InsertPATParams) (PersonalA
 		arg.TokenHash,
 		arg.TokenPrefix,
 		arg.ExpiresAt,
+		arg.PoolID,
 	)
-	var i PersonalAccessToken
+	var i InsertPATRow
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,

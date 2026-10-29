@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const listPATsByUser = `-- name: ListPATsByUser :many
@@ -14,19 +16,37 @@ SELECT id, user_id, name, token_hash, token_prefix,
        expires_at, revoked_at, last_used_at, created_at
   FROM personal_access_tokens
  WHERE user_id    = $1
+   AND pool_id    = $2::uuid
    AND revoked_at IS NULL
  ORDER BY created_at DESC, id DESC
 `
 
-func (q *Queries) ListPATsByUser(ctx context.Context, userID string) ([]PersonalAccessToken, error) {
-	rows, err := q.db.Query(ctx, listPATsByUser, userID)
+type ListPATsByUserParams struct {
+	UserID string
+	PoolID string
+}
+
+type ListPATsByUserRow struct {
+	ID          string
+	UserID      string
+	Name        string
+	TokenHash   string
+	TokenPrefix string
+	ExpiresAt   pgtype.Timestamptz
+	RevokedAt   pgtype.Timestamptz
+	LastUsedAt  pgtype.Timestamptz
+	CreatedAt   pgtype.Timestamptz
+}
+
+func (q *Queries) ListPATsByUser(ctx context.Context, arg ListPATsByUserParams) ([]ListPATsByUserRow, error) {
+	rows, err := q.db.Query(ctx, listPATsByUser, arg.UserID, arg.PoolID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []PersonalAccessToken
+	var items []ListPATsByUserRow
 	for rows.Next() {
-		var i PersonalAccessToken
+		var i ListPATsByUserRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,

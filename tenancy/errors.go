@@ -22,6 +22,9 @@ var (
 	ErrNotSupported = errors.New("tenancy: the repository does not support this operation")
 	// ErrMembershipNotFound is returned when the user has no membership.
 	ErrMembershipNotFound = errors.New("tenancy: membership not found")
+	// ErrUserNotFound is returned when the user is not in the pool the call acts
+	// in, so a membership cannot name it.
+	ErrUserNotFound = errors.New("tenancy: user not found in the pool")
 	// ErrInvalidCode is returned for a code that is not lower-case
 	// letters, digits and hyphens.
 	ErrInvalidCode = errors.New("tenancy: code must be 1-63 chars of a-z, 0-9 and '-'")

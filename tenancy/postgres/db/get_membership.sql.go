@@ -7,22 +7,35 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const getMembership = `-- name: GetMembership :one
 SELECT user_id, app_id, status, granted_by, granted_at
   FROM app_memberships
- WHERE user_id = $1 AND app_id = $2
+ WHERE user_id = $1
+   AND app_id  = $2
+   AND pool_id = $3::uuid
 `
 
 type GetMembershipParams struct {
 	UserID string
 	AppID  string
+	PoolID string
 }
 
-func (q *Queries) GetMembership(ctx context.Context, arg GetMembershipParams) (AppMembership, error) {
-	row := q.db.QueryRow(ctx, getMembership, arg.UserID, arg.AppID)
-	var i AppMembership
+type GetMembershipRow struct {
+	UserID    string
+	AppID     string
+	Status    string
+	GrantedBy string
+	GrantedAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetMembership(ctx context.Context, arg GetMembershipParams) (GetMembershipRow, error) {
+	row := q.db.QueryRow(ctx, getMembership, arg.UserID, arg.AppID, arg.PoolID)
+	var i GetMembershipRow
 	err := row.Scan(
 		&i.UserID,
 		&i.AppID,

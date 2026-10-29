@@ -11,16 +11,19 @@ import (
 
 const deleteMembership = `-- name: DeleteMembership :execrows
 DELETE FROM app_memberships
- WHERE user_id = $1 AND app_id = $2
+ WHERE user_id = $1
+   AND app_id  = $2
+   AND pool_id = $3::uuid
 `
 
 type DeleteMembershipParams struct {
 	UserID string
 	AppID  string
+	PoolID string
 }
 
 func (q *Queries) DeleteMembership(ctx context.Context, arg DeleteMembershipParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteMembership, arg.UserID, arg.AppID)
+	result, err := q.db.Exec(ctx, deleteMembership, arg.UserID, arg.AppID, arg.PoolID)
 	if err != nil {
 		return 0, err
 	}

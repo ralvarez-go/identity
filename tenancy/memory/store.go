@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ralvarezdev/identity/v2/scope"
 	"github.com/ralvarezdev/identity/v2/tenancy"
 )
 
@@ -31,11 +32,13 @@ var (
 // Store is a concurrency-safe in-memory tenancy repository. The zero value is
 // not usable; construct it with NewStore.
 type Store struct {
-	pools   map[string]poolRecord
-	apps    map[string]appRecord
-	members map[membershipKey]tenancy.Membership
-	now     func() time.Time
-	mu      sync.Mutex
+	pools      map[string]poolRecord
+	apps       map[string]appRecord
+	members    map[membershipKey]tenancy.Membership
+	memberPool map[membershipKey]string
+	now        func() time.Time
+	mu         sync.Mutex
+	required   bool
 }
 
 // poolRecord is a pool and whether it was soft-deleted.
@@ -56,14 +59,39 @@ type membershipKey struct {
 	appID  string
 }
 
+// Option configures a Store.
+type Option func(*Store)
+
+// WithRequiredPool makes every tenant-scoped call fail with scope.ErrNoPool when
+// its context carries no pool, instead of acting in scope.DefaultPoolID, as the
+// Postgres store's option of the same name does.
+func WithRequiredPool() Option { return func(s *Store) { s.required = true } }
+
 // NewStore returns an empty Store.
-func NewStore() *Store {
-	return &Store{
-		pools:   map[string]poolRecord{},
-		apps:    map[string]appRecord{},
-		members: map[membershipKey]tenancy.Membership{},
-		now:     time.Now,
+func NewStore(opts ...Option) *Store {
+	s := &Store{
+		pools:      map[string]poolRecord{},
+		apps:       map[string]appRecord{},
+		members:    map[membershipKey]tenancy.Membership{},
+		memberPool: map[membershipKey]string{},
+		now:        time.Now,
 	}
+	for _, opt := range opts {
+		opt(s)
+	}
+
+	return s
+}
+
+// pool returns the pool a tenant-scoped call acts in: the one on its context, or
+// the default one when there is none and the store does not require it.
+func (s *Store) pool(ctx context.Context) (string, error) {
+	if s.required {
+		//nolint:wrapcheck // the sentinel is the contract; callers match it with errors.Is
+		return scope.RequirePool(ctx)
+	}
+
+	return scope.Pool(ctx), nil
 }
 
 // CreatePool implements tenancy.PoolWriter: codes are unique among live pools.
@@ -168,12 +196,16 @@ func (s *Store) CreateApplication(_ context.Context, app tenancy.Application) (t
 }
 
 // GetApplication implements tenancy.ApplicationReader.
-func (s *Store) GetApplication(_ context.Context, id string) (tenancy.Application, error) {
+func (s *Store) GetApplication(ctx context.Context, id string) (tenancy.Application, error) {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return tenancy.Application{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	cur, ok := s.apps[id]
-	if !ok || cur.deleted {
+	if !ok || cur.deleted || cur.app.PoolID != pool {
 		return tenancy.Application{}, tenancy.ErrApplicationNotFound
 	}
 
@@ -196,13 +228,17 @@ func (s *Store) GetApplicationByCode(_ context.Context, code string) (tenancy.Ap
 
 // ListApplications implements tenancy.ApplicationReader: one keyset page
 // ordered by id.
-func (s *Store) ListApplications(_ context.Context, page tenancy.Page) ([]tenancy.Application, error) {
+func (s *Store) ListApplications(ctx context.Context, page tenancy.Page) ([]tenancy.Application, error) {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	apps := make([]tenancy.Application, 0, len(s.apps))
 	for _, cur := range s.apps {
-		if !cur.deleted {
+		if !cur.deleted && cur.app.PoolID == pool {
 			apps = append(apps, cur.app)
 		}
 	}
@@ -212,12 +248,16 @@ func (s *Store) ListApplications(_ context.Context, page tenancy.Page) ([]tenanc
 }
 
 // SetRequireMembership implements tenancy.ApplicationConfigurer.
-func (s *Store) SetRequireMembership(_ context.Context, id string, require bool) error {
+func (s *Store) SetRequireMembership(ctx context.Context, id string, require bool) error {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	cur, ok := s.apps[id]
-	if !ok || cur.deleted {
+	if !ok || cur.deleted || cur.app.PoolID != pool {
 		return tenancy.ErrApplicationNotFound
 	}
 	cur.app.RequireMembership = require
@@ -244,6 +284,7 @@ func (s *Store) RepointApplication(_ context.Context, id, poolID string) error {
 	for key := range s.members {
 		if key.appID == id {
 			delete(s.members, key)
+			delete(s.memberPool, key)
 		}
 	}
 
@@ -252,12 +293,16 @@ func (s *Store) RepointApplication(_ context.Context, id, poolID string) error {
 
 // DeleteApplication implements tenancy.ApplicationWriter. A system application
 // cannot be deleted.
-func (s *Store) DeleteApplication(_ context.Context, id, _ string) error {
+func (s *Store) DeleteApplication(ctx context.Context, id, _ string) error {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	cur, ok := s.apps[id]
-	if !ok || cur.deleted {
+	if !ok || cur.deleted || cur.app.PoolID != pool {
 		return tenancy.ErrApplicationNotFound
 	}
 	if cur.app.IsSystem {
@@ -271,11 +316,15 @@ func (s *Store) DeleteApplication(_ context.Context, id, _ string) error {
 
 // Grant implements tenancy.MembershipWriter: granting again re-activates a
 // suspended membership.
-func (s *Store) Grant(_ context.Context, userID, appID, grantedBy string) (tenancy.Membership, error) {
+func (s *Store) Grant(ctx context.Context, userID, appID, grantedBy string) (tenancy.Membership, error) {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return tenancy.Membership{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if _, ok := s.apps[appID]; !ok {
+	if cur, ok := s.apps[appID]; !ok || cur.deleted || cur.app.PoolID != pool {
 		return tenancy.Membership{}, tenancy.ErrApplicationNotFound
 	}
 	key := membershipKey{userID: userID, appID: appID}
@@ -284,18 +333,23 @@ func (s *Store) Grant(_ context.Context, userID, appID, grantedBy string) (tenan
 		GrantedBy: grantedBy, GrantedAt: s.now(),
 	}
 	s.members[key] = m
+	s.memberPool[key] = pool
 
 	return m, nil
 }
 
 // SetStatus implements tenancy.MembershipWriter.
-func (s *Store) SetStatus(_ context.Context, userID, appID string, status tenancy.MembershipStatus) error {
+func (s *Store) SetStatus(ctx context.Context, userID, appID string, status tenancy.MembershipStatus) error {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	key := membershipKey{userID: userID, appID: appID}
 	m, ok := s.members[key]
-	if !ok {
+	if !ok || s.memberPool[key] != pool {
 		return tenancy.ErrMembershipNotFound
 	}
 	m.Status = status
@@ -305,12 +359,17 @@ func (s *Store) SetStatus(_ context.Context, userID, appID string, status tenanc
 }
 
 // GetMembership implements tenancy.MembershipReader.
-func (s *Store) GetMembership(_ context.Context, userID, appID string) (tenancy.Membership, error) {
+func (s *Store) GetMembership(ctx context.Context, userID, appID string) (tenancy.Membership, error) {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return tenancy.Membership{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	m, ok := s.members[membershipKey{userID: userID, appID: appID}]
-	if !ok {
+	key := membershipKey{userID: userID, appID: appID}
+	m, ok := s.members[key]
+	if !ok || s.memberPool[key] != pool {
 		return tenancy.Membership{}, tenancy.ErrMembershipNotFound
 	}
 
@@ -318,28 +377,37 @@ func (s *Store) GetMembership(_ context.Context, userID, appID string) (tenancy.
 }
 
 // Revoke implements tenancy.MembershipWriter.
-func (s *Store) Revoke(_ context.Context, userID, appID string) error {
+func (s *Store) Revoke(ctx context.Context, userID, appID string) error {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	key := membershipKey{userID: userID, appID: appID}
-	if _, ok := s.members[key]; !ok {
+	if _, ok := s.members[key]; !ok || s.memberPool[key] != pool {
 		return tenancy.ErrMembershipNotFound
 	}
 	delete(s.members, key)
+	delete(s.memberPool, key)
 
 	return nil
 }
 
 // ListMemberships implements tenancy.MembershipLister: one keyset page of the
 // application's memberships ordered by user id.
-func (s *Store) ListMemberships(_ context.Context, appID string, page tenancy.Page) ([]tenancy.Membership, error) {
+func (s *Store) ListMemberships(ctx context.Context, appID string, page tenancy.Page) ([]tenancy.Membership, error) {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	members := make([]tenancy.Membership, 0, len(s.members))
 	for key, m := range s.members {
-		if key.appID == appID {
+		if key.appID == appID && s.memberPool[key] == pool {
 			members = append(members, m)
 		}
 	}
@@ -349,13 +417,17 @@ func (s *Store) ListMemberships(_ context.Context, appID string, page tenancy.Pa
 }
 
 // CountMemberships implements tenancy.MembershipLister.
-func (s *Store) CountMemberships(_ context.Context, appID string) (int, error) {
+func (s *Store) CountMemberships(ctx context.Context, appID string) (int, error) {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return 0, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	n := 0
 	for key := range s.members {
-		if key.appID == appID {
+		if key.appID == appID && s.memberPool[key] == pool {
 			n++
 		}
 	}
@@ -380,12 +452,16 @@ func (s *Store) RenamePool(_ context.Context, id, name string) error {
 
 // UpdateApplication implements tenancy.ApplicationEditor. The code never
 // changes.
-func (s *Store) UpdateApplication(_ context.Context, id, name, description string) error {
+func (s *Store) UpdateApplication(ctx context.Context, id, name, description string) error {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	cur, ok := s.apps[id]
-	if !ok || cur.deleted {
+	if !ok || cur.deleted || cur.app.PoolID != pool {
 		return tenancy.ErrApplicationNotFound
 	}
 	cur.app.Name, cur.app.Description = name, description

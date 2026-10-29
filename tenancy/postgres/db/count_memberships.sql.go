@@ -12,11 +12,17 @@ import (
 const countMemberships = `-- name: CountMemberships :one
 SELECT count(*)::bigint AS n
   FROM app_memberships
- WHERE app_id = $1
+ WHERE app_id  = $1
+   AND pool_id = $2::uuid
 `
 
-func (q *Queries) CountMemberships(ctx context.Context, appID string) (int64, error) {
-	row := q.db.QueryRow(ctx, countMemberships, appID)
+type CountMembershipsParams struct {
+	AppID  string
+	PoolID string
+}
+
+func (q *Queries) CountMemberships(ctx context.Context, arg CountMembershipsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countMemberships, arg.AppID, arg.PoolID)
 	var n int64
 	err := row.Scan(&n)
 	return n, err

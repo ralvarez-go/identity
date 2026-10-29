@@ -14,15 +14,17 @@ import (
 const listServiceAccounts = `-- name: ListServiceAccounts :many
 SELECT id, client_id, name, app_id, created_at, last_used_at, revoked_at
   FROM service_accounts
- WHERE app_id = $1
+ WHERE app_id  = $1
+   AND pool_id = $2::uuid
    AND revoked_at IS NULL
-   AND ($2::text = '' OR id > $2::uuid)
+   AND ($3::text = '' OR id > $3::uuid)
  ORDER BY id
- LIMIT $3
+ LIMIT $4
 `
 
 type ListServiceAccountsParams struct {
 	AppID     string
+	PoolID    string
 	AfterID   string
 	PageLimit int32
 }
@@ -40,7 +42,12 @@ type ListServiceAccountsRow struct {
 // Keyset page of an application's non-revoked accounts ordered by id; an empty
 // after_id starts from the beginning.
 func (q *Queries) ListServiceAccounts(ctx context.Context, arg ListServiceAccountsParams) ([]ListServiceAccountsRow, error) {
-	rows, err := q.db.Query(ctx, listServiceAccounts, arg.AppID, arg.AfterID, arg.PageLimit)
+	rows, err := q.db.Query(ctx, listServiceAccounts,
+		arg.AppID,
+		arg.PoolID,
+		arg.AfterID,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

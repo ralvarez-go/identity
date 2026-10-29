@@ -14,6 +14,7 @@ type AppMembership struct {
 	Status    string
 	GrantedBy string
 	GrantedAt pgtype.Timestamptz
+	PoolID    string
 }
 
 type Application struct {

@@ -12,16 +12,19 @@ import (
 const setApplicationRequireMembership = `-- name: SetApplicationRequireMembership :execrows
 UPDATE applications
    SET require_membership = $1, updated_at = now()
- WHERE id = $2 AND deleted_at IS NULL
+ WHERE id      = $2
+   AND pool_id = $3::uuid
+   AND deleted_at IS NULL
 `
 
 type SetApplicationRequireMembershipParams struct {
 	RequireMembership bool
 	ID                string
+	PoolID            string
 }
 
 func (q *Queries) SetApplicationRequireMembership(ctx context.Context, arg SetApplicationRequireMembershipParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setApplicationRequireMembership, arg.RequireMembership, arg.ID)
+	result, err := q.db.Exec(ctx, setApplicationRequireMembership, arg.RequireMembership, arg.ID, arg.PoolID)
 	if err != nil {
 		return 0, err
 	}

@@ -1,8 +1,9 @@
 // Package memory implements pat.Repository in process, for tests and for
 // consumers that run without Postgres. It mirrors pat/postgres: the raw token
 // is never stored, GetByHash reports the same revoked and expired sentinels
-// through pat.PersonalAccessToken.Check, and ListByUser is newest first. The
-// shared suite in pat/storetest holds both to the same behavior.
+// through pat.PersonalAccessToken.Check, ListByUser is newest first, and every
+// call acts in the pool on its context. The shared suite in pat/storetest holds
+// both to the same behavior.
 package memory
 
 import (
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/ralvarezdev/identity/v2/pat"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 // errDuplicateHash mirrors the unique index on personal_access_tokens.token_hash.
@@ -26,18 +28,51 @@ var _ pat.Repository = (*Store)(nil)
 // Store is a concurrency-safe in-memory PAT repository. The zero value is not
 // usable; construct it with NewStore.
 type Store struct {
-	tokens map[string]pat.PersonalAccessToken
-	mu     sync.Mutex
+	tokens   map[string]pat.PersonalAccessToken
+	pools    map[string]string
+	mu       sync.Mutex
+	required bool
 }
 
+// Option configures a Store.
+type Option func(*Store)
+
+// WithRequiredPool makes every call fail with scope.ErrNoPool when its context
+// carries no pool, instead of acting in scope.DefaultPoolID, as the Postgres
+// store's option of the same name does.
+func WithRequiredPool() Option { return func(s *Store) { s.required = true } }
+
 // NewStore returns an empty Store.
-func NewStore() *Store {
-	return &Store{tokens: map[string]pat.PersonalAccessToken{}}
+func NewStore(opts ...Option) *Store {
+	s := &Store{
+		tokens: map[string]pat.PersonalAccessToken{},
+		pools:  map[string]string{},
+	}
+	for _, opt := range opts {
+		opt(s)
+	}
+
+	return s
+}
+
+// pool returns the pool the call acts in: the one on its context, or the default
+// one when there is none and the store does not require it.
+func (s *Store) pool(ctx context.Context) (string, error) {
+	if s.required {
+		//nolint:wrapcheck // the sentinel is the contract; callers match it with errors.Is
+		return scope.RequirePool(ctx)
+	}
+
+	return scope.Pool(ctx), nil
 }
 
 // Insert implements pat.Writer. The creation time is stamped here, as the
 // table's default does.
-func (s *Store) Insert(_ context.Context, p pat.InsertParams) (pat.PersonalAccessToken, error) {
+func (s *Store) Insert(ctx context.Context, p pat.InsertParams) (pat.PersonalAccessToken, error) {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return pat.PersonalAccessToken{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -56,18 +91,23 @@ func (s *Store) Insert(_ context.Context, p pat.InsertParams) (pat.PersonalAcces
 		CreatedAt:   time.Now(),
 	}
 	s.tokens[p.ID] = rec
+	s.pools[p.ID] = pool
 
 	return clone(rec), nil
 }
 
 // GetByHash implements pat.Reader. The revoked and expired checks are the
 // domain's, so the rule lives in one place.
-func (s *Store) GetByHash(_ context.Context, tokenHash string) (pat.PersonalAccessToken, error) {
+func (s *Store) GetByHash(ctx context.Context, tokenHash string) (pat.PersonalAccessToken, error) {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return pat.PersonalAccessToken{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	for _, rec := range s.tokens {
-		if rec.TokenHash != tokenHash {
+		if rec.TokenHash != tokenHash || s.pools[rec.ID] != pool {
 			continue
 		}
 		if err := rec.Check(time.Now()); err != nil {
@@ -81,13 +121,17 @@ func (s *Store) GetByHash(_ context.Context, tokenHash string) (pat.PersonalAcce
 }
 
 // ListByUser implements pat.Reader: the user's non-revoked PATs, newest first.
-func (s *Store) ListByUser(_ context.Context, userID string) ([]pat.PersonalAccessToken, error) {
+func (s *Store) ListByUser(ctx context.Context, userID string) ([]pat.PersonalAccessToken, error) {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	out := make([]pat.PersonalAccessToken, 0, len(s.tokens))
 	for _, rec := range s.tokens {
-		if rec.UserID == userID && rec.RevokedAt == nil {
+		if rec.UserID == userID && rec.RevokedAt == nil && s.pools[rec.ID] == pool {
 			out = append(out, clone(rec))
 		}
 	}
@@ -103,12 +147,16 @@ func (s *Store) ListByUser(_ context.Context, userID string) ([]pat.PersonalAcce
 
 // Revoke implements pat.Writer, scoped to the owner. A foreign, unknown or
 // already-revoked token reports ErrNotFound.
-func (s *Store) Revoke(_ context.Context, id, userID string) error {
+func (s *Store) Revoke(ctx context.Context, id, userID string) error {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	rec, ok := s.tokens[id]
-	if !ok || rec.UserID != userID || rec.RevokedAt != nil {
+	if !ok || rec.UserID != userID || rec.RevokedAt != nil || s.pools[id] != pool {
 		return pat.ErrNotFound
 	}
 	now := time.Now()
@@ -119,13 +167,17 @@ func (s *Store) Revoke(_ context.Context, id, userID string) error {
 }
 
 // RevokeAllForUser implements pat.Writer. It is idempotent.
-func (s *Store) RevokeAllForUser(_ context.Context, userID string) error {
+func (s *Store) RevokeAllForUser(ctx context.Context, userID string) error {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	now := time.Now()
 	for id, rec := range s.tokens {
-		if rec.UserID != userID || rec.RevokedAt != nil {
+		if rec.UserID != userID || rec.RevokedAt != nil || s.pools[id] != pool {
 			continue
 		}
 		rec.RevokedAt = &now
@@ -136,13 +188,17 @@ func (s *Store) RevokeAllForUser(_ context.Context, userID string) error {
 }
 
 // TouchLastUsed implements pat.LastUsedRecorder. An unknown id is a no-op, as
-// an update matching no row is.
-func (s *Store) TouchLastUsed(_ context.Context, id string) error {
+// an update matching no row is; a token of another pool is unknown.
+func (s *Store) TouchLastUsed(ctx context.Context, id string) error {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	rec, ok := s.tokens[id]
-	if !ok {
+	if !ok || s.pools[id] != pool {
 		return nil
 	}
 	now := time.Now()

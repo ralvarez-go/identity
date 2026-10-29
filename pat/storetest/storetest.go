@@ -14,6 +14,7 @@ import (
 	"uuid"
 
 	"github.com/ralvarezdev/identity/v2/pat"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 // ttl and skew size the expiry cases.
@@ -29,8 +30,13 @@ type Harness struct {
 	// Store starts empty as far as the test can see.
 	Store pat.Repository
 	// NewUser creates the user row a repository with foreign keys needs and
-	// returns its id. The repository does not check users itself.
+	// returns its id, in the default pool. The repository does not check users
+	// itself.
 	NewUser func() string
+	// NewUserInPool creates the user row in pool, for the isolation case.
+	NewUserInPool func(pool string) string
+	// NewPool creates a user pool and returns its id.
+	NewPool func() string
 }
 
 // Run executes the suite. newHarness is called once per test and must return
@@ -52,6 +58,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{lastUsed, "LastUsed"},
 		{listByUser, "ListByUser"},
 		{duplicateHash, "DuplicateHash"},
+		{otherPoolIsolation, "OtherPoolIsolation"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -68,9 +75,22 @@ func tokenHash() string { return "hash-" + uuid.New().String() }
 func insert(t *testing.T, h Harness, userID string, expiresAt *time.Time) (rec pat.PersonalAccessToken, hash string) {
 	t.Helper()
 
+	return insertIn(t, h, context.Background(), userID, expiresAt)
+}
+
+// insertIn is insert acting in the pool of c.
+func insertIn(
+	t *testing.T,
+	h Harness,
+	c context.Context, //nolint:revive // c is the scoped context, as in the user suite
+	userID string,
+	expiresAt *time.Time,
+) (rec pat.PersonalAccessToken, hash string) {
+	t.Helper()
+
 	hash = tokenHash()
 	var err error
-	rec, err = h.Store.Insert(context.Background(), pat.InsertParams{
+	rec, err = h.Store.Insert(c, pat.InsertParams{
 		ID: uuid.New().String(), UserID: userID, Name: "mcp-server",
 		TokenHash: hash, TokenPrefix: "pat_xxxx", ExpiresAt: expiresAt,
 	})
@@ -256,5 +276,50 @@ func duplicateHash(t *testing.T, h Harness) {
 	})
 	if err == nil {
 		t.Fatal("Insert with a duplicate token hash succeeded, want an error")
+	}
+}
+
+// otherPoolIsolation proves a call scoped to one pool neither reads nor changes
+// a PAT of another, even with its id or hash in hand.
+func otherPoolIsolation(t *testing.T, h Harness) {
+	t.Helper()
+
+	ctx := context.Background()
+	poolA := h.NewPool()
+	owner, other := scope.WithPool(ctx, poolA), scope.WithPool(ctx, h.NewPool())
+	userA := h.NewUserInPool(poolA)
+
+	rec, hash := insertIn(t, h, owner, userA, nil)
+
+	// Reads from the other pool see nothing.
+	if _, err := h.Store.GetByHash(other, hash); !errors.Is(err, pat.ErrNotFound) {
+		t.Errorf("GetByHash from another pool = %v, want pat.ErrNotFound", err)
+	}
+	if got, _ := h.Store.GetByHash(owner, hash); got.ID != rec.ID {
+		t.Errorf("GetByHash in the owning pool = %+v, want the token", got)
+	}
+	if got, _ := h.Store.ListByUser(other, userA); len(got) != 0 {
+		t.Errorf("ListByUser from another pool = %d tokens, want 0", len(got))
+	}
+
+	// Writes by id or by user from the other pool must do nothing.
+	if err := h.Store.Revoke(other, rec.ID, userA); !errors.Is(err, pat.ErrNotFound) {
+		t.Errorf("Revoke from another pool = %v, want pat.ErrNotFound", err)
+	}
+	if err := h.Store.RevokeAllForUser(other, userA); err != nil {
+		t.Errorf("RevokeAllForUser from another pool = %v, want nil", err)
+	}
+	if err := h.Store.TouchLastUsed(other, rec.ID); err != nil {
+		t.Errorf("TouchLastUsed from another pool = %v, want nil", err)
+	}
+	got, err := h.Store.GetByHash(owner, hash)
+	if err != nil {
+		t.Fatalf("GetByHash in the owning pool after the foreign writes: %v", err)
+	}
+	if got.RevokedAt != nil || got.LastUsedAt != nil {
+		t.Errorf("the token changed from another pool: revoked %v, last used %v", got.RevokedAt, got.LastUsedAt)
+	}
+	if err := h.Store.Revoke(owner, rec.ID, userA); err != nil {
+		t.Errorf("Revoke in the owning pool: %v", err)
 	}
 }

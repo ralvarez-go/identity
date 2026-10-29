@@ -10,6 +10,7 @@ import (
 
 	"github.com/ralvarezdev/identity/v2/scope"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ralvarezdev/pgkit"
@@ -24,16 +25,34 @@ var _ pat.Repository = (*Store)(nil)
 type Store struct {
 	q        *patdb.Queries
 	settings []pgkit.Setting
+	required bool
 }
 
 // Option configures a Store.
 type Option func(*Store)
+
+// WithRequiredPool makes every call fail with scope.ErrNoPool when its context
+// carries no pool, instead of acting in scope.DefaultPoolID. Use it in a
+// deployment with several pools, where a forgotten scope.WithPool would
+// otherwise look in the wrong tenant.
+func WithRequiredPool() Option { return func(s *Store) { s.required = true } }
 
 // WithRowLevelSecurity makes the store set the pool parameter that the policies of
 // identity/migrations/rls read, on every call and transaction it runs. Use it once
 // those policies are enabled; without them it only costs the extra statement.
 func WithRowLevelSecurity() Option {
 	return func(s *Store) { s.settings = []pgkit.Setting{scope.PoolSetting} }
+}
+
+// pool returns the pool the call acts in: the one on its context, or the default
+// one when there is none and the store does not require it.
+func (s *Store) pool(ctx context.Context) (string, error) {
+	if s.required {
+		//nolint:wrapcheck // the sentinel is the contract; callers match it with errors.Is
+		return scope.RequirePool(ctx)
+	}
+
+	return scope.Pool(ctx), nil
 }
 
 // NewStore constructs a Store. pool must be configured with the identity_svc
@@ -50,6 +69,10 @@ func NewStore(pool *pgxpool.Pool, opts ...Option) *Store {
 
 // Insert implements pat.Writer.
 func (s *Store) Insert(ctx context.Context, p pat.InsertParams) (pat.PersonalAccessToken, error) {
+	poolID, err := s.pool(ctx)
+	if err != nil {
+		return pat.PersonalAccessToken{}, err
+	}
 	row, err := s.q.InsertPAT(ctx, patdb.InsertPATParams{
 		ID:          p.ID,
 		UserID:      p.UserID,
@@ -57,22 +80,29 @@ func (s *Store) Insert(ctx context.Context, p pat.InsertParams) (pat.PersonalAcc
 		TokenHash:   p.TokenHash,
 		TokenPrefix: p.TokenPrefix,
 		ExpiresAt:   pgkit.OptTimestamptz(p.ExpiresAt),
+		PoolID:      poolID,
 	})
 	if err != nil {
 		return pat.PersonalAccessToken{}, fmt.Errorf("postgres: insert pat: %w", err)
 	}
-	return toPAT(row), nil
+	return toPAT(row.ID, row.UserID, row.Name, row.TokenHash, row.TokenPrefix,
+		row.ExpiresAt, row.RevokedAt, row.LastUsedAt, row.CreatedAt), nil
 }
 
 // GetByHash implements pat.Reader. The revoked and expired checks are the
 // domain's (pat.PersonalAccessToken.Check), so the rule lives in one place.
 func (s *Store) GetByHash(ctx context.Context, tokenHash string) (pat.PersonalAccessToken, error) {
-	row, err := s.q.FindPATByHash(ctx, tokenHash)
+	poolID, err := s.pool(ctx)
+	if err != nil {
+		return pat.PersonalAccessToken{}, err
+	}
+	row, err := s.q.FindPATByHash(ctx, patdb.FindPATByHashParams{TokenHash: tokenHash, PoolID: poolID})
 	if err != nil {
 		return pat.PersonalAccessToken{}, pgkit.MapNoRows(err, pat.ErrNotFound, "postgres: find pat by hash")
 	}
 
-	rec := toPAT(row)
+	rec := toPAT(row.ID, row.UserID, row.Name, row.TokenHash, row.TokenPrefix,
+		row.ExpiresAt, row.RevokedAt, row.LastUsedAt, row.CreatedAt)
 	if err := rec.Check(time.Now()); err != nil {
 		return pat.PersonalAccessToken{}, err //nolint:wrapcheck // domain sentinel, callers match it with errors.Is
 	}
@@ -81,21 +111,30 @@ func (s *Store) GetByHash(ctx context.Context, tokenHash string) (pat.PersonalAc
 
 // ListByUser implements pat.Reader.
 func (s *Store) ListByUser(ctx context.Context, userID string) ([]pat.PersonalAccessToken, error) {
-	rows, err := s.q.ListPATsByUser(ctx, userID)
+	poolID, err := s.pool(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.q.ListPATsByUser(ctx, patdb.ListPATsByUserParams{UserID: userID, PoolID: poolID})
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list pats by user: %w", err)
 	}
 
 	out := make([]pat.PersonalAccessToken, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, toPAT(row))
+		out = append(out, toPAT(row.ID, row.UserID, row.Name, row.TokenHash, row.TokenPrefix,
+			row.ExpiresAt, row.RevokedAt, row.LastUsedAt, row.CreatedAt))
 	}
 	return out, nil
 }
 
 // Revoke implements pat.Writer.
 func (s *Store) Revoke(ctx context.Context, id, userID string) error {
-	n, err := s.q.RevokePAT(ctx, patdb.RevokePATParams{ID: id, UserID: userID})
+	poolID, err := s.pool(ctx)
+	if err != nil {
+		return err
+	}
+	n, err := s.q.RevokePAT(ctx, patdb.RevokePATParams{ID: id, UserID: userID, PoolID: poolID})
 	if err != nil {
 		return fmt.Errorf("postgres: revoke pat: %w", err)
 	}
@@ -107,7 +146,14 @@ func (s *Store) Revoke(ctx context.Context, id, userID string) error {
 
 // RevokeAllForUser implements pat.Writer.
 func (s *Store) RevokeAllForUser(ctx context.Context, userID string) error {
-	if err := s.q.RevokeAllPATsForUser(ctx, userID); err != nil {
+	poolID, err := s.pool(ctx)
+	if err != nil {
+		return err
+	}
+	if err := s.q.RevokeAllPATsForUser(
+		ctx,
+		patdb.RevokeAllPATsForUserParams{UserID: userID, PoolID: poolID},
+	); err != nil {
 		return fmt.Errorf("postgres: revoke all pats for user: %w", err)
 	}
 	return nil
@@ -115,22 +161,30 @@ func (s *Store) RevokeAllForUser(ctx context.Context, userID string) error {
 
 // TouchLastUsed implements pat.Writer.
 func (s *Store) TouchLastUsed(ctx context.Context, id string) error {
-	if err := s.q.TouchPATLastUsed(ctx, id); err != nil {
+	poolID, err := s.pool(ctx)
+	if err != nil {
+		return err
+	}
+	if err := s.q.TouchPATLastUsed(ctx, patdb.TouchPATLastUsedParams{ID: id, PoolID: poolID}); err != nil {
 		return fmt.Errorf("postgres: touch pat last used: %w", err)
 	}
 	return nil
 }
 
-func toPAT(row patdb.PersonalAccessToken) pat.PersonalAccessToken {
+// toPAT maps the generated columns onto the domain record.
+func toPAT(
+	id, userID, name, tokenHash, tokenPrefix string,
+	expiresAt, revokedAt, lastUsedAt, createdAt pgtype.Timestamptz,
+) pat.PersonalAccessToken {
 	return pat.PersonalAccessToken{
-		ID:          row.ID,
-		UserID:      row.UserID,
-		Name:        row.Name,
-		TokenHash:   row.TokenHash,
-		TokenPrefix: row.TokenPrefix,
-		ExpiresAt:   pgkit.TimePtr(row.ExpiresAt),
-		RevokedAt:   pgkit.TimePtr(row.RevokedAt),
-		LastUsedAt:  pgkit.TimePtr(row.LastUsedAt),
-		CreatedAt:   row.CreatedAt.Time,
+		ID:          id,
+		UserID:      userID,
+		Name:        name,
+		TokenHash:   tokenHash,
+		TokenPrefix: tokenPrefix,
+		ExpiresAt:   pgkit.TimePtr(expiresAt),
+		RevokedAt:   pgkit.TimePtr(revokedAt),
+		LastUsedAt:  pgkit.TimePtr(lastUsedAt),
+		CreatedAt:   createdAt.Time,
 	}
 }

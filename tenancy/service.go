@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"uuid"
+
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 const (
@@ -285,6 +287,9 @@ func (s *Service) RevokeMembership(ctx context.Context, userID, appID string) er
 // additionally needs an active membership. It returns nil when entry is
 // allowed and ErrNotPermitted otherwise.
 func (s *Service) CanEnter(ctx context.Context, userID, userPoolID, appID string) error {
+	// The reads are scoped to the user's pool: it is the tenant the caller names,
+	// and it must be on the context for the store to see the application.
+	ctx = scope.WithPool(ctx, userPoolID)
 	app, err := s.repo.GetApplication(ctx, appID)
 	if err != nil {
 		return fmt.Errorf("tenancy: can enter: %w", err)

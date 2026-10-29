@@ -14,16 +14,20 @@ import (
 const deleteApplication = `-- name: DeleteApplication :execrows
 UPDATE applications
    SET deleted_at = now(), deleted_by = $1, updated_at = now()
- WHERE id = $2 AND deleted_at IS NULL AND is_system = false
+ WHERE id      = $2
+   AND pool_id = $3::uuid
+   AND deleted_at IS NULL
+   AND is_system = false
 `
 
 type DeleteApplicationParams struct {
 	DeletedBy pgtype.UUID
 	ID        string
+	PoolID    string
 }
 
 func (q *Queries) DeleteApplication(ctx context.Context, arg DeleteApplicationParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteApplication, arg.DeletedBy, arg.ID)
+	result, err := q.db.Exec(ctx, deleteApplication, arg.DeletedBy, arg.ID, arg.PoolID)
 	if err != nil {
 		return 0, err
 	}

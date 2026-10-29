@@ -14,18 +14,26 @@ import (
 const updateApplication = `-- name: UpdateApplication :execrows
 UPDATE applications
    SET name = $1, description = $2, updated_at = now()
- WHERE id = $3 AND deleted_at IS NULL
+ WHERE id      = $3
+   AND pool_id = $4::uuid
+   AND deleted_at IS NULL
 `
 
 type UpdateApplicationParams struct {
 	Name        string
 	Description pgtype.Text
 	ID          string
+	PoolID      string
 }
 
 // The name and description of a live application; its code (the token audience) never changes.
 func (q *Queries) UpdateApplication(ctx context.Context, arg UpdateApplicationParams) (int64, error) {
-	result, err := q.db.Exec(ctx, updateApplication, arg.Name, arg.Description, arg.ID)
+	result, err := q.db.Exec(ctx, updateApplication,
+		arg.Name,
+		arg.Description,
+		arg.ID,
+		arg.PoolID,
+	)
 	if err != nil {
 		return 0, err
 	}

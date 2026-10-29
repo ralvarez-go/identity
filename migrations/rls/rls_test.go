@@ -79,13 +79,13 @@ func seed(ctx context.Context, t *testing.T, tx pgx.Tx) {
 			   VALUES ($1::text::uuid, 'email_verification', 'ot-' || $1::text, now() + interval '1 h')`,
 			`INSERT INTO backup_codes (user_id, hash) VALUES ($1::text::uuid, 'bc')`,
 			`INSERT INTO webauthn_credentials (id, user_id, public_key) VALUES ('wc-' || $1::text, $1::text::uuid, '\x01')`,
-			`INSERT INTO personal_access_tokens (user_id, name, token_hash, token_prefix)
-			   VALUES ($1::text::uuid, 'n', 'pat-' || $1::text, 'p')`,
 			`INSERT INTO trusted_devices (id, user_id, token_hash, expires_at)
 			   VALUES (gen_random_uuid(), $1::text::uuid, 'td-' || $1::text, now() + interval '1 h')`,
 		} {
 			mustExec(ctx, t, tx, sql, u.id)
 		}
+		mustExec(ctx, t, tx, `INSERT INTO personal_access_tokens (user_id, name, token_hash, token_prefix, pool_id)
+		   VALUES ($1::text::uuid, 'n', 'pat-' || $1::text, 'p', $2::text::uuid)`, u.id, u.pool)
 		mustExec(ctx, t, tx, `INSERT INTO accounts (user_id, provider, subject, pool_id)
 		   VALUES ($1::text::uuid, 'p', 's-' || $1::text, $2::text::uuid)`, u.id, u.pool)
 		mustExec(
@@ -99,12 +99,14 @@ func seed(ctx context.Context, t *testing.T, tx pgx.Tx) {
 			ctx,
 			t,
 			tx,
-			`INSERT INTO app_memberships (user_id, app_id, granted_by) VALUES ($1::text::uuid, $2::text::uuid, $1::text::uuid)`,
+			`INSERT INTO app_memberships (user_id, app_id, granted_by, pool_id)
+			   VALUES ($1::text::uuid, $2::text::uuid, $1::text::uuid, $3::text::uuid)`,
 			u.id,
 			u.app,
+			u.pool,
 		)
-		mustExec(ctx, t, tx, `INSERT INTO service_accounts (client_id, name, app_id, secret_hash)
-		   VALUES ('c-' || $1::text, 'n', $1::text::uuid, 'h')`, u.app)
+		mustExec(ctx, t, tx, `INSERT INTO service_accounts (client_id, name, app_id, secret_hash, pool_id)
+		   VALUES ('c-' || $1::text, 'n', $1::text::uuid, 'h', $2::text::uuid)`, u.app, u.pool)
 	}
 }
 
