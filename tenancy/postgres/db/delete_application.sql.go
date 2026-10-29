@@ -13,7 +13,13 @@ import (
 
 const deleteApplication = `-- name: DeleteApplication :execrows
 UPDATE applications
-   SET deleted_at = now(), deleted_by = $1, updated_at = now()
+   SET deleted_at = now(),
+       deleted_by = $1,
+       updated_at = now(),
+       -- Tombstone the code: it is unique only among live rows, so a deleted
+       -- application's code must not read as a live one anywhere. The id makes
+       -- the tombstone unique even when the same code is deleted twice.
+       code       = applications.code || ':' || applications.id
  WHERE id      = $2
    AND pool_id = $3::uuid
    AND deleted_at IS NULL

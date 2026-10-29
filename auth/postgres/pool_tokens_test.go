@@ -127,3 +127,43 @@ func TestTokenFlowsStayInsideThePool(t *testing.T) {
 		t.Error("the owning pool's Logout left the refresh token live")
 	}
 }
+
+// TestIsAccessTokenActiveIsPoolScoped is the Go filter of L0-2's step 4: the
+// active check names the pool, so a token of another pool is not active even
+// with the policies off.
+func TestIsAccessTokenActiveIsPoolScoped(t *testing.T) {
+	t.Parallel()
+	store, tx := newTestStore(t)
+	poolA, poolB := uuid.New().String(), uuid.New().String()
+	owner := seedPoolUser(t, tx, poolA, "scoped@example.com")
+	ctxA := scope.WithPool(context.Background(), poolA)
+	ctxB := scope.WithPool(context.Background(), poolB)
+
+	id := uuid.New().String()
+	if err := store.SaveAccessToken(ctxA, auth.AccessToken{
+		ID: id, UserID: owner, Hash: "h-" + id, ExpiresAt: time.Now().Add(time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if active, err := store.IsAccessTokenActive(ctxA, id); err != nil || !active {
+		t.Errorf("active in its pool = %v, %v; want true", active, err)
+	}
+	if active, err := store.IsAccessTokenActive(ctxB, id); err != nil || active {
+		t.Errorf("active in another pool = %v, %v; want false, nil", active, err)
+	}
+}
+
+// TestRequiredPoolRefusesACallWithoutOne is the store-level fail-closed guard:
+// WithRequiredPool refuses before any query runs.
+func TestRequiredPoolRefusesACallWithoutOne(t *testing.T) {
+	t.Parallel()
+	store := NewStore(testPool, WithRequiredPool())
+	if !store.RequiresPool() {
+		t.Fatal("RequiresPool = false after WithRequiredPool")
+	}
+	if _, err := store.IsAccessTokenActive(context.Background(), uuid.New().String()); !errors.Is(
+		err, scope.ErrNoPool,
+	) {
+		t.Errorf("IsAccessTokenActive without a pool = %v, want scope.ErrNoPool", err)
+	}
+}

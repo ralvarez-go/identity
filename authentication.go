@@ -45,6 +45,7 @@ func (a *Service) login(
 	start := time.Now()
 	emailAddr = canonicalEmail(emailAddr)
 	defer func() {
+		a.observeScopeRefusal(ctx, "login", err)
 		a.observe(ctx, func(o Observer) {
 			o.Login(ctx, LoginObservation{
 				Duration: time.Since(start), Method: LoginMethodPassword, Outcome: loginOutcome(err, result),
@@ -148,6 +149,7 @@ func (a *Service) CompleteTwoFA(
 ) (result auth.Result, err error) {
 	start := time.Now()
 	defer func() {
+		a.observeScopeRefusal(ctx, "complete_two_fa", err)
 		a.observe(ctx, func(o Observer) {
 			o.Login(ctx, LoginObservation{
 				Duration: time.Since(
@@ -188,6 +190,7 @@ func (a *Service) fireAfterLogin(
 func (a *Service) ValidateAccessToken(ctx context.Context, raw string) (auth.Claims, error) {
 	claims, err := a.authn.ValidateAccess(ctx, raw)
 	if err != nil {
+		a.observeScopeRefusal(ctx, "validate_access", err)
 		return auth.Claims{}, fmt.Errorf("app: validate access: %w", err)
 	}
 	return claims, nil
@@ -203,6 +206,7 @@ func (a *Service) RefreshToken(
 ) (pair auth.TokenPair, err error) {
 	start := time.Now()
 	defer func() {
+		a.observeScopeRefusal(ctx, "refresh", err)
 		a.observe(ctx, func(o Observer) {
 			o.Refresh(ctx, RefreshObservation{Duration: time.Since(start), Outcome: refreshOutcome(err)})
 		})

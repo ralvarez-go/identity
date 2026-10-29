@@ -13,7 +13,10 @@ import (
 // SaveRefreshToken implements auth.RefreshTokenStore. Like the Postgres insert
 // it stores no last-used time: that is stamped when a rotation issues the
 // token, and readers fall back to the creation time.
-func (s *Store) SaveRefreshToken(_ context.Context, t auth.RefreshToken) error {
+func (s *Store) SaveRefreshToken(ctx context.Context, t auth.RefreshToken) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -31,7 +34,10 @@ func (s *Store) SaveRefreshToken(_ context.Context, t auth.RefreshToken) error {
 }
 
 // RevokeRefreshToken implements auth.RefreshTokenStore.
-func (s *Store) RevokeRefreshToken(_ context.Context, id string) error {
+func (s *Store) RevokeRefreshToken(ctx context.Context, id string) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -41,7 +47,10 @@ func (s *Store) RevokeRefreshToken(_ context.Context, id string) error {
 }
 
 // RevokeAllRefreshTokens implements auth.RefreshTokenStore.
-func (s *Store) RevokeAllRefreshTokens(_ context.Context, userID string) error {
+func (s *Store) RevokeAllRefreshTokens(ctx context.Context, userID string) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -61,7 +70,10 @@ func (s *Store) RevokeAllRefreshTokens(_ context.Context, userID string) error {
 // token regardless of revocation, with Rotated set when a successor was issued
 // from it, and SessionStartedAt defaulted to CreatedAt as the SQL's COALESCE
 // does.
-func (s *Store) FindRefreshTokenByHash(_ context.Context, hash string) (auth.RefreshToken, error) {
+func (s *Store) FindRefreshTokenByHash(ctx context.Context, hash string) (auth.RefreshToken, error) {
+	if err := s.guard(ctx); err != nil {
+		return auth.RefreshToken{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -79,7 +91,10 @@ func (s *Store) FindRefreshTokenByHash(_ context.Context, hash string) (auth.Ref
 
 // ListSessionsByUser implements auth.RefreshTokenStore: the live, unexpired
 // sessions of userID, newest first.
-func (s *Store) ListSessionsByUser(_ context.Context, userID string) ([]auth.Session, error) {
+func (s *Store) ListSessionsByUser(ctx context.Context, userID string) ([]auth.Session, error) {
+	if err := s.guard(ctx); err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -111,7 +126,10 @@ func (s *Store) ListSessionsByUser(_ context.Context, userID string) ([]auth.Ses
 // whose hash is oldHash and stores newToken in one step. A missing or already
 // revoked old token reports ErrTokenReuse and stores nothing, exactly as the
 // rotation CTE inserts no row.
-func (s *Store) RotateRefreshToken(_ context.Context, oldHash string, newToken auth.RefreshToken) error {
+func (s *Store) RotateRefreshToken(ctx context.Context, oldHash string, newToken auth.RefreshToken) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

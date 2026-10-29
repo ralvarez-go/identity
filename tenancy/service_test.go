@@ -263,3 +263,13 @@ func TestRenameAndUpdateTrimAndRefuseABlankName(t *testing.T) {
 		t.Fatalf("blank application name: want ErrInvalidName, got %v", err)
 	}
 }
+
+// TestRepointApplicationIsRefusedInMultiPool is L0-5: moving an application to
+// another pool is refused in multi-pool mode before the repository is touched.
+func TestRepointApplicationIsRefusedInMultiPool(t *testing.T) {
+	t.Parallel()
+
+	svc := tenancy.NewService(&fakeRepo{}, tenancy.WithMultiPool()) //nolint:exhaustruct // refused before the store
+	err := svc.RepointApplication(context.Background(), "app", "pool")
+	require.ErrorIs(t, err, tenancy.ErrRepointNotAllowed)
+}

@@ -61,3 +61,38 @@ func TestRequirePool(t *testing.T) {
 		t.Error("HasPool after WithPool = false")
 	}
 }
+
+func TestRequireApplication(t *testing.T) {
+	t.Parallel()
+
+	bare := context.Background()
+	if _, _, err := scope.RequireApplication(bare); !errors.Is(err, scope.ErrNoApplication) {
+		t.Fatalf("RequireApplication on a bare context = %v, want scope.ErrNoApplication", err)
+	}
+	if scope.HasApplication(bare) {
+		t.Error("HasApplication on a bare context = true")
+	}
+	ctx := scope.WithApplication(bare, "app-1", "finance")
+	id, code, err := scope.RequireApplication(ctx)
+	if err != nil || id != "app-1" || code != "finance" {
+		t.Errorf("RequireApplication = %q, %q, %v", id, code, err)
+	}
+	if !scope.HasApplication(ctx) {
+		t.Error("HasApplication after WithApplication = false")
+	}
+	if scope.HasApplication(scope.WithApplication(bare, "", "finance")) {
+		t.Error("HasApplication with an empty id = true")
+	}
+}
+
+func TestPoolSettingStrict(t *testing.T) {
+	t.Parallel()
+
+	if _, _, ok := scope.PoolSettingStrict(context.Background()); ok {
+		t.Error("PoolSettingStrict on a bare context reports a value")
+	}
+	name, value, ok := scope.PoolSettingStrict(scope.WithPool(context.Background(), "p1"))
+	if !ok || name != scope.PoolSettingName || value != "p1" {
+		t.Errorf("PoolSettingStrict = %q, %q, %v", name, value, ok)
+	}
+}

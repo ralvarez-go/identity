@@ -6,11 +6,15 @@ import (
 	"time"
 
 	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 // SaveAccessToken implements auth.AccessTokenStore. Like the Postgres insert,
 // it rejects a token whose id or hash is already stored.
-func (s *Store) SaveAccessToken(_ context.Context, t auth.AccessToken) error {
+func (s *Store) SaveAccessToken(ctx context.Context, t auth.AccessToken) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -22,14 +26,17 @@ func (s *Store) SaveAccessToken(_ context.Context, t auth.AccessToken) error {
 			return fmt.Errorf("memory: save access token: %w", errDuplicateHash)
 		}
 	}
-	s.access[t.ID] = accessRecord{token: t}
+	s.access[t.ID] = accessRecord{token: t, pool: scope.Pool(ctx)}
 
 	return nil
 }
 
 // RevokeAccessToken implements auth.AccessTokenStore. Revoking an unknown or
 // already-revoked token is a no-op, as the SQL update matching no row is.
-func (s *Store) RevokeAccessToken(_ context.Context, id string) error {
+func (s *Store) RevokeAccessToken(ctx context.Context, id string) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -45,7 +52,10 @@ func (s *Store) RevokeAccessToken(_ context.Context, id string) error {
 }
 
 // RevokeAllAccessTokens implements auth.AccessTokenStore.
-func (s *Store) RevokeAllAccessTokens(_ context.Context, userID string) error {
+func (s *Store) RevokeAllAccessTokens(ctx context.Context, userID string) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -62,19 +72,28 @@ func (s *Store) RevokeAllAccessTokens(_ context.Context, userID string) error {
 }
 
 // IsAccessTokenActive implements auth.AccessTokenStore: the token must exist,
-// not be revoked and not have expired.
-func (s *Store) IsAccessTokenActive(_ context.Context, id string) (bool, error) {
+// not be revoked, not have expired, and belong to the pool on the context. The
+// pool filter is the Go half of the isolation: with the policies off, a token
+// of another pool is still not active here.
+func (s *Store) IsAccessTokenActive(ctx context.Context, id string) (bool, error) {
+	if err := s.guard(ctx); err != nil {
+		return false, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	rec, ok := s.access[id]
 
-	return ok && rec.revokedAt == nil && rec.token.ExpiresAt.After(time.Now()), nil
+	return ok && rec.pool == scope.Pool(ctx) && rec.revokedAt == nil &&
+		rec.token.ExpiresAt.After(time.Now()), nil
 }
 
 // FindAccessTokenOwner implements auth.AccessTokenOwnerFinder, the optional
 // extension Logout scopes a token id by pool with.
-func (s *Store) FindAccessTokenOwner(_ context.Context, id string) (string, error) {
+func (s *Store) FindAccessTokenOwner(ctx context.Context, id string) (string, error) {
+	if err := s.guard(ctx); err != nil {
+		return "", err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

@@ -14,6 +14,24 @@ import (
 // The error message names the missing field.
 var ErrMissingDependency = errors.New("app: missing dependency")
 
+// ErrMultiPoolConfig is returned by New when Config.MultiPool is on but a piece
+// that enforces the pool or the application is not strict: New refuses to start
+// rather than serve several pools with a fallback to the default one.
+var ErrMultiPoolConfig = errors.New("app: multi-pool mode needs a strict pool and application")
+
+// poolRequirer is the capability a store has when it refuses a call whose
+// context carries no pool (WithRequiredPool). New requires it in multi-pool
+// mode.
+type poolRequirer interface {
+	RequiresPool() bool
+}
+
+// applicationRequirer is the capability an issuer or verifier has when it
+// refuses a call whose context carries no application (RequireApplication).
+type applicationRequirer interface {
+	RequiresApplication() bool
+}
+
 // validator is the optional capability an EmailComposer or the auth service has
 // when it can report a configuration problem once, at construction, instead of
 // on the first request.
@@ -52,7 +70,11 @@ type Deps struct {
 	TOTP      auth.TOTPPort
 	WebAuthn  auth.WebAuthnPort
 	Mailer    email.Mailer
-	Config    Config
+	// Entry is the optional membership gate (L0-4). When set, every sign-in and
+	// every refresh asks it before issuing a credential; tenancy.Service.CanEnter
+	// satisfies it. Leave it nil in a deployment whose applications are all open.
+	Entry  auth.EntryChecker
+	Config Config
 }
 
 // Option customizes the configuration New builds the service with. Options
@@ -65,6 +87,15 @@ type Option func(*Config)
 // named options build on the same mechanism.
 func With(fn func(*Config)) Option {
 	return fn
+}
+
+// WithMultiPool declares that the instance serves several pools. New refuses to
+// start unless the auth and user stores require a pool and the issuer requires
+// an application; a call that forgets scope.WithPool or scope.WithApplication
+// then fails closed instead of acting in the default pool or the
+// deployment-wide audience.
+func WithMultiPool() Option {
+	return func(cfg *Config) { cfg.MultiPool = true }
 }
 
 // New wires the ports in d into a Service and applies opts before wiring.
@@ -88,6 +119,9 @@ func New(d Deps, opts ...Option) (*Service, error) {
 		return nil, ErrPasswordRecheckNeedsPolicy
 	}
 	if err := d.validate(); err != nil {
+		return nil, err
+	}
+	if err := d.validateMultiPool(d.Config.MultiPool); err != nil {
 		return nil, err
 	}
 	if d.Accounts == nil && !d.Config.DisableAccounts {
@@ -137,5 +171,25 @@ func (d Deps) validate() error {
 			return fmt.Errorf("%w: Deps.%s", ErrMissingDependency, r.name)
 		}
 	}
+	return nil
+}
+
+// validateMultiPool refuses a multi-pool configuration that would fall back to
+// the default pool or to the deployment-wide audience. A single-pool instance
+// is not checked, so its configuration stays unchanged.
+func (d Deps) validateMultiPool(multiPool bool) error {
+	if !multiPool {
+		return nil
+	}
+	if r, ok := d.Store.(poolRequirer); !ok || !r.RequiresPool() {
+		return fmt.Errorf("%w: Deps.Store needs WithRequiredPool()", ErrMultiPoolConfig)
+	}
+	if r, ok := d.Users.(poolRequirer); !ok || !r.RequiresPool() {
+		return fmt.Errorf("%w: Deps.Users needs WithRequiredPool()", ErrMultiPoolConfig)
+	}
+	if r, ok := d.Issuer.(applicationRequirer); !ok || !r.RequiresApplication() {
+		return fmt.Errorf("%w: Deps.Issuer needs RequireApplication()", ErrMultiPoolConfig)
+	}
+
 	return nil
 }

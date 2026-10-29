@@ -45,6 +45,10 @@ type Option func(*Store)
 // carries no pool, as the Postgres store does with the same option.
 func WithRequiredPool() Option { return func(s *Store) { s.required = true } }
 
+// RequiresPool reports whether WithRequiredPool was set. identity.New checks it
+// in multi-pool mode.
+func (s *Store) RequiresPool() bool { return s.required }
+
 // guard rejects a call without a pool when the store requires one.
 func (s *Store) guard(ctx context.Context) error {
 	if s.required && !scope.HasPool(ctx) {

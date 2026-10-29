@@ -2,12 +2,14 @@ package memory
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 // Duplicate-key errors, matching the unique constraints the Postgres schema
@@ -53,6 +55,7 @@ type Store struct {
 	credentials map[string]auth.Credential
 	accounts    map[string]auth.Account
 	mu          sync.Mutex
+	required    bool
 }
 
 // accessRecord is an access token with its revocation state separate from the
@@ -60,6 +63,7 @@ type Store struct {
 type accessRecord struct {
 	revokedAt *time.Time
 	token     auth.AccessToken
+	pool      string
 }
 
 // roleRecord is a role and the application it belongs to. Deleted roles stay
@@ -76,9 +80,12 @@ type permissionRecord struct {
 	appID      string
 }
 
+// Option configures a Store.
+type Option func(*Store)
+
 // NewStore returns an empty Store.
-func NewStore() *Store {
-	return &Store{
+func NewStore(opts ...Option) *Store {
+	s := &Store{
 		access:      map[string]accessRecord{},
 		refresh:     map[string]auth.RefreshToken{},
 		lastUsed:    map[string]time.Time{},
@@ -91,6 +98,28 @@ func NewStore() *Store {
 		credentials: map[string]auth.Credential{},
 		accounts:    map[string]auth.Account{},
 	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
+}
+
+// WithRequiredPool makes every call fail with scope.ErrNoPool when its context
+// carries no pool, as the Postgres store does with the same option. Use it in a
+// deployment with several pools: the memory adapter models the same refusal so
+// a test proves the behavior the database enforces.
+func WithRequiredPool() Option { return func(s *Store) { s.required = true } }
+
+// RequiresPool reports whether WithRequiredPool was set. identity.New checks it
+// in multi-pool mode.
+func (s *Store) RequiresPool() bool { return s.required }
+
+// guard rejects a call without a pool when the store requires one.
+func (s *Store) guard(ctx context.Context) error {
+	if s.required && !scope.HasPool(ctx) {
+		return scope.ErrNoPool
+	}
+	return nil
 }
 
 // sortedRoles returns the live roles of app ordered by name, as ListRoles and

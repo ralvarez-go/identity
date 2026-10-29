@@ -30,11 +30,30 @@ var codePattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 // of a Repository.
 type Service struct {
 	repo Repository
+	// multiPool refuses RepointApplication: moving an application to another
+	// pool would carry its audience and the credentials minted for it to
+	// another set of users.
+	multiPool bool
+}
+
+// Option configures a Service.
+type Option func(*Service)
+
+// WithMultiPool declares that the instance serves several pools. It forbids
+// RepointApplication with ErrRepointNotAllowed: create a new application and
+// migrate the users instead. A single-pool instance keeps the operation.
+func WithMultiPool() Option {
+	return func(s *Service) { s.multiPool = true }
 }
 
 // NewService returns a Service over repo.
-func NewService(repo Repository) *Service {
-	return &Service{repo: repo}
+func NewService(repo Repository, opts ...Option) *Service {
+	s := &Service{repo: repo}
+	for _, opt := range opts {
+		opt(s)
+	}
+
+	return s
 }
 
 // CreatePool creates a pool with the given code and name.
@@ -232,7 +251,14 @@ func (s *Service) UpdateApplication(ctx context.Context, id, name, description s
 // pool's users do not carry over, and sessions issued for the old pool's users
 // stop being valid for the application's audience once their access tokens
 // expire.
+//
+// In multi-pool mode it is refused with ErrRepointNotAllowed: the audience, and
+// every credential minted for it, would move to another pool's users. Create a
+// new application and migrate the users instead.
 func (s *Service) RepointApplication(ctx context.Context, id, poolID string) error {
+	if s.multiPool {
+		return ErrRepointNotAllowed
+	}
 	if _, err := s.repo.GetPool(ctx, poolID); err != nil {
 		return fmt.Errorf("tenancy: repoint application: %w", err)
 	}

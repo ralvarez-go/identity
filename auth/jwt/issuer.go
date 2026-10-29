@@ -38,6 +38,10 @@ type jwtClaims struct {
 	AuthTime *gojwt.NumericDate `json:"auth_time,omitempty"`
 	// Actor is the "act" claim (RFC 8693): who acts as the subject.
 	Actor *actorClaim `json:"act,omitempty"`
+	// AuthorizedParty is the "azp" claim: the id of the application the token
+	// was minted for. Omitted when the token was minted outside an application
+	// (a single-pool deployment or a legacy token).
+	AuthorizedParty string `json:"azp,omitempty"`
 	gojwt.RegisteredClaims
 	UserID string `json:"uid"`
 }
@@ -83,6 +87,10 @@ type Issuer struct {
 	refreshTTL time.Duration
 	leeway     time.Duration
 	notBefore  bool
+	// requireApplication makes IssueAccess and ValidateAccess refuse a context
+	// with no application, instead of falling back to the deployment-wide
+	// audience. Set it with RequireApplication.
+	requireApplication bool
 }
 
 // NewChecked constructs an Issuer from cfg, returning ErrWeakSecret when
@@ -102,32 +110,50 @@ func NewChecked(cfg Config) (*Issuer, error) {
 	}, nil
 }
 
+// RequireApplication makes the issuer refuse a call whose context carries no
+// application, so a multi-pool deployment cannot fall back to the
+// deployment-wide audience, and every token it mints is bound to an
+// application with azp. It returns the issuer for chaining.
+func (i *Issuer) RequireApplication() *Issuer {
+	i.requireApplication = true
+	return i
+}
+
+// RequiresApplication reports whether RequireApplication was called.
+func (i *Issuer) RequiresApplication() bool { return i.requireApplication }
+
 // IssueAccess signs a new HS256 JWT. The returned AccessToken.Raw is the
 // signed string; AccessToken.Hash is its SHA-256 hex digest for storage.
-func (i *Issuer) IssueAccess(_ context.Context, subject string, claims auth.Claims) (auth.AccessToken, error) {
-	return i.issueAccess(subject, claims, i.accessTTL)
+func (i *Issuer) IssueAccess(ctx context.Context, subject string, claims auth.Claims) (auth.AccessToken, error) {
+	return i.issueAccess(ctx, subject, claims, i.accessTTL)
 }
 
 // IssueAccessFor implements auth.AccessTokenTTLIssuer.
 func (i *Issuer) IssueAccessFor(
-	_ context.Context,
+	ctx context.Context,
 	subject string,
 	claims auth.Claims,
 	ttl time.Duration,
 ) (auth.AccessToken, error) {
-	return i.issueAccess(subject, claims, cappedTTL(ttl, i.accessTTL))
+	return i.issueAccess(ctx, subject, claims, cappedTTL(ttl, i.accessTTL))
 }
 
 // issueAccess signs one HS256 JWT that expires ttl from now.
 func (i *Issuer) issueAccess(
+	ctx context.Context,
 	subject string,
 	claims auth.Claims,
 	ttl time.Duration,
 ) (auth.AccessToken, error) {
+	appID, appCode, err := applicationScope(ctx, i.requireApplication)
+	if err != nil {
+		return auth.AccessToken{}, err
+	}
 	id, now, exp := i.generateTokenMetadata(ttl)
 
 	// Build and sign JWT claims.
-	jc := i.buildAccessClaims(id.String(), subject, claims.UserID, claims.Actor, claims.AuthTime, now, exp)
+	jc := i.buildAccessClaims(id.String(), subject, claims.UserID, claims.Actor, claims.AuthTime,
+		i.audienceFor(appCode), appID, now, exp)
 	raw, err := i.signAccessClaims(jc)
 	if err != nil {
 		return auth.AccessToken{}, err
@@ -181,23 +207,39 @@ func (i *Issuer) generateTokenMetadata(ttl time.Duration) (id uuid.UUID, now, ex
 // buildAccessClaims constructs JWT claims with registered and custom fields.
 func (i *Issuer) buildAccessClaims(
 	id, subject, userID, actor string,
-	authTime, now, exp time.Time,
+	authTime time.Time,
+	audience []string,
+	authorizedParty string,
+	now, exp time.Time,
 ) jwtClaims {
 	jc := jwtClaims{
-		ID:        id,
-		Subject:   subject,
-		Issuer:    i.issuer,
-		Audience:  i.audience,
-		IssuedAt:  gojwt.NewNumericDate(now),
-		ExpiresAt: gojwt.NewNumericDate(exp),
-		AuthTime:  numericDate(authTime),
-		Actor:     actorFor(actor),
-		UserID:    userID,
+		ID:              id,
+		Subject:         subject,
+		Issuer:          i.issuer,
+		Audience:        audience,
+		IssuedAt:        gojwt.NewNumericDate(now),
+		ExpiresAt:       gojwt.NewNumericDate(exp),
+		AuthTime:        numericDate(authTime),
+		Actor:           actorFor(actor),
+		AuthorizedParty: authorizedParty,
+		UserID:          userID,
 	}
 	if i.notBefore {
 		jc.NotBefore = gojwt.NewNumericDate(now)
 	}
 	return jc
+}
+
+// audienceFor is the audience of a user token: the scoped application's code
+// when the context carries one, so a token minted while serving one
+// application is valid for that application only; the issuer's configured
+// audience otherwise.
+func (i *Issuer) audienceFor(appCode string) []string {
+	if appCode != "" {
+		return []string{appCode}
+	}
+
+	return i.audience
 }
 
 // signAccessClaims signs the JWT claims with the configured secret.
@@ -241,9 +283,25 @@ func newRefreshToken(userID string, device auth.DeviceInfo, ttl time.Duration) (
 
 // ValidateAccess parses and verifies an HS256 JWT (and only HS256). Returns auth.ErrTokenExpired
 // or auth.ErrTokenInvalid; does NOT check revocation — that is the caller's job.
-func (i *Issuer) ValidateAccess(_ context.Context, raw string) (auth.Claims, error) {
-	// Parse and validate JWT signature.
-	token, err := i.parseAccessToken(raw)
+//
+// When the context is scoped to an application, the token's audience must be
+// that application's code and its azp that application's id; a token minted for
+// one application is not accepted while acting for another. A strict issuer
+// (RequireApplication) refuses a context with no application.
+func (i *Issuer) ValidateAccess(ctx context.Context, raw string) (auth.Claims, error) {
+	appID, appCode, appErr := applicationScope(ctx, i.requireApplication)
+	if appErr != nil {
+		return auth.Claims{}, appErr
+	}
+
+	// Parse and validate the signature; the application audience and azp are
+	// compared below so a token of another application is an application
+	// mismatch, not a generic invalid token.
+	audience := i.audienceFor(appCode)
+	if appCode != "" {
+		audience = nil
+	}
+	token, err := i.parseAccessToken(raw, audience)
 	if err != nil {
 		return auth.Claims{}, err
 	}
@@ -253,14 +311,21 @@ func (i *Issuer) ValidateAccess(_ context.Context, raw string) (auth.Claims, err
 	if err != nil {
 		return auth.Claims{}, err
 	}
+	if err := checkAudience(jc, appCode); err != nil {
+		return auth.Claims{}, err
+	}
+	if err := checkAuthorizedParty(jc, appID); err != nil {
+		return auth.Claims{}, err
+	}
 
 	return auth.Claims{
-		Subject:  jc.Subject,
-		UserID:   jc.UserID,
-		TokenID:  jc.ID,
-		IssuedAt: claimTime(jc.IssuedAt),
-		AuthTime: claimTime(jc.AuthTime),
-		Actor:    actorOf(jc),
+		Subject:         jc.Subject,
+		UserID:          jc.UserID,
+		TokenID:         jc.ID,
+		AuthorizedParty: jc.AuthorizedParty,
+		IssuedAt:        claimTime(jc.IssuedAt),
+		AuthTime:        claimTime(jc.AuthTime),
+		Actor:           actorOf(jc),
 	}, nil
 }
 
@@ -268,7 +333,7 @@ func (i *Issuer) ValidateAccess(_ context.Context, raw string) (auth.Claims, err
 // to HS256 (so HS384/HS512, "none" and asymmetric algorithms are rejected),
 // requires an exp claim, and enforces the configured issuer and audience.
 // Returns auth.ErrTokenExpired if the token has expired, or auth.ErrTokenInvalid otherwise.
-func (i *Issuer) parseAccessToken(raw string) (*gojwt.Token, error) {
+func (i *Issuer) parseAccessToken(raw string, audience []string) (*gojwt.Token, error) {
 	opts := []gojwt.ParserOption{
 		gojwt.WithValidMethods([]string{gojwt.SigningMethodHS256.Alg()}),
 		gojwt.WithExpirationRequired(),
@@ -276,8 +341,8 @@ func (i *Issuer) parseAccessToken(raw string) (*gojwt.Token, error) {
 	if i.issuer != "" {
 		opts = append(opts, gojwt.WithIssuer(i.issuer))
 	}
-	if len(i.audience) > 0 {
-		opts = append(opts, gojwt.WithAllAudiences(i.audience...))
+	if len(audience) > 0 {
+		opts = append(opts, gojwt.WithAllAudiences(audience...))
 	}
 	if i.leeway > 0 {
 		opts = append(opts, gojwt.WithLeeway(i.leeway))

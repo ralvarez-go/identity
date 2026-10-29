@@ -62,6 +62,10 @@ type Extensions struct {
 	// TrustedDevices remembers the browsers a user chose for the second factor;
 	// nil disables remembered devices.
 	TrustedDevices TrustedDeviceStore
+	// Entry decides whether a user may enter the application the call acts for.
+	// When set, every sign-in and every refresh asks it first; nil keeps the
+	// pre-membership behavior. tenancy.Service.CanEnter satisfies it.
+	Entry EntryChecker
 }
 
 // dummyVerifier lazily derives a real hash at the configured cost so the
@@ -103,6 +107,9 @@ func (s *Service) WithExtensions(ext Extensions) *Service {
 	}
 	if ext.TrustedDevices != nil {
 		c.trusted = ext.TrustedDevices
+	}
+	if ext.Entry != nil {
+		c.entryCheck = ext.Entry
 	}
 	return &c
 }

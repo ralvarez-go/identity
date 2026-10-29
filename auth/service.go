@@ -186,6 +186,7 @@ type Service struct {
 	ceremonies  CeremonyStore
 	box         SecretBox
 	dummy       *dummyVerifier
+	entryCheck  EntryChecker
 	// clock overrides time.Now for ceremony expiry (tests); nil means time.Now.
 	clock func() time.Time
 	cfg   Config

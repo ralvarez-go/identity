@@ -14,13 +14,19 @@ SELECT EXISTS (
     SELECT 1
       FROM access_tokens
      WHERE id         = $1
+       AND pool_id    = $2::uuid
        AND revoked_at IS NULL
        AND expires_at > now()
 )
 `
 
-func (q *Queries) IsAccessTokenActive(ctx context.Context, id string) (bool, error) {
-	row := q.db.QueryRow(ctx, isAccessTokenActive, id)
+type IsAccessTokenActiveParams struct {
+	ID     string
+	PoolID string
+}
+
+func (q *Queries) IsAccessTokenActive(ctx context.Context, arg IsAccessTokenActiveParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isAccessTokenActive, arg.ID, arg.PoolID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err

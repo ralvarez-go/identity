@@ -10,6 +10,9 @@ import (
 // CreateRole implements auth.RoleStore: role codes are unique per application
 // among live roles.
 func (s *Store) CreateRole(ctx context.Context, r auth.Role) (auth.Role, error) {
+	if err := s.guard(ctx); err != nil {
+		return auth.Role{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -26,6 +29,9 @@ func (s *Store) CreateRole(ctx context.Context, r auth.Role) (auth.Role, error) 
 
 // UpdateRole implements auth.RoleStore.
 func (s *Store) UpdateRole(ctx context.Context, r auth.Role) (auth.Role, error) {
+	if err := s.guard(ctx); err != nil {
+		return auth.Role{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -46,6 +52,9 @@ func (s *Store) UpdateRole(ctx context.Context, r auth.Role) (auth.Role, error) 
 // DeleteRole implements auth.RoleStore: the role is soft-deleted, so its id
 // stays valid for existing user_roles rows.
 func (s *Store) DeleteRole(ctx context.Context, id, _ string) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -62,6 +71,9 @@ func (s *Store) DeleteRole(ctx context.Context, id, _ string) error {
 
 // GetRoleByID implements auth.RoleStore.
 func (s *Store) GetRoleByID(ctx context.Context, id string) (auth.Role, error) {
+	if err := s.guard(ctx); err != nil {
+		return auth.Role{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -75,6 +87,9 @@ func (s *Store) GetRoleByID(ctx context.Context, id string) (auth.Role, error) {
 
 // GetRoleByCode implements auth.RoleStore.
 func (s *Store) GetRoleByCode(ctx context.Context, code string) (auth.Role, error) {
+	if err := s.guard(ctx); err != nil {
+		return auth.Role{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -91,6 +106,9 @@ func (s *Store) GetRoleByCode(ctx context.Context, code string) (auth.Role, erro
 // ListRoles implements auth.RoleStore: the live roles of the application on
 // the context, ordered by name.
 func (s *Store) ListRoles(ctx context.Context) ([]auth.Role, error) {
+	if err := s.guard(ctx); err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -100,6 +118,9 @@ func (s *Store) ListRoles(ctx context.Context) ([]auth.Role, error) {
 // AssignRoleToUser implements auth.UserRoleStore. Repeating an assignment is a
 // no-op, and the role must exist in the application on the context.
 func (s *Store) AssignRoleToUser(ctx context.Context, userID, roleID, _ string) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -116,6 +137,9 @@ func (s *Store) AssignRoleToUser(ctx context.Context, userID, roleID, _ string) 
 
 // RemoveRoleFromUser implements auth.UserRoleStore.
 func (s *Store) RemoveRoleFromUser(ctx context.Context, userID, roleID string) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -130,6 +154,9 @@ func (s *Store) RemoveRoleFromUser(ctx context.Context, userID, roleID string) e
 // ListRolesForUser implements auth.UserRoleStore: the user's live roles in the
 // application on the context, ordered by name.
 func (s *Store) ListRolesForUser(ctx context.Context, userID string) ([]auth.Role, error) {
+	if err := s.guard(ctx); err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -146,6 +173,9 @@ func (s *Store) ListRolesForUser(ctx context.Context, userID string) ([]auth.Rol
 // CreatePermission implements auth.PermissionStore: codes are unique per
 // application.
 func (s *Store) CreatePermission(ctx context.Context, p auth.Permission) (auth.Permission, error) {
+	if err := s.guard(ctx); err != nil {
+		return auth.Permission{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -162,6 +192,9 @@ func (s *Store) CreatePermission(ctx context.Context, p auth.Permission) (auth.P
 
 // GetPermissionByID implements auth.PermissionStore.
 func (s *Store) GetPermissionByID(ctx context.Context, id string) (auth.Permission, error) {
+	if err := s.guard(ctx); err != nil {
+		return auth.Permission{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -175,6 +208,9 @@ func (s *Store) GetPermissionByID(ctx context.Context, id string) (auth.Permissi
 
 // GetPermissionByCode implements auth.PermissionStore.
 func (s *Store) GetPermissionByCode(ctx context.Context, code string) (auth.Permission, error) {
+	if err := s.guard(ctx); err != nil {
+		return auth.Permission{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -191,6 +227,9 @@ func (s *Store) GetPermissionByCode(ctx context.Context, code string) (auth.Perm
 // ListPermissions implements auth.PermissionStore: the application's catalog,
 // ordered by code.
 func (s *Store) ListPermissions(ctx context.Context) ([]auth.Permission, error) {
+	if err := s.guard(ctx); err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -199,6 +238,9 @@ func (s *Store) ListPermissions(ctx context.Context) ([]auth.Permission, error) 
 
 // ListPermissionsForRole implements auth.PermissionStore.
 func (s *Store) ListPermissionsForRole(ctx context.Context, roleID string) ([]auth.Permission, error) {
+	if err := s.guard(ctx); err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -212,6 +254,9 @@ func (s *Store) ListPermissionsForRole(ctx context.Context, roleID string) ([]au
 // GetPermissionsForUser implements auth.PermissionStore: the distinct codes a
 // user's live roles in the application on the context grant, ordered by code.
 func (s *Store) GetPermissionsForUser(ctx context.Context, userID string) ([]string, error) {
+	if err := s.guard(ctx); err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -238,6 +283,9 @@ func (s *Store) GetPermissionsForUser(ctx context.Context, userID string) ([]str
 // no-op, and both the role and the permission must belong to the application
 // on the context.
 func (s *Store) SetRolePermission(ctx context.Context, roleID, permID string) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -258,6 +306,9 @@ func (s *Store) SetRolePermission(ctx context.Context, roleID, permID string) er
 
 // RemoveRolePermission implements auth.PermissionStore.
 func (s *Store) RemoveRolePermission(ctx context.Context, roleID, permID string) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

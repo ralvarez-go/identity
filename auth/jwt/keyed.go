@@ -11,7 +11,6 @@ import (
 	gojwt "github.com/golang-jwt/jwt/v5"
 
 	"github.com/ralvarezdev/identity/v2/auth"
-	"github.com/ralvarezdev/identity/v2/scope"
 	"github.com/ralvarezdev/identity/v2/tokenhash"
 )
 
@@ -62,6 +61,10 @@ type KeyedIssuer struct {
 	accessTTL  time.Duration
 	refreshTTL time.Duration
 	notBefore  bool
+	// requireApplication makes IssueAccess and ValidateAccess refuse a context
+	// with no application, instead of falling back to the deployment-wide
+	// audience. Set it with RequireApplication.
+	requireApplication bool
 }
 
 // NewKeyedIssuer validates cfg and returns the issuer.
@@ -115,7 +118,7 @@ func (i *KeyedIssuer) JWKS() JWKS {
 
 // IssueAccess signs a new EdDSA JWT whose header carries the active key's id.
 func (i *KeyedIssuer) IssueAccess(ctx context.Context, subject string, claims auth.Claims) (auth.AccessToken, error) {
-	return i.sign(subject, claims.UserID, claims.Actor, claims.AuthTime, i.audienceFor(ctx), i.accessTTL)
+	return i.issueAccess(ctx, subject, claims, i.accessTTL)
 }
 
 // IssueAccessFor implements auth.AccessTokenTTLIssuer.
@@ -125,9 +128,36 @@ func (i *KeyedIssuer) IssueAccessFor(
 	claims auth.Claims,
 	ttl time.Duration,
 ) (auth.AccessToken, error) {
-	return i.sign(subject, claims.UserID, claims.Actor, claims.AuthTime, i.audienceFor(ctx),
-		cappedTTL(ttl, i.accessTTL))
+	return i.issueAccess(ctx, subject, claims, cappedTTL(ttl, i.accessTTL))
 }
+
+// issueAccess signs one EdDSA JWT for the application on ctx.
+func (i *KeyedIssuer) issueAccess(
+	ctx context.Context,
+	subject string,
+	claims auth.Claims,
+	ttl time.Duration,
+) (auth.AccessToken, error) {
+	appID, appCode, err := applicationScope(ctx, i.requireApplication)
+	if err != nil {
+		return auth.AccessToken{}, err
+	}
+
+	return i.sign(subject, claims.UserID, claims.Actor, claims.AuthTime,
+		i.audienceFor(appCode), appID, ttl)
+}
+
+// RequireApplication makes the issuer refuse a call whose context carries no
+// application, so a multi-pool deployment cannot fall back to the
+// deployment-wide audience, and every token it mints is bound to an
+// application with azp. It returns the issuer for chaining.
+func (i *KeyedIssuer) RequireApplication() *KeyedIssuer {
+	i.requireApplication = true
+	return i
+}
+
+// RequiresApplication reports whether RequireApplication was called.
+func (i *KeyedIssuer) RequiresApplication() bool { return i.requireApplication }
 
 // IssueServiceAccess signs an access token for a non-human caller: the subject
 // is the service account's client id, there is no user, and the audience is the
@@ -137,7 +167,7 @@ func (i *KeyedIssuer) IssueServiceAccess(
 	clientID string,
 	audience []string,
 ) (auth.AccessToken, error) {
-	return i.sign(ServiceSubjectPrefix+clientID, "", "", time.Time{}, audience, i.accessTTL)
+	return i.sign(ServiceSubjectPrefix+clientID, "", "", time.Time{}, audience, "", i.accessTTL)
 }
 
 // sign mints one EdDSA access token carrying the active key's id.
@@ -145,6 +175,7 @@ func (i *KeyedIssuer) sign(
 	subject, userID, actor string,
 	authTime time.Time,
 	audience []string,
+	authorizedParty string,
 	ttl time.Duration,
 ) (auth.AccessToken, error) {
 	id := uuid.NewV7()
@@ -152,15 +183,16 @@ func (i *KeyedIssuer) sign(
 	exp := now.Add(ttl)
 
 	jc := jwtClaims{
-		ID:        id.String(),
-		Subject:   subject,
-		Issuer:    i.issuer,
-		Audience:  audience,
-		IssuedAt:  gojwt.NewNumericDate(now),
-		ExpiresAt: gojwt.NewNumericDate(exp),
-		AuthTime:  numericDate(authTime),
-		Actor:     actorFor(actor),
-		UserID:    userID,
+		ID:              id.String(),
+		Subject:         subject,
+		Issuer:          i.issuer,
+		Audience:        audience,
+		IssuedAt:        gojwt.NewNumericDate(now),
+		ExpiresAt:       gojwt.NewNumericDate(exp),
+		AuthTime:        numericDate(authTime),
+		Actor:           actorFor(actor),
+		AuthorizedParty: authorizedParty,
+		UserID:          userID,
 	}
 	if i.notBefore {
 		jc.NotBefore = gojwt.NewNumericDate(now)
@@ -196,13 +228,20 @@ func (i *KeyedIssuer) IssueRefresh(
 // It does not check revocation.
 //
 // When the context is scoped to an application, the token's audience must be
-// that application's code, the same audience IssueAccess writes there: a token
-// minted for one application is not accepted while acting for another. With no
-// scope the issuer's configured audience applies, as before.
+// that application's code and its azp that application's id: a token minted for
+// one application is not accepted while acting for another. With no scope the
+// issuer's configured audience applies, as before — unless RequireApplication
+// made a missing application a refusal.
 func (i *KeyedIssuer) ValidateAccess(ctx context.Context, raw string) (auth.Claims, error) {
+	appID, appCode, appErr := applicationScope(ctx, i.requireApplication)
+	if appErr != nil {
+		return auth.Claims{}, appErr
+	}
 	rules := i.rules
-	if code := scope.ApplicationCode(ctx); code != "" {
-		rules.audience = []string{code}
+	if appCode != "" {
+		// Compare the application audience below, so a token of another
+		// application is an application mismatch, not an invalid token.
+		rules.audience = nil
 	}
 
 	jc, err := rules.parse(raw, func(kid string) (ed25519.PublicKey, bool) {
@@ -213,10 +252,17 @@ func (i *KeyedIssuer) ValidateAccess(ctx context.Context, raw string) (auth.Clai
 	if err != nil {
 		return auth.Claims{}, err
 	}
+	if err := checkAudience(jc, appCode); err != nil {
+		return auth.Claims{}, err
+	}
+	if err := checkAuthorizedParty(jc, appID); err != nil {
+		return auth.Claims{}, err
+	}
 
 	return auth.Claims{
 		Subject: jc.Subject, UserID: jc.UserID, TokenID: jc.ID,
-		IssuedAt: claimTime(jc.IssuedAt), AuthTime: claimTime(jc.AuthTime), Actor: actorOf(jc),
+		AuthorizedParty: jc.AuthorizedParty,
+		IssuedAt:        claimTime(jc.IssuedAt), AuthTime: claimTime(jc.AuthTime), Actor: actorOf(jc),
 	}, nil
 }
 
@@ -224,9 +270,9 @@ func (i *KeyedIssuer) ValidateAccess(ctx context.Context, raw string) (auth.Clai
 // when the context carries one, so a token minted while serving one application
 // is valid for that application only; the issuer's configured audience
 // otherwise.
-func (i *KeyedIssuer) audienceFor(ctx context.Context) []string {
-	if code := scope.ApplicationCode(ctx); code != "" {
-		return []string{code}
+func (i *KeyedIssuer) audienceFor(appCode string) []string {
+	if appCode != "" {
+		return []string{appCode}
 	}
 
 	return i.audience

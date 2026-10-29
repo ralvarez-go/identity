@@ -8,6 +8,7 @@ import (
 
 	"github.com/ralvarezdev/identity/v2/auth"
 	adb "github.com/ralvarezdev/identity/v2/auth/postgres/db"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 // SaveAccessToken implements auth.AccessTokenStore.
@@ -25,7 +26,9 @@ func (s *Store) SaveAccessToken(ctx context.Context, t auth.AccessToken) error {
 
 // IsAccessTokenActive implements auth.AccessTokenStore.
 func (s *Store) IsAccessTokenActive(ctx context.Context, id string) (bool, error) {
-	active, err := s.q.IsAccessTokenActive(ctx, id)
+	active, err := s.q.IsAccessTokenActive(ctx, adb.IsAccessTokenActiveParams{
+		ID: id, PoolID: scope.Pool(ctx),
+	})
 	if err != nil {
 		return false, fmt.Errorf("postgres: is active access token: %w", err)
 	}

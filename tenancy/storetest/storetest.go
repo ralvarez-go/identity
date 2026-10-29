@@ -250,6 +250,19 @@ func applications(t *testing.T, h Harness) {
 	wantErr(t, "GetApplication after delete", err, tenancy.ErrApplicationNotFound)
 	wantErr(t, "DeleteApplication twice", h.Store.DeleteApplication(c, app.ID, ""), tenancy.ErrApplicationNotFound)
 
+	// The deleted code is tombstoned, not freed: a fresh application may use it
+	// without ever colliding with the deleted row, and the by-code lookup
+	// resolves only the live one.
+	reused, err := h.Store.CreateApplication(ctx, tenancy.Application{
+		ID: uuid.New().String(), Code: app.Code, Name: "Reused", PoolID: pool.ID,
+	})
+	if err != nil {
+		t.Fatalf("reusing a deleted application's code: %v", err)
+	}
+	if got, err := h.Store.GetApplicationByCode(ctx, app.Code); err != nil || got.ID != reused.ID {
+		t.Errorf("GetApplicationByCode after reuse = %+v, %v; want %s", got, err, reused.ID)
+	}
+
 	// An application needs a live pool.
 	_, err = h.Store.CreateApplication(ctx, tenancy.Application{
 		ID: uuid.New().String(), Code: code("orphan"), Name: "Orphan", PoolID: uuid.New().String(),

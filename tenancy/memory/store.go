@@ -308,6 +308,10 @@ func (s *Store) DeleteApplication(ctx context.Context, id, _ string) error {
 	if cur.app.IsSystem {
 		return tenancy.ErrApplicationProtected
 	}
+	// Tombstone the code, as the Postgres store does: a code is unique only
+	// among live rows, so a deleted one must not resurface in logs or audit as
+	// the new application's code.
+	cur.app.Code = cur.app.Code + ":" + cur.app.ID
 	cur.deleted = true
 	s.apps[id] = cur
 

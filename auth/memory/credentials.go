@@ -12,7 +12,10 @@ import (
 
 // SaveCredential implements auth.CredentialStore. The creation time is
 // stamped here, as the table's default does; a caller's value is ignored.
-func (s *Store) SaveCredential(_ context.Context, c auth.Credential) error {
+func (s *Store) SaveCredential(ctx context.Context, c auth.Credential) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -27,7 +30,10 @@ func (s *Store) SaveCredential(_ context.Context, c auth.Credential) error {
 
 // FindCredentialsByUserID implements auth.CredentialStore, oldest first as the
 // SQL orders by created_at.
-func (s *Store) FindCredentialsByUserID(_ context.Context, userID string) ([]auth.Credential, error) {
+func (s *Store) FindCredentialsByUserID(ctx context.Context, userID string) ([]auth.Credential, error) {
+	if err := s.guard(ctx); err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -50,7 +56,10 @@ func (s *Store) FindCredentialsByUserID(_ context.Context, userID string) ([]aut
 // UpdateCredentialSignCount implements auth.CredentialStore. The counter only
 // moves forward: a lower or equal count is ignored, except that 0 over 0 is a
 // no-op success, as the SQL's guard does. An unknown credential is a no-op.
-func (s *Store) UpdateCredentialSignCount(_ context.Context, id string, count uint32) error {
+func (s *Store) UpdateCredentialSignCount(ctx context.Context, id string, count uint32) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -68,7 +77,10 @@ func (s *Store) UpdateCredentialSignCount(_ context.Context, id string, count ui
 
 // DeleteCredential implements auth.CredentialStore, scoped to the user so a
 // caller cannot remove another user's credential by guessing its id.
-func (s *Store) DeleteCredential(_ context.Context, userID, credentialID string) error {
+func (s *Store) DeleteCredential(ctx context.Context, userID, credentialID string) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

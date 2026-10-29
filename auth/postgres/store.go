@@ -8,6 +8,11 @@
 package postgres
 
 import (
+	"context"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ralvarezdev/identity/v2/scope"
@@ -32,10 +37,36 @@ type Store struct {
 	q        *adb.Queries
 	pool     *pgxpool.Pool
 	settings []pgkit.Setting
+	required bool
 }
 
 // Option configures a Store.
 type Option func(*Store)
+
+// requiredPoolDB refuses every query made without a pool on the context. It
+// sits under the sqlc-generated Queries, so every method of the store is
+// covered without repeating a guard, and an error it returns is wrapped by the
+// method that issued the query (errors.Is finds scope.ErrNoPool).
+type requiredPoolDB struct {
+	pgkit.DBTX
+}
+
+// errorBatchResults is a pgx.BatchResults that reports err on every operation.
+type errorBatchResults struct{ err error }
+
+// errorRow is a pgx.Row that reports err on Scan.
+type errorRow struct{ err error }
+
+// WithRequiredPool makes every call fail with scope.ErrNoPool when its context
+// carries no pool, instead of letting the query run against the default pool on
+// the context. Use it in a deployment with several pools: it is the Go-side
+// half of the isolation, so a forgotten scope.WithPool refuses even with the
+// policies off.
+func WithRequiredPool() Option { return func(s *Store) { s.required = true } }
+
+// RequiresPool reports whether WithRequiredPool was set. identity.New checks it
+// in multi-pool mode.
+func (s *Store) RequiresPool() bool { return s.required }
 
 // WithRowLevelSecurity makes the store set the pool parameter that the policies of
 // identity/migrations/rls read, on every call and transaction it runs. Use it once
@@ -51,7 +82,85 @@ func NewStore(pool *pgxpool.Pool, opts ...Option) *Store {
 	for _, opt := range opts {
 		opt(s)
 	}
-	s.q = adb.New(pgkit.NewContextDB(pool, s.settings...))
+	var db pgkit.DBTX = pool
+	if s.required {
+		db = requiredPoolDB{DBTX: db}
+	}
+	s.q = adb.New(pgkit.NewContextDB(db, s.settings...))
 
 	return s
 }
+
+// Exec implements pgkit.DBTX.
+func (d requiredPoolDB) Exec(
+	ctx context.Context, sql string, args ...any,
+) (pgconn.CommandTag, error) {
+	if !scope.HasPool(ctx) {
+		return pgconn.CommandTag{}, scope.ErrNoPool
+	}
+
+	return d.DBTX.Exec(ctx, sql, args...)
+}
+
+// Query implements pgkit.DBTX.
+//
+//nolint:ireturn // pgx exposes the interface, not a concrete type
+func (d requiredPoolDB) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	if !scope.HasPool(ctx) {
+		return nil, scope.ErrNoPool
+	}
+
+	return d.DBTX.Query(ctx, sql, args...)
+}
+
+// QueryRow implements pgkit.DBTX.
+//
+//nolint:ireturn // pgx exposes the interface, not a concrete type
+func (d requiredPoolDB) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	if !scope.HasPool(ctx) {
+		return errorRow{err: scope.ErrNoPool}
+	}
+
+	return d.DBTX.QueryRow(ctx, sql, args...)
+}
+
+// SendBatch implements pgkit.BatchSender, which pgkit.NewContextDB needs to
+// apply the pool setting in the same round trip as the query. The no-pool
+// refusal happens in Exec, Query and QueryRow before a batch is sent; with
+// row-level security on, the setting path goes through here instead, so it
+// refuses too.
+//
+//nolint:ireturn // pgx exposes the interface, not a concrete type
+func (d requiredPoolDB) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
+	if !scope.HasPool(ctx) {
+		return errorBatchResults{err: scope.ErrNoPool}
+	}
+
+	sender, ok := d.DBTX.(pgkit.BatchSender)
+	if !ok {
+		return errorBatchResults{err: fmt.Errorf("postgres: %T cannot send a batch", d.DBTX)}
+	}
+
+	return sender.SendBatch(ctx, b)
+}
+
+// Exec implements pgx.BatchResults.
+func (r errorBatchResults) Exec() (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, r.err
+}
+
+// Query implements pgx.BatchResults.
+//
+//nolint:ireturn // pgx exposes the interface, not a concrete type
+func (r errorBatchResults) Query() (pgx.Rows, error) { return nil, r.err }
+
+// QueryRow implements pgx.BatchResults.
+//
+//nolint:ireturn // pgx exposes the interface, not a concrete type
+func (r errorBatchResults) QueryRow() pgx.Row { return errorRow(r) }
+
+// Close implements pgx.BatchResults.
+func (r errorBatchResults) Close() error { return r.err }
+
+// Scan implements pgx.Row.
+func (r errorRow) Scan(...any) error { return r.err }

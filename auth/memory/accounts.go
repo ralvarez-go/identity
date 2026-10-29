@@ -15,6 +15,9 @@ import (
 // context, as the users table does it, and a provider subject is unique
 // within it.
 func (s *Store) SaveAccount(ctx context.Context, a auth.Account) (auth.Account, error) {
+	if err := s.guard(ctx); err != nil {
+		return auth.Account{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -37,6 +40,9 @@ func (s *Store) SaveAccount(ctx context.Context, a auth.Account) (auth.Account, 
 
 // FindAccountBySubject implements auth.AccountStore.
 func (s *Store) FindAccountBySubject(ctx context.Context, provider, subject string) (auth.Account, error) {
+	if err := s.guard(ctx); err != nil {
+		return auth.Account{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -53,6 +59,9 @@ func (s *Store) FindAccountBySubject(ctx context.Context, provider, subject stri
 // ListAccountsByUser implements auth.AccountStore: the user's accounts in the
 // context's pool, ordered by provider and subject.
 func (s *Store) ListAccountsByUser(ctx context.Context, userID string) ([]auth.Account, error) {
+	if err := s.guard(ctx); err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -75,6 +84,9 @@ func (s *Store) ListAccountsByUser(ctx context.Context, userID string) ([]auth.A
 
 // DeleteAccount implements auth.AccountStore, scoped to the owner and pool.
 func (s *Store) DeleteAccount(ctx context.Context, userID, id string) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -89,7 +101,10 @@ func (s *Store) DeleteAccount(ctx context.Context, userID, id string) error {
 
 // TouchAccountLastUsed implements auth.AccountStore. An unknown id is a no-op,
 // as an update matching no row is.
-func (s *Store) TouchAccountLastUsed(_ context.Context, id string) error {
+func (s *Store) TouchAccountLastUsed(ctx context.Context, id string) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/ralvarezdev/email"
@@ -99,6 +100,12 @@ type Config struct {
 	// implements auth.AccountStore. Only for a deployment that never enables
 	// federated sign-in (and for the test that exercises that wiring).
 	DisableAccounts bool
+	// MultiPool declares that this instance serves several pools. New then
+	// refuses a configuration whose auth store or user store does not require a
+	// pool, or whose issuer does not require an application, so a forgotten
+	// scope fails closed instead of acting in the default pool. Turn it on with
+	// WithMultiPool. Off (the default) keeps single-pool behavior.
+	MultiPool bool
 	// AsyncMail sends password-reset and resend-verification mail (token
 	// issue included) from a background goroutine, so the request's latency no
 	// longer reveals whether the address has an account. Delivery failures go
@@ -122,14 +129,14 @@ type Service struct {
 	perms   auth.PermissionStore
 	mailer  email.Mailer
 	compose EmailComposer
+	// accounts is Deps.Accounts, nil when no account store is wired.
+	accounts auth.AccountStore
 	// mail is the bounded pool of asynchronous mail jobs; nil when
 	// Config.AsyncMail is off and every job runs inline.
 	mail *asyncQueue
 	// recheck is the bounded pool of background password checks; nil when
 	// WithPasswordRecheck was not passed.
 	recheck *asyncQueue
-	// accounts is Deps.Accounts, nil when no account store is wired.
-	accounts auth.AccountStore
 	// emailSignIn is the validated, defaulted WithEmailSignIn config, nil unless
 	// the option was passed.
 	emailSignIn *EmailSignInConfig
@@ -138,6 +145,9 @@ type Service struct {
 	// flowLimits are cfg.flowLimits wrapped to fail open.
 	flowLimits map[Flow]ratelimit.Limiter
 	cfg        Config
+	// scopeRefusals counts the calls refused for a missing or mismatched pool
+	// or application.
+	scopeRefusals atomic.Uint64
 }
 
 func (c *Config) setDefaults() {
@@ -189,6 +199,9 @@ func newService(d Deps) *Service {
 	cfg := d.Config
 	if d.Accounts != nil {
 		cfg.AuthExtensions.Accounts = d.Accounts
+	}
+	if d.Entry != nil {
+		cfg.AuthExtensions.Entry = d.Entry
 	}
 	cfg.setDefaults()
 	lookup := userLookupFrom(d.Users, cfg.Logger)

@@ -116,6 +116,19 @@ var (
 	// version has no key. It fails closed: nothing is decrypted or accepted
 	// with a different key.
 	ErrUnknownKeyVersion = errors.New("auth: unknown or retired key version")
+
+	// ErrApplicationMismatch is returned when a credential was issued for one
+	// application and is presented at another (or for another), including a
+	// token whose azp names a different application than the request.
+	ErrApplicationMismatch = errors.New("auth: credential belongs to another application")
+	// ErrNotMember is returned when a user may not enter the application the
+	// call acts for: no active membership of an invite-only application, or a
+	// membership of another pool. A sign-in and a refresh both refuse with it.
+	ErrNotMember = errors.New("auth: user may not enter this application")
+	// ErrSharedScopeDenied is returned when a credential or a personal access
+	// token asks for pool scope that the pool's ceiling or the application's
+	// isolated flag forbids.
+	ErrSharedScopeDenied = errors.New("auth: shared scope denied by the pool")
 )
 
 // UserIdentity is auth's narrow view of a user — NOT user.User.
@@ -159,6 +172,11 @@ type Claims struct {
 	AuthTime time.Time
 	Subject  string
 	UserID   string
+	// AuthorizedParty is azp: the id of the application the token was minted
+	// for. A token is accepted only while the request acts for that same
+	// application; empty on a token minted before azp existed, which a strict
+	// multi-pool issuer refuses.
+	AuthorizedParty string
 	// Actor is the id of the administrator acting as UserID under an
 	// impersonation token (the "act" claim of RFC 8693); empty for an ordinary
 	// session. Code that must not run under an impersonation checks it, or gets

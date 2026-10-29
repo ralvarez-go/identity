@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/ralvarezdev/identity/v2/internal/testhelper"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 func setupTokenTestDB(t *testing.T) pgx.Tx { //nolint:ireturn // pgx exposes no concrete Tx type
@@ -59,7 +60,10 @@ func TestIsAccessTokenActive(t *testing.T) {
 		t.Fatalf("failed to save access token: %v", err)
 	}
 
-	isActive, err := queries.IsAccessTokenActive(ctx, tokenID)
+	isActive, err := queries.IsAccessTokenActive(
+		ctx,
+		IsAccessTokenActiveParams{ID: tokenID, PoolID: scope.DefaultPoolID},
+	)
 	if err != nil {
 		t.Fatalf("failed to check if token is active: %v", err)
 	}
@@ -325,7 +329,10 @@ func TestRevokeAccessToken(t *testing.T) {
 	}
 
 	// Verify token is revoked
-	isActive, err := queries.IsAccessTokenActive(ctx, tokenID)
+	isActive, err := queries.IsAccessTokenActive(
+		ctx,
+		IsAccessTokenActiveParams{ID: tokenID, PoolID: scope.DefaultPoolID},
+	)
 	if err != nil {
 		t.Fatalf("failed to check if token is active: %v", err)
 	}

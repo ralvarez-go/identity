@@ -1,13 +1,17 @@
 package jwt
 
 import (
+	"context"
 	"crypto/ed25519"
 	"errors"
+	"fmt"
+	"slices"
 	"time"
 
 	gojwt "github.com/golang-jwt/jwt/v5"
 
 	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 // claimRules are the claim checks every verifier in this package applies.
@@ -76,4 +80,54 @@ func claimTime(t *gojwt.NumericDate) time.Time {
 	}
 
 	return t.Time
+}
+
+// applicationScope returns the application the token must be bound to: the one
+// on ctx, or an error under a strict issuer. A non-strict issuer outside an
+// application keeps the deployment-wide behavior and returns empty strings.
+func applicationScope(ctx context.Context, require bool) (id, code string, err error) {
+	if scope.HasApplication(ctx) {
+		id, code, _ = scope.RequireApplication(ctx)
+
+		return id, code, nil
+	}
+	if require {
+		return "", "", scope.ErrNoApplication
+	}
+
+	return "", "", nil
+}
+
+// checkAuthorizedParty compares the token's azp with the application the call
+// acts for. A token minted for an application is accepted only there: an empty
+// azp did not exist when the token was minted, and both a mismatch and a
+// missing application on the validating side are a refusal.
+func checkAuthorizedParty(jc *jwtClaims, appID string) error {
+	switch {
+	case appID == "" && jc.AuthorizedParty == "":
+		return nil
+	case appID == "":
+		return fmt.Errorf("%w: %w", auth.ErrApplicationMismatch, auth.ErrTokenInvalid)
+	case jc.AuthorizedParty != appID:
+		return fmt.Errorf("%w: %w", auth.ErrApplicationMismatch, auth.ErrTokenInvalid)
+	default:
+		return nil
+	}
+}
+
+// checkAudience requires the token's audience to name appCode. A scoped
+// verification parses with no configured audience and calls this, so a token
+// minted for one application is reported as an application mismatch rather than
+// as a generic invalid token.
+func checkAudience(jc *jwtClaims, appCode string) error {
+	if appCode == "" {
+		return nil
+	}
+	if slices.Contains(jc.Audience, appCode) {
+		return nil
+	}
+
+	// Join the old sentinel: a caller that already maps ErrTokenInvalid keeps
+	// answering 401, and a multi-pool caller can tell this refusal apart.
+	return fmt.Errorf("%w: %w", auth.ErrApplicationMismatch, auth.ErrTokenInvalid)
 }

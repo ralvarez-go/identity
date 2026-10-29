@@ -72,6 +72,12 @@ func (s *Service) Refresh(ctx context.Context, rawRefresh string, device DeviceI
 		return TokenPair{}, ErrUserInactive
 	}
 
+	// Every refresh re-checks membership, so suspending a membership cuts the
+	// session at its next rotation; access tokens end by TTL.
+	if err := s.entry(ctx, old.UserID); err != nil {
+		return TokenPair{}, err
+	}
+
 	newAccess, err := s.issuer.IssueAccess(ctx, old.UserID, Claims{
 		Subject: old.UserID, UserID: old.UserID, AuthTime: started,
 	})
@@ -145,8 +151,13 @@ func (s *Service) revokeFamily(ctx context.Context, userID string) {
 	_ = s.access.RevokeAllAccessTokens(ctx, userID)
 }
 
-// IssueTokenPair implements Authenticator.
+// IssueTokenPair implements Authenticator. The membership gate runs first: a
+// user who may not enter the application on the context gets ErrNotMember and
+// no credential is minted.
 func (s *Service) IssueTokenPair(ctx context.Context, userID string, device DeviceInfo) (TokenPair, error) {
+	if err := s.entry(ctx, userID); err != nil {
+		return TokenPair{}, err
+	}
 	access, err := s.issuer.IssueAccess(ctx, userID, Claims{
 		Subject: userID, UserID: userID, AuthTime: time.Now(),
 	})

@@ -25,6 +25,11 @@ const (
 // context carries none, instead of acting in DefaultPoolID.
 var ErrNoPool = errors.New("scope: no pool on the context")
 
+// ErrNoApplication is returned by an issuer or a use case configured to require
+// an application when the call's context carries none, instead of falling back
+// to DefaultApplicationID or to the deployment-wide audience.
+var ErrNoApplication = errors.New("scope: no application on the context")
+
 type (
 	poolKey        struct{}
 	applicationKey struct{}
@@ -98,6 +103,25 @@ func HasPool(ctx context.Context) bool {
 	return ok
 }
 
+// HasApplication reports whether ctx carries an application set with
+// WithApplication. Unlike ApplicationID it never falls back to the default.
+func HasApplication(ctx context.Context) bool {
+	app, ok := ctx.Value(applicationKey{}).(application)
+	return ok && app.id != ""
+}
+
+// RequireApplication returns the id and code of the application on ctx, or
+// ErrNoApplication when none was set. Unlike ApplicationID it never falls back
+// to DefaultApplicationID, so a multi-pool deployment can refuse a call that
+// forgot WithApplication.
+func RequireApplication(ctx context.Context) (id, code string, err error) {
+	app, ok := ctx.Value(applicationKey{}).(application)
+	if !ok || app.id == "" {
+		return "", "", ErrNoApplication
+	}
+	return app.id, app.code, nil
+}
+
 // RequirePool returns the pool id on ctx, or ErrNoPool when none was set. Unlike
 // Pool it never falls back to DefaultPoolID, so a deployment with several pools
 // can refuse a call that forgot WithPool.
@@ -113,4 +137,16 @@ func RequirePool(ctx context.Context) (string, error) {
 // that of pgkit.Setting, so a store passes it to pgkit.NewContextDB.
 func PoolSetting(ctx context.Context) (name, value string, ok bool) {
 	return PoolSettingName, Pool(ctx), true
+}
+
+// PoolSettingStrict is PoolSetting for a deployment that requires a pool: it
+// reports ok=false when the context carries none, so a caller that honors ok
+// sets no parameter instead of setting the default pool's. A store that must
+// refuse the call altogether checks HasPool (or RequirePool) first.
+func PoolSettingStrict(ctx context.Context) (name, value string, ok bool) {
+	pool, err := RequirePool(ctx)
+	if err != nil {
+		return PoolSettingName, "", false
+	}
+	return PoolSettingName, pool, true
 }

@@ -12,7 +12,10 @@ import (
 // SaveBackupCodes implements auth.BackupCodeStore: the hashes replace every
 // code userID had, in one step, so re-running a pending setup never
 // accumulates stale codes.
-func (s *Store) SaveBackupCodes(_ context.Context, userID string, hashes []string) error {
+func (s *Store) SaveBackupCodes(ctx context.Context, userID string, hashes []string) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -27,7 +30,10 @@ func (s *Store) SaveBackupCodes(_ context.Context, userID string, hashes []strin
 
 // CountLegacyBackupCodes implements auth.LegacyBackupCodeCounter. The in-memory
 // store has no pools, so it counts every code it holds.
-func (s *Store) CountLegacyBackupCodes(_ context.Context) (int, error) {
+func (s *Store) CountLegacyBackupCodes(ctx context.Context) (int, error) {
+	if err := s.guard(ctx); err != nil {
+		return 0, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -44,7 +50,10 @@ func (s *Store) CountLegacyBackupCodes(_ context.Context) (int, error) {
 }
 
 // FindBackupCodeByHash implements auth.BackupCodeStore.
-func (s *Store) FindBackupCodeByHash(_ context.Context, userID, hash string) (auth.BackupCode, error) {
+func (s *Store) FindBackupCodeByHash(ctx context.Context, userID, hash string) (auth.BackupCode, error) {
+	if err := s.guard(ctx); err != nil {
+		return auth.BackupCode{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -59,7 +68,10 @@ func (s *Store) FindBackupCodeByHash(_ context.Context, userID, hash string) (au
 
 // MarkBackupCodeUsed implements auth.BackupCodeStore: only an unused code can
 // be consumed, so two attempts with one code cannot both succeed.
-func (s *Store) MarkBackupCodeUsed(_ context.Context, id string) error {
+func (s *Store) MarkBackupCodeUsed(ctx context.Context, id string) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -84,7 +96,10 @@ func (s *Store) MarkBackupCodeUsed(_ context.Context, id string) error {
 }
 
 // DeleteAllBackupCodes implements auth.BackupCodeStore.
-func (s *Store) DeleteAllBackupCodes(_ context.Context, userID string) error {
+func (s *Store) DeleteAllBackupCodes(ctx context.Context, userID string) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

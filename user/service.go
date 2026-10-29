@@ -129,9 +129,8 @@ type Accounts interface {
 // Service is the concrete implementation of UserService. It also implements
 // PasswordSwapper.
 type Service struct {
-	store  Store
-	fields FieldUpdater // non-nil when store implements FieldUpdater
-	// deleter is non-nil when the store implements DeleteFieldUpdater.
+	store   Store
+	fields  FieldUpdater // non-nil when store implements FieldUpdater	// deleter is non-nil when the store implements DeleteFieldUpdater.
 	deleter DeleteFieldUpdater
 	// suspender is non-nil when the store implements SuspensionFieldUpdater.
 	suspender SuspensionFieldUpdater
@@ -148,6 +147,14 @@ type Service struct {
 	// totpSecrets is non-nil when the store implements
 	// PlaintextTOTPSecretCounter.
 	totpSecrets PlaintextTOTPSecretCounter
+}
+
+// RequiresPool reports whether the underlying store refuses a call whose
+// context carries no pool. identity.New checks it in multi-pool mode, so a
+// forgotten scope.WithPool fails closed instead of reading the default pool.
+func (s *Service) RequiresPool() bool {
+	r, ok := s.store.(interface{ RequiresPool() bool })
+	return ok && r.RequiresPool()
 }
 
 // NewService constructs a Service backed by the given UserStore. When the store
