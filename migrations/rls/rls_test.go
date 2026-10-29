@@ -56,9 +56,10 @@ func seed(ctx context.Context, t *testing.T, tx pgx.Tx) {
 	t.Helper()
 	mustExec(ctx, t, tx, `INSERT INTO user_pools (id, code, name) VALUES ($1, 'b', 'b')`, poolB)
 	mustExec(ctx, t, tx, `INSERT INTO applications (id, code, name, pool_id) VALUES ($1, 'b', 'b', $2)`, appB, poolB)
-	mustExec(ctx, t, tx, `INSERT INTO permissions (code) VALUES ('rls.test')`)
-	mustExec(ctx, t, tx, `INSERT INTO role_permissions (role_id, permission_id)
-	   SELECT r.id, p.id FROM roles r, permissions p WHERE p.code = 'rls.test' LIMIT 1`)
+	mustExec(ctx, t, tx, `INSERT INTO permissions (code, pool_id) VALUES ('rls.test', $1::text::uuid)`,
+		scope.DefaultPoolID)
+	mustExec(ctx, t, tx, `INSERT INTO role_permissions (role_id, permission_id, pool_id)
+	   SELECT r.id, p.id, p.pool_id FROM roles r, permissions p WHERE p.code = 'rls.test' LIMIT 1`)
 	for _, u := range []struct{ id, pool, app, email string }{
 		{userA, scope.DefaultPoolID, scope.DefaultApplicationID, "a@example.com"},
 		{userB, poolB, appB, "b@example.com"},
@@ -72,17 +73,28 @@ func seed(ctx context.Context, t *testing.T, tx pgx.Tx) {
 			u.email,
 			u.pool,
 		)
-		for _, sql := range []string{
-			`INSERT INTO access_tokens (user_id, hash, expires_at) VALUES ($1::text::uuid, 'at-' || $1::text, now() + interval '1 h')`,
-			`INSERT INTO refresh_tokens (user_id, hash, expires_at) VALUES ($1::text::uuid, 'rt-' || $1::text, now() + interval '1 h')`,
-			`INSERT INTO one_time_tokens (user_id, kind, hash, expires_at)
-			   VALUES ($1::text::uuid, 'email_verification', 'ot-' || $1::text, now() + interval '1 h')`,
-			`INSERT INTO backup_codes (user_id, hash) VALUES ($1::text::uuid, 'bc')`,
-			`INSERT INTO webauthn_credentials (id, user_id, public_key) VALUES ('wc-' || $1::text, $1::text::uuid, '\x01')`,
-			`INSERT INTO trusted_devices (id, user_id, token_hash, expires_at)
-			   VALUES (gen_random_uuid(), $1::text::uuid, 'td-' || $1::text, now() + interval '1 h')`,
+		for _, stmt := range []struct {
+			sql  string
+			args []any
+		}{
+			{`INSERT INTO access_tokens (user_id, hash, expires_at, pool_id)
+			   VALUES ($1::text::uuid, 'at-' || $1::text, now() + interval '1 h', $2::text::uuid)`,
+				[]any{u.id, u.pool}},
+			{`INSERT INTO refresh_tokens (user_id, hash, expires_at, pool_id)
+			   VALUES ($1::text::uuid, 'rt-' || $1::text, now() + interval '1 h', $2::text::uuid)`,
+				[]any{u.id, u.pool}},
+			{`INSERT INTO one_time_tokens (user_id, kind, hash, expires_at, pool_id)
+			   VALUES ($1::text::uuid, 'email_verification', 'ot-' || $1::text, now() + interval '1 h', $2::text::uuid)`,
+				[]any{u.id, u.pool}},
+			{`INSERT INTO backup_codes (user_id, hash, pool_id)
+			   VALUES ($1::text::uuid, 'bc', $2::text::uuid)`, []any{u.id, u.pool}},
+			{`INSERT INTO webauthn_credentials (id, user_id, public_key, pool_id)
+			   VALUES ('wc-' || $1::text, $1::text::uuid, '\x01', $2::text::uuid)`, []any{u.id, u.pool}},
+			{`INSERT INTO trusted_devices (id, user_id, token_hash, expires_at, pool_id)
+			   VALUES (gen_random_uuid(), $1::text::uuid, 'td-' || $1::text, now() + interval '1 h', $2::text::uuid)`,
+				[]any{u.id, u.pool}},
 		} {
-			mustExec(ctx, t, tx, sql, u.id)
+			mustExec(ctx, t, tx, stmt.sql, stmt.args...)
 		}
 		mustExec(ctx, t, tx, `INSERT INTO personal_access_tokens (user_id, name, token_hash, token_prefix, pool_id)
 		   VALUES ($1::text::uuid, 'n', 'pat-' || $1::text, 'p', $2::text::uuid)`, u.id, u.pool)

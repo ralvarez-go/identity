@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const listPermissionsForRole = `-- name: ListPermissionsForRole :many
@@ -17,15 +19,22 @@ SELECT p.id, p.code, p.description, p.app_id
  ORDER BY p.code
 `
 
-func (q *Queries) ListPermissionsForRole(ctx context.Context, roleID string) ([]Permission, error) {
+type ListPermissionsForRoleRow struct {
+	ID          string
+	Code        string
+	Description pgtype.Text
+	AppID       string
+}
+
+func (q *Queries) ListPermissionsForRole(ctx context.Context, roleID string) ([]ListPermissionsForRoleRow, error) {
 	rows, err := q.db.Query(ctx, listPermissionsForRole, roleID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Permission
+	var items []ListPermissionsForRoleRow
 	for rows.Next() {
-		var i Permission
+		var i ListPermissionsForRoleRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Code,

@@ -13,8 +13,9 @@ import (
 )
 
 const saveOTT = `-- name: SaveOTT :exec
-INSERT INTO one_time_tokens (id, user_id, kind, hash, expires_at)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO one_time_tokens (id, user_id, kind, hash, expires_at, pool_id)
+VALUES ($1, $2, $3, $4, $5,
+        (SELECT u.pool_id FROM users u WHERE u.id = $2))
 `
 
 type SaveOTTParams struct {

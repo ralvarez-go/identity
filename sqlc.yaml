@@ -13,6 +13,7 @@ sql:
       - migrations/028_user_suspension.sql
       - migrations/030_password_recheck.sql
       - migrations/032_email_to_text.sql
+      - migrations/039_pool_id_on_rbac.sql
     queries: "user/postgres/queries/"
     gen:
       go:
@@ -39,11 +40,14 @@ sql:
       - migrations/019_create_auth_attempts.sql
       - migrations/020_create_audit_events.sql
       - migrations/021_create_user_pools.sql
+      - migrations/022_create_applications.sql
       - migrations/023_scope_rbac_to_applications.sql
       - migrations/027_create_accounts.sql
       - migrations/029_create_trusted_devices.sql
       - migrations/031_audit_events_pool.sql
       - migrations/032_email_to_text.sql
+      - migrations/038_pool_id_on_user_children.sql
+      - migrations/039_pool_id_on_rbac.sql
     queries: "auth/postgres/queries/"
     gen:
       go:

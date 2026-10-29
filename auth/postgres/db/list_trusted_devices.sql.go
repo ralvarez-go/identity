@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const listTrustedDevices = `-- name: ListTrustedDevices :many
@@ -17,15 +19,26 @@ SELECT id, user_id, token_hash, user_agent, ip, created_at, expires_at, last_use
  ORDER BY created_at DESC
 `
 
-func (q *Queries) ListTrustedDevices(ctx context.Context, userID string) ([]TrustedDevice, error) {
+type ListTrustedDevicesRow struct {
+	ID         string
+	UserID     string
+	TokenHash  string
+	UserAgent  string
+	Ip         string
+	CreatedAt  pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+	LastUsedAt pgtype.Timestamptz
+}
+
+func (q *Queries) ListTrustedDevices(ctx context.Context, userID string) ([]ListTrustedDevicesRow, error) {
 	rows, err := q.db.Query(ctx, listTrustedDevices, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []TrustedDevice
+	var items []ListTrustedDevicesRow
 	for rows.Next() {
-		var i TrustedDevice
+		var i ListTrustedDevicesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,

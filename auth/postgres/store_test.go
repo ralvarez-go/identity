@@ -557,7 +557,8 @@ func TestPruneTokens_DropsOnlyWhatExpiredBeforeTheCutoffAndKeepsTheChainsIntact(
 	saveAccess := func(expires time.Time) string {
 		id := uuid.New().String()
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO access_tokens (id, user_id, hash, created_at, expires_at) VALUES ($1, $2, $3, $4, $5)`,
+			`INSERT INTO access_tokens (id, user_id, hash, created_at, expires_at, pool_id)
+			 VALUES ($1, $2, $3, $4, $5, (SELECT pool_id FROM users WHERE id = $2))`,
 			id, userID, "h-"+id, expires.Add(-15*time.Minute), expires); err != nil {
 			t.Fatalf("seed access token: %v", err)
 		}
@@ -566,8 +567,8 @@ func TestPruneTokens_DropsOnlyWhatExpiredBeforeTheCutoffAndKeepsTheChainsIntact(
 	saveOTT := func(expires time.Time) string {
 		id := uuid.New().String()
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO one_time_tokens (id, user_id, kind, hash, created_at, expires_at)
-			 VALUES ($1, $2, 'password_reset', $3, $4, $5)`,
+			`INSERT INTO one_time_tokens (id, user_id, kind, hash, created_at, expires_at, pool_id)
+			 VALUES ($1, $2, 'password_reset', $3, $4, $5, (SELECT pool_id FROM users WHERE id = $2))`,
 			id, userID, "h-"+id, expires.Add(-time.Hour), expires); err != nil {
 			t.Fatalf("seed one-time token: %v", err)
 		}

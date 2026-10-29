@@ -61,12 +61,16 @@ func TestMeasure(t *testing.T) {
 	      SELECT ('00000000-0000-7000-8000-' || lpad(to_hex(i), 12, '0'))::uuid, 'u' || i || '@x.io', 'n', 'h',
 	             CASE WHEN i % 2 = 0 THEN $1::text::uuid ELSE $2::text::uuid END
 	        FROM generate_series(1, $3::int) i`, scope.DefaultPoolID, poolB, measureUsers)
-	exec(`INSERT INTO refresh_tokens (user_id, hash, expires_at)
-	      SELECT ('00000000-0000-7000-8000-' || lpad(to_hex(i), 12, '0'))::uuid, 'rt-' || i || '-' || k, now() + interval '1 d'
-	        FROM generate_series(1, $1::int) i, generate_series(1, 3) k`, measureUsers)
-	exec(`INSERT INTO access_tokens (user_id, hash, expires_at)
-	      SELECT ('00000000-0000-7000-8000-' || lpad(to_hex(i), 12, '0'))::uuid, 'at-' || i || '-' || k, now() + interval '1 d'
-	        FROM generate_series(1, $1::int) i, generate_series(1, 2) k`, measureUsers)
+	exec(`INSERT INTO refresh_tokens (user_id, hash, expires_at, pool_id)
+	      SELECT ('00000000-0000-7000-8000-' || lpad(to_hex(i), 12, '0'))::uuid, 'rt-' || i || '-' || k,
+	             now() + interval '1 d', CASE WHEN i % 2 = 0 THEN $1::text::uuid ELSE $2::text::uuid END
+	        FROM generate_series(1, $3::int) i, generate_series(1, 3) k`,
+		scope.DefaultPoolID, poolB, measureUsers)
+	exec(`INSERT INTO access_tokens (user_id, hash, expires_at, pool_id)
+	      SELECT ('00000000-0000-7000-8000-' || lpad(to_hex(i), 12, '0'))::uuid, 'at-' || i || '-' || k,
+	             now() + interval '1 d', CASE WHEN i % 2 = 0 THEN $1::text::uuid ELSE $2::text::uuid END
+	        FROM generate_series(1, $3::int) i, generate_series(1, 2) k`,
+		scope.DefaultPoolID, poolB, measureUsers)
 	exec(`ANALYZE`)
 	exec(`CREATE ROLE rls_app NOLOGIN`)
 	exec(`GRANT ALL ON ALL TABLES IN SCHEMA public TO rls_app`)

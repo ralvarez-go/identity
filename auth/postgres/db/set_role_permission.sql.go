@@ -10,8 +10,10 @@ import (
 )
 
 const setRolePermission = `-- name: SetRolePermission :exec
-INSERT INTO role_permissions (role_id, permission_id)
-VALUES ($1, $2)
+INSERT INTO role_permissions (role_id, permission_id, pool_id)
+SELECT $1, $2, r.pool_id
+  FROM roles r
+ WHERE r.id = $1
 ON CONFLICT (role_id, permission_id) DO NOTHING
 `
 
@@ -20,6 +22,8 @@ type SetRolePermissionParams struct {
 	PermissionID string
 }
 
+// The pool comes from the role, and the second composite foreign key keeps the
+// permission in the same one: a pair across applications cannot be created.
 func (q *Queries) SetRolePermission(ctx context.Context, arg SetRolePermissionParams) error {
 	_, err := q.db.Exec(ctx, setRolePermission, arg.RoleID, arg.PermissionID)
 	return err

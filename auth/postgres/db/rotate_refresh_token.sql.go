@@ -20,10 +20,14 @@ WITH revoked AS (
        AND rt.revoked_at IS NULL
      RETURNING rt.id
 )
-INSERT INTO refresh_tokens (id, user_id, rotated_from_id, hash, user_agent, ip, created_at, expires_at, last_used_at, session_started_at)
+INSERT INTO refresh_tokens (id, user_id, rotated_from_id, hash, user_agent, ip, created_at, expires_at,
+                            last_used_at, session_started_at, pool_id)
 SELECT $1, $2, $3, $4,
-       $5, $6, $7, $8, now(), $9
- WHERE EXISTS (SELECT 1 FROM revoked)
+       $5, $6, $7, $8, now(),
+       $9, u.pool_id
+  FROM users u
+ WHERE u.id = $2
+   AND EXISTS (SELECT 1 FROM revoked)
 `
 
 type RotateRefreshTokenParams struct {
@@ -43,7 +47,7 @@ type RotateRefreshTokenParams struct {
 // If the old token is already revoked (revoked_at IS NOT NULL),
 // no INSERT occurs and RowsAffected() returns 0 → ErrTokenReuse.
 // The new token's last_used_at is stamped now: a rotation is the session's
-// most recent activity.
+// most recent activity. The pool comes from the token's user.
 func (q *Queries) RotateRefreshToken(ctx context.Context, arg RotateRefreshTokenParams) (pgconn.CommandTag, error) {
 	return q.db.Exec(ctx, rotateRefreshToken,
 		arg.ID,

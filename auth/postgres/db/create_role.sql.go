@@ -12,8 +12,10 @@ import (
 )
 
 const createRole = `-- name: CreateRole :one
-INSERT INTO roles (id, code, name, description, created_at, updated_at, app_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7::uuid)
+INSERT INTO roles (id, code, name, description, created_at, updated_at, app_id, pool_id)
+VALUES ($1, $2, $3, $4, $5,
+        $6, $7::uuid,
+        (SELECT a.pool_id FROM applications a WHERE a.id = $7::uuid))
 RETURNING id, code, name, description
 `
 
@@ -34,6 +36,8 @@ type CreateRoleRow struct {
 	Description pgtype.Text
 }
 
+// The pool comes from the application the role belongs to, pinned by a composite
+// foreign key.
 func (q *Queries) CreateRole(ctx context.Context, arg CreateRoleParams) (CreateRoleRow, error) {
 	row := q.db.QueryRow(ctx, createRole,
 		arg.ID,

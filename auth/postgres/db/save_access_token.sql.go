@@ -12,8 +12,9 @@ import (
 )
 
 const saveAccessToken = `-- name: SaveAccessToken :exec
-INSERT INTO access_tokens (id, user_id, hash, expires_at)
-VALUES ($1, $2, $3, $4)
+INSERT INTO access_tokens (id, user_id, hash, expires_at, pool_id)
+VALUES ($1, $2, $3, $4,
+        (SELECT u.pool_id FROM users u WHERE u.id = $2))
 `
 
 type SaveAccessTokenParams struct {
@@ -23,6 +24,8 @@ type SaveAccessTokenParams struct {
 	ExpiresAt pgtype.Timestamptz
 }
 
+// The pool comes from the token's user, which a composite foreign key pins it to:
+// the row can never name a pool its user is not in.
 func (q *Queries) SaveAccessToken(ctx context.Context, arg SaveAccessTokenParams) error {
 	_, err := q.db.Exec(ctx, saveAccessToken,
 		arg.ID,

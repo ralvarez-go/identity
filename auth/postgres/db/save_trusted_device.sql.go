@@ -13,10 +13,11 @@ import (
 
 const saveTrustedDevice = `-- name: SaveTrustedDevice :exec
 INSERT INTO trusted_devices (
-    id, user_id, token_hash, user_agent, ip, created_at, expires_at
+    id, user_id, token_hash, user_agent, ip, created_at, expires_at, pool_id
 ) VALUES (
     $1, $2, $3, $4,
-    $5, $6, $7
+    $5, $6, $7,
+    (SELECT u.pool_id FROM users u WHERE u.id = $2)
 )
 `
 

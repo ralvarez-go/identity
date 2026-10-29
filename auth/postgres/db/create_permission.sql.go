@@ -12,8 +12,9 @@ import (
 )
 
 const createPermission = `-- name: CreatePermission :one
-INSERT INTO permissions (id, code, description, app_id)
-VALUES ($1, $2, $3, $4::uuid)
+INSERT INTO permissions (id, code, description, app_id, pool_id)
+VALUES ($1, $2, $3, $4::uuid,
+        (SELECT a.pool_id FROM applications a WHERE a.id = $4::uuid))
 RETURNING id, code, description
 `
 

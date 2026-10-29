@@ -10,8 +10,9 @@ import (
 )
 
 const saveCredential = `-- name: SaveCredential :exec
-INSERT INTO webauthn_credentials (id, user_id, public_key, attestation_type, transports, sign_count)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO webauthn_credentials (id, user_id, public_key, attestation_type, transports, sign_count, pool_id)
+VALUES ($1, $2, $3, $4, $5,
+        $6, (SELECT u.pool_id FROM users u WHERE u.id = $2))
 `
 
 type SaveCredentialParams struct {

@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const findCredentialsByUserID = `-- name: FindCredentialsByUserID :many
@@ -16,15 +18,25 @@ SELECT id, user_id, public_key, attestation_type, transports, sign_count, create
  ORDER BY created_at
 `
 
-func (q *Queries) FindCredentialsByUserID(ctx context.Context, userID string) ([]WebauthnCredential, error) {
+type FindCredentialsByUserIDRow struct {
+	ID              string
+	UserID          string
+	PublicKey       []byte
+	AttestationType string
+	Transports      string
+	SignCount       int64
+	CreatedAt       pgtype.Timestamptz
+}
+
+func (q *Queries) FindCredentialsByUserID(ctx context.Context, userID string) ([]FindCredentialsByUserIDRow, error) {
 	rows, err := q.db.Query(ctx, findCredentialsByUserID, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []WebauthnCredential
+	var items []FindCredentialsByUserIDRow
 	for rows.Next() {
-		var i WebauthnCredential
+		var i FindCredentialsByUserIDRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,

@@ -131,6 +131,7 @@ type Permission struct {
 	Code        string
 	Description pgtype.Text
 	AppID       string
+	PoolID      string
 }
 
 type RefreshToken struct {
@@ -155,11 +156,13 @@ type Role struct {
 	DeletedAt   pgtype.Timestamptz
 	DeletedBy   pgtype.UUID
 	AppID       string
+	PoolID      string
 }
 
 type RolePermission struct {
 	RoleID       string
 	PermissionID string
+	PoolID       string
 }
 
 type User struct {
@@ -198,4 +201,5 @@ type UserRole struct {
 	RoleID    string
 	GrantedBy string
 	GrantedAt pgtype.Timestamptz
+	PoolID    string
 }

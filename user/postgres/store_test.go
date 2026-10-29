@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ralvarezdev/identity/v2/internal/testhelper"
+	"github.com/ralvarezdev/identity/v2/tenancy"
 	"github.com/ralvarezdev/identity/v2/user"
 	udb "github.com/ralvarezdev/identity/v2/user/postgres/db"
 )
@@ -330,7 +331,8 @@ func TestStore_CountUsersWithRole(t *testing.T) {
 	store, tx := newTestStore(t)
 	roleID := uuid.New().String()
 	if _, err := tx.Exec(
-		ctx, `INSERT INTO roles (id, code, name) VALUES ($1, $2, 'R')`, roleID, "r-"+roleID,
+		ctx, `INSERT INTO roles (id, code, name, pool_id) VALUES ($1, $2, 'R', $3)`,
+		roleID, "r-"+roleID, tenancy.DefaultPoolID,
 	); err != nil {
 		t.Fatalf("insert role: %v", err)
 	}
@@ -345,7 +347,8 @@ func TestStore_CountUsersWithRole(t *testing.T) {
 			t.Fatalf("set status: %v", err)
 		}
 		if _, err := tx.Exec(
-			ctx, `INSERT INTO user_roles (user_id, role_id, granted_by) VALUES ($1, $2, $1)`, u.ID, roleID,
+			ctx, `INSERT INTO user_roles (user_id, role_id, granted_by, pool_id)
+			   VALUES ($1, $2, $1, (SELECT pool_id FROM roles WHERE id = $2))`, u.ID, roleID,
 		); err != nil {
 			t.Fatalf("assign: %v", err)
 		}

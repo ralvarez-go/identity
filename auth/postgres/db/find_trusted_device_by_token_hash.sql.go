@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const findTrustedDeviceByTokenHash = `-- name: FindTrustedDeviceByTokenHash :one
@@ -16,9 +18,20 @@ SELECT id, user_id, token_hash, user_agent, ip, created_at, expires_at, last_use
    AND expires_at > now()
 `
 
-func (q *Queries) FindTrustedDeviceByTokenHash(ctx context.Context, tokenHash string) (TrustedDevice, error) {
+type FindTrustedDeviceByTokenHashRow struct {
+	ID         string
+	UserID     string
+	TokenHash  string
+	UserAgent  string
+	Ip         string
+	CreatedAt  pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+	LastUsedAt pgtype.Timestamptz
+}
+
+func (q *Queries) FindTrustedDeviceByTokenHash(ctx context.Context, tokenHash string) (FindTrustedDeviceByTokenHashRow, error) {
 	row := q.db.QueryRow(ctx, findTrustedDeviceByTokenHash, tokenHash)
-	var i TrustedDevice
+	var i FindTrustedDeviceByTokenHashRow
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,

@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const listPermissions = `-- name: ListPermissions :many
@@ -16,16 +18,23 @@ SELECT id, code, description, app_id
  ORDER BY code
 `
 
+type ListPermissionsRow struct {
+	ID          string
+	Code        string
+	Description pgtype.Text
+	AppID       string
+}
+
 // The scoped application's catalog, or the default application's.
-func (q *Queries) ListPermissions(ctx context.Context, appID string) ([]Permission, error) {
+func (q *Queries) ListPermissions(ctx context.Context, appID string) ([]ListPermissionsRow, error) {
 	rows, err := q.db.Query(ctx, listPermissions, appID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Permission
+	var items []ListPermissionsRow
 	for rows.Next() {
-		var i Permission
+		var i ListPermissionsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Code,

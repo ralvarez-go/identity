@@ -164,7 +164,8 @@ func TestRolesAreScopedPerApplication(t *testing.T) {
 	b := mustApp(t, s, "rbac-b", pool.ID, false)
 
 	insert := func(app string) error {
-		_, err := tx.Exec(ctx, `INSERT INTO roles (id, code, name, app_id) VALUES ($1, 'admin', 'Admin', $2)`,
+		_, err := tx.Exec(ctx, `INSERT INTO roles (id, code, name, app_id, pool_id)
+		   VALUES ($1, 'admin', 'Admin', $2, (SELECT pool_id FROM applications WHERE id = $2))`,
 			uuid.New().String(), app)
 
 		return err //nolint:wrapcheck // test helper

@@ -8,12 +8,11 @@
 -- stores set (pgkit.ContextDB / Transactor). With it unset or empty a policy
 -- matches no row and an insert is refused: the database fails closed.
 --
--- A table without a pool column of its own asks its parent: the subquery on
--- users, applications or roles is itself filtered by that table's policy, so it
--- only sees the current pool's rows. The child rows that carry their own pool_id
--- (personal access tokens, service accounts and memberships, migrations 035-037)
--- compare it directly: the composite foreign keys keep it equal to the parent's.
--- auth_attempts is not covered: its key is hashed and already carries the pool.
+-- Every tenant table compares a column of its own: pool_id, or id on user_pools
+-- itself. The child rows copy their parent's pool (migrations 035-039) and a
+-- composite foreign key keeps the copy equal to it, so no policy needs a
+-- subquery. auth_attempts is not covered: its key is hashed and already carries
+-- the pool.
 
 ALTER TABLE user_pools ENABLE ROW LEVEL SECURITY;
 CREATE POLICY pool_isolation ON user_pools
@@ -42,28 +41,28 @@ CREATE POLICY pool_isolation ON audit_events
 
 ALTER TABLE access_tokens ENABLE ROW LEVEL SECURITY;
 CREATE POLICY pool_isolation ON access_tokens
-    USING (EXISTS (SELECT 1 FROM users u WHERE u.id = user_id))
-    WITH CHECK (EXISTS (SELECT 1 FROM users u WHERE u.id = user_id));
+    USING (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid)
+    WITH CHECK (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid);
 
 ALTER TABLE refresh_tokens ENABLE ROW LEVEL SECURITY;
 CREATE POLICY pool_isolation ON refresh_tokens
-    USING (EXISTS (SELECT 1 FROM users u WHERE u.id = user_id))
-    WITH CHECK (EXISTS (SELECT 1 FROM users u WHERE u.id = user_id));
+    USING (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid)
+    WITH CHECK (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid);
 
 ALTER TABLE one_time_tokens ENABLE ROW LEVEL SECURITY;
 CREATE POLICY pool_isolation ON one_time_tokens
-    USING (EXISTS (SELECT 1 FROM users u WHERE u.id = user_id))
-    WITH CHECK (EXISTS (SELECT 1 FROM users u WHERE u.id = user_id));
+    USING (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid)
+    WITH CHECK (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid);
 
 ALTER TABLE backup_codes ENABLE ROW LEVEL SECURITY;
 CREATE POLICY pool_isolation ON backup_codes
-    USING (EXISTS (SELECT 1 FROM users u WHERE u.id = user_id))
-    WITH CHECK (EXISTS (SELECT 1 FROM users u WHERE u.id = user_id));
+    USING (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid)
+    WITH CHECK (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid);
 
 ALTER TABLE webauthn_credentials ENABLE ROW LEVEL SECURITY;
 CREATE POLICY pool_isolation ON webauthn_credentials
-    USING (EXISTS (SELECT 1 FROM users u WHERE u.id = user_id))
-    WITH CHECK (EXISTS (SELECT 1 FROM users u WHERE u.id = user_id));
+    USING (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid)
+    WITH CHECK (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid);
 
 ALTER TABLE personal_access_tokens ENABLE ROW LEVEL SECURITY;
 CREATE POLICY pool_isolation ON personal_access_tokens
@@ -72,23 +71,23 @@ CREATE POLICY pool_isolation ON personal_access_tokens
 
 ALTER TABLE trusted_devices ENABLE ROW LEVEL SECURITY;
 CREATE POLICY pool_isolation ON trusted_devices
-    USING (EXISTS (SELECT 1 FROM users u WHERE u.id = user_id))
-    WITH CHECK (EXISTS (SELECT 1 FROM users u WHERE u.id = user_id));
+    USING (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid)
+    WITH CHECK (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid);
 
 ALTER TABLE user_roles ENABLE ROW LEVEL SECURITY;
 CREATE POLICY pool_isolation ON user_roles
-    USING (EXISTS (SELECT 1 FROM users u WHERE u.id = user_id))
-    WITH CHECK (EXISTS (SELECT 1 FROM users u WHERE u.id = user_id));
+    USING (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid)
+    WITH CHECK (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid);
 
 ALTER TABLE roles ENABLE ROW LEVEL SECURITY;
 CREATE POLICY pool_isolation ON roles
-    USING (EXISTS (SELECT 1 FROM applications a WHERE a.id = app_id))
-    WITH CHECK (EXISTS (SELECT 1 FROM applications a WHERE a.id = app_id));
+    USING (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid)
+    WITH CHECK (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid);
 
 ALTER TABLE permissions ENABLE ROW LEVEL SECURITY;
 CREATE POLICY pool_isolation ON permissions
-    USING (EXISTS (SELECT 1 FROM applications a WHERE a.id = app_id))
-    WITH CHECK (EXISTS (SELECT 1 FROM applications a WHERE a.id = app_id));
+    USING (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid)
+    WITH CHECK (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid);
 
 ALTER TABLE service_accounts ENABLE ROW LEVEL SECURITY;
 CREATE POLICY pool_isolation ON service_accounts
@@ -102,5 +101,5 @@ CREATE POLICY pool_isolation ON app_memberships
 
 ALTER TABLE role_permissions ENABLE ROW LEVEL SECURITY;
 CREATE POLICY pool_isolation ON role_permissions
-    USING (EXISTS (SELECT 1 FROM roles r WHERE r.id = role_id))
-    WITH CHECK (EXISTS (SELECT 1 FROM roles r WHERE r.id = role_id));
+    USING (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid)
+    WITH CHECK (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid);

@@ -53,7 +53,11 @@ func (s *Store) ListPermissions(ctx context.Context) ([]auth.Permission, error) 
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list permissions: %w", err)
 	}
-	return rowsToPerms(rows), nil
+	perms := make([]auth.Permission, len(rows))
+	for i, r := range rows {
+		perms[i] = auth.Permission{ID: r.ID, Code: r.Code, Description: pgkit.TextPtr(r.Description)}
+	}
+	return perms, nil
 }
 
 // ListPermissionsForRole implements auth.PermissionStore.
@@ -65,7 +69,11 @@ func (s *Store) ListPermissionsForRole(ctx context.Context, roleID string) ([]au
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list permissions for role: %w", err)
 	}
-	return rowsToPerms(rows), nil
+	perms := make([]auth.Permission, len(rows))
+	for i, r := range rows {
+		perms[i] = auth.Permission{ID: r.ID, Code: r.Code, Description: pgkit.TextPtr(r.Description)}
+	}
+	return perms, nil
 }
 
 // GetPermissionsForUser implements auth.PermissionStore.

@@ -10,8 +10,9 @@ import (
 )
 
 const insertBackupCode = `-- name: InsertBackupCode :exec
-INSERT INTO backup_codes (id, user_id, hash)
-VALUES ($1, $2, $3)
+INSERT INTO backup_codes (id, user_id, hash, pool_id)
+VALUES ($1, $2, $3,
+        (SELECT u.pool_id FROM users u WHERE u.id = $2))
 `
 
 type InsertBackupCodeParams struct {

@@ -106,6 +106,7 @@ type AccessToken struct {
 	ExpiresAt pgtype.Timestamptz
 	RevokedAt pgtype.Timestamptz
 	CreatedAt pgtype.Timestamptz
+	PoolID    string
 }
 
 type Account struct {
@@ -119,6 +120,28 @@ type Account struct {
 	SealedTokens  pgtype.Text
 	CreatedAt     pgtype.Timestamptz
 	LastUsedAt    pgtype.Timestamptz
+}
+
+type AppMembership struct {
+	UserID    string
+	AppID     string
+	Status    string
+	GrantedBy string
+	GrantedAt pgtype.Timestamptz
+}
+
+type Application struct {
+	ID                string
+	Code              string
+	Name              string
+	Description       pgtype.Text
+	PoolID            string
+	RequireMembership bool
+	IsSystem          bool
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+	DeletedAt         pgtype.Timestamptz
+	DeletedBy         pgtype.UUID
 }
 
 type AuditEvent struct {
@@ -147,6 +170,7 @@ type BackupCode struct {
 	Hash      string
 	UsedAt    pgtype.Timestamptz
 	CreatedAt pgtype.Timestamptz
+	PoolID    string
 }
 
 type OneTimeToken struct {
@@ -157,6 +181,7 @@ type OneTimeToken struct {
 	ExpiresAt pgtype.Timestamptz
 	UsedAt    pgtype.Timestamptz
 	CreatedAt pgtype.Timestamptz
+	PoolID    string
 }
 
 type Permission struct {
@@ -164,6 +189,7 @@ type Permission struct {
 	Code        string
 	Description pgtype.Text
 	AppID       string
+	PoolID      string
 }
 
 type RefreshToken struct {
@@ -178,6 +204,7 @@ type RefreshToken struct {
 	RevokedAt        pgtype.Timestamptz
 	LastUsedAt       pgtype.Timestamptz
 	SessionStartedAt pgtype.Timestamptz
+	PoolID           string
 }
 
 type Role struct {
@@ -190,11 +217,13 @@ type Role struct {
 	DeletedAt   pgtype.Timestamptz
 	DeletedBy   pgtype.UUID
 	AppID       string
+	PoolID      string
 }
 
 type RolePermission struct {
 	RoleID       string
 	PermissionID string
+	PoolID       string
 }
 
 type TrustedDevice struct {
@@ -206,6 +235,7 @@ type TrustedDevice struct {
 	CreatedAt  pgtype.Timestamptz
 	ExpiresAt  pgtype.Timestamptz
 	LastUsedAt pgtype.Timestamptz
+	PoolID     string
 }
 
 type User struct {
@@ -238,6 +268,7 @@ type UserRole struct {
 	RoleID    string
 	GrantedBy string
 	GrantedAt pgtype.Timestamptz
+	PoolID    string
 }
 
 type WebauthnCredential struct {
@@ -248,4 +279,5 @@ type WebauthnCredential struct {
 	Transports      string
 	SignCount       int64
 	CreatedAt       pgtype.Timestamptz
+	PoolID          string
 }
