@@ -30,14 +30,14 @@ steps (A in code, C row-level security, B roles per slice) and the audit and loc
 5. **ADR 0006 accepted (2026-10-28); `pgkit` mechanism written** (`WithTx`, `TxFromContext`, `DBTX`, `ContextDB`,
    `Transactor`, commits 29dedf6 and 568caaf in `pgkit`, unreleased). `pgkit` v0.10.0 is tagged and pushed, and the five Postgres adapters are built over `ContextDB`. Next: `Deps.Transactor`
    and the `set_config` step. Prerequisite of C and B.
-6. **C1, denormalise `pool_id`:** forward-only migration adding `pool_id` to the child tables, backfill from the
+6. **C1, denormalise `pool_id` (not needed, see the change note):** forward-only migration adding `pool_id` to the child tables, backfill from the
    parent, unique `(id, pool_id)` on parents, composite foreign keys; regenerate sqlc per slice.
-7. **C2, secret lookups:** decide for each of refresh, personal access, one-time and passkey tokens whether the pool
+7. **C2, secret lookups (open):** decide for each of refresh, personal access, one-time and passkey tokens whether the pool
    is known before the lookup or a `SECURITY DEFINER` function resolves it.
-8. **C3, policies behind an opt-in:** `ENABLE`/`FORCE ROW LEVEL SECURITY` and the `USING`/`WITH CHECK` policies in
+8. **C3, policies behind an opt-in (done, `migrations/rls`):** `ENABLE`/`FORCE ROW LEVEL SECURITY` and the `USING`/`WITH CHECK` policies in
    an optional migration set, the platform role with `BYPASSRLS`, `set_config` in the transactor, the counter for
    transactions without the setting.
-9. **C4, measure:** benchmark `find_user_by_email` and the token lookups with RLS on and off on pooled connections;
+9. **C4, measure (open):** benchmark `find_user_by_email` and the token lookups with RLS on and off on pooled connections;
    decide whether it is on by default.
 10. **E, append-only audit (done, `migrations/roles`):** the application role gets only `INSERT` and `SELECT` on `audit_events`; `UPDATE` and
     `DELETE` (pruning) go to the platform role, so injected SQL cannot rewrite history. A `GRANT` in the optional role
