@@ -2,7 +2,7 @@
 status: draft
 project: identity
 date: 2026-10-29
-related: [designs/2026-10-29-multi-pool-hardening.md, adr/0007-resolve-the-tenant-at-the-edge.md, designs/2026-10-29-deployment-and-consumption-models.md, backlog/identity.md]
+related: [designs/2026-10-29-multi-pool-hardening.md, adr/0007-resolve-the-tenant-at-the-edge.md, adr/0008-bind-credentials-to-the-application.md, designs/2026-10-29-deployment-and-consumption-models.md, backlog/identity.md]
 ---
 
 # Multi-pool hardening: execution plan
@@ -28,8 +28,9 @@ claim that turns out wrong is fixed in the design in the same commit.
   level 2 is the service's.
 - Schema changes are forward-only goose migrations regenerated through sqlc; every new column is covered by the RLS policies and
   the composite foreign keys.
-- A structural change starts with its ADR: write ADR 0008 (credentials bound to the application, pool settings, multi-pool mode) as
-  `proposed` from decisions 1-19 of the design, before phase 1. Do not edit an accepted ADR.
+- A structural change starts with its ADR: [ADR 0008](../adr/0008-bind-credentials-to-the-application.md) records decisions 1-19
+  (credentials bound to the application, pool settings, multi-pool mode, `client_id` amending ADR 0007) and is `proposed`;
+  accept it before phase 1. Do not edit an accepted ADR.
 - Docs travel with the code: `CHANGELOG.md`, a `docs/changes/` note per phase, the upgrade guide, and the design/backlog kept true.
   Run `python3 -I .claude/skills/docs-architect/scripts/docs_lint.py docs`.
 
