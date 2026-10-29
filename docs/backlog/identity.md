@@ -17,7 +17,7 @@ On 2026-10-29 the [multi-pool hardening design](../designs/2026-10-29-multi-pool
   design: [multi-pool hardening](../designs/2026-10-29-multi-pool-hardening.md)
   adr: [ADR 0007](../adr/0007-resolve-the-tenant-at-the-edge.md)
   change: [phase 0](../changes/2026-10-29-multi-pool-phase-0.md), [guide](../guides/multi-pool-operations.md)
-- [ ] Multi-pool hardening, **phase 1, one migration**: `app_id` and `shared` on the five credential tables with composite foreign keys, the pool settings (`session_scope`, `pat_scope_max`, the platform ceiling `allow_shared`) and `applications.isolated`, ceremonies bound to `(pool, app)`, the backfill and the accepted forced sign-in, `tenancy.UpdatePoolSettings` with the delegated-administration guardrails, revoke on membership or scope change, and ADR 0008 accepted first  #identity  P1
+- [ ] Multi-pool hardening, **phase 1, one migration**: `app_id` and `shared` on the five credential tables with composite foreign keys, the pool settings (`session_scope`, `pat_scope_max`, the platform ceiling `allow_shared`) and `applications.isolated`, ceremonies bound to `(pool, app)`, the backfill and the accepted forced sign-in, `tenancy.UpdatePoolSettings` with the delegated-administration guardrails, revoke on membership or scope change, with ADR 0008 accepted on 2026-10-29  #identity  P1
   plan: [multi-pool hardening](../plans/2026-10-29-multi-pool-hardening.md)
   design: [multi-pool hardening](../designs/2026-10-29-multi-pool-hardening.md)
   adr: [ADR 0008](../adr/0008-bind-credentials-to-the-application.md)

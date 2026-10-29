@@ -108,7 +108,7 @@ Implementation re-checked the claims this document relies on and changed three d
   its own standard: the access-token profile names the client with `client_id`, while `azp` belongs to the OpenID
   Connect ID Token. The application id plays the client id in this deployment, so the claim carries
   `scope.ApplicationID`. ADR 0007 decision 3 named `azp`; it is an accepted ADR and is not edited, so **ADR 0008
-  amends it** when it is written.
+  amends it** (accepted 2026-10-29).
 - **L0-3: the method that binds both halves is `jwt.Verifier.ValidateAccessForApplication`.** `ValidateAccessFor`
   already existed and checked only the audience; its contract is kept (it checks `client_id` when the context carries an
   application), and the new method names the audience and the application id explicitly. The JWKS cache it needs
@@ -309,7 +309,7 @@ the application in the token; moving or revoking the account cuts it at the next
 - a single-pool instance is not flagged.
 It also runs as a start-up self-check in `identity.New` when `MultiPool` is on (mapping against the row, once).
 
-### S10. Delegated administration: what a pool administrator may do (proposed)
+### S10. Delegated administration: what a pool administrator may do (accepted 2026-10-29)
 
 Security first, so the model is least privilege plus four rules:
 1. **Ceilings only narrow downwards.** The platform decides whether a pool may ever share (`user_pools.allow_shared`, platform

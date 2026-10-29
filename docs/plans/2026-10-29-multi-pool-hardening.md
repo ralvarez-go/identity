@@ -29,8 +29,8 @@ claim that turns out wrong is fixed in the design in the same commit.
 - Schema changes are forward-only goose migrations regenerated through sqlc; every new column is covered by the RLS policies and
   the composite foreign keys.
 - A structural change starts with its ADR: [ADR 0008](../adr/0008-bind-credentials-to-the-application.md) records decisions 1-19
-  (credentials bound to the application, pool settings, multi-pool mode, `client_id` amending ADR 0007) and is `proposed`;
-  accept it before phase 1. Do not edit an accepted ADR.
+  (credentials bound to the application, pool settings, multi-pool mode, `client_id` amending ADR 0007) and is
+  `accepted` since 2026-10-29. Do not edit an accepted ADR.
 - Docs travel with the code: `CHANGELOG.md`, a `docs/changes/` note per phase, the upgrade guide, and the design/backlog kept true.
   Run `python3 -I .claude/skills/docs-architect/scripts/docs_lint.py docs`.
 
@@ -64,7 +64,7 @@ row bound to `app_id`/`shared`, the session and PAT scopes, and the ceremony pay
 
 ### Phase 1: one migration (L0-6, 7, 8, 22 and the identity-side of 20)
 
-Needs the two open questions of the design closed (S10 and the reading of the reference layout), and ADR 0008. Decided: the legacy client-id policy (option C) and `identityclient` as its own module.
+Needs the two open questions of the design closed (S10 and the reading of the reference layout), and ADR 0008 accepted (2026-10-29). Decided: the legacy client-id policy (option C) and `identityclient` as its own module.
 1. Migration `040`: `app_id` (+ `shared`) on `refresh_tokens`, `access_tokens`, `one_time_tokens`, `trusted_devices`,
    `personal_access_tokens`, composite FK `(app_id, pool_id)` to `applications`; `user_pools.session_scope`, `pat_scope_max`,
    `allow_shared`; `applications.isolated`. Backfill: a pool with one live application gives it to its credentials; elsewhere
@@ -109,7 +109,7 @@ level 0; the new modules `identityconnect` and `identitygrpc`; `identityclient` 
 - [ ] A user outside an invite-only application cannot sign in or refresh there.
 - [ ] A service account of a non-default pool obtains a token and is scoped to its own application and pool.
 - [ ] `task check`, `task test:integration` and the docs linter pass; the library imports no generated contract.
-- [ ] CHANGELOG, change notes, upgrade guide and ADR 0008 written; the backlog items closed with their dates.
+- [ ] CHANGELOG, change notes, upgrade guide and ADR 0008 accepted (2026-10-29); the backlog items closed with their dates.
 
 ## Risks
 
