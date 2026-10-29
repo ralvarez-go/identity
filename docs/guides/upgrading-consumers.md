@@ -20,7 +20,7 @@ can adopt and what it must change when it moves.
 |---|---|
 | `identity.New` takes `Deps` and options | replace the positional constructor; `NewFromDeps` is **removed** |
 | `migrate.Status` returns segments; `Up` takes slices | read `[]migrate.SegmentStatus`; pass optional slices to `Up` |
-| Migrations **028** (`suspended_*`), **029** (`trusted_devices`), **030** (`must_change_password`, `password_rechecked_at`) and **031** (`audit_events.pool_id`) | run `migrate up` (or `cmd/identity migrate up`) |
+| Migrations **028** (`suspended_*`), **029** (`trusted_devices`), **030** (`must_change_password`, `password_rechecked_at`) **031** (`audit_events.pool_id`), **032** and **033** (`users.email` becomes `text`, kept lower case by a trigger) | run `migrate up` (or `cmd/identity migrate up`) |
 | Login lockout is keyed by address **and IP** | `CheckAttempts`/`RecordFailure`/`ResetAttempts` take the IP; `DeviceInfo.IP` must come from a trusted source |
 | Email change requires a fresh session and mails twice | call `RequestEmailChangeFresh`; the old address gets the first notice |
 | Password-taking `DeleteAccount` and `DisableTOTP` are **removed** | use `DeleteAccountFresh`/`DisableTOTPFresh` with the validated claims; map `auth.ErrStaleSession` |
@@ -31,7 +31,7 @@ can adopt and what it must change when it moves.
 | `identitygin` cookies are `Secure` by default | pass `Insecure: !cookieSecure` in development; keep `TrustProxies` + `CheckTrustedProxies` |
 | `identitygin` string context keys **removed** | handlers use `Claims`/`AuthMethod`; tests seed with `SetClaimsForTest` |
 | A new password may not contain the account's email or name | expect `auth.ErrPasswordDenied` (422); neutralise fixtures that did |
-| Emails are stored trimmed, NFC and lower-cased | no action: `citext` matches the rows written before; a new write normalizes the row |
+| Emails are stored trimmed, NFC and lower-cased, and `users.email` is `text` | the migration lower-cases old rows and a trigger lower-cases every write; plain SQL that matched case-insensitively must pass lower case (`identitymirror`, the identity-service `importer` and finance `devseed` read or write addresses themselves) |
 | `identitytest.WithoutAccounts` uses `DisableAccounts` | only affects consumer tests |
 | `WithAfterLogin` now fires for passkey sign-ins | no action, but a hook that assumed otherwise changes |
 | User reads and writes **by id are scoped to the pool** on the context | an id from another pool is `user.ErrNotFound`; a caller that acts on a user across pools must put that user's pool on the context with `scope.WithPool` first |

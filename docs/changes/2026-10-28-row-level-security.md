@@ -59,22 +59,21 @@ absolute numbers are best-case and the comparison is what counts. One run per ce
 - The child tables that ask their parent cost a primary-key probe: +10 to +20 µs at p50. The plan is an index scan on the
   child plus a `users_pkey` probe per candidate row; nothing scans. The parent-subquery policy is enough, and the
   denormalised `pool_id` is not needed for these.
-- **The lookup by email is 140 times slower** with the policies on, and the cost grows with the pool. `users.email`
-  is `citext`, `citext_eq` is not `LEAKPROOF`, and Postgres will not use an index for a condition with a leaky
-  operator once a policy applies, so it scans the pool's users. With `rls.CitextLeakproof()` applied the cell falls to
-  54 µs. That needs a superuser and is a security judgement (see its comment); a managed database without superuser
-  needs another route, such as a `text` key column with its own unique index.
+- **The lookup by email was 140 times slower** (5,821 µs against 41 µs) on the first run, and the cost grew with the
+  pool. `users.email` was `citext`, `citext_eq` is not `LEAKPROOF`, and Postgres will not use an index for a condition
+  with a leaky operator once a policy applies, so it scanned the pool's users. Marking the function leakproof brought it
+  back to 54 µs but needs a superuser. [Email column as text](2026-10-28-email-column-text.md) removed the cause
+  instead: after migrations 032 and 033 the same cell measures 55 µs with the policies on (47 µs without them; a single
+  run, noisier than the first). `rls.CitextLeakproof()` was written and then deleted, unreleased.
 
-Not measured: concurrency, a database larger than memory, the write paths, and the other `citext` comparisons the
-queries make (`SearchByEmail` prefix match, which is a `LIKE` and was not examined).
+Not measured: concurrency, a database larger than memory, the write paths, and `SearchByEmail`
+(an `ILIKE` prefix match) under the policies.
 
 ## Not done
 
 - The lookups by secret before the pool is known (refresh, personal access and one-time tokens, passkey): with the
   policies on, the pool must be on the context first, which `identitygin` and consumers decide from the host or the
   application; nothing here resolves it.
-- The email lookup needs `rls.CitextLeakproof()` or a different key to stay fast under the policies; until one is
-  chosen, do not enable the policies on a large pool without it.
 - The `auth`, `pat`, `tenancy` and `serviceaccount` stores are covered by the table-level test and by the shared
   policies, but only the `user` store has an end-to-end test under the restricted role.
 
