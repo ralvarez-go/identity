@@ -74,10 +74,17 @@ Not measured: concurrency, a database larger than memory, the write paths, and `
 - The lookups by secret before the pool is known (refresh, personal access and one-time tokens, passkey): with the
   policies on, the pool must be on the context first, which `identitygin` and consumers decide from the host or the
   application; nothing here resolves it.
-- The `auth`, `pat`, `tenancy` and `serviceaccount` stores are covered by the table-level test and by the shared
-  policies, but only the `user` store has an end-to-end test under the restricted role.
+
 
 ## Tests
+
+End to end under the restricted role, for all five Postgres stores (`user`, `auth`, `pat`, `tenancy`, `serviceaccount`;
+`rls_test.go` in each, with `testhelper.RestrictedPool`): each store, built with `WithRowLevelSecurity()`, works in its
+own pool; reads, lists and counts from another pool see nothing; updates, revocations and deletes from another pool
+change nothing; an insert for another pool's user or application is refused; a store without the option is refused.
+`tenancy` also shows what the application role cannot do: create a pool, create an application in another pool, or move
+an application (platform operations). `auth` covers refresh tokens, sessions, backup codes (a transaction that carries the
+pool) and the audit trail. As a control, with the policies not enabled all five tests fail.
 
 `migrations/rls`: for the 18 tables, the rows visible to the default pool plus those visible to a second pool equal
 the total, nothing is visible with the parameter unset, pool B sees exactly its own rows, and an insert for another pool

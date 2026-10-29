@@ -51,8 +51,8 @@ steps (A in code, C row-level security, B roles per slice) and the audit and loc
 - [ ] The isolation suite passes for all four stores on both adapters.
 - [ ] Every id read and write in `user` carries the pool; the upgrade guide names the change.
 - [ ] A multi-pool deployment errors on an unscoped call instead of using the default pool.
-- [ ] With RLS enabled, a connection with no `app.pool_id` or another pool's value reads and writes no row of a
-      tenant table, proved by an integration test per table group.
+- [x] With RLS enabled, a connection with no `app.pool_id` or another pool's value reads and writes no row of a
+      tenant table, proved by an integration test per table group and per store.
 - [ ] The platform jobs (`LegacyDataReport`, sweeps, pruning, `migrate`) run under the bypass role and pass.
 - [ ] The application role cannot `UPDATE` or `DELETE` an audit row, proved by an integration test.
 - [ ] RLS overhead on the hot lookups is measured and recorded.
