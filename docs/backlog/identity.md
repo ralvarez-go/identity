@@ -68,6 +68,7 @@ Enterprise readiness (evaluated on 2026-10-28; none of these blocks the current 
 
 - [ ] Give the database a role per schema: today one application role holds grants on every identity table, so the codegen boundary is the only wall; a role per slice (its own credentials or `SET LOCAL ROLE` per transaction) with grants only to its schema would make the base refuse a cross-slice read even if a query slipped through. Decide the connection model first (pool per slice vs role per transaction)  #identity  P3
 - [ ] Decide tenant isolation for a compliance boundary: pools are one row in a shared database and scoping is application code plus FKs, so one missing `scope.Pool` is a cross-tenant read. Write the threat model and choose row-level security (a session `app.pool_id` set per transaction) or, only if compliance demands it, a database per pool; measure the cost on the pooled connections  #identity  P3
+  design: [tenant isolation threat model](../designs/2026-10-28-tenant-isolation-threat-model.md)
 - [ ] Decide the durability of asynchronous work: `asyncQueue` is in memory, so a crash loses queued mail and password re-checks (a token can be requested again; a re-check retries on the next login). When a consumer needs retries, move the jobs to the outbox/Relay (ADR 0003/0006) or a queue, and consider splitting the worker into its own process; the API keeps the fast path  #identity  P3
 
 Phase D, developer experience and structure.
