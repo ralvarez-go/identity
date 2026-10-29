@@ -7,6 +7,9 @@ package rls
 
 import _ "embed" // the SQL is embedded
 
+const citextLeakproofSQL = `ALTER FUNCTION citext_eq(citext, citext) LEAKPROOF;
+`
+
 //go:embed enable.sql
 var enableSQL string
 
@@ -21,9 +24,6 @@ func Enable() string { return enableSQL }
 // Disable returns the SQL that drops the policies and turns row-level security
 // off. It is safe to run when Enable was never applied.
 func Disable() string { return disableSQL }
-
-const citextLeakproofSQL = `ALTER FUNCTION citext_eq(citext, citext) LEAKPROOF;
-`
 
 // CitextLeakproof returns the statement that marks citext's equality function
 // LEAKPROOF. Run it as a superuser, once, in the database, and only if you accept

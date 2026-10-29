@@ -36,6 +36,8 @@ type probe struct {
 // numbers and asserts nothing, so it only runs on request:
 //
 //	IDENTITY_RLS_MEASURE=1 go test -run TestMeasure -v ./migrations/rls/
+//
+//nolint:paralleltest // a measurement must not share the machine with other tests
 func TestMeasure(t *testing.T) {
 	if os.Getenv("IDENTITY_RLS_MEASURE") == "" {
 		t.Skip("set IDENTITY_RLS_MEASURE=1 to run the row-level security measurement")
@@ -80,25 +82,31 @@ func TestMeasure(t *testing.T) {
 	odd := func(r *rand.Rand) int { return 1 + 2*r.IntN(measureUsers/2) }
 	uid := func(i int) string { return fmt.Sprintf("00000000-0000-7000-8000-%012x", i) }
 	probes := []probe{
-		{"users by email+pool", `SELECT id FROM users WHERE email = $1 AND pool_id = $2::uuid AND deleted_at IS NULL`,
-			func(r *rand.Rand) []any { return []any{fmt.Sprintf("u%d@x.io", odd(r)), scope.DefaultPoolID} }},
-		{"users by id+pool", `SELECT id FROM users WHERE id = $1::uuid AND pool_id = $2::uuid AND deleted_at IS NULL`,
-			func(r *rand.Rand) []any { return []any{uid(odd(r)), scope.DefaultPoolID} }},
 		{
-			"refresh token by hash",
-			`SELECT rt.id, rt.user_id, EXISTS (SELECT 1 FROM refresh_tokens c WHERE c.rotated_from_id = rt.id)
+			name: "users by email+pool",
+			sql:  `SELECT id FROM users WHERE email = $1 AND pool_id = $2::uuid AND deleted_at IS NULL`,
+			arg:  func(r *rand.Rand) []any { return []any{fmt.Sprintf("u%d@x.io", odd(r)), scope.DefaultPoolID} },
+		},
+		{
+			name: "users by id+pool",
+			sql:  `SELECT id FROM users WHERE id = $1::uuid AND pool_id = $2::uuid AND deleted_at IS NULL`,
+			arg:  func(r *rand.Rand) []any { return []any{uid(odd(r)), scope.DefaultPoolID} },
+		},
+		{
+			name: "refresh token by hash",
+			sql: `SELECT rt.id, rt.user_id, EXISTS (SELECT 1 FROM refresh_tokens c WHERE c.rotated_from_id = rt.id)
 			FROM refresh_tokens rt WHERE rt.hash = $1`,
-			func(r *rand.Rand) []any { return []any{fmt.Sprintf("rt-%d-%d", odd(r), 1+r.IntN(3))} },
+			arg: func(r *rand.Rand) []any { return []any{fmt.Sprintf("rt-%d-%d", odd(r), 1+r.IntN(3))} },
 		},
 		{
-			"access token is active",
-			`SELECT EXISTS (SELECT 1 FROM access_tokens WHERE id = $1::uuid AND revoked_at IS NULL AND expires_at > now())`,
-			func(r *rand.Rand) []any { return []any{accessIDs[r.IntN(len(accessIDs))]} },
+			name: "access token is active",
+			sql:  `SELECT EXISTS (SELECT 1 FROM access_tokens WHERE id = $1::uuid AND revoked_at IS NULL AND expires_at > now())`,
+			arg:  func(r *rand.Rand) []any { return []any{accessIDs[r.IntN(len(accessIDs))]} },
 		},
 		{
-			"sessions of a user",
-			`SELECT id FROM refresh_tokens WHERE user_id = $1::uuid AND revoked_at IS NULL AND expires_at > now() ORDER BY created_at DESC`,
-			func(r *rand.Rand) []any { return []any{uid(odd(r))} },
+			name: "sessions of a user",
+			sql:  `SELECT id FROM refresh_tokens WHERE user_id = $1::uuid AND revoked_at IS NULL AND expires_at > now() ORDER BY created_at DESC`,
+			arg:  func(r *rand.Rand) []any { return []any{uid(odd(r))} },
 		},
 	}
 
@@ -222,6 +230,7 @@ func TestMeasure(t *testing.T) {
 			plan.WriteString("\n    " + line)
 		}
 		rs.Close()
-		t.Logf("%s%s", q[strings.Index(q, "SELECT"):], plan.String())
+		_, stmt, _ := strings.Cut(q, "SUMMARY OFF) ")
+		t.Logf("%s%s", stmt, plan.String())
 	}
 }
