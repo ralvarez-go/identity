@@ -121,6 +121,10 @@ Implementation re-checked the claims this document relies on and changed three d
   would duplicate the same check seven times. A checker error is joined into `auth.ErrNotMember` and therefore
   **fails closed**: a lookup the checker cannot complete is a refusal, not an outage.
 - `auth.ErrSharedScopeDenied` is defined in phase 0 so `Classify` is complete, and is used only by phase 1.
+- **Phase 1 is implemented as ADR 0008:** migration 040, the five credential bindings, the pool settings,
+  the two approval tables and `WithRequiredApprovals(n)`, the PAT scope, the scoped ceremonies, and the
+  `CredentialRevoker` port. The concrete revoker over the auth/PAT stores and the end-to-end ceremony
+  rows of the matrix are the remaining work (see the phase-1 change note).
 - The design's matrix runs on memory and Postgres through `identitytest.NewMultiPool` and
   `NewMultiPoolPostgres`; the test database does not enable the policies, so "RLS on" in the harness proves the
   Go-side filters with the setting applied, not the database half (phase 2 owns `FORCE` and the role checks).

@@ -62,7 +62,11 @@ and Postgres with it on (the test database does not enable the policies). Deferr
 row bound to `app_id`/`shared`, the session and PAT scopes, and the ceremony payloads. Deferred to phase 2: the
 `FORCE` policies and the deploy gates.
 
-### Phase 1: one migration (L0-6, 7, 8, 22 and the identity-side of 20)
+### Phase 1: one migration (core implemented 2026-10-29; see the phase-1 change note)
+
+Status: migration 040, the credential bindings, the pool settings, the approval flow, the PAT scope, the
+scoped ceremonies and the revocation port are in. Remaining: the concrete `CredentialRevoker` over the
+auth/PAT stores and the end-to-end one-time-token, trusted-device and WebAuthn/2FA rows of the matrix. (L0-6, 7, 8, 22 and the identity-side of 20)
 
 Needs the two open questions of the design closed (S10 and the reading of the reference layout), and ADR 0008 accepted (2026-10-29). Decided: the legacy client-id policy (option C) and `identityclient` as its own module.
 1. Migration `040`: `app_id` (+ `shared`) on `refresh_tokens`, `access_tokens`, `one_time_tokens`, `trusted_devices`,
