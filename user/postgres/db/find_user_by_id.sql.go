@@ -16,11 +16,17 @@ SELECT id, email, name, password_hash, totp_secret, totp_enabled,
        must_change_password, password_rechecked_at
   FROM users
  WHERE id         = $1
+   AND pool_id    = $2
    AND deleted_at IS NULL
 `
 
-func (q *Queries) FindUserByID(ctx context.Context, id string) (User, error) {
-	row := q.db.QueryRow(ctx, findUserByID, id)
+type FindUserByIDParams struct {
+	ID     string
+	PoolID string
+}
+
+func (q *Queries) FindUserByID(ctx context.Context, arg FindUserByIDParams) (User, error) {
+	row := q.db.QueryRow(ctx, findUserByID, arg.ID, arg.PoolID)
 	var i User
 	err := row.Scan(
 		&i.ID,

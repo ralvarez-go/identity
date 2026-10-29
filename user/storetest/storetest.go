@@ -95,6 +95,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{listFiltered, "ListFiltered"},
 		{countPasswordHashes, "CountPasswordHashes"},
 		{missingUser, "MissingUser"},
+		{otherPoolIsolation, "OtherPoolIsolation"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -586,9 +587,10 @@ func expiredSuspensionsSweep(t *testing.T, h Harness) {
 	open := newUser(t, uuid.New().String()+"@example.com", now())
 	suspendWith(t, h, open, nil)
 	other := newUser(t, uuid.New().String()+"@example.com", now())
-	mustSave(t, h, scope.WithPool(ctx, h.NewPool()), other)
+	otherCtx := scope.WithPool(ctx, h.NewPool())
+	mustSave(t, h, otherCtx, other)
 	if err := h.Store.SetSuspension(
-		ctx, other.ID, user.Suspension{Until: &elapsed, Reason: "other pool"}, now(),
+		otherCtx, other.ID, user.Suspension{Until: &elapsed, Reason: "other pool"}, now(),
 	); err != nil {
 		t.Fatalf("SetSuspension in another pool: %v", err)
 	}
@@ -604,9 +606,12 @@ func expiredSuspensionsSweep(t *testing.T, h Harness) {
 	if err != nil || got.Status != user.StatusActive || got.Suspension != nil {
 		t.Errorf("elapsed suspension: %s, %+v, %v; want active with no details", got.Status, got.Suspension, err)
 	}
-	for _, u := range []user.User{upcoming, open, other} {
-		if again, err := h.Store.FindByID(ctx, u.ID); err != nil || again.Status != user.StatusSuspended {
-			t.Errorf("%s: %s, %v; want still suspended", u.Email, again.Status, err)
+	for _, u := range []struct {
+		ctx  context.Context
+		user user.User
+	}{{ctx, upcoming}, {ctx, open}, {otherCtx, other}} {
+		if again, err := h.Store.FindByID(u.ctx, u.user.ID); err != nil || again.Status != user.StatusSuspended {
+			t.Errorf("%s: %s, %v; want still suspended", u.user.Email, again.Status, err)
 		}
 	}
 
@@ -679,5 +684,81 @@ func countPasswordHashes(t *testing.T, h Harness) {
 	want := user.PasswordHashReport{Argon2id: 1, Bcrypt: 1, Other: 1}
 	if got != want {
 		t.Errorf("CountPasswordHashes = %+v, want %+v", got, want)
+	}
+}
+
+// otherPoolIsolation proves a call scoped to one pool neither reads nor changes
+// a user that lives in another, even with the user's id in hand. A write by id
+// that forgets the pool would let one tenant alter another's account.
+func otherPoolIsolation(t *testing.T, h Harness) {
+	t.Helper()
+	owner := scope.WithPool(ctx, h.NewPool())
+	other := scope.WithPool(ctx, h.NewPool())
+
+	u := newUser(t, uuid.New().String()+"@example.com", now())
+	mustSave(t, h, owner, u)
+
+	// Reads from the other pool see nothing.
+	_, err := h.Store.FindByID(other, u.ID)
+	wantErr(t, "FindByID from another pool", err, user.ErrNotFound)
+	_, err = h.Store.FindByEmail(other, u.Email.String())
+	wantErr(t, "FindByEmail from another pool", err, user.ErrNotFound)
+	if got, _ := h.Store.FindByIDs(other, []string{u.ID}); len(got) != 0 {
+		t.Errorf("FindByIDs from another pool = %d users, want 0", len(got))
+	}
+	if n, _ := h.Store.CountUsers(other); n != 0 {
+		t.Errorf("CountUsers from another pool = %d, want 0", n)
+	}
+	if got, _ := h.Store.ListUsers(other, listed, user.Cursor{}); len(got) != 0 {
+		t.Errorf("ListUsers from another pool = %d users, want 0", len(got))
+	}
+	if got, _ := h.Store.SearchByEmail(other, u.Email.String()[:3], searchLimit); len(got) != 0 {
+		t.Errorf("SearchByEmail from another pool = %d users, want 0", len(got))
+	}
+	if got, _ := h.Store.ListFiltered(other, user.ListFilter{}, listed, user.Cursor{}); len(got) != 0 {
+		t.Errorf("ListFiltered from another pool = %d users, want 0", len(got))
+	}
+
+	// Writes by id from the other pool must fail and leave the user untouched.
+	at := now()
+	writes := []struct {
+		fn   func() error
+		name string
+	}{
+		{func() error { return h.Store.SetName(other, u.ID, "hijacked", at) }, "SetName"},
+		{func() error { return h.Store.SetPasswordHash(other, u.ID, "hijacked", at) }, "SetPasswordHash"},
+		{func() error { return h.Store.SwapPasswordHash(other, u.ID, u.PasswordHash, "hijacked", at) }, "SwapPasswordHash"},
+		{func() error {
+			return h.Store.SetStatus(other, u.ID, user.StatusActive, user.StatusSuspended, at)
+		}, "SetStatus"},
+		{func() error { return h.Store.SetPendingEmail(other, u.ID, "evil@example.com", at) }, "SetPendingEmail"},
+		{func() error { return h.Store.ConfirmPendingEmail(other, u.ID, at) }, "ConfirmPendingEmail"},
+		{func() error { return h.Store.SetTOTPSecret(other, u.ID, "hijacked", at) }, "SetTOTPSecret"},
+		{func() error { return h.Store.EnableTOTP(other, u.ID, at) }, "EnableTOTP"},
+		{func() error { return h.Store.ClearTOTP(other, u.ID, at) }, "ClearTOTP"},
+		{func() error { return h.Store.SetPasswordRecheck(other, u.ID, at, true) }, "SetPasswordRecheck"},
+		{func() error {
+			return h.Store.SetSuspension(other, u.ID, user.Suspension{Reason: "hijacked"}, at)
+		}, "SetSuspension"},
+		{func() error { return h.Store.SetDeleted(other, u.ID, at) }, "SetDeleted"},
+	}
+	// Update, like an UPDATE that matches no row, reports nothing; the check
+	// below proves it changed nothing.
+	c := u
+	c.Name = "hijacked"
+	_ = h.Store.Update(other, c)
+	for _, w := range writes {
+		if err := w.fn(); err == nil {
+			t.Errorf("%s from another pool succeeded, want an error", w.name)
+		}
+	}
+
+	got, err := h.Store.FindByID(owner, u.ID)
+	if err != nil {
+		t.Fatalf("FindByID in the owning pool: %v", err)
+	}
+	if got.Name != u.Name || got.PasswordHash != u.PasswordHash || got.Status != user.StatusActive ||
+		got.TOTPEnabled || got.TOTPSecret != "" || got.PendingEmail != nil {
+		t.Errorf("user changed by another pool: %+v", got)
 	}
 }

@@ -30,6 +30,7 @@ UPDATE users
        updated_at    = $2,
        deleted_at    = $2
  WHERE id         = $3
+   AND pool_id    = $4
    AND deleted_at IS NULL
 `
 
@@ -37,10 +38,16 @@ type SetUserDeletedParams struct {
 	DeletedStatus user.Status
 	Now           pgtype.Timestamptz
 	ID            string
+	PoolID        string
 }
 
 func (q *Queries) SetUserDeleted(ctx context.Context, arg SetUserDeletedParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setUserDeleted, arg.DeletedStatus, arg.Now, arg.ID)
+	result, err := q.db.Exec(ctx, setUserDeleted,
+		arg.DeletedStatus,
+		arg.Now,
+		arg.ID,
+		arg.PoolID,
+	)
 	if err != nil {
 		return 0, err
 	}

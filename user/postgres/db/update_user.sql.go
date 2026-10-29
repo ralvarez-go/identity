@@ -30,6 +30,7 @@ UPDATE users
        suspended_reason = $14,
        suspended_by     = $15
  WHERE id = $16
+   AND pool_id = $17
 `
 
 type UpdateUserParams struct {
@@ -49,6 +50,7 @@ type UpdateUserParams struct {
 	SuspendedReason     pgtype.Text
 	SuspendedBy         pgtype.Text
 	ID                  string
+	PoolID              string
 }
 
 func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) error {
@@ -69,6 +71,7 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) error {
 		arg.SuspendedReason,
 		arg.SuspendedBy,
 		arg.ID,
+		arg.PoolID,
 	)
 	return err
 }

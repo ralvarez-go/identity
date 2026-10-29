@@ -16,11 +16,17 @@ SELECT id, email, name, password_hash, totp_secret, totp_enabled,
        must_change_password, password_rechecked_at
   FROM users
  WHERE deleted_at IS NULL
-   AND id = ANY($1::uuid[])
+   AND pool_id    = $1
+   AND id = ANY($2::uuid[])
 `
 
-func (q *Queries) FindUsersByIDs(ctx context.Context, ids []string) ([]User, error) {
-	rows, err := q.db.Query(ctx, findUsersByIDs, ids)
+type FindUsersByIDsParams struct {
+	PoolID string
+	Ids    []string
+}
+
+func (q *Queries) FindUsersByIDs(ctx context.Context, arg FindUsersByIDsParams) ([]User, error) {
+	rows, err := q.db.Query(ctx, findUsersByIDs, arg.PoolID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}

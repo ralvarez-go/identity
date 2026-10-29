@@ -7,5 +7,6 @@ UPDATE users
        suspended_reason = NULL,
        suspended_by     = NULL
  WHERE id         = sqlc.arg(id)
+   AND pool_id    = sqlc.arg(pool_id)
    AND status     = sqlc.arg(expected_status)
    AND deleted_at IS NULL;

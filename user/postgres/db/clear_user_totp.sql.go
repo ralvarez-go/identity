@@ -17,16 +17,18 @@ UPDATE users
        totp_enabled = FALSE,
        updated_at   = $1
  WHERE id         = $2
+   AND pool_id    = $3
    AND deleted_at IS NULL
 `
 
 type ClearUserTOTPParams struct {
 	UpdatedAt pgtype.Timestamptz
 	ID        string
+	PoolID    string
 }
 
 func (q *Queries) ClearUserTOTP(ctx context.Context, arg ClearUserTOTPParams) (int64, error) {
-	result, err := q.db.Exec(ctx, clearUserTOTP, arg.UpdatedAt, arg.ID)
+	result, err := q.db.Exec(ctx, clearUserTOTP, arg.UpdatedAt, arg.ID, arg.PoolID)
 	if err != nil {
 		return 0, err
 	}

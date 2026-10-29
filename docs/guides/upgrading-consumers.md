@@ -34,6 +34,7 @@ can adopt and what it must change when it moves.
 | Emails are stored trimmed, NFC and lower-cased | no action: `citext` matches the rows written before; a new write normalizes the row |
 | `identitytest.WithoutAccounts` uses `DisableAccounts` | only affects consumer tests |
 | `WithAfterLogin` now fires for passkey sign-ins | no action, but a hook that assumed otherwise changes |
+| User reads and writes **by id are scoped to the pool** on the context | an id from another pool is `user.ErrNotFound`; a caller that acts on a user across pools must put that user's pool on the context with `scope.WithPool` first |
 
 ## New features a consumer can adopt (opt-in)
 

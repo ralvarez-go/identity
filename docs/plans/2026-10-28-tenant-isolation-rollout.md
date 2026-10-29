@@ -35,7 +35,10 @@ steps (A in code, C row-level security, B roles per slice) and the audit and loc
    transactions without the setting.
 9. **C4, measure:** benchmark `find_user_by_email` and the token lookups with RLS on and off on pooled connections;
    decide whether it is on by default.
-10. **B, roles per slice (optional):** `NOLOGIN` roles with grants only on their slice, switched with
+10. **E, append-only audit:** the application role gets only `INSERT` and `SELECT` on `audit_events`; `UPDATE` and
+    `DELETE` (pruning) go to the platform role, so injected SQL cannot rewrite history. A `GRANT` in the optional role
+    migrations, with an integration test.
+11. **B, roles per slice (optional):** `NOLOGIN` roles with grants only on their slice, switched with
     `SET LOCAL ROLE` in the transaction; only if a review asks for slice separation in the database.
 
 ## Exit criteria
@@ -46,4 +49,5 @@ steps (A in code, C row-level security, B roles per slice) and the audit and loc
 - [ ] With RLS enabled, a connection with no `app.pool_id` or another pool's value reads and writes no row of a
       tenant table, proved by an integration test per table group.
 - [ ] The platform jobs (`LegacyDataReport`, sweeps, pruning, `migrate`) run under the bypass role and pass.
+- [ ] The application role cannot `UPDATE` or `DELETE` an audit row, proved by an integration test.
 - [ ] RLS overhead on the hot lookups is measured and recorded.

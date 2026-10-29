@@ -16,6 +16,7 @@ UPDATE users
    SET name       = $1,
        updated_at = $2
  WHERE id         = $3
+   AND pool_id    = $4
    AND deleted_at IS NULL
 `
 
@@ -23,10 +24,16 @@ type SetUserNameParams struct {
 	Name      string
 	UpdatedAt pgtype.Timestamptz
 	ID        string
+	PoolID    string
 }
 
 func (q *Queries) SetUserName(ctx context.Context, arg SetUserNameParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setUserName, arg.Name, arg.UpdatedAt, arg.ID)
+	result, err := q.db.Exec(ctx, setUserName,
+		arg.Name,
+		arg.UpdatedAt,
+		arg.ID,
+		arg.PoolID,
+	)
 	if err != nil {
 		return 0, err
 	}

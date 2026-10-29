@@ -16,6 +16,7 @@ UPDATE users
    SET totp_secret = $1,
        updated_at  = $2
  WHERE id           = $3
+   AND pool_id    = $4
    AND totp_enabled = FALSE
    AND deleted_at   IS NULL
 `
@@ -24,10 +25,16 @@ type SetUserTOTPSecretParams struct {
 	TotpSecret string
 	UpdatedAt  pgtype.Timestamptz
 	ID         string
+	PoolID     string
 }
 
 func (q *Queries) SetUserTOTPSecret(ctx context.Context, arg SetUserTOTPSecretParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setUserTOTPSecret, arg.TotpSecret, arg.UpdatedAt, arg.ID)
+	result, err := q.db.Exec(ctx, setUserTOTPSecret,
+		arg.TotpSecret,
+		arg.UpdatedAt,
+		arg.ID,
+		arg.PoolID,
+	)
 	if err != nil {
 		return 0, err
 	}

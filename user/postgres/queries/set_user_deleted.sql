@@ -16,4 +16,5 @@ UPDATE users
        updated_at    = sqlc.arg(now),
        deleted_at    = sqlc.arg(now)
  WHERE id         = sqlc.arg(id)
+   AND pool_id    = sqlc.arg(pool_id)
    AND deleted_at IS NULL;

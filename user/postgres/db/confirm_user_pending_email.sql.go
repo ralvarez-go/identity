@@ -17,6 +17,7 @@ UPDATE users
        pending_email = NULL,
        updated_at    = $1
  WHERE id            = $2
+   AND pool_id    = $3
    AND pending_email IS NOT NULL
    AND deleted_at    IS NULL
 `
@@ -24,10 +25,11 @@ UPDATE users
 type ConfirmUserPendingEmailParams struct {
 	UpdatedAt pgtype.Timestamptz
 	ID        string
+	PoolID    string
 }
 
 func (q *Queries) ConfirmUserPendingEmail(ctx context.Context, arg ConfirmUserPendingEmailParams) (int64, error) {
-	result, err := q.db.Exec(ctx, confirmUserPendingEmail, arg.UpdatedAt, arg.ID)
+	result, err := q.db.Exec(ctx, confirmUserPendingEmail, arg.UpdatedAt, arg.ID, arg.PoolID)
 	if err != nil {
 		return 0, err
 	}

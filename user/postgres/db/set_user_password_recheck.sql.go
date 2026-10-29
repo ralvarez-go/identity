@@ -17,6 +17,7 @@ UPDATE users
        password_rechecked_at = $2,
        updated_at            = $3
  WHERE id         = $4
+   AND pool_id    = $5
    AND deleted_at IS NULL
 `
 
@@ -25,6 +26,7 @@ type SetUserPasswordRecheckParams struct {
 	RecheckedAt pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
 	ID          string
+	PoolID      string
 }
 
 func (q *Queries) SetUserPasswordRecheck(ctx context.Context, arg SetUserPasswordRecheckParams) (int64, error) {
@@ -33,6 +35,7 @@ func (q *Queries) SetUserPasswordRecheck(ctx context.Context, arg SetUserPasswor
 		arg.RecheckedAt,
 		arg.UpdatedAt,
 		arg.ID,
+		arg.PoolID,
 	)
 	if err != nil {
 		return 0, err

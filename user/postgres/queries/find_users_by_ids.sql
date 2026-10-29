@@ -5,4 +5,5 @@ SELECT id, email, name, password_hash, totp_secret, totp_enabled,
        must_change_password, password_rechecked_at
   FROM users
  WHERE deleted_at IS NULL
+   AND pool_id    = sqlc.arg(pool_id)
    AND id = ANY(sqlc.arg(ids)::uuid[]);

@@ -17,6 +17,7 @@ UPDATE users
        must_change_password = false,
        updated_at           = $2
  WHERE id         = $3
+   AND pool_id    = $4
    AND deleted_at IS NULL
 `
 
@@ -24,10 +25,16 @@ type SetUserPasswordHashParams struct {
 	PasswordHash string
 	UpdatedAt    pgtype.Timestamptz
 	ID           string
+	PoolID       string
 }
 
 func (q *Queries) SetUserPasswordHash(ctx context.Context, arg SetUserPasswordHashParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setUserPasswordHash, arg.PasswordHash, arg.UpdatedAt, arg.ID)
+	result, err := q.db.Exec(ctx, setUserPasswordHash,
+		arg.PasswordHash,
+		arg.UpdatedAt,
+		arg.ID,
+		arg.PoolID,
+	)
 	if err != nil {
 		return 0, err
 	}

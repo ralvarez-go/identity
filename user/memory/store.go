@@ -61,13 +61,13 @@ func (s *Store) Save(ctx context.Context, u user.User) error {
 }
 
 // Update implements user.RecordWriter. The pool never changes; an unknown id
-// is a no-op, as an UPDATE that matches no row is.
-func (s *Store) Update(_ context.Context, u user.User) error {
+// is a no-op, as an UPDATE that matches no row is; so is an id of another pool.
+func (s *Store) Update(ctx context.Context, u user.User) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	cur, ok := s.users[u.ID]
-	if !ok {
+	if !ok || cur.PoolID != scope.Pool(ctx) {
 		return nil
 	}
 	if u.DeletedAt == nil && s.emailTaken(cur.PoolID, u.Email.String(), u.ID) {
@@ -80,12 +80,12 @@ func (s *Store) Update(_ context.Context, u user.User) error {
 }
 
 // FindByID implements user.RecordReader.
-func (s *Store) FindByID(_ context.Context, id string) (user.User, error) {
+func (s *Store) FindByID(ctx context.Context, id string) (user.User, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	u, ok := s.users[id]
-	if !ok || u.DeletedAt != nil {
+	if !ok || u.DeletedAt != nil || u.PoolID != scope.Pool(ctx) {
 		return user.User{}, user.ErrNotFound
 	}
 
@@ -108,13 +108,14 @@ func (s *Store) FindByEmail(ctx context.Context, email string) (user.User, error
 }
 
 // FindByIDs implements user.RecordReader.
-func (s *Store) FindByIDs(_ context.Context, ids []string) ([]user.User, error) {
+func (s *Store) FindByIDs(ctx context.Context, ids []string) ([]user.User, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
+	pool := scope.Pool(ctx)
 	out := make([]user.User, 0, len(ids))
 	for _, id := range ids {
-		if u, ok := s.users[id]; ok && u.DeletedAt == nil {
+		if u, ok := s.users[id]; ok && u.DeletedAt == nil && u.PoolID == pool {
 			out = append(out, clone(u))
 		}
 	}
@@ -265,8 +266,8 @@ func (s *Store) SearchByEmail(ctx context.Context, prefix string, limit int) ([]
 }
 
 // SetPasswordHash implements user.AccountFieldUpdater.
-func (s *Store) SetPasswordHash(_ context.Context, id, hash string, now time.Time) error {
-	return s.mutate(id, user.ErrNotFound, func(u *user.User) bool {
+func (s *Store) SetPasswordHash(ctx context.Context, id, hash string, now time.Time) error {
+	return s.mutate(ctx, id, user.ErrNotFound, func(u *user.User) bool {
 		u.PasswordHash = hash
 		u.MustChangePassword = false // a new password is not the flagged one
 		u.UpdatedAt = now
@@ -277,12 +278,12 @@ func (s *Store) SetPasswordHash(_ context.Context, id, hash string, now time.Tim
 
 // SetPasswordRecheck implements user.PasswordRecheckStore.
 func (s *Store) SetPasswordRecheck(
-	_ context.Context,
+	ctx context.Context,
 	id string,
 	recheckedAt time.Time,
 	compromised bool,
 ) error {
-	return s.mutate(id, user.ErrNotFound, func(u *user.User) bool {
+	return s.mutate(ctx, id, user.ErrNotFound, func(u *user.User) bool {
 		u.PasswordRecheckedAt = &recheckedAt
 		u.MustChangePassword = compromised
 		u.UpdatedAt = recheckedAt
@@ -292,8 +293,8 @@ func (s *Store) SetPasswordRecheck(
 }
 
 // SwapPasswordHash implements user.AccountFieldUpdater.
-func (s *Store) SwapPasswordHash(_ context.Context, id, expected, hash string, now time.Time) error {
-	return s.mutate(id, user.ErrStateConflict, func(u *user.User) bool {
+func (s *Store) SwapPasswordHash(ctx context.Context, id, expected, hash string, now time.Time) error {
+	return s.mutate(ctx, id, user.ErrStateConflict, func(u *user.User) bool {
 		if u.PasswordHash != expected {
 			return false
 		}
@@ -305,8 +306,8 @@ func (s *Store) SwapPasswordHash(_ context.Context, id, expected, hash string, n
 }
 
 // SetStatus implements user.AccountFieldUpdater.
-func (s *Store) SetStatus(_ context.Context, id string, from, to user.Status, now time.Time) error {
-	return s.mutate(id, user.ErrStateConflict, func(u *user.User) bool {
+func (s *Store) SetStatus(ctx context.Context, id string, from, to user.Status, now time.Time) error {
+	return s.mutate(ctx, id, user.ErrStateConflict, func(u *user.User) bool {
 		if u.Status != from {
 			return false
 		}
@@ -319,8 +320,8 @@ func (s *Store) SetStatus(_ context.Context, id string, from, to user.Status, no
 }
 
 // SetSuspension implements user.SuspensionFieldUpdater.
-func (s *Store) SetSuspension(_ context.Context, id string, details user.Suspension, now time.Time) error {
-	return s.mutate(id, user.ErrStateConflict, func(u *user.User) bool {
+func (s *Store) SetSuspension(ctx context.Context, id string, details user.Suspension, now time.Time) error {
+	return s.mutate(ctx, id, user.ErrStateConflict, func(u *user.User) bool {
 		if u.Status != user.StatusActive && u.Status != user.StatusSuspended {
 			return false
 		}
@@ -334,8 +335,8 @@ func (s *Store) SetSuspension(_ context.Context, id string, details user.Suspens
 }
 
 // SetName implements user.ProfileFieldUpdater.
-func (s *Store) SetName(_ context.Context, id, name string, now time.Time) error {
-	return s.mutate(id, user.ErrNotFound, func(u *user.User) bool {
+func (s *Store) SetName(ctx context.Context, id, name string, now time.Time) error {
+	return s.mutate(ctx, id, user.ErrNotFound, func(u *user.User) bool {
 		u.Name = name
 		u.UpdatedAt = now
 
@@ -344,8 +345,8 @@ func (s *Store) SetName(_ context.Context, id, name string, now time.Time) error
 }
 
 // SetPendingEmail implements user.ProfileFieldUpdater.
-func (s *Store) SetPendingEmail(_ context.Context, id, pending string, now time.Time) error {
-	return s.mutate(id, user.ErrNotFound, func(u *user.User) bool {
+func (s *Store) SetPendingEmail(ctx context.Context, id, pending string, now time.Time) error {
+	return s.mutate(ctx, id, user.ErrNotFound, func(u *user.User) bool {
 		u.PendingEmail = &pending
 		u.UpdatedAt = now
 
@@ -354,12 +355,12 @@ func (s *Store) SetPendingEmail(_ context.Context, id, pending string, now time.
 }
 
 // ConfirmPendingEmail implements user.ProfileFieldUpdater.
-func (s *Store) ConfirmPendingEmail(_ context.Context, id string, now time.Time) error {
+func (s *Store) ConfirmPendingEmail(ctx context.Context, id string, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	u, ok := s.users[id]
-	if !ok || u.DeletedAt != nil || u.PendingEmail == nil {
+	if !ok || u.DeletedAt != nil || u.PoolID != scope.Pool(ctx) || u.PendingEmail == nil {
 		return user.ErrStateConflict
 	}
 	if s.emailTaken(u.PoolID, *u.PendingEmail, id) {
@@ -378,8 +379,8 @@ func (s *Store) ConfirmPendingEmail(_ context.Context, id string, now time.Time)
 }
 
 // SetTOTPSecret implements user.TOTPFieldUpdater.
-func (s *Store) SetTOTPSecret(_ context.Context, id, secret string, now time.Time) error {
-	return s.mutate(id, user.ErrStateConflict, func(u *user.User) bool {
+func (s *Store) SetTOTPSecret(ctx context.Context, id, secret string, now time.Time) error {
+	return s.mutate(ctx, id, user.ErrStateConflict, func(u *user.User) bool {
 		if u.TOTPEnabled {
 			return false
 		}
@@ -391,8 +392,8 @@ func (s *Store) SetTOTPSecret(_ context.Context, id, secret string, now time.Tim
 }
 
 // EnableTOTP implements user.TOTPFieldUpdater.
-func (s *Store) EnableTOTP(_ context.Context, id string, now time.Time) error {
-	return s.mutate(id, user.ErrStateConflict, func(u *user.User) bool {
+func (s *Store) EnableTOTP(ctx context.Context, id string, now time.Time) error {
+	return s.mutate(ctx, id, user.ErrStateConflict, func(u *user.User) bool {
 		if u.TOTPSecret == "" {
 			return false
 		}
@@ -404,8 +405,8 @@ func (s *Store) EnableTOTP(_ context.Context, id string, now time.Time) error {
 }
 
 // ClearTOTP implements user.TOTPFieldUpdater.
-func (s *Store) ClearTOTP(_ context.Context, id string, now time.Time) error {
-	return s.mutate(id, user.ErrNotFound, func(u *user.User) bool {
+func (s *Store) ClearTOTP(ctx context.Context, id string, now time.Time) error {
+	return s.mutate(ctx, id, user.ErrNotFound, func(u *user.User) bool {
 		u.TOTPSecret = ""
 		u.TOTPEnabled = false
 		u.UpdatedAt = now
@@ -415,8 +416,8 @@ func (s *Store) ClearTOTP(_ context.Context, id string, now time.Time) error {
 }
 
 // SetDeleted implements user.DeleteFieldUpdater.
-func (s *Store) SetDeleted(_ context.Context, id string, now time.Time) error {
-	return s.mutate(id, user.ErrNotFound, func(u *user.User) bool {
+func (s *Store) SetDeleted(ctx context.Context, id string, now time.Time) error {
+	return s.mutate(ctx, id, user.ErrNotFound, func(u *user.User) bool {
 		u.Status = user.StatusDeleted
 		u.Suspension = nil
 		u.Email = user.Email{}
@@ -437,12 +438,12 @@ func (s *Store) SetDeleted(_ context.Context, id string, now time.Time) error {
 // mutate applies fn to the live user id under the write lock. fn reports
 // whether its guard held; when the user is absent or deleted, or the guard
 // fails, mutate returns miss and stores nothing.
-func (s *Store) mutate(id string, miss error, fn func(*user.User) bool) error {
+func (s *Store) mutate(ctx context.Context, id string, miss error, fn func(*user.User) bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	u, ok := s.users[id]
-	if !ok || u.DeletedAt != nil {
+	if !ok || u.DeletedAt != nil || u.PoolID != scope.Pool(ctx) {
 		return miss
 	}
 	if !fn(&u) {

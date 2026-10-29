@@ -21,7 +21,8 @@ UPDATE users
        suspended_reason = NULL,
        suspended_by     = NULL
  WHERE id         = $3
-   AND status     = $4
+   AND pool_id    = $4
+   AND status     = $5
    AND deleted_at IS NULL
 `
 
@@ -29,6 +30,7 @@ type SetUserStatusParams struct {
 	NextStatus     user.Status
 	UpdatedAt      pgtype.Timestamptz
 	ID             string
+	PoolID         string
 	ExpectedStatus user.Status
 }
 
@@ -37,6 +39,7 @@ func (q *Queries) SetUserStatus(ctx context.Context, arg SetUserStatusParams) (i
 		arg.NextStatus,
 		arg.UpdatedAt,
 		arg.ID,
+		arg.PoolID,
 		arg.ExpectedStatus,
 	)
 	if err != nil {

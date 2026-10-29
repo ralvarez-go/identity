@@ -14,12 +14,18 @@ SELECT count(*)::bigint AS total
   FROM user_roles ur
   JOIN users u ON u.id = ur.user_id
  WHERE ur.role_id   = $1
+   AND u.pool_id    = $2
    AND u.status     = 'active'
    AND u.deleted_at IS NULL
 `
 
-func (q *Queries) CountUsersWithRole(ctx context.Context, roleID string) (int64, error) {
-	row := q.db.QueryRow(ctx, countUsersWithRole, roleID)
+type CountUsersWithRoleParams struct {
+	RoleID string
+	PoolID string
+}
+
+func (q *Queries) CountUsersWithRole(ctx context.Context, arg CountUsersWithRoleParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countUsersWithRole, arg.RoleID, arg.PoolID)
 	var total int64
 	err := row.Scan(&total)
 	return total, err

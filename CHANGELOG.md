@@ -51,6 +51,7 @@ to [Semantic Versioning](https://semver.org/).
 - Three more values are configurable, with zero or a negative value keeping today's setting: `auth.Config.BackupCodeCount` (the number of backup codes `GenerateTOTPSetup` and `RegenerateBackupCodes` issue; default 10), `identity.Config.MaxUserPageSize` and `identity.Config.MaxUserSearchResults` (the caps of `ListUsers`, `ListUsersFiltered` and `SearchUsersByEmail`; defaults 200 and 20), and `authvalkey.NewPermCacheWithVersionTTL(client, ttl)` (the lifetime of the permission-cache version keys; default `authvalkey.DefaultPermVersionTTL`, 24 h).
 
 ### Changed
+- **Breaking:** the user store scopes every read and write by id to the pool on the context (`FindByID`, `FindByIDs`, the targeted writes, `Update`, `CountUsersWithRole`); an id from another pool is `user.ErrNotFound`, and `Update` of such an id changes nothing. Before, a call scoped to one pool could read and change a user of another. The in-memory and Postgres stores both run the new `OtherPoolIsolation` conformance case.
 - `sqlc.yaml`: the `user` section lists only the migrations that shape `users` and `user_roles` (generated models 21 → 10), completing the per-slice scoping; no behaviour change.
 
 - `user.NewEmail` takes its canonical form from the `email` kit (`email.CanonicalAddress`, v0.5.0): trimmed, NFC, lower-cased and with an internationalized domain in punycode; identity keeps its own stricter format check. A display name, a comment or a quoted local part is refused.

@@ -21,7 +21,8 @@ UPDATE users
        suspended_reason = $4,
        suspended_by     = $5
  WHERE id         = $6
-   AND (status = $7 OR status = $1)
+   AND pool_id    = $7
+   AND (status = $8 OR status = $1)
    AND deleted_at IS NULL
 `
 
@@ -32,6 +33,7 @@ type SetUserSuspensionParams struct {
 	SuspendedReason pgtype.Text
 	SuspendedBy     pgtype.Text
 	ID              string
+	PoolID          string
 	ActiveStatus    user.Status
 }
 
@@ -43,6 +45,7 @@ func (q *Queries) SetUserSuspension(ctx context.Context, arg SetUserSuspensionPa
 		arg.SuspendedReason,
 		arg.SuspendedBy,
 		arg.ID,
+		arg.PoolID,
 		arg.ActiveStatus,
 	)
 	if err != nil {

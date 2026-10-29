@@ -16,7 +16,8 @@ UPDATE users
    SET password_hash = $1,
        updated_at    = $2
  WHERE id            = $3
-   AND password_hash = $4
+   AND pool_id    = $4
+   AND password_hash = $5
    AND deleted_at    IS NULL
 `
 
@@ -24,6 +25,7 @@ type SwapUserPasswordHashParams struct {
 	NewHash      string
 	UpdatedAt    pgtype.Timestamptz
 	ID           string
+	PoolID       string
 	ExpectedHash string
 }
 
@@ -32,6 +34,7 @@ func (q *Queries) SwapUserPasswordHash(ctx context.Context, arg SwapUserPassword
 		arg.NewHash,
 		arg.UpdatedAt,
 		arg.ID,
+		arg.PoolID,
 		arg.ExpectedHash,
 	)
 	if err != nil {

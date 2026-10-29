@@ -53,7 +53,7 @@ func TestSaveAndFindUserByID(t *testing.T) {
 
 	userID := insertTestUser(t, queries, "findbyid@example.com")
 
-	got, err := queries.FindUserByID(ctx, userID)
+	got, err := queries.FindUserByID(ctx, FindUserByIDParams{ID: userID, PoolID: scope.DefaultPoolID})
 	if err != nil {
 		t.Fatalf("failed to find user by id: %v", err)
 	}
@@ -110,7 +110,7 @@ func TestFindUsersByIDs(t *testing.T) {
 	id2 := insertTestUser(t, queries, "batch2@example.com")
 	insertTestUser(t, queries, "batch3@example.com") // not requested
 
-	got, err := queries.FindUsersByIDs(ctx, []string{id1, id2})
+	got, err := queries.FindUsersByIDs(ctx, FindUsersByIDsParams{Ids: []string{id1, id2}, PoolID: scope.DefaultPoolID})
 	if err != nil {
 		t.Fatalf("failed to find users by ids: %v", err)
 	}
@@ -215,6 +215,7 @@ func TestUpdateUser(t *testing.T) {
 	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
 
 	err := queries.UpdateUser(ctx, UpdateUserParams{
+		PoolID:       scope.DefaultPoolID,
 		Email:        "updated@example.com",
 		Name:         "Updated Name",
 		PasswordHash: "new_hashed_password",
@@ -230,7 +231,7 @@ func TestUpdateUser(t *testing.T) {
 		t.Fatalf("failed to update user: %v", err)
 	}
 
-	got, err := queries.FindUserByID(ctx, userID)
+	got, err := queries.FindUserByID(ctx, FindUserByIDParams{ID: userID, PoolID: scope.DefaultPoolID})
 	if err != nil {
 		t.Fatalf("failed to find updated user: %v", err)
 	}
@@ -255,6 +256,7 @@ func TestUpdateUser_SoftDeleteExcludesFromLookups(t *testing.T) {
 	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
 
 	err := queries.UpdateUser(ctx, UpdateUserParams{
+		PoolID:       scope.DefaultPoolID,
 		Email:        "softdelete@example.com",
 		Name:         "Test User",
 		PasswordHash: "hashed_password",
@@ -267,7 +269,7 @@ func TestUpdateUser_SoftDeleteExcludesFromLookups(t *testing.T) {
 		t.Fatalf("failed to soft delete user: %v", err)
 	}
 
-	_, err = queries.FindUserByID(ctx, userID)
+	_, err = queries.FindUserByID(ctx, FindUserByIDParams{ID: userID, PoolID: scope.DefaultPoolID})
 	if err == nil {
 		t.Fatal("expected error looking up soft-deleted user, got nil")
 	}

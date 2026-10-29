@@ -15,4 +15,5 @@ UPDATE users
        suspended_until  = sqlc.arg(suspended_until),
        suspended_reason = sqlc.arg(suspended_reason),
        suspended_by     = sqlc.arg(suspended_by)
- WHERE id = sqlc.arg(id);
+ WHERE id = sqlc.arg(id)
+   AND pool_id = sqlc.arg(pool_id);
