@@ -7,6 +7,7 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `migrations/roles`, optional hardening that is not a numbered migration: `roles.AuditAppendOnly(appRole, platformRole)` renders the SQL that leaves the application role able to insert and read `audit_events` but not update, delete or truncate them, and lets the platform role prune. A Postgres test proves the denial under `SET LOCAL ROLE`.
 - `scope.HasPool`, `scope.RequirePool` and `scope.ErrNoPool`, and the `WithRequiredPool()` option of `user/postgres.NewStore` and `user/memory.NewStore`: a store so configured returns `scope.ErrNoPool` for a call whose context carries no pool, instead of acting in the default pool. Opt-in; without it nothing changes.
 - Remembered devices for the second factor (migration 029): `auth.TrustedDeviceStore` (Postgres and memory), `auth.Service.TrustDevice`/`TrustedDeviceLogin`, the `identity` wrappers and `identitygin`'s `__Host-trusted_device` cookie helpers (HttpOnly, Secure, SameSite=Lax). 30-day TTL; a device is revoked on password change, TOTP disable, sign-out everywhere and erasure. The `identitygin` routes (`GET /trusted-devices`, `DELETE /trusted-devices/:id`), the storetest suite and the end-to-end TOTP test are in.
 

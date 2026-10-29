@@ -159,7 +159,12 @@ func TestAudit_ListsOnlyTheContextsPool(t *testing.T) {
 	if len(got) != 1 || got[0].Outcome != auth.AuditSuccess {
 		t.Errorf("pool a sees %+v, want only its own success event", got)
 	}
-	if got, _ := store.ListAudit(scope.WithPool(context.Background(), uuid.New().String()), auth.AuditFilter{}); len(got) != 0 {
+	if got, _ := store.ListAudit(
+		scope.WithPool(context.Background(), uuid.New().String()),
+		auth.AuditFilter{},
+	); len(
+		got,
+	) != 0 {
 		t.Errorf("an unrelated pool sees %d events, want 0", len(got))
 	}
 }

@@ -37,7 +37,7 @@ steps (A in code, C row-level security, B roles per slice) and the audit and loc
    transactions without the setting.
 9. **C4, measure:** benchmark `find_user_by_email` and the token lookups with RLS on and off on pooled connections;
    decide whether it is on by default.
-10. **E, append-only audit:** the application role gets only `INSERT` and `SELECT` on `audit_events`; `UPDATE` and
+10. **E, append-only audit (done, `migrations/roles`):** the application role gets only `INSERT` and `SELECT` on `audit_events`; `UPDATE` and
     `DELETE` (pruning) go to the platform role, so injected SQL cannot rewrite history. A `GRANT` in the optional role
     migrations, with an integration test.
 11. **B, roles per slice (optional):** `NOLOGIN` roles with grants only on their slice, switched with
