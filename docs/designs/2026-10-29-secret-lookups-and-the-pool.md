@@ -94,9 +94,9 @@ Consequences if accepted:
 - The upgrade notes say it plainly: after the isolation change, **every** identity call must carry a pool in a
   multi-pool deployment; a refresh or a magic link from another pool is `ErrTokenInvalid`/`ErrNotFound` until
   the consumer resolves the tenant first.
-- `WithRequiredPool()` on the remaining stores (the `user` stores have it) makes a missing pool loud; it is
-  still open for `auth`, `pat`, `tenancy` and `serviceaccount`, and which of their methods require a pool is
-  the same question this document answers (all except the platform operations).
+- `WithRequiredPool()` now exists on the `user`, `pat`, `serviceaccount` and `tenancy` stores (the last three
+  since [the child rows carry their pool](../changes/2026-10-29-child-rows-carry-their-pool.md)), so a missing
+  pool is loud; `auth` keeps its isolation in the use case and has no such option.
 - The RLS guide's "not covered" item turns into "resolved by the consumer's tenant middleware".
 
 ## What is not decided here

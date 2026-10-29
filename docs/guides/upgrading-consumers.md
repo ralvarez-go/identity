@@ -20,7 +20,7 @@ can adopt and what it must change when it moves.
 |---|---|
 | `identity.New` takes `Deps` and options | replace the positional constructor; `NewFromDeps` is **removed** |
 | `migrate.Status` returns segments; `Up` takes slices | read `[]migrate.SegmentStatus`; pass optional slices to `Up` |
-| Migrations **028** (`suspended_*`), **029** (`trusted_devices`), **030** (`must_change_password`, `password_rechecked_at`) **031** (`audit_events.pool_id`), **032** and **033** (`users.email` becomes `text`, kept lower case by a trigger) | run `migrate up` (or `cmd/identity migrate up`) |
+| Migrations **028** (`suspended_*`), **029** (`trusted_devices`), **030** (`must_change_password`, `password_rechecked_at`) **031** (`audit_events.pool_id`), **032** and **033** (`users.email` becomes `text`, kept lower case by a trigger), **034** (`UNIQUE (id, pool_id)` on `users` and `applications`) and **035**, **036**, **037** (`pool_id` on `personal_access_tokens`, `service_accounts` and `app_memberships`) | run `migrate up` (or `cmd/identity migrate up`); a direct `INSERT` into those three tables must set `pool_id` (the stores do) |
 | Login lockout is keyed by address **and IP** | `CheckAttempts`/`RecordFailure`/`ResetAttempts` take the IP; `DeviceInfo.IP` must come from a trusted source |
 | Email change requires a fresh session and mails twice | call `RequestEmailChangeFresh`; the old address gets the first notice |
 | Password-taking `DeleteAccount` and `DisableTOTP` are **removed** | use `DeleteAccountFresh`/`DisableTOTPFresh` with the validated claims; map `auth.ErrStaleSession` |
@@ -35,6 +35,7 @@ can adopt and what it must change when it moves.
 | `identitytest.WithoutAccounts` uses `DisableAccounts` | only affects consumer tests |
 | `WithAfterLogin` now fires for passkey sign-ins | no action, but a hook that assumed otherwise changes |
 | User reads and writes **by id are scoped to the pool** on the context | an id from another pool is `user.ErrNotFound`; a caller that acts on a user across pools must put that user's pool on the context with `scope.WithPool` first. Every flow resolves the user through that lookup, so in a multi-pool deployment the pool must be on the context **before** the call — including login, refresh, magic link, passkey and PAT (see [secret lookups and the pool](../designs/2026-10-29-secret-lookups-and-the-pool.md)) |
+| `pat`, `serviceaccount` and `tenancy` **filter by the pool on the context** | a token, account or membership of another pool is "not found" and a write against it does nothing; pass `scope.WithPool`, or `WithRequiredPool()` on the store to fail with `scope.ErrNoPool` instead of acting in the default one. `tenancy` keeps pools, `CreateApplication`, `RepointApplication` and `GetApplicationByCode` unscoped (platform work); a membership that names a user of another pool is `tenancy.ErrUserNotFound` |
 | `ListAudit` returns only the context's pool | an operator reading every pool's audit must call it per pool with `scope.WithPool` (a platform-wide reader is not offered yet) |
 
 ## New features a consumer can adopt (opt-in)

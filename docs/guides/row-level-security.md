@@ -80,6 +80,10 @@ The stores set `app.pool_id` with `set_config(..., true)` — transaction-local,
 nothing to the next request. Outside a transaction the `set_config` and the statement travel in one batch and
 one round trip (`pgkit.ContextDB`, `pgkit` v0.11.0).
 
+Most tables have no pool column and ask their parent (`EXISTS (SELECT 1 FROM users u WHERE u.id = user_id)`);
+the child rows that do carry one — personal access tokens, service accounts and memberships, since migrations
+035–037 — compare it directly, and a composite foreign key keeps it equal to the parent's.
+
 ## What it costs
 
 From `IDENTITY_RLS_MEASURE=1 go test -run 'TestMeasure$' -v ./migrations/rls/` on 2026-10-29: 40,000 users
@@ -116,8 +120,10 @@ prefix search, which was already CPU-bound at ~1,200 calls/s either way: a polic
   before the lookup, or a narrow `SECURITY DEFINER` function has to resolve it. The recommendation is the
   former; see [secret lookups and the pool](../designs/2026-10-29-secret-lookups-and-the-pool.md) and the
   [rollout plan](../plans/2026-10-28-tenant-isolation-rollout.md), phase C2.
-- **The code-level filters in `auth`, `pat`, `tenancy` and `serviceaccount`.** Those stores have no `pool_id`
-  of their own and do not add a pool predicate to their queries; under the policies that is the wall, and it
-  is tested per store under a restricted role. Without the policies they are unscoped.
+- **The code-level filters in `pat`, `serviceaccount` and `tenancy` are there** (migrations 034–037 and
+  [the change note](../changes/2026-10-29-child-rows-carry-their-pool.md)): those stores filter by the pool on
+  the context whether or not the policies are on, so the policies are their backstop. `auth` is the exception:
+  its isolation lives in the use case (`userInScope`, the pooled sessions and audit) and its store ports do not
+  carry the pool, so there the policies are the wall.
 - **Unique indexes and foreign keys span pools.** A collision with another pool's row still reports a
   conflict, and an insert naming another pool's id can reveal that it exists.
