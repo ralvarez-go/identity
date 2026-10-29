@@ -56,11 +56,14 @@ type Option func(*options)
 // options is the mutable state NewTestService collects from its Options. cfg
 // is a pointer only so the struct stays small and cheap to pass around.
 type options struct {
-	cfg        *identity.Config
-	hasher     auth.PasswordHasher
-	password   string
-	idOpts     []identity.Option
-	noAccounts bool
+	hasher       auth.PasswordHasher
+	entry        auth.EntryChecker
+	cfg          *identity.Config
+	tenancyStore *tenancymemory.Store
+	password     string
+	idOpts       []identity.Option
+	noAccounts   bool
+	requiredPool bool
 }
 
 // Service is an identity.Service over in-memory stores, with those stores
@@ -121,6 +124,27 @@ func WithPassword(plain string) Option {
 	return func(o *options) { o.password = plain }
 }
 
+// WithRequiredPool makes every in-memory store refuse a call whose context
+// carries no pool, and makes the test issuer require an application. It is what
+// NewMultiPool uses, so a forgotten scope fails closed as it does in a
+// multi-pool deployment.
+func WithRequiredPool() Option {
+	return func(o *options) { o.requiredPool = true }
+}
+
+// WithEntry wires the membership gate (auth.EntryChecker), as a deployment
+// does with tenancy.Service.CanEnter.
+func WithEntry(entry auth.EntryChecker) Option {
+	return func(o *options) { o.entry = entry }
+}
+
+// WithTenancyStore makes the service use store instead of a fresh in-memory
+// one, so a test can build the tenancy use cases (and the membership gate over
+// them) before it wires identity.New.
+func WithTenancyStore(store *tenancymemory.Store) Option {
+	return func(o *options) { o.tenancyStore = store }
+}
+
 // NewTestService builds a service over fresh in-memory stores. Each call
 // returns an isolated service with no database, cache or network dependency.
 func NewTestService(tb testing.TB, opts ...Option) *Service {
@@ -132,10 +156,19 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 	}
 
 	userStore := usermemory.NewStore()
-	userService := user.NewService(userStore)
 	authStore := authmemory.NewStore()
 	patStore := patmemory.NewStore()
 	tenancyStore := tenancymemory.NewStore()
+	if o.requiredPool {
+		userStore = usermemory.NewStore(usermemory.WithRequiredPool())
+		authStore = authmemory.NewStore(authmemory.WithRequiredPool())
+		patStore = patmemory.NewStore(patmemory.WithRequiredPool())
+		tenancyStore = tenancymemory.NewStore(tenancymemory.WithRequiredPool())
+	}
+	if o.tenancyStore != nil {
+		tenancyStore = o.tenancyStore
+	}
+	userService := user.NewService(userStore)
 	mailer := &Mailer{}
 	var hasher auth.PasswordHasher = password.New(bcrypt.MinCost)
 	if o.hasher != nil {
@@ -148,6 +181,9 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 	})
 	if err != nil {
 		tb.Fatalf("identitytest: build issuer: %v", err)
+	}
+	if o.requiredPool {
+		issuer.RequireApplication()
 	}
 	webauthnPort, err := webauthn.New(webauthn.Config{
 		RPID:          WebAuthnRPID,
@@ -180,6 +216,7 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 		TOTP:      totp.New(),
 		WebAuthn:  webauthnPort,
 		Mailer:    mailer,
+		Entry:     o.entry,
 		Config:    cfg,
 	}, o.idOpts...)
 	if err != nil {
@@ -212,7 +249,15 @@ func (s *Service) CreateUser(tb testing.TB, emailAddr string) user.User {
 func (s *Service) CreateUserWithPassword(tb testing.TB, emailAddr, plain string) user.User {
 	tb.Helper()
 
-	ctx := context.Background()
+	return s.CreateUserIn(context.Background(), tb, emailAddr, plain)
+}
+
+// CreateUserIn is CreateUserWithPassword in the pool carried by ctx, so a
+// multi-pool test can seed an account in each pool. A context without a pool
+// creates the account in the default pool, as before.
+func (s *Service) CreateUserIn(ctx context.Context, tb testing.TB, emailAddr, plain string) user.User {
+	tb.Helper()
+
 	addr, err := user.NewEmail(emailAddr)
 	if err != nil {
 		tb.Fatalf("identitytest: create user %q: %v", emailAddr, err)
@@ -242,7 +287,15 @@ func (s *Service) CreateUserWithPassword(tb testing.TB, emailAddr, plain string)
 func (s *Service) LoginAs(tb testing.TB, emailAddr string) auth.Result {
 	tb.Helper()
 
-	res, err := s.Login(context.Background(), emailAddr, s.Password, auth.DeviceInfo{})
+	return s.LoginIn(context.Background(), tb, emailAddr)
+}
+
+// LoginIn is LoginAs in the pool and application carried by ctx, failing the
+// test if the credentials are rejected or a second factor is required.
+func (s *Service) LoginIn(ctx context.Context, tb testing.TB, emailAddr string) auth.Result {
+	tb.Helper()
+
+	res, err := s.Login(ctx, emailAddr, s.Password, auth.DeviceInfo{})
 	if err != nil {
 		tb.Fatalf("identitytest: login %q: %v", emailAddr, err)
 	}

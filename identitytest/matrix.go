@@ -1,0 +1,159 @@
+package identitytest
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/scope"
+	"github.com/ralvarezdev/identity/v2/tenancy"
+)
+
+// RunAttackMatrix runs the phase-0 rows of the multi-pool attack matrix over
+// mp. It is the suite a service runs from its own test over its own Driver, so
+// "we did not skip level 0" is a command, not a claim. Rows that need
+// application-bound credential rows (refresh, PAT, one-time tokens, trusted
+// devices, ceremonies, session scope) are phase 1 and are listed in
+// matrixPhaseOne.
+func RunAttackMatrix(t *testing.T, mp *MultiPool) {
+	t.Helper()
+
+	t.Run("access token stays in its application", func(t *testing.T) {
+		rowAccessTokenStaysInItsApplication(t, mp)
+	})
+	t.Run("a missing pool or application is refused", func(t *testing.T) {
+		rowMissingScopeIsRefused(t, mp)
+	})
+	t.Run("membership gates sign-in and refresh", func(t *testing.T) {
+		rowMembershipGate(t, mp)
+	})
+	t.Run("repoint is refused and a code is tombstoned", func(t *testing.T) {
+		rowRepointAndCodeReuse(t, mp)
+	})
+}
+
+// MatrixPhaseOne lists the attack rows that need the credential-binding
+// migration (app_id and shared on five tables) and the ceremonies bound to
+// (pool, app). They are not run here: a phase-0 instance cannot pass them, and
+// a test that skips forever is not a gate.
+func MatrixPhaseOne() []string {
+	return []string{
+		"refresh token of X at Y / Z",
+		"PAT, magic link, email code, one-time token, trusted-device cookie of X at Y / Z",
+		"pre-auth, OAuth state and passkey ceremony begun at X completed at Y",
+		"application deleted, code reused in another pool, old token presented (azp)",
+		"pool with session_scope = application: session of X refreshed at Y",
+		"pool with session_scope = pool: session of X refreshed at Y / refused at Z",
+		"pool switched from pool to application, then back",
+		"pool-wide PAT created where pat_scope_max = application",
+		"service token of account S presented with another aud, or after revoke/repoint",
+		"C2 caller sends another pool_id, app_id or user_id",
+		"auth store method called under pool B with a pool A id, with RLS off",
+	}
+}
+
+func rowAccessTokenStaysInItsApplication(t *testing.T, mp *MultiPool) {
+	t.Helper()
+
+	pair := mp.Login(t, mp.X, mp.Alice)
+	if _, err := mp.Driver.ValidateAccess(mp.Context(mp.X), pair.Access); err != nil {
+		t.Fatalf("validate at the issuing application: %v", err)
+	}
+	for _, app := range []App{mp.Y, mp.Z} {
+		_, err := mp.Driver.ValidateAccess(mp.Context(app), pair.Access)
+		if !errors.Is(err, auth.ErrApplicationMismatch) {
+			t.Errorf("validate at %s = %v, want auth.ErrApplicationMismatch", app.Code, err)
+		}
+	}
+}
+
+func rowMissingScopeIsRefused(t *testing.T, mp *MultiPool) {
+	t.Helper()
+
+	if _, err := mp.Driver.Login(context.Background(), mp.Alice.Email, mp.Password); !errors.Is(
+		err, scope.ErrNoPool,
+	) {
+		t.Errorf("login without a pool = %v, want scope.ErrNoPool", err)
+	}
+
+	pair := mp.Login(t, mp.X, mp.Alice)
+	noApp := mp.PoolContext(mp.P)
+	if _, err := mp.Driver.ValidateAccess(noApp, pair.Access); !errors.Is(
+		err, scope.ErrNoApplication,
+	) {
+		t.Errorf("validate with a pool but no application = %v, want scope.ErrNoApplication", err)
+	}
+	if _, err := mp.Driver.Refresh(noApp, pair.Refresh); !errors.Is(
+		err, scope.ErrNoApplication,
+	) {
+		t.Errorf("refresh with a pool but no application = %v, want scope.ErrNoApplication", err)
+	}
+
+	appOnly := scope.WithApplication(context.Background(), mp.X.ID, mp.X.Code)
+	if _, err := mp.Driver.ValidateAccess(appOnly, pair.Access); !errors.Is(
+		err, scope.ErrNoPool,
+	) {
+		t.Errorf("validate with an application but no pool = %v, want scope.ErrNoPool", err)
+	}
+}
+
+func rowMembershipGate(t *testing.T, mp *MultiPool) {
+	t.Helper()
+
+	ctxP := mp.PoolContext(mp.P)
+	if _, err := mp.Driver.Login(mp.Context(mp.X), mp.Carol.Email, mp.Password); !errors.Is(
+		err, auth.ErrNotMember,
+	) {
+		t.Errorf("non-member login at X = %v, want auth.ErrNotMember", err)
+	}
+	if _, err := mp.Driver.Login(mp.Context(mp.Y), mp.Carol.Email, mp.Password); err != nil {
+		t.Errorf("login at the open application Y: %v", err)
+	}
+	if _, err := mp.Driver.Login(mp.Context(mp.X), mp.Bob.Email, mp.Password); !errors.Is(
+		err, auth.ErrInvalidCredentials,
+	) {
+		t.Errorf("cross-pool login at X = %v, want auth.ErrInvalidCredentials", err)
+	}
+
+	pair := mp.Login(t, mp.X, mp.Alice)
+	if err := mp.Tenancy.SuspendMembership(ctxP, mp.Alice.ID, mp.X.ID); err != nil {
+		t.Fatalf("suspend membership: %v", err)
+	}
+	if _, err := mp.Driver.Refresh(mp.Context(mp.X), pair.Refresh); !errors.Is(
+		err, auth.ErrNotMember,
+	) {
+		t.Errorf("refresh after suspension = %v, want auth.ErrNotMember", err)
+	}
+	if _, err := mp.Tenancy.GrantMembership(ctxP, mp.Alice.ID, mp.X.ID, testGrantedBy); err != nil {
+		t.Fatalf("re-grant membership: %v", err)
+	}
+	if _, err := mp.Driver.Refresh(mp.Context(mp.X), pair.Refresh); err != nil {
+		t.Errorf("refresh after re-granting = %v, want the session to still rotate", err)
+	}
+}
+
+func rowRepointAndCodeReuse(t *testing.T, mp *MultiPool) {
+	t.Helper()
+
+	ctxP := mp.PoolContext(mp.P)
+	if err := mp.Tenancy.RepointApplication(ctxP, mp.Y.ID, mp.Q.ID); !errors.Is(
+		err, tenancy.ErrRepointNotAllowed,
+	) {
+		t.Errorf("repoint in multi-pool mode = %v, want tenancy.ErrRepointNotAllowed", err)
+	}
+
+	pair := mp.Login(t, mp.X, mp.Alice)
+	if err := mp.Tenancy.DeleteApplication(ctxP, mp.X.ID, testGrantedBy); err != nil {
+		t.Fatalf("delete application X: %v", err)
+	}
+	reused := mp.CreateApp(t, mp.Q, mp.X.Code, "Application X (reused)", false)
+	if reused.Code != mp.X.Code || reused.ID == mp.X.ID {
+		t.Fatalf("reused application = %+v, want a new id with code %q", reused, mp.X.Code)
+	}
+	if _, err := mp.Driver.ValidateAccess(mp.Context(reused), pair.Access); !errors.Is(
+		err, auth.ErrApplicationMismatch,
+	) {
+		t.Errorf("old token at the reused code = %v, want auth.ErrApplicationMismatch", err)
+	}
+}

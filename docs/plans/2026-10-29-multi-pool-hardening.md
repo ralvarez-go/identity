@@ -55,6 +55,12 @@ Order, each step a green commit:
 8. **L0-13 audit and observer.** Events for cross-application refusal, membership refusal and a pooled call without a pool.
 9. **Docs.** `docs/changes/` note, CHANGELOG, the multi-pool operation guide (first version), the design updated if a claim changed.
 
+**Status 2026-10-29: done** (change note `changes/2026-10-29-multi-pool-phase-0.md`, guide
+`guides/multi-pool-operations.md`). The matrix is green over the memory adapter, Postgres with the RLS setting off
+and Postgres with it on (the test database does not enable the policies). Deferred to phase 1: every credential
+row bound to `app_id`/`shared`, the session and PAT scopes, and the ceremony payloads. Deferred to phase 2: the
+`FORCE` policies and the deploy gates.
+
 ### Phase 1: one migration (L0-6, 7, 8, 22 and the identity-side of 20)
 
 Needs the two open questions of the design closed (S10 and the reading of the reference layout), and ADR 0008. Decided: the legacy client-id policy (option C) and `identityclient` as its own module.

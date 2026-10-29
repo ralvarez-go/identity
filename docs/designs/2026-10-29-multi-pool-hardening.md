@@ -96,6 +96,29 @@ Taken by the owner after the first version of this document; the sections below 
 Not a finding, checked: `Impersonate` loads the target through the pool-scoped lookup, so an administrator cannot
 impersonate across pools; a `preauth` token from another pool fails at the lookup.
 
+## Corrections from phase 0 (2026-10-29)
+
+Implementation re-checked the claims this document relies on and changed three details:
+
+- **F7 and F10 hold as written.** `migrations/rls/enable.sql` uses `ENABLE ROW LEVEL SECURITY` and no `FORCE`,
+  and identity-service calls `serviceaccount.Authenticate` with the request context, which carries no pool, so it
+  authenticates the default pool only.
+- **L0-3: the method that binds both halves is `jwt.Verifier.ValidateAccessForApplication`.** `ValidateAccessFor`
+  already existed and checked only the audience; its contract is kept (it checks `azp` when the context carries an
+  application), and the new method names the audience and the application id explicitly. The JWKS cache it needs
+  already exists (`jwt.JWKSClient`).
+- **The pool filter of `IsAccessTokenActive` is phase 0, not phase 1.** It needs no column; only the application
+  half waits for (`app_id`). The matrix row "application deleted, code reused in another pool, old token
+  presented" also turns green in phase 0, because `azp` and the tombstone do not depend on the migration.
+- **The membership gate is called in one place.** `auth.Service.IssueTokenPair` is the end of every sign-in flow
+  (password, 2FA completion, OAuth, passkey, magic link, email code) and `Refresh` checks again; a per-flow call
+  would duplicate the same check seven times. A checker error is joined into `auth.ErrNotMember` and therefore
+  **fails closed**: a lookup the checker cannot complete is a refusal, not an outage.
+- `auth.ErrSharedScopeDenied` is defined in phase 0 so `Classify` is complete, and is used only by phase 1.
+- The design's matrix runs on memory and Postgres through `identitytest.NewMultiPool` and
+  `NewMultiPoolPostgres`; the test database does not enable the policies, so "RLS on" in the harness proves the
+  Go-side filters with the setting applied, not the database half (phase 2 owns `FORCE` and the role checks).
+
 ## Solutions, by problem
 
 ### S1. Bind credentials to the application, with a scope you choose (F1, F9)
