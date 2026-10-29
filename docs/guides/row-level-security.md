@@ -111,7 +111,8 @@ rules, not the policies).
 - **Lookups by a secret before the pool is known** — refresh tokens, personal access tokens, one-time tokens
   and usernameless passkey credentials are found by hash or credential id, and the pool comes out of the row.
   With the policies on, the pool must already be on the context: the application or the host has to decide it
-  before the lookup, or a narrow `SECURITY DEFINER` function has to resolve it. This is open; see the
+  before the lookup, or a narrow `SECURITY DEFINER` function has to resolve it. The recommendation is the
+  former; see [secret lookups and the pool](../designs/2026-10-29-secret-lookups-and-the-pool.md) and the
   [rollout plan](../plans/2026-10-28-tenant-isolation-rollout.md), phase C2.
 - **The code-level filters in `auth`, `pat`, `tenancy` and `serviceaccount`.** Those stores have no `pool_id`
   of their own and do not add a pool predicate to their queries; under the policies that is the wall, and it

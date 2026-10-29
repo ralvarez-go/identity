@@ -34,7 +34,7 @@ can adopt and what it must change when it moves.
 | Emails are stored trimmed, NFC and lower-cased, and `users.email` is `text` | the migration lower-cases old rows and a trigger lower-cases every write; plain SQL that matched case-insensitively must pass lower case (`identitymirror`, the identity-service `importer` and finance `devseed` read or write addresses themselves) |
 | `identitytest.WithoutAccounts` uses `DisableAccounts` | only affects consumer tests |
 | `WithAfterLogin` now fires for passkey sign-ins | no action, but a hook that assumed otherwise changes |
-| User reads and writes **by id are scoped to the pool** on the context | an id from another pool is `user.ErrNotFound`; a caller that acts on a user across pools must put that user's pool on the context with `scope.WithPool` first |
+| User reads and writes **by id are scoped to the pool** on the context | an id from another pool is `user.ErrNotFound`; a caller that acts on a user across pools must put that user's pool on the context with `scope.WithPool` first. Every flow resolves the user through that lookup, so in a multi-pool deployment the pool must be on the context **before** the call — including login, refresh, magic link, passkey and PAT (see [secret lookups and the pool](../designs/2026-10-29-secret-lookups-and-the-pool.md)) |
 | `ListAudit` returns only the context's pool | an operator reading every pool's audit must call it per pool with `scope.WithPool` (a platform-wide reader is not offered yet) |
 
 ## New features a consumer can adopt (opt-in)

@@ -70,12 +70,13 @@ Enterprise readiness (evaluated on 2026-10-28; none of these blocks the current 
 
 - [ ] Give the database a role per schema: today one application role holds grants on every identity table, so the codegen boundary is the only wall; a role per slice (its own credentials or `SET LOCAL ROLE` per transaction) with grants only to its schema would make the base refuse a cross-slice read even if a query slipped through. Decide the connection model first (pool per slice vs role per transaction)  #identity  P3
 - [ ] Tenant isolation, rest of the plan: the `OtherPoolIsolation` conformance case and `WithRequiredPool()` for the `auth`, `pat`, `tenancy` and `serviceaccount` stores (the `user` store, the lockout keys, the audit trail and the policies are done); decide when, if ever, the policies become the default and whether a customer ever needs a database per pool  #identity  P2
-  design: [tenant isolation threat model](../designs/2026-10-28-tenant-isolation-threat-model.md)
+  design: [tenant isolation threat model](../designs/2026-10-28-tenant-isolation-threat-model.md), [secret lookups and the pool](../designs/2026-10-29-secret-lookups-and-the-pool.md)
   plan: [tenant isolation rollout](../plans/2026-10-28-tenant-isolation-rollout.md)
 - [ ] Row-level security, what is left: measure concurrency and a database larger than memory, and run `PruneTokens`/`PruneAudit` under the platform role (the platform role is documented and its pool administration and the policy bypass are tested; the prefix search and a single-row write are measured)  #identity  P3
   change: [row-level security](../changes/2026-10-28-row-level-security.md), [email column as text](../changes/2026-10-28-email-column-text.md), [platform role and cost](../changes/2026-10-29-rls-platform-role-and-cost.md)
   guide: [operating with row-level security](../guides/row-level-security.md)
 - [ ] Decide how each secret lookup learns its pool before RLS can filter it (refresh, personal access and one-time tokens, usernameless passkey): pool known from the application or host first, or a narrow `SECURITY DEFINER` function  #identity  P3
+  design: [secret lookups and the pool](../designs/2026-10-29-secret-lookups-and-the-pool.md)
 - [ ] Decide the durability of asynchronous work: `asyncQueue` is in memory, so a crash loses queued mail and password re-checks (a token can be requested again; a re-check retries on the next login). When a consumer needs retries, move the jobs to the outbox/Relay (ADR 0003/0006) or a queue, and consider splitting the worker into its own process; the API keeps the fast path  #identity  P3
 
 Phase D, developer experience and structure.
