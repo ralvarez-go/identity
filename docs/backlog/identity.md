@@ -32,7 +32,7 @@ On 2026-10-29 the [multi-pool hardening design](../designs/2026-10-29-multi-pool
 - [x] Multi-pool hardening, **L0-10, the service-account lifecycle** (done 2026-10-29, migration 043): pool-prefixed client ids, rotation overlap, `RevokeAllForApplication`, the legacy id migration (`PrefixAccounts`, `identity service-accounts prefix`), `identity.ServiceTokens` (`ServiceToken`, `AuthenticateCaller`), `serviceaccount/memory` and `serviceaccount/storetest`  #identity  P1
   plan: [multi-pool hardening](../plans/2026-10-29-multi-pool-hardening.md)
   change: [client ids](../changes/2026-10-29-service-account-client-ids.md), [lifecycle](../changes/2026-10-29-service-account-lifecycle.md)
-- [x] Pool-level suspension (first step of ADR 0009, done 2026-10-30, migration 045): `SuspendPool`/`ResumePool`, `CanEnter` refuses a suspended pool, `RevokeAllByPool` cuts every credential it holds, matrix row in memory and Postgres. Left for later: an `Auditor` adapter to the audit store (with L0-13) and a database wall that keeps the application role from writing its own pool row  #identity  P2
+- [x] Pool-level suspension (first step of ADR 0009, done 2026-10-30, migration 045): `SuspendPool`/`ResumePool`, `CanEnter` refuses a suspended pool, `RevokeAllByPool` cuts every credential it holds, matrix row in memory and Postgres. The platform-only wall is in the database (migration 046, a trigger that also guards `allow_shared`). Left for later: an `Auditor` adapter to the audit store (with L0-13)  #identity  P2
   adr: [ADR 0009](../adr/0009-tenants-above-pools.md)
   change: [pool suspension](../changes/2026-10-30-pool-suspension.md)
 

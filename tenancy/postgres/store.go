@@ -626,7 +626,7 @@ func (s *Store) UpdatePoolSettings(
 		AllowShared:  settings.AllowShared,
 	})
 	if err != nil {
-		return fmt.Errorf("postgres: update pool settings: %w", err)
+		return platformOrWrap(err, "postgres: update pool settings")
 	}
 	if n == 0 {
 		return tenancy.ErrPoolNotFound

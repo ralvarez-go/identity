@@ -51,7 +51,7 @@ operator connect through it (`SET ROLE`, a separate pool, or a bastion).
 |---|---|---|
 | Apply migrations and the policies | `migrate.Up`, `rls.Enable()` | The owner creates policies and backfills |
 | Create, rename or delete a pool | `tenancy.CreatePool`, `RenamePool`, `DeletePool` | `user_pools` policy: a tenant sees only its own row |
-| Suspend or resume a pool | `tenancy.SuspendPool`, `ResumePool` | Platform work: the policy would let a role write its own pool's row, so keep these off the application's request path ([pool suspension](../changes/2026-10-30-pool-suspension.md)) |
+| Suspend or resume a pool | `tenancy.SuspendPool`, `ResumePool` | Platform work: a trigger (migration 046) refuses the change from a role that is neither a superuser nor `BYPASSRLS`, and the store answers `ErrPlatformRoleRequired` ([pool suspension](../changes/2026-10-30-pool-suspension.md)). The same trigger guards the `allow_shared` ceiling |
 | List or look up pools | `tenancy.ListPools`, `GetPool`, `GetPoolByCode` | Same policy |
 | Create an application in any pool, or move one | `tenancy.CreateApplication`, `RepointApplication` | The application's `pool_id` must match the setting |
 | Prune tokens and audit | `auth.TokenPruner.PruneTokens`, `PruneAudit` | The rows of every pool are invisible to a tenant |

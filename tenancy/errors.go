@@ -8,6 +8,10 @@ var (
 	// ErrPoolSuspended is returned (joined with ErrNotPermitted) when a user of a suspended
 	// pool tries to enter.
 	ErrPoolSuspended = errors.New("tenancy: pool is suspended")
+	// ErrPlatformRoleRequired is returned when the database refuses a change to a column that
+	// belongs to the platform (the suspension of a pool, its sharing ceiling) because the
+	// connecting role is neither a superuser nor a role with BYPASSRLS.
+	ErrPlatformRoleRequired = errors.New("tenancy: this change needs the platform role")
 	// ErrSuspensionReason is returned when a pool is suspended without a reason.
 	ErrSuspensionReason = errors.New("tenancy: a suspension needs a reason")
 	// ErrPoolCodeTaken is returned when a live pool already uses the code.

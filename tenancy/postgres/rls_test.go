@@ -205,3 +205,49 @@ func TestRowLevelSecurity_HostsResolveWithoutAPool(t *testing.T) {
 		t.Errorf("pool B added a host to pool A's application: %v, want ErrApplicationNotFound", err)
 	}
 }
+
+// TestRowLevelSecurity_OnlyThePlatformRoleChangesPlatformColumns: the suspension and the
+// platform ceiling (allow_shared) belong to the platform role. The user_pools policy lets a
+// role write its own pool's row, so a trigger refuses a change to those columns from a role
+// that neither bypasses row-level security nor is a superuser, and still lets the application
+// role rewrite the pool settings it owns with the ceiling unchanged.
+//
+//nolint:paralleltest // it commits the policies to the package's shared database
+func TestRowLevelSecurity_OnlyThePlatformRoleChangesPlatformColumns(t *testing.T) {
+	ctx := t.Context()
+	platform := testhelper.PlatformPool(t, testPool)
+	restricted := testhelper.RestrictedPool(t, testPool)
+	pool := testhelper.NewPool(t, testPool)
+	inPool := scope.WithPool(ctx, pool)
+	tenant := NewStore(restricted, WithRowLevelSecurity())
+	platformStore := NewStore(platform)
+
+	// The application role cannot suspend, resume or open sharing for its own pool.
+	if err := tenant.SuspendPool(inPool, pool, "self"); !errors.Is(err, tenancy.ErrPlatformRoleRequired) {
+		t.Errorf("application role SuspendPool = %v, want ErrPlatformRoleRequired", err)
+	}
+	if err := platformStore.SuspendPool(ctx, pool, "billing"); err != nil {
+		t.Fatalf("platform role SuspendPool: %v", err)
+	}
+	if err := tenant.ResumePool(inPool, pool); !errors.Is(err, tenancy.ErrPlatformRoleRequired) {
+		t.Errorf("application role ResumePool = %v, want ErrPlatformRoleRequired", err)
+	}
+	if got, _ := platformStore.GetPool(ctx, pool); !got.Suspended() {
+		t.Error("the application role resumed its own suspended pool")
+	}
+	if err := platformStore.ResumePool(ctx, pool); err != nil {
+		t.Fatalf("platform role ResumePool: %v", err)
+	}
+
+	settings := tenancy.PoolSettings{SessionScope: tenancy.ScopeApplication, PATScopeMax: tenancy.ScopeApplication}
+	if err := tenant.UpdatePoolSettings(inPool, pool, settings); err != nil {
+		t.Errorf("application role rewriting its settings with the ceiling unchanged = %v, want nil", err)
+	}
+	settings.AllowShared = true
+	if err := tenant.UpdatePoolSettings(inPool, pool, settings); !errors.Is(err, tenancy.ErrPlatformRoleRequired) {
+		t.Errorf("application role opening the ceiling = %v, want ErrPlatformRoleRequired", err)
+	}
+	if err := platformStore.UpdatePoolSettings(ctx, pool, settings); err != nil {
+		t.Errorf("platform role opening the ceiling: %v", err)
+	}
+}
