@@ -283,7 +283,13 @@ func TestDefaultApplicationIsNotProtectedButSystemOnesAre(t *testing.T) {
 
 	s, _ := newTestStore(t)
 	ctx := context.Background()
-	pool := mustPool(t, s, "sys")
+	// A root application lives in a pool of the root tenant (migration 051).
+	pool, err := s.CreatePool(ctx, org.Pool{
+		ID: uuid.New().String(), Code: "sys", Name: "System", TenantID: org.RootTenantID,
+	})
+	if err != nil {
+		t.Fatalf("create a pool in the root tenant: %v", err)
+	}
 
 	sys, err := s.CreateApplication(ctx, org.Application{
 		ID: uuid.New().String(), Code: "system", Name: "System", PoolID: pool.ID, IsRoot: true,

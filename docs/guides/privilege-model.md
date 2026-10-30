@@ -110,13 +110,17 @@ Two details that bite:
    tenant setting may rename or delete its own pool), 049 (the `tenants` row: its identity, the ceilings, `code`, the
    deletion and the two pool columns; `name` stays writable for the tenant's own row, because the catalog grants
    `tenant:update`), 050 (the quota: a `BEFORE INSERT` on `user_pools` and on `applications` locks the tenant, counts and
-   refuses past `max_pools`/`max_applications`, root exempt). Every one of 046-049 reads
-   `pg_roles WHERE rolname = current_user AND (rolsuper OR rolbypassrls)`; the name is irrelevant, the property is not.
+   refuses past `max_pools`/`max_applications`, root exempt), 051 (`is_root` only for the platform and only in a pool of
+   the root tenant; the audit trail append-only; a suspension reason that is not blank). Every one of 046-049 and 051
+   reads `pg_roles WHERE rolname = current_user AND (rolsuper OR rolbypassrls)`; the name is irrelevant, the property is
+   not.
 3. **Error mapping** — the store turns SQLSTATE `42501` into `org.ErrPlatformRoleRequired` (`platformOrWrap`), so a
    caller can tell "you need the platform role" from "not found".
-4. **Append-only audit** — `roles.AuditAppendOnly(appRole, platformRole)` renders the `REVOKE`/`GRANT` that leaves the
-   application role able to insert and read `audit_events` but not update, delete or truncate them. It is **opt-in and
-   not applied by `migrate`**: a deployment that never runs it leaves the application role with `UPDATE`/`DELETE`.
+4. **Append-only audit** — the 051 trigger refuses `UPDATE`, `DELETE` and `TRUNCATE` on `audit_events` to every role
+   but a superuser or a `BYPASSRLS` one, so the trail holds even when a deployment skips the grants.
+   `roles.AuditAppendOnly(appRole, platformRole)` is the second layer: it renders the `REVOKE`/`GRANT` that leaves the
+   application role able to insert and read the trail. It is **opt-in and not applied by `migrate`**, but no longer the
+   only protection.
 5. **`identity validate --multi-pool`** — reads the catalog through the **application** DSN and fails closed:
    `rls-enabled`, `rls-forced`, `rls-policy`, `role-owner` (`pg_has_role`), `role-bypassrls` (a superuser or
    `BYPASSRLS` fails), `role-privilege` (`has_table_privilege`). `wiring` is skipped by the stock command, which composes
@@ -162,8 +166,6 @@ should prefer a `BYPASSRLS` role with only the grants its jobs need.
 
 | Gap | Effect | Where it would be fixed |
 |---|---|---|
-| `applications.is_root` is not guarded | the library refuses to **delete** a root application (`ErrApplicationProtected`), but `CreateApplication` accepts `IsRoot` from its caller and no trigger stops a direct `UPDATE` | a guard, or a narrower create path |
-| `roles.AuditAppendOnly` is opt-in | a deployment that skips it leaves the application role able to rewrite the audit trail | the deployment's grants; document it in the runbook |
 | `validate` cannot see the service graph | `wiring: skipped`; a non-strict store is only caught by `identity.New` at start-up | a `WiringInspector` implemented by the deployment |
 
 ## Pitfalls

@@ -73,6 +73,9 @@ var (
 	ErrApplicationCodeTaken = errors.New("org: application code already in use")
 	// ErrApplicationProtected is returned when deleting a root application.
 	ErrApplicationProtected = errors.New("org: root application cannot be deleted")
+	// ErrRootApplicationPool is returned when a root application names a pool that is not the root
+	// tenant's (migration 051): the flag is seeded with the root pool, never somewhere else.
+	ErrRootApplicationPool = errors.New("org: a root application must live in a pool of the root tenant")
 	// ErrRepointNotAllowed is returned by RepointApplication in multi-pool mode:
 	// moving an application to another pool would bring its audience, and every
 	// credential minted for it, to a different set of users. Create a new

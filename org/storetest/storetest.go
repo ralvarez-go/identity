@@ -347,7 +347,13 @@ func systemApplicationIsProtected(t *testing.T, h Harness) {
 	t.Helper()
 
 	ctx := context.Background()
-	pool := newPool(t, h, "sys")
+	// A root application lives in a pool of the root tenant (migration 051).
+	pool, err := h.Store.CreatePool(ctx, org.Pool{
+		ID: uuid.New().String(), Code: code("sys"), Name: "System", TenantID: org.RootTenantID,
+	})
+	if err != nil {
+		t.Fatalf("CreatePool in the root tenant: %v", err)
+	}
 	app, err := h.Store.CreateApplication(ctx, org.Application{
 		ID: uuid.New().String(), Code: code("sys"), Name: "Admin", PoolID: pool.ID, IsRoot: true,
 	})

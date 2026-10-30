@@ -225,6 +225,11 @@ func (s *Store) CreateApplication(ctx context.Context, app org.Application) (org
 				return org.ErrPoolNotFound
 			case pgerr.HasCode(err, sqlstateTenantQuota):
 				return org.ErrTenantQuotaExceeded
+			case pgerr.HasCode(err, sqlstateRootApplication):
+				return org.ErrRootApplicationPool
+			case pgerr.HasCode(err, sqlstateInsufficientPrivilege):
+				// The root guard, or the policy of a pool the connection does not act in.
+				return org.ErrPlatformRoleRequired
 			default:
 				return fmt.Errorf("postgres: insert application: %w", err)
 			}
@@ -384,6 +389,9 @@ func (s *Store) RepointApplication(ctx context.Context, id, poolID string) error
 	if err != nil {
 		if errors.Is(err, org.ErrPoolNotFound) || errors.Is(err, org.ErrApplicationNotFound) {
 			return err
+		}
+		if pgerr.HasCode(err, sqlstateRootApplication) {
+			return org.ErrRootApplicationPool
 		}
 
 		return fmt.Errorf("postgres: repoint application: %w", err)
