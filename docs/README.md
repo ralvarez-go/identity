@@ -120,6 +120,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-30 | [The permission catalog: `system:*` for the root tenant, `resource:action` for the rest](changes/2026-10-30-tenant-permissions.md) | done |
 | 2026-10-30 | [The quota holds for every writer: migration 050 guards the insert](changes/2026-10-30-tenant-quota-guard.md) | done |
 | 2026-10-30 | [Tenant quotas are counted under the tenant row lock](changes/2026-10-30-tenant-quotas.md) | done |
+| 2026-10-30 | [Stored tenant counters are rejected](changes/2026-10-30-reject-stored-counters.md) | done |
 | 2026-10-30 | [A tenant can rename itself: `RenameTenant`](changes/2026-10-30-tenant-rename.md) | done |
 | 2026-10-30 | [The tenant on the context, and its row-level security](changes/2026-10-30-tenant-scope-and-rls.md) | done |
 | 2026-10-30 | [A tenant suspension and resume are one statement](changes/2026-10-30-tenant-suspension-atomic.md) | done |

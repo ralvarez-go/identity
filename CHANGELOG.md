@@ -6,6 +6,9 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Decided
+- Stored tenant counters (`pool_count`/`application_count`) are rejected; the quota keeps counting under the tenant row lock. No migration 053 for it. See [the change note](docs/changes/2026-10-30-reject-stored-counters.md).
+
 ### Added
 - Migration 052: three integrity guards. A deleted pool, tenant or application cannot be restored (`deleted_at` going
   back to `NULL` is refused with `23514` to **every** role); `tenants.code` carries the 1-55 character shape the derived
