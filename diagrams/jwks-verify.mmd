@@ -1,0 +1,28 @@
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant R as Resource service
+    participant V as jwt.Verifier
+    participant J as jwt.JWKSClient
+    participant K as Issuer: KeyedIssuer.JWKS()
+    participant KI as Issuer: KeyedIssuer.ValidateAccess
+
+    C->>R: request with Bearer access token
+    R->>V: ValidateAccessFor(ctx, raw, audience)
+    V->>V: parse header, allow only EdDSA
+    V->>J: Key(ctx, kid)
+    alt kid cached and within TTL
+        J-->>V: ed25519.PublicKey
+    else unknown kid (key rotation)
+        J->>K: GET JWKS URL (rate-limited by MinRefresh)
+        K-->>J: JWKS JSON
+        J-->>V: ed25519.PublicKey, or false
+    end
+    V->>V: verify signature, exp, nbf, iss, aud
+    alt valid
+        V-->>R: auth.Claims
+        R-->>C: 200
+    else expired / bad signature / unknown kid / HS256 token
+        V-->>R: ErrTokenExpired or ErrTokenInvalid
+        R-->>C: 401
+    end

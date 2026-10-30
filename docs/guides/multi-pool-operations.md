@@ -52,6 +52,27 @@ users sign in once. There is no compatibility window.
 
 ## 3. What a token is bound to (phase 0)
 
+<!-- diagram: diagrams/service-account.mmd -->
+```mermaid
+flowchart LR
+    create["serviceaccount.Create(ctx)<br/>client id = &lt;pool id&gt;.&lt;random&gt;"] --> secret["secret shown once,<br/>stored as a hash"]
+    secret --> auth["Authenticate(client id, secret)<br/>the pool comes from the prefix"]
+    auth --> tokens["identity.ServiceTokens<br/>access token for the application"]
+    secret --> rotate["RotateSecretKeepPrevious<br/>overlap window"]
+    rotate --> auth
+```
+<!-- /diagram -->
+
+<!-- diagram: diagrams/pat.mmd -->
+```mermaid
+flowchart LR
+    user["Signed-in user"] --> create["CreatePAT / CreatePATWithScope<br/>raw token shown once"]
+    create --> store["hash stored;<br/>scope application or pool"]
+    store --> auth["AuthenticatePAT(raw)<br/>same claims as a session"]
+    auth --> policy["a pool scope needs the pool's PATScopeMax"]
+```
+<!-- /diagram -->
+
 - An access token minted while serving application X has `aud = X.code` and `client_id = X.id` (the
   JWT access-token profile, RFC 9068; the application id is the client id in this deployment). It is
   accepted only while the call acts for X: `ValidateAccess` reads the scope, and
@@ -69,6 +90,29 @@ users sign in once. There is no compatibility window.
   at Y. The pending second factor is scoped the same way.
 
 ## 4. Pool settings and widening
+
+<!-- diagram: diagrams/approvals.mmd -->
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Tenant administrator
+    participant S as org.Service
+    participant DB as pool_setting_approvals
+
+    A->>S: UpdatePoolSettings(ctx, pool, settings)
+    S->>S: narrowing is direct; widening needs votes
+    S->>DB: INSERT approval (operation, from, to, required votes)
+    Note over DB: pending
+    A->>S: ApproveSetting(approvalID)
+    S->>DB: INSERT the vote; count the votes
+    alt fewer votes than required
+        DB-->>S: still pending
+    else enough votes
+        S->>DB: apply the setting and the decision in one transaction
+        S->>S: revoke the credentials the change invalidates
+    end
+```
+<!-- /diagram -->
 
 `user_pools.session_scope` (application default / pool) decides whether a session is shared;
 `user_pools.pat_scope_max` does the same for PATs; `user_pools.allow_shared` is the platform ceiling;

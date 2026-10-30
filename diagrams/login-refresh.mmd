@@ -1,0 +1,49 @@
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as identity.Service
+    participant A as auth.Service
+    participant L as AttemptLimiter
+    participant U as UserLookup / user store
+    participant I as TokenIssuer
+    participant P as PreAuthStore
+    participant DB as AuthStore (Postgres)
+
+    C->>S: Login(email, password, device)
+    S->>A: Authenticate(email, password, device)
+    A->>L: Check(key)
+    A->>U: FindByEmail(email)
+    A->>A: PasswordHasher.Verify(password, hash)
+    alt wrong password or unknown user
+        A->>L: RecordFailure(key)
+        A-->>C: ErrInvalidCredentials
+    else TOTP enabled
+        A->>P: store pre-auth token
+        A-->>C: Result{NeedsTwoFA, PreAuthToken}
+        C->>S: CompleteTwoFA(preAuthToken, code, device)
+        S->>A: CompleteTwoFA(...)
+        A->>P: consume pre-auth token
+    end
+    A->>L: Reset(key)
+    A->>I: IssueAccess(userID, Claims)
+    I-->>A: AccessToken (Raw JWT, Hash)
+    A->>DB: SaveAccessToken(access)
+    A->>I: IssueRefresh(userID, device)
+    I-->>A: RefreshToken (Raw opaque, Hash)
+    A->>DB: SaveRefreshToken(refresh)
+    A-->>C: Result{Pair: TokenPair{Access, Refresh}}
+
+    Note over C,DB: Later, the access token has expired
+    C->>S: RefreshToken(rawRefresh, device)
+    S->>A: Refresh(rawRefresh, device)
+    A->>DB: FindRefreshTokenByHash(tokenhash.Sum(raw))
+    A->>U: FindByID(userID) must be active
+    A->>I: IssueAccess + IssueRefresh
+    A->>DB: RotateRefreshToken(oldHash, newRT)
+    alt old token already rotated (reuse)
+        A->>DB: RevokeAllRefreshTokens + RevokeAllAccessTokens
+        A-->>C: ErrTokenReuse
+    else rotated
+        A->>DB: SaveAccessToken(newAccess)
+        A-->>C: TokenPair{Access, Refresh}
+    end

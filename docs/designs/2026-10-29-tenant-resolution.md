@@ -22,6 +22,24 @@ guarantee, and how it evolves when an application can authenticate for its own r
 
 ## Where this runs
 
+<!-- diagram: diagrams/host-resolution.mmd -->
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Browser
+    participant E as Edge (identitygin)
+    participant H as application_hosts
+    participant S as identity.Service
+
+    B->>E: request app.example.com
+    E->>H: resolve the host
+    Note over H: host_lookup lets every role read the row
+    H-->>E: app id and pool id
+    E->>S: scope the request to that pool and application
+    S->>S: sign-in or refresh inside that scope
+```
+<!-- /diagram -->
+
 `identity` is a library: it has no process, and nothing here runs "in identity". The edge is **each consumer
 process** that mounts `identitygin` (finance, ralvagym, identity-service — which is one more consumer). `identitygin`
 ships the code; the consumer supplies the configuration and, when it does, the credential that reads the row. Which

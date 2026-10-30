@@ -1,0 +1,5 @@
+flowchart TD
+    tenant["Platform action on a tenant"] --> root["RootPool trail<br/>the operator's own history"]
+    tenant --> admin["TenantAdminPool trail<br/>the tenant sees what changed"]
+    pool["Pool suspend or resume"] --> own["that pool's own trail"]
+    request["Request events"] --> ctx["the pool of the context"]

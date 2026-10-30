@@ -1,0 +1,79 @@
+classDiagram
+    direction TB
+
+    class IdentityService["identity.Service"] {
+        +Register()
+        +Login()
+        +RefreshToken()
+        +Logout()
+        +ResetPassword()
+        +CreatePAT()
+        +AuthenticatePAT()
+        +WaitMail()
+    }
+    class AuthService["auth.Service"] {
+        +Authenticate()
+        +CompleteTwoFA()
+        +IssueTokenPair()
+        +Refresh()
+        +ValidateAccess()
+        +GetPermissionsForUser()
+        +WithExtensions()
+    }
+    class UserService["user.Service"]
+    class TenancyService["org.Service"] {
+        +CreatePool()
+        +CreateApplication()
+        +GrantMembership()
+        +CanEnter()
+    }
+    class SAService["serviceaccount.Service"] {
+        +Create()
+        +Authenticate()
+        +RotateSecret()
+        +Revoke()
+    }
+    class TokenIssuer {
+        <<interface>>
+    }
+    class Issuer["jwt.Issuer (HS256)"] {
+        +IssueAccess()
+        +IssueRefresh()
+        +ValidateAccess()
+    }
+    class KeyedIssuer["jwt.KeyedIssuer (EdDSA)"] {
+        +IssueAccess()
+        +IssueRefresh()
+        +IssueServiceAccess()
+        +ValidateAccess()
+        +JWKS()
+    }
+    class Verifier["jwt.Verifier"] {
+        +ValidateAccess()
+        +ValidateAccessFor()
+    }
+    class KeySource {
+        <<interface>>
+        +Key()
+    }
+    class JWKSClient["jwt.JWKSClient"] {
+        +Key()
+    }
+    class SigningKey["jwt.SigningKey"]
+    class PublicKey["jwt.PublicKey"]
+    class JWKS["jwt.JWKS"] {
+        +JSON()
+    }
+
+    IdentityService --> AuthService
+    IdentityService --> UserService
+    AuthService --> TokenIssuer
+    TokenIssuer <|.. Issuer
+    TokenIssuer <|.. KeyedIssuer
+    KeyedIssuer --> SigningKey : Active
+    KeyedIssuer --> PublicKey : Retired
+    KeyedIssuer --> JWKS : publishes
+    JWKS ..> JWKSClient : served over HTTP
+    Verifier --> KeySource
+    KeySource <|.. JWKSClient
+    SAService ..> KeyedIssuer : consumer wires Authenticate then IssueServiceAccess

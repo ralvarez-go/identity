@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> live
+    live --> suspended: SuspendPool / SuspendTenant (reason)
+    suspended --> live: ResumePool / ResumeTenant
+    note right of suspended
+        The credentials of the pool are revoked in the same flow.
+        Access tokens already issued end by their TTL.
+        A tenant suspension and resume are one statement.
+    end note

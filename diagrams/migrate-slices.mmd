@@ -1,0 +1,5 @@
+flowchart LR
+    core["core<br/>identity_schema_version"] --> org["org slice<br/>identity_org_schema_version"]
+    core --> teams["teams slice<br/>After: org"]
+    org --> teams
+    note["A prerequisite left out of the call is ErrMissingSlice<br/>before anything runs, not a foreign key halfway"]

@@ -1,0 +1,13 @@
+sequenceDiagram
+    autonumber
+    participant B as Browser
+    participant E as Edge (identitygin)
+    participant H as application_hosts
+    participant S as identity.Service
+
+    B->>E: request app.example.com
+    E->>H: resolve the host
+    Note over H: host_lookup lets every role read the row
+    H-->>E: app id and pool id
+    E->>S: scope the request to that pool and application
+    S->>S: sign-in or refresh inside that scope

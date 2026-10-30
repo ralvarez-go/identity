@@ -1,0 +1,20 @@
+sequenceDiagram
+    autonumber
+    participant C as Operator
+    participant S as org.Service
+    participant P as org/postgres.Store
+    participant DB as Postgres (platform role)
+
+    C->>S: CreateTenant(ctx, Tenant{Code, Name, ceilings})
+    S->>S: requirePlatform; ValidateTenantCode; defaults; uuid v7
+    S->>P: CreateTenant(ctx, tenant)
+    P->>DB: BEGIN
+    P->>DB: INSERT INTO tenants (id, code, name, max_pools, max_applications)
+    P->>DB: INSERT user_pools code-admin
+    P->>DB: INSERT user_pools code-default
+    P->>DB: INSERT applications code-console (admin pool)
+    P->>DB: UPDATE tenants SET admin_pool_id, default_pool_id
+    P->>DB: COMMIT
+    P-->>S: Tenant
+    S->>S: audit tenant.create in the root pool and the admin pool
+    S-->>C: Tenant

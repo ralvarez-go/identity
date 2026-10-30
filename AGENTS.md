@@ -13,6 +13,7 @@ modules of finance and ralvagym.
 - `task lint`, `task lint:all`, `task lint:strict`, `task fmt`, `task vet`, `task staticcheck`,
   `task deps:check`, `task deps:graph`, `task deps:unused`
 - `task sqlc:generate`, `task generate`, `task migrate:up|status|down`, `task tag VERSION=x.y.z`
+- `task diagrams` (writes `diagrams/*.mmd` into the markdown blocks that reference them), `task diagrams:check`
 
 ## Layout
 
@@ -39,6 +40,9 @@ public API and the use-case layer.
   imports no adapter or driver, adapters stay in their own slice, `tokenhash` is a leaf, the
   root imports no adapter, only tests import `identitytest`); known exceptions are recorded and
   may only shrink
+- `diagrams/` — the Mermaid sources; a markdown block `<!-- diagram: diagrams/<name>.mmd -->` is
+  kept in sync by `task diagrams`, and `task diagrams:check` (part of `task check`) fails when a
+  block drifts or a source is not referenced
 
 ## Core principles
 

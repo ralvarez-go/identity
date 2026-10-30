@@ -52,6 +52,16 @@ anything runs, not a foreign key violation halfway. `migrate.Status(ctx, db, sli
 every segment, core first. Nothing moves out of the core history: the tables of the slices that
 exist today stay in `identity_schema_version` (ADR 0001).
 
+<!-- diagram: diagrams/migrate-slices.mmd -->
+```mermaid
+flowchart LR
+    core["core<br/>identity_schema_version"] --> org["org slice<br/>identity_org_schema_version"]
+    core --> teams["teams slice<br/>After: org"]
+    org --> teams
+    note["A prerequisite left out of the call is ErrMissingSlice<br/>before anything runs, not a foreign key halfway"]
+```
+<!-- /diagram -->
+
 ## Quick start (in-process)
 
 `identity.New` builds the auth service itself from the individual ports, so you
@@ -120,6 +130,7 @@ The diagrams below are derived from the exported API. Package paths are relative
 
 Dependencies point inward: adapters implement ports declared by the domain packages, and the root `identity` package sequences them.
 
+<!-- diagram: diagrams/package-flow.mmd -->
 ```mermaid
 flowchart TD
     consumer["Consuming app / identitygin"] --> root
@@ -174,11 +185,13 @@ flowchart TD
     totp -->|implements| auth
     wa -->|implements| auth
 ```
+<!-- /diagram -->
 
 ### Domain model
 
 The entities and value objects of the user, auth, org, serviceaccount and pat packages.
 
+<!-- diagram: diagrams/domain-model.mmd -->
 ```mermaid
 classDiagram
     direction LR
@@ -287,11 +300,32 @@ classDiagram
     Application "1" --> "*" ServiceAccount
     AccessToken ..> Claims : validated into
 ```
+<!-- /diagram -->
+
+<!-- diagram: diagrams/user-lifecycle.mmd -->
+```mermaid
+stateDiagram-v2
+    [*] --> pending: Register / CreateUser
+    pending --> active: verify the email / EnsureAdmin
+    active --> suspended: SuspendAccount (reason, optional end)
+    suspended --> active: Reactivate / ReactivateExpired
+    active --> deleted: DeleteAccount (PII erased)
+    suspended --> deleted: DeleteAccount
+    pending --> deleted: DeleteAccount
+    deleted --> [*]
+    note right of suspended
+        A suspension with an end lifts at the account's
+        next sign-in or refresh; ReactivateExpired is the
+        sweep for the accounts nobody signs in to.
+    end note
+```
+<!-- /diagram -->
 
 ### Ports and adapters
 
 Each port is declared in a domain package; the adapters on the right implement it.
 
+<!-- diagram: diagrams/ports-adapters.mmd -->
 ```mermaid
 classDiagram
     direction LR
@@ -407,11 +441,13 @@ classDiagram
     SecretBox <|.. totp_SecretBox
     WebAuthnPort <|.. webauthn_Adapter
 ```
+<!-- /diagram -->
 
 ### Services and token types
 
 The facade types a consuming application holds, with their main methods and collaborators.
 
+<!-- diagram: diagrams/services-tokens.mmd -->
 ```mermaid
 classDiagram
     direction TB
@@ -493,11 +529,13 @@ classDiagram
     KeySource <|.. JWKSClient
     SAService ..> KeyedIssuer : consumer wires Authenticate then IssueServiceAccess
 ```
+<!-- /diagram -->
 
 ### Login, token issue and refresh
 
 Password login (with the optional TOTP step) issues a token pair; refresh rotates the refresh token and revokes the user's sessions on reuse.
 
+<!-- diagram: diagrams/login-refresh.mmd -->
 ```mermaid
 sequenceDiagram
     autonumber
@@ -549,11 +587,29 @@ sequenceDiagram
         A-->>C: TokenPair{Access, Refresh}
     end
 ```
+<!-- /diagram -->
+
+<!-- diagram: diagrams/refresh-token-state.mmd -->
+```mermaid
+stateDiagram-v2
+    [*] --> active: IssueTokenPair
+    active --> rotated: Refresh (a new pair is issued)
+    rotated --> rotated: presented again inside RefreshReuseGrace
+    note right of rotated
+        Inside the grace window the answer is ErrTokenRotated,
+        the usual cause being two tabs refreshing at once.
+    end note
+    rotated --> revoked: presented again after the grace
+    revoked --> [*]: ErrTokenReuse, every session of the user revoked
+    active --> revoked: sign-out, suspension, membership or scope change
+```
+<!-- /diagram -->
 
 ### Verify-only service via JWKS
 
 A service holding only a `Verifier` checks EdDSA tokens against the issuer's published keys. HS256 tokens are rejected on both sides.
 
+<!-- diagram: diagrams/jwks-verify.mmd -->
 ```mermaid
 sequenceDiagram
     autonumber
@@ -583,8 +639,8 @@ sequenceDiagram
         V-->>R: ErrTokenExpired or ErrTokenInvalid
         R-->>C: 401
     end
-
 ```
+<!-- /diagram -->
 
 ## Tenants and multi-pool
 
@@ -594,6 +650,7 @@ application) and its `TenantDefaultPool` (`<code>-default`, where its end users 
 (`max_pools`, `max_applications`). The seeded `RootTenant` holds the operators (`RootPool`, `RootApp`), cannot be
 deleted and is exempt from quotas. A person does not cross tenants.
 
+<!-- diagram: diagrams/tenant-hierarchy.mmd -->
 ```mermaid
 flowchart TD
     subgraph root["Root tenant (seeded, protected)"]
@@ -606,6 +663,7 @@ flowchart TD
     tenant["Tenant<br/>max_pools, max_applications"] --> admin
     tenant --> def
 ```
+<!-- /diagram -->
 
 **Isolation is opt-in and lives in the database.** `migrations/rls` turns on and **forces** row-level security on the
 pool-scoped tables, with `pool_isolation` (`pool_id = app.pool_id`) and `tenant_isolation` (`id = app.tenant_id`); a
@@ -614,6 +672,7 @@ pool fails closed with `WithRequiredPool`.
 
 A deployment needs two credentials, and they answer different questions:
 
+<!-- diagram: diagrams/two-planes.mmd -->
 ```mermaid
 flowchart LR
     subgraph go["Application plane: who authorizes"]
@@ -634,6 +693,7 @@ flowchart LR
     plat -->|"skips the policies"| rows
     owner -->|"migrate up, rls.Enable"| rows
 ```
+<!-- /diagram -->
 
 The guard triggers refuse what the policy alone would allow: the suspension and `allow_shared` of a pool (046), its
 rename and delete (047), `user_pools.tenant_id` (048), the ceilings, code and deletion of a tenant (049), the quota on
@@ -804,7 +864,7 @@ go work init
 go work use ./identity ./email ./yourapp
 ```
 
-Tasks (test, lint, migrate, sqlc generate) are defined in `Taskfile.yml`, with tool versions pinned in `mise.toml`. The full architecture specification is in [`docs/designs/2026-06-19-identity-architecture-spec.md`](docs/designs/2026-06-19-identity-architecture-spec.md).
+Tasks (test, lint, migrate, sqlc generate, diagrams) are defined in `Taskfile.yml`, with tool versions pinned in `mise.toml`. The Mermaid sources live in [`diagrams/`](diagrams); `task diagrams` writes them into the README and the guides, and `task diagrams:check` (part of `task check`) fails when a block drifts. The full architecture specification is in [`docs/designs/2026-06-19-identity-architecture-spec.md`](docs/designs/2026-06-19-identity-architecture-spec.md).
 
 ## Related repositories
 

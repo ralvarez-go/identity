@@ -150,7 +150,18 @@ tasks:
       - task: lint:doccheck
       - task: align:check
       - task: sqlc:check
+      - task: diagrams:check
       - task: scan
+
+  diagrams:
+    desc: Write the diagrams/ Mermaid sources into the markdown blocks that reference them
+    cmds:
+      - go run ./cmd/diagrams
+
+  diagrams:check:
+    desc: Fail when a diagram block is out of date or a diagram is not referenced
+    cmds:
+      - go run ./cmd/diagrams -check
 
   staticcheck:
     desc: Run staticcheck (Go static analysis tool)

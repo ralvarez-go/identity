@@ -1,0 +1,14 @@
+stateDiagram-v2
+    [*] --> pending: Register / CreateUser
+    pending --> active: verify the email / EnsureAdmin
+    active --> suspended: SuspendAccount (reason, optional end)
+    suspended --> active: Reactivate / ReactivateExpired
+    active --> deleted: DeleteAccount (PII erased)
+    suspended --> deleted: DeleteAccount
+    pending --> deleted: DeleteAccount
+    deleted --> [*]
+    note right of suspended
+        A suspension with an end lifts at the account's
+        next sign-in or refresh; ReactivateExpired is the
+        sweep for the accounts nobody signs in to.
+    end note

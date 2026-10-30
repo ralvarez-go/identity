@@ -1,0 +1,52 @@
+flowchart TD
+    consumer["Consuming app / identitygin"] --> root
+
+    subgraph root_layer["Use-case layer"]
+        root["identity (root)<br/>Service, Deps, Config"]
+    end
+
+    subgraph domain["Domain packages and the ports they declare"]
+        user["user<br/>User, Email, Accounts, Store"]
+        auth["auth<br/>Service, TokenIssuer, AuthStore ports,<br/>PermCachePort, PreAuthStore, CeremonyStore,<br/>AttemptLimiter, PasswordHasher, TOTPPort, WebAuthnPort"]
+        pat["pat<br/>PersonalAccessToken, Repository"]
+        org["org<br/>Tenant, Pool, Application, Membership, Repository"]
+        serviceaccount["serviceaccount<br/>Account, Repository"]
+        scope["scope<br/>pool / tenant / application in context"]
+        tokenhash["tokenhash<br/>Sum"]
+    end
+
+    subgraph adapters["Adapters"]
+        pg["Postgres stores<br/>user/postgres, auth/postgres, pat/postgres,<br/>org/postgres, serviceaccount/postgres"]
+        pgthrottle["auth/postgres Throttle"]
+        valkey["auth/valkey<br/>PermCache, PreAuth, Ceremonies,<br/>TOTPReplay, Throttle"]
+        mem["auth/memory<br/>PermCache, PreAuth, Ceremonies"]
+        jwt["auth/jwt<br/>Issuer (HS256), KeyedIssuer (EdDSA),<br/>Verifier, JWKSClient, StaticKeys"]
+        pw["auth/password Hasher"]
+        totp["auth/totp Adapter, SecretBox"]
+        wa["auth/webauthn Adapter"]
+        mail["email.Mailer + EmailComposer<br/>(external email module)"]
+    end
+
+    migrate["migrate / migrations"] -.-> pg
+
+    root --> user
+    root --> auth
+    root --> pat
+    root --> mail
+    auth --> tokenhash
+    pat --> tokenhash
+    serviceaccount --> tokenhash
+
+    pg -->|implements| user
+    pg -->|implements| auth
+    pg -->|implements| pat
+    pg -->|implements| org
+    pg -->|implements| serviceaccount
+    pg --> scope
+    pgthrottle -->|implements| auth
+    valkey -->|implements| auth
+    mem -->|implements| auth
+    jwt -->|implements| auth
+    pw -->|implements| auth
+    totp -->|implements| auth
+    wa -->|implements| auth

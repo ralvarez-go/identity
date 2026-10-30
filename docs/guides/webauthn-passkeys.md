@@ -41,6 +41,24 @@ Practical browser/OS support, including installed PWAs:
 
 ## 2. High-level flow
 
+<!-- diagram: diagrams/webauthn-ceremonies.mmd -->
+```mermaid
+flowchart LR
+    subgraph reg["Registration"]
+        r1["BeginWebAuthnRegistration"] --> r2["store the ceremony"] --> r3["FinishWebAuthnRegistrationFor"] --> r4["save the credential<br/>sign count 0"]
+    end
+    subgraph login["Login with an email"]
+        l1["BeginWebAuthnLogin(email)"] --> l2["store the ceremony"] --> l3["FinishWebAuthnLoginFor"] --> l4["verify the assertion,<br/>bump the sign count"] --> l5["issue the token pair"]
+    end
+    subgraph disc["Discoverable login"]
+        d1["BeginDiscoverableWebAuthnLogin"] --> d2["the assertion names the user handle"] --> d3["FinishDiscoverableWebAuthnLogin"] --> d4["user verification,<br/>no second factor"]
+    end
+    cs["CeremonyStore, or a signed ceremony<br/>(RequireCeremonyStore)"]
+    r2 -.-> cs
+    l2 -.-> cs
+```
+<!-- /diagram -->
+
 Two ceremonies, both round-trips through the backend because the browser
 cannot generate or verify FIDO2 challenges/signatures itself — only the
 authenticator can sign, only the server can verify against the stored public

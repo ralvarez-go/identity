@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> active: IssueTokenPair
+    active --> rotated: Refresh (a new pair is issued)
+    rotated --> rotated: presented again inside RefreshReuseGrace
+    note right of rotated
+        Inside the grace window the answer is ErrTokenRotated,
+        the usual cause being two tabs refreshing at once.
+    end note
+    rotated --> revoked: presented again after the grace
+    revoked --> [*]: ErrTokenReuse, every session of the user revoked
+    active --> revoked: sign-out, suspension, membership or scope change

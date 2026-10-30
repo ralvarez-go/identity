@@ -105,6 +105,7 @@ equal to it, which also means a row can never name another tenant's user, applic
 
 The tenant tables follow the same shape, with `tenant_id` on the pool and the pool copied onto every child:
 
+<!-- diagram: diagrams/tenant-er.mmd -->
 ```mermaid
 erDiagram
     TENANTS {
@@ -140,6 +141,7 @@ erDiagram
     APPLICATIONS ||--o{ APPLICATION_HOSTS : "app_id + pool_id"
     USER_POOLS ||--o{ APPLICATION_HOSTS : "pool_id copied"
 ```
+<!-- /diagram -->
 
 `(admin_pool_id, id)` and `(default_pool_id, id)` are composite foreign keys into `user_pools (id, tenant_id)`, so a
 tenant can only name a pool of its own; `applications.pool_id` and `application_hosts.pool_id` are pinned the same way.
@@ -149,6 +151,20 @@ another tenant's parent fails on the foreign key, not on the policy.
 ## Tenants: the second setting
 
 With the tenant layer ([ADR 0009](../adr/0009-tenants-above-pools.md)) the stores also set `app.tenant_id` when the context carries a tenant (`scope.WithTenant`). `tenants` is reached only through it. `user_pools` is reached through the pool setting (its own row) or the tenant setting (every pool of that tenant): `pool_isolation` is `id = pool OR tenant_id = tenant`, the only policy that is not a single equality. There is no default tenant on the context, so a call with only a pool reads its own pool and no tenant. Re-apply `rls.Enable()` after upgrading; `validate --multi-pool` reports a database that still has the older policies.
+
+<!-- diagram: diagrams/suspension-state.mmd -->
+```mermaid
+stateDiagram-v2
+    [*] --> live
+    live --> suspended: SuspendPool / SuspendTenant (reason)
+    suspended --> live: ResumePool / ResumeTenant
+    note right of suspended
+        The credentials of the pool are revoked in the same flow.
+        Access tokens already issued end by their TTL.
+        A tenant suspension and resume are one statement.
+    end note
+```
+<!-- /diagram -->
 
 ## Checking a deployment: `identity validate`
 

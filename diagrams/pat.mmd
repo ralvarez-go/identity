@@ -1,0 +1,5 @@
+flowchart LR
+    user["Signed-in user"] --> create["CreatePAT / CreatePATWithScope<br/>raw token shown once"]
+    create --> store["hash stored;<br/>scope application or pool"]
+    store --> auth["AuthenticatePAT(raw)<br/>same claims as a session"]
+    auth --> policy["a pool scope needs the pool's PATScopeMax"]

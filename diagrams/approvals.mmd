@@ -1,0 +1,18 @@
+sequenceDiagram
+    autonumber
+    participant A as Tenant administrator
+    participant S as org.Service
+    participant DB as pool_setting_approvals
+
+    A->>S: UpdatePoolSettings(ctx, pool, settings)
+    S->>S: narrowing is direct; widening needs votes
+    S->>DB: INSERT approval (operation, from, to, required votes)
+    Note over DB: pending
+    A->>S: ApproveSetting(approvalID)
+    S->>DB: INSERT the vote; count the votes
+    alt fewer votes than required
+        DB-->>S: still pending
+    else enough votes
+        S->>DB: apply the setting and the decision in one transaction
+        S->>S: revoke the credentials the change invalidates
+    end

@@ -1,0 +1,106 @@
+classDiagram
+    direction LR
+
+    class Tenant {
+        +string ID
+        +string Code
+        +string Name
+        +string AdminPoolID
+        +string DefaultPoolID
+        +int MaxPools
+        +int MaxApplications
+    }
+    class Pool {
+        +string ID
+        +string Code
+        +string Name
+        +string TenantID
+    }
+    class Application {
+        +string ID
+        +string Code
+        +string PoolID
+        +bool RequireMembership
+        +bool IsRoot
+    }
+    class Membership {
+        +string UserID
+        +string AppID
+        +MembershipStatus Status
+        +string GrantedBy
+    }
+    class User {
+        +string ID
+        +string PoolID
+        +Email Email
+        +Status Status
+        +bool TOTPEnabled
+        +Activate()
+        +Suspend()
+        +Reactivate()
+        +Delete()
+    }
+    class RefreshToken {
+        +string ID
+        +string UserID
+        +string Hash
+        +bool Rotated
+        +string RotatedFromID
+    }
+    class AccessToken {
+        +string ID
+        +string UserID
+        +string Hash
+    }
+    class Session {
+        +string ID
+        +string UserAgent
+        +string IP
+        +bool Current
+    }
+    class Role {
+        +string ID
+        +string Code
+    }
+    class Permission {
+        +string ID
+        +string Code
+    }
+    class Credential {
+        +string ID
+        +string UserID
+        +uint32 SignCount
+    }
+    class PersonalAccessToken {
+        +string ID
+        +string UserID
+        +string TokenHash
+        +Check()
+    }
+    class ServiceAccount {
+        +string ID
+        +string ClientID
+        +string AppID
+    }
+    class Claims {
+        +string Subject
+        +string UserID
+        +string TokenID
+    }
+
+    Tenant "1" o-- "*" Pool : owns
+    Tenant "1" --> "1" Pool : admin pool
+    Tenant "1" --> "1" Pool : default pool
+    Pool "1" o-- "*" User : contains
+    Pool "1" o-- "*" Application : serves
+    User "1" --> "*" Membership
+    Application "1" --> "*" Membership
+    User "1" --> "*" RefreshToken
+    User "1" --> "*" AccessToken
+    RefreshToken ..> Session : projected as
+    User "*" --> "*" Role : UserRoleStore
+    Role "*" --> "*" Permission
+    User "1" --> "*" Credential : WebAuthn
+    User "1" --> "*" PersonalAccessToken
+    Application "1" --> "*" ServiceAccount
+    AccessToken ..> Claims : validated into

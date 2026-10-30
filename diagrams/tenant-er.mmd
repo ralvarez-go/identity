@@ -1,0 +1,33 @@
+erDiagram
+    TENANTS {
+        uuid id PK
+        text code
+        uuid admin_pool_id FK
+        uuid default_pool_id FK
+        int max_pools
+        int max_applications
+    }
+    USER_POOLS {
+        uuid id PK
+        uuid tenant_id FK
+        text code
+        timestamptz suspended_at
+    }
+    APPLICATIONS {
+        uuid id PK
+        uuid pool_id FK
+        text code
+        bool is_root
+    }
+    APPLICATION_HOSTS {
+        text host PK
+        uuid app_id FK
+        uuid pool_id FK
+    }
+
+    TENANTS ||--o{ USER_POOLS : "tenant_id"
+    TENANTS |o--o| USER_POOLS : "admin_pool_id + id"
+    TENANTS |o--o| USER_POOLS : "default_pool_id + id"
+    USER_POOLS ||--o{ APPLICATIONS : "pool_id"
+    APPLICATIONS ||--o{ APPLICATION_HOSTS : "app_id + pool_id"
+    USER_POOLS ||--o{ APPLICATION_HOSTS : "pool_id copied"

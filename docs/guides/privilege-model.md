@@ -36,6 +36,7 @@ Two rules follow and are easy to get wrong:
 | Identity | An account in `users`, with roles and permissions | A credential; the actor is not in the connection |
 | Failure | `ErrPlatformOnly`, `ErrNotPermitted`, a hook refusal | `ErrPlatformRoleRequired`, a policy that matches no row, `insufficient_privilege` |
 
+<!-- diagram: diagrams/two-planes.mmd -->
 ```mermaid
 flowchart LR
     subgraph go["Application plane: who authorizes"]
@@ -56,6 +57,7 @@ flowchart LR
     plat -->|"skips the policies"| rows
     owner -->|"migrate up, rls.Enable"| rows
 ```
+<!-- /diagram -->
 
 A deployment needs **both** planes to agree. An operator with `system:tenant:create` calling the service over the
 application DSN is refused by the database; a platform DSN with no permission check can do anything the role can.
@@ -125,6 +127,7 @@ Two details that bite:
 A tenant administrator creating a pool is the case where the two planes meet: Go checks the permission, the database
 bounds the rows, and both check the ceiling.
 
+<!-- diagram: diagrams/create-pool.mmd -->
 ```mermaid
 sequenceDiagram
     autonumber
@@ -153,10 +156,46 @@ sequenceDiagram
     end
     S-->>C: Pool
 ```
+<!-- /diagram -->
 
 The service's count is the fast path; the trigger is the backstop for a writer that does not go through it (050). The
 platform role skips both policies and the guard's role check, which is why the same call works for an operator and why
 `validate` refuses an application DSN that could bypass them.
+
+<!-- diagram: diagrams/create-tenant.mmd -->
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Operator
+    participant S as org.Service
+    participant P as org/postgres.Store
+    participant DB as Postgres (platform role)
+
+    C->>S: CreateTenant(ctx, Tenant{Code, Name, ceilings})
+    S->>S: requirePlatform; ValidateTenantCode; defaults; uuid v7
+    S->>P: CreateTenant(ctx, tenant)
+    P->>DB: BEGIN
+    P->>DB: INSERT INTO tenants (id, code, name, max_pools, max_applications)
+    P->>DB: INSERT user_pools code-admin
+    P->>DB: INSERT user_pools code-default
+    P->>DB: INSERT applications code-console (admin pool)
+    P->>DB: UPDATE tenants SET admin_pool_id, default_pool_id
+    P->>DB: COMMIT
+    P-->>S: Tenant
+    S->>S: audit tenant.create in the root pool and the admin pool
+    S-->>C: Tenant
+```
+<!-- /diagram -->
+
+<!-- diagram: diagrams/audit-routing.mmd -->
+```mermaid
+flowchart TD
+    tenant["Platform action on a tenant"] --> root["RootPool trail<br/>the operator's own history"]
+    tenant --> admin["TenantAdminPool trail<br/>the tenant sees what changed"]
+    pool["Pool suspend or resume"] --> own["that pool's own trail"]
+    request["Request events"] --> ctx["the pool of the context"]
+```
+<!-- /diagram -->
 
 ## What enforces each layer
 

@@ -1,0 +1,18 @@
+flowchart LR
+    subgraph go["Application plane: who authorizes"]
+        op["Operator<br/>root tenant + system:*"]
+        tadmin["Tenant administrator<br/>own tenant + pool:create ..."]
+        svc["identity.Service<br/>requirePlatform, permissions"]
+    end
+    subgraph pg["Database plane: which connection executes"]
+        app["Application role<br/>subject to every policy"]
+        plat["Platform role<br/>BYPASSRLS"]
+        owner["Owner<br/>DDL; FORCE binds it too"]
+    end
+    op --> svc
+    tadmin --> svc
+    svc -->|"request traffic<br/>app.pool_id + app.tenant_id"| app
+    svc -->|"tenant lifecycle, suspension,<br/>retention, backfills"| plat
+    app -->|"policies + guard triggers"| rows[(rows)]
+    plat -->|"skips the policies"| rows
+    owner -->|"migrate up, rls.Enable"| rows

@@ -1,0 +1,113 @@
+classDiagram
+    direction LR
+
+    class AuthStore {
+        <<interface>>
+        AccessTokenStore
+        RefreshTokenStore
+        OTTStore
+        BackupCodeStore
+        RoleStore
+        UserRoleStore
+        PermissionStore
+        CredentialStore
+    }
+    class UserStore {
+        <<interface>>
+        user.Store
+    }
+    class PATRepository {
+        <<interface>>
+        pat.Repository
+    }
+    class TenancyRepository {
+        <<interface>>
+        org.Repository
+    }
+    class SARepository {
+        <<interface>>
+        serviceaccount.Repository
+    }
+    class TokenIssuer {
+        <<interface>>
+        +IssueAccess()
+        +IssueRefresh()
+        +ValidateAccess()
+    }
+    class KeySource {
+        <<interface>>
+        +Key()
+    }
+    class PermCachePort {
+        <<interface>>
+    }
+    class PreAuthStore {
+        <<interface>>
+    }
+    class CeremonyStore {
+        <<interface>>
+    }
+    class AttemptLimiter {
+        <<interface>>
+    }
+    class TOTPReplayGuard {
+        <<interface>>
+    }
+    class PasswordHasher {
+        <<interface>>
+    }
+    class TOTPPort {
+        <<interface>>
+    }
+    class SecretBox {
+        <<interface>>
+    }
+    class WebAuthnPort {
+        <<interface>>
+    }
+
+    class authpg_Store["auth/postgres.Store"]
+    class userpg_Store["user/postgres.Store"]
+    class patpg_Store["pat/postgres.Store"]
+    class tenancypg_Store["org/postgres.Store"]
+    class sapg_Store["serviceaccount/postgres.Store"]
+    class jwt_Issuer["jwt.Issuer"]
+    class jwt_KeyedIssuer["jwt.KeyedIssuer"]
+    class jwt_StaticKeys["jwt.StaticKeys"]
+    class jwt_JWKSClient["jwt.JWKSClient"]
+    class valkey_PermCache["valkey.PermCache"]
+    class memory_PermCache["memory.PermCache"]
+    class valkey_PreAuth["valkey.PreAuth"]
+    class memory_PreAuth["memory.PreAuth"]
+    class valkey_Ceremonies["valkey.Ceremonies"]
+    class memory_Ceremonies["memory.Ceremonies"]
+    class valkey_Throttle["valkey.Throttle"]
+    class authpg_Throttle["auth/postgres.Throttle"]
+    class valkey_TOTPReplay["valkey.TOTPReplay"]
+    class password_Hasher["password.Hasher"]
+    class totp_Adapter["totp.Adapter"]
+    class totp_SecretBox["totp.SecretBox"]
+    class webauthn_Adapter["webauthn.Adapter"]
+
+    AuthStore <|.. authpg_Store
+    UserStore <|.. userpg_Store
+    PATRepository <|.. patpg_Store
+    TenancyRepository <|.. tenancypg_Store
+    SARepository <|.. sapg_Store
+    TokenIssuer <|.. jwt_Issuer
+    TokenIssuer <|.. jwt_KeyedIssuer
+    KeySource <|.. jwt_StaticKeys
+    KeySource <|.. jwt_JWKSClient
+    PermCachePort <|.. valkey_PermCache
+    PermCachePort <|.. memory_PermCache
+    PreAuthStore <|.. valkey_PreAuth
+    PreAuthStore <|.. memory_PreAuth
+    CeremonyStore <|.. valkey_Ceremonies
+    CeremonyStore <|.. memory_Ceremonies
+    AttemptLimiter <|.. valkey_Throttle
+    AttemptLimiter <|.. authpg_Throttle
+    TOTPReplayGuard <|.. valkey_TOTPReplay
+    PasswordHasher <|.. password_Hasher
+    TOTPPort <|.. totp_Adapter
+    SecretBox <|.. totp_SecretBox
+    WebAuthnPort <|.. webauthn_Adapter
