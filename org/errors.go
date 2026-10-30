@@ -39,6 +39,10 @@ var (
 	// ErrInvalidQuota is returned for a tenant ceiling below the two pools or the one console
 	// application every tenant is born with.
 	ErrInvalidQuota = errors.New("org: a tenant needs room for its two pools and its console")
+	// ErrPlatformOnly is returned when a tenant-scoped call (a tenant other than the root one on
+	// the context) tries a platform operation: creating, deleting or suspending a tenant, or
+	// setting its ceiling (ADR 0009).
+	ErrPlatformOnly = errors.New("org: this operation belongs to the platform")
 	// ErrApplicationNotFound is returned when no live application matches.
 	ErrApplicationNotFound = errors.New("org: application not found")
 	// ErrApplicationDeleted is returned by the platform lookup when the row

@@ -80,6 +80,9 @@ func (s *Service) ListTenants(
 // the default, and a ceiling without room for the two pools and the console is ErrInvalidQuota.
 // It is platform work.
 func (s *Service) CreateTenant(ctx context.Context, tenant Tenant) (Tenant, error) {
+	if err := requirePlatform(ctx); err != nil {
+		return Tenant{}, err
+	}
 	writer, err := s.tenantWriter()
 	if err != nil {
 		return Tenant{}, err
@@ -117,6 +120,9 @@ func (s *Service) CreateTenant(ctx context.Context, tenant Tenant) (Tenant, erro
 // ErrTenantInUse while the tenant owns other pools or its two hold users or applications beyond
 // the console. It is platform work.
 func (s *Service) DeleteTenant(ctx context.Context, id, deletedBy string) error {
+	if err := requirePlatform(ctx); err != nil {
+		return err
+	}
 	writer, err := s.tenantWriter()
 	if err != nil {
 		return err
@@ -140,6 +146,9 @@ func (s *Service) DeleteTenant(ctx context.Context, id, deletedBy string) error 
 // approvals) does not apply. A ceiling without room for the two pools and the console is
 // ErrInvalidQuota.
 func (s *Service) SetTenantQuotas(ctx context.Context, id string, maxPools, maxApplications int) error {
+	if err := requirePlatform(ctx); err != nil {
+		return err
+	}
 	writer, err := s.tenantWriter()
 	if err != nil {
 		return err
@@ -165,6 +174,9 @@ func (s *Service) SetTenantQuotas(ctx context.Context, id string, maxPools, maxA
 // credentials of each pool are revoked. The suspension is written pool by pool, so a failure
 // leaves the pools it reached closed and the caller runs it again. It is platform work.
 func (s *Service) SuspendTenant(ctx context.Context, id, reason string) error {
+	if err := requirePlatform(ctx); err != nil {
+		return err
+	}
 	reason = strings.TrimSpace(reason)
 	if reason == "" {
 		return ErrSuspensionReason
@@ -190,6 +202,9 @@ func (s *Service) SuspendTenant(ctx context.Context, id, reason string) error {
 // ResumeTenant lifts the suspension of every pool of a tenant. Credentials revoked by the
 // suspension stay revoked: users sign in again. It is platform work.
 func (s *Service) ResumeTenant(ctx context.Context, id string) error {
+	if err := requirePlatform(ctx); err != nil {
+		return err
+	}
 	tenant, err := s.GetTenant(ctx, id)
 	if err != nil {
 		return err
@@ -238,6 +253,17 @@ func TenantDefaultPoolCode(tenantCode string) string { return tenantCode + defau
 // TenantConsoleCode returns the code of the console application a tenant's admin pool is created
 // with.
 func TenantConsoleCode(tenantCode string) string { return tenantCode + consoleAppSuffix }
+
+// requirePlatform refuses a call made in a tenant other than the root one: the tenant lifecycle and
+// the ceilings are the platform's, and a tenant never changes its own (ADR 0009). A context with no
+// tenant is the platform role's, and the root tenant is where the operators act.
+func requirePlatform(ctx context.Context) error {
+	if tenant := scope.Tenant(ctx); tenant != "" && tenant != RootTenantID {
+		return ErrPlatformOnly
+	}
+
+	return nil
+}
 
 // ValidateTenantCode checks a tenant code: it must match the pool code shape and leave room for
 // the suffixes of its derived codes.

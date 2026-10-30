@@ -3,6 +3,7 @@ package identitytest
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 	"uuid"
@@ -64,6 +65,18 @@ func RunAttackMatrix(t *testing.T, mp *MultiPool) {
 	})
 	t.Run("the tenant comes from the pool row and a wrong one is refused", func(t *testing.T) {
 		rowTenantFollowsThePool(t, mp)
+	})
+	t.Run("a tenant administrator cannot reach another tenant by id", func(t *testing.T) {
+		rowTenantAdministratorCannotReachAnotherTenant(t, mp)
+	})
+	t.Run("concurrent creations stop at the tenant ceiling", func(t *testing.T) {
+		rowConcurrentCreationsStopAtTheCeiling(t, mp)
+	})
+	t.Run("a tenant cannot use a platform permission or set its ceiling", func(t *testing.T) {
+		rowTenantCannotUseAPlatformPermission(t, mp)
+	})
+	t.Run("the root tenant is protected and the platform acts in it", func(t *testing.T) {
+		rowRootTenantIsProtected(t, mp)
 	})
 	t.Run("the auth store isolates pools without RLS", func(t *testing.T) {
 		rowAuthStorePoolIsolation(t, mp)
@@ -604,5 +617,143 @@ func rowAuthStorePoolIsolation(t *testing.T, mp *MultiPool) {
 	if creds, credErr := mp.Credentials.FindCredentialsByUserID(mp.Context(mp.Z), mp.Alice.ID); credErr != nil ||
 		len(creds) != 0 {
 		t.Errorf("FindCredentialsByUserID at Z = %v, %v; want none", creds, credErr)
+	}
+}
+
+// matrixTenant creates a tenant of its own for a tenant-layer row. Its code carries the harness's
+// unique suffix when the harness added one.
+func matrixTenant(t *testing.T, mp *MultiPool, prefix string) org.Tenant {
+	t.Helper()
+
+	tenant, err := mp.Org.CreateTenant(context.Background(), org.Tenant{
+		Code: "t-" + prefix + "-" + uuid.NewV7().String(), Name: "Tenant " + prefix,
+	})
+	if err != nil {
+		t.Fatalf("create tenant %s: %v", prefix, err)
+	}
+
+	return tenant
+}
+
+// rowTenantAdministratorCannotReachAnotherTenant: a call scoped to tenant A does not see a pool or
+// an application of tenant B by id, and the edge refuses the mismatch.
+func rowTenantAdministratorCannotReachAnotherTenant(t *testing.T, mp *MultiPool) {
+	t.Helper()
+
+	ctx := context.Background()
+	mine, theirs := matrixTenant(t, mp, "a"), matrixTenant(t, mp, "b")
+	appB, err := mp.Org.CreateApplication(scope.WithPool(ctx, theirs.AdminPoolID), org.Application{
+		Code: "app-b-" + uuid.NewV7().String(), Name: "Application B", PoolID: theirs.AdminPoolID,
+	})
+	if err != nil {
+		t.Fatalf("create an application in tenant B: %v", err)
+	}
+
+	inA := scope.WithTenant(scope.WithPool(ctx, mine.AdminPoolID), mine.ID)
+	if _, err = mp.Org.GetPool(inA, theirs.AdminPoolID); !errors.Is(err, org.ErrPoolNotFound) {
+		t.Errorf("GetPool of another tenant's pool = %v, want org.ErrPoolNotFound", err)
+	}
+	if _, err = mp.Org.GetApplication(inA, appB.ID); !errors.Is(err, org.ErrApplicationNotFound) {
+		t.Errorf("GetApplication of another tenant's application = %v, want org.ErrApplicationNotFound", err)
+	}
+	if _, err = mp.Org.ScopePool(scope.WithTenant(ctx, mine.ID), theirs.AdminPoolID); !errors.Is(
+		err, org.ErrTenantMismatch,
+	) {
+		t.Errorf("ScopePool with another tenant on the context = %v, want org.ErrTenantMismatch", err)
+	}
+}
+
+// rowConcurrentCreationsStopAtTheCeiling: however many creations race, exactly the room left in the
+// tenant's ceiling succeeds (ADR 0009, quota checked under the tenant row lock).
+func rowConcurrentCreationsStopAtTheCeiling(t *testing.T, mp *MultiPool) {
+	t.Helper()
+
+	const (
+		ceiling  = 5
+		attempts = 12
+		room     = ceiling - 2 // the two pools every tenant is born with
+	)
+
+	ctx := context.Background()
+	tenant := matrixTenant(t, mp, "race")
+	if err := mp.Org.SetTenantQuotas(ctx, tenant.ID, ceiling, org.DefaultMaxApplications); err != nil {
+		t.Fatalf("set the tenant ceiling: %v", err)
+	}
+	var (
+		wg       sync.WaitGroup
+		mu       sync.Mutex
+		created  int
+		refusals int
+	)
+	scoped := scope.WithTenant(ctx, tenant.ID)
+	for range attempts {
+		wg.Go(func() {
+			_, err := mp.Org.CreatePool(scoped, "race-"+uuid.NewV7().String(), "Racing pool")
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case err == nil:
+				created++
+			case errors.Is(err, org.ErrTenantQuotaExceeded):
+				refusals++
+			default:
+				t.Errorf("CreatePool at the ceiling = %v, want nil or the quota sentinel", err)
+			}
+		})
+	}
+	wg.Wait()
+
+	if created != room || refusals != attempts-room {
+		t.Errorf("created %d pools and refused %d, want %d and %d", created, refusals, room, attempts-room)
+	}
+}
+
+// rowTenantCannotUseAPlatformPermission: a call scoped to a tenant cannot create, delete, suspend or
+// set the ceiling of a tenant, and the catalog classifies the system codes as the root tenant's.
+func rowTenantCannotUseAPlatformPermission(t *testing.T, mp *MultiPool) {
+	t.Helper()
+
+	ctx := context.Background()
+	tenant := matrixTenant(t, mp, "plat")
+	scoped := scope.WithTenant(ctx, tenant.ID)
+
+	if _, err := mp.Org.CreateTenant(scoped, org.Tenant{Code: "nope-" + uuid.NewV7().String(), Name: "No"}); !errors.Is(
+		err, org.ErrPlatformOnly,
+	) {
+		t.Errorf("CreateTenant from a tenant context = %v, want org.ErrPlatformOnly", err)
+	}
+	if err := mp.Org.SetTenantQuotas(scoped, tenant.ID, 3, 3); !errors.Is(err, org.ErrPlatformOnly) {
+		t.Errorf("SetTenantQuotas from a tenant context = %v, want org.ErrPlatformOnly", err)
+	}
+	if org.IsTenantPermission(org.PermissionSystemTenantQuota.String()) {
+		t.Error("the tenant catalog accepts system:tenant:quota")
+	}
+	if !org.IsSystemPermission(org.PermissionSystemTenantQuota.String()) {
+		t.Error("the catalog does not classify system:tenant:quota as a system permission")
+	}
+	if err := mp.Org.SuspendTenant(scoped, tenant.ID, "self"); !errors.Is(err, org.ErrPlatformOnly) {
+		t.Errorf("SuspendTenant from the tenant itself = %v, want org.ErrPlatformOnly", err)
+	}
+
+	// The root tenant on the context is the operator's, so the same call is allowed.
+	if err := mp.Org.SetTenantQuotas(scope.WithTenant(ctx, org.RootTenantID), tenant.ID, 3, 3); err != nil {
+		t.Errorf("SetTenantQuotas from the root tenant: %v", err)
+	}
+}
+
+// rowRootTenantIsProtected: the seeded root tenant cannot be deleted, and a tenant context cannot
+// suspend it. The quota exemption is the store suite's row (it would mutate the shared root row).
+func rowRootTenantIsProtected(t *testing.T, mp *MultiPool) {
+	t.Helper()
+
+	ctx := context.Background()
+	if err := mp.Org.DeleteTenant(ctx, org.RootTenantID, ""); !errors.Is(err, org.ErrRootTenantProtected) {
+		t.Errorf("DeleteTenant(root) = %v, want org.ErrRootTenantProtected", err)
+	}
+	tenant := matrixTenant(t, mp, "op")
+	if err := mp.Org.SuspendTenant(
+		scope.WithTenant(ctx, tenant.ID), org.RootTenantID, "not an operator",
+	); !errors.Is(err, org.ErrPlatformOnly) {
+		t.Errorf("SuspendTenant(root) from a tenant = %v, want org.ErrPlatformOnly", err)
 	}
 }

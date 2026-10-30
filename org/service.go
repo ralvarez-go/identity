@@ -124,11 +124,15 @@ func (s *Service) CreatePool(ctx context.Context, code, name string) (Pool, erro
 	return pool, nil
 }
 
-// GetPool returns a pool by id.
+// GetPool returns a pool by id. A context that carries a tenant other than the pool's is refused
+// with ErrPoolNotFound, so a pool of another tenant is not found by id (ADR 0009).
 func (s *Service) GetPool(ctx context.Context, id string) (Pool, error) {
 	pool, err := s.repo.GetPool(ctx, id)
 	if err != nil {
 		return Pool{}, fmt.Errorf("org: get pool: %w", err)
+	}
+	if scope.HasTenant(ctx) && pool.TenantID != scope.Tenant(ctx) {
+		return Pool{}, fmt.Errorf("org: get pool: %w", ErrPoolNotFound)
 	}
 
 	return pool, nil

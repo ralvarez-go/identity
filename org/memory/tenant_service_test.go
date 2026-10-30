@@ -202,3 +202,41 @@ func TestSuspendTenant_auditsTheTenantAndItsPools(t *testing.T) {
 	require.NoError(t, svc.ResumeTenant(ctx, tenant.ID))
 	require.Equal(t, []string{tenant.AdminPoolID}, recorder.poolsFor("tenant.resume"))
 }
+
+func TestTenantLifecycle_isPlatformOnly(t *testing.T) {
+	t.Parallel()
+
+	svc, _ := newTenantService()
+	ctx := context.Background()
+	tenant, err := svc.CreateTenant(ctx, org.Tenant{Code: "acme", Name: "Acme"})
+	require.NoError(t, err)
+	scoped := scope.WithTenant(ctx, tenant.ID)
+
+	_, err = svc.CreateTenant(scoped, org.Tenant{Code: "other", Name: "Other"})
+	require.ErrorIs(t, err, org.ErrPlatformOnly)
+	require.ErrorIs(t, svc.DeleteTenant(scoped, tenant.ID, ""), org.ErrPlatformOnly)
+	require.ErrorIs(t, svc.SetTenantQuotas(scoped, tenant.ID, 3, 3), org.ErrPlatformOnly)
+	require.ErrorIs(t, svc.SuspendTenant(scoped, tenant.ID, "x"), org.ErrPlatformOnly)
+	require.ErrorIs(t, svc.ResumeTenant(scoped, tenant.ID), org.ErrPlatformOnly)
+
+	// The root tenant is where the operators act.
+	require.NoError(t, svc.SetTenantQuotas(scope.WithTenant(ctx, org.RootTenantID), tenant.ID, 3, 3))
+}
+
+func TestGetPool_refusesAnotherTenantsPool(t *testing.T) {
+	t.Parallel()
+
+	svc, _ := newTenantService()
+	ctx := context.Background()
+	mine, err := svc.CreateTenant(ctx, org.Tenant{Code: "mine", Name: "Mine"})
+	require.NoError(t, err)
+	theirs, err := svc.CreateTenant(ctx, org.Tenant{Code: "theirs", Name: "Theirs"})
+	require.NoError(t, err)
+
+	scoped := scope.WithTenant(ctx, mine.ID)
+	_, err = svc.GetPool(scoped, theirs.AdminPoolID)
+	require.ErrorIs(t, err, org.ErrPoolNotFound)
+	pool, err := svc.GetPool(scoped, mine.AdminPoolID)
+	require.NoError(t, err)
+	require.Equal(t, mine.ID, pool.TenantID)
+}
