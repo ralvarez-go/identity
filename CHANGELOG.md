@@ -7,6 +7,7 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Migration 047: the `user_pools` guard trigger also refuses a change to `name`, `deleted_at` or `deleted_by` from a role that is neither a superuser nor `BYPASSRLS`; `RenamePool` and `DeletePool` answer `tenancy.ErrPlatformRoleRequired`. Renaming or deleting a pool through the application role no longer works; use the platform role.
 - `identity.NewPoolAuditor` and `WithPoolAuditActor`: the `tenancy.Auditor` adapter over an `auth.AuditRecorder`, so `SuspendPool` and `ResumePool` leave `pool.suspend` and `pool.resume` events in the affected pool's audit trail.
 - Migration 046: a trigger on `user_pools` that refuses a change to `suspended_at`, `suspended_reason` or `allow_shared` from a role that is neither a superuser nor `BYPASSRLS`; the Postgres store reports it as `tenancy.ErrPlatformRoleRequired`. Changing the sharing ceiling through the application role no longer works; use the platform role.
 - Pool suspension (migration 045): `user_pools.suspended_at` and `suspended_reason`, `tenancy.Pool.Suspended()`, the optional `PoolSuspender` port with `Service.SuspendPool`/`ResumePool`, `ErrPoolSuspended` and `ErrSuspensionReason`, `tenancy.WithAuditor`, and `RevokeAllByPool` on the auth and PAT stores behind `identity.CredentialRevoker.RevokePool`. `CanEnter` refuses a user of a suspended pool.

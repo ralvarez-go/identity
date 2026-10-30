@@ -251,3 +251,38 @@ func TestRowLevelSecurity_OnlyThePlatformRoleChangesPlatformColumns(t *testing.T
 		t.Errorf("platform role opening the ceiling: %v", err)
 	}
 }
+
+// TestRowLevelSecurity_OnlyThePlatformRoleRenamesOrDeletesAPool: the user_pools policy lets a role
+// write its own pool's row, so the guard trigger also refuses a rename or a delete from a role
+// that is neither a superuser nor BYPASSRLS.
+//
+//nolint:paralleltest // it commits the policies to the package's shared database
+func TestRowLevelSecurity_OnlyThePlatformRoleRenamesOrDeletesAPool(t *testing.T) {
+	ctx := t.Context()
+	platform := testhelper.PlatformPool(t, testPool)
+	restricted := testhelper.RestrictedPool(t, testPool)
+	pool := testhelper.NewPool(t, testPool)
+	inPool := scope.WithPool(ctx, pool)
+	tenant := NewStore(restricted, WithRowLevelSecurity())
+	platformStore := NewStore(platform)
+
+	if err := tenant.RenamePool(inPool, pool, "taken over"); !errors.Is(err, tenancy.ErrPlatformRoleRequired) {
+		t.Errorf("application role RenamePool = %v, want ErrPlatformRoleRequired", err)
+	}
+	if got, _ := platformStore.GetPool(ctx, pool); got.Name == "taken over" {
+		t.Error("the application role renamed its own pool")
+	}
+	if err := tenant.DeletePool(inPool, pool, ""); !errors.Is(err, tenancy.ErrPlatformRoleRequired) {
+		t.Errorf("application role DeletePool = %v, want ErrPlatformRoleRequired", err)
+	}
+	if _, err := platformStore.GetPool(ctx, pool); err != nil {
+		t.Errorf("the application role deleted its own pool: %v", err)
+	}
+
+	if err := platformStore.RenamePool(ctx, pool, "renamed"); err != nil {
+		t.Errorf("platform role RenamePool: %v", err)
+	}
+	if err := platformStore.DeletePool(ctx, pool, ""); err != nil {
+		t.Errorf("platform role DeletePool: %v", err)
+	}
+}

@@ -32,7 +32,7 @@ On 2026-10-29 the [multi-pool hardening design](../designs/2026-10-29-multi-pool
 - [x] Multi-pool hardening, **L0-10, the service-account lifecycle** (done 2026-10-29, migration 043): pool-prefixed client ids, rotation overlap, `RevokeAllForApplication`, the legacy id migration (`PrefixAccounts`, `identity service-accounts prefix`), `identity.ServiceTokens` (`ServiceToken`, `AuthenticateCaller`), `serviceaccount/memory` and `serviceaccount/storetest`  #identity  P1
   plan: [multi-pool hardening](../plans/2026-10-29-multi-pool-hardening.md)
   change: [client ids](../changes/2026-10-29-service-account-client-ids.md), [lifecycle](../changes/2026-10-29-service-account-lifecycle.md)
-- [x] Pool-level suspension (first step of ADR 0009, done 2026-10-30, migration 045): `SuspendPool`/`ResumePool`, `CanEnter` refuses a suspended pool, `RevokeAllByPool` cuts every credential it holds, matrix row in memory and Postgres. The platform-only wall is in the database (migration 046, a trigger that also guards `allow_shared`). The pool lifecycle is audited through `identity.NewPoolAuditor`  #identity  P2
+- [x] Pool-level suspension (first step of ADR 0009, done 2026-10-30, migration 045): `SuspendPool`/`ResumePool`, `CanEnter` refuses a suspended pool, `RevokeAllByPool` cuts every credential it holds, matrix row in memory and Postgres. The platform-only wall is in the database (migration 046, a trigger that also guards `allow_shared`). The pool lifecycle is audited through `identity.NewPoolAuditor`, and renaming or deleting a pool is also reserved to the platform role (migration 047)  #identity  P2
   adr: [ADR 0009](../adr/0009-tenants-above-pools.md)
   change: [pool suspension](../changes/2026-10-30-pool-suspension.md)
 
@@ -147,9 +147,6 @@ Phase E, when a consumer asks (listed here while it is wanted but unscheduled).
   adr: [ADR 0009](../adr/0009-tenants-above-pools.md)
   design: [tenants above pools](../designs/2026-10-29-tenants-above-pools.md)
   idea: [organization memberships (shelved)](../ideas/2026-10-29-org-memberships.md)
-- [ ] Guard `RenamePool` and `DeletePool` in the database like the pool suspension: the `user_pools` policy lets an application role write its own pool's row, so it can rename or delete it. Extend the trigger of migration 046 (or add a policy split) so only a superuser or a `BYPASSRLS` role may; the store would answer `ErrPlatformRoleRequired`; matrix and role tests as for the suspension  #identity  P3
-  change: [pool suspension](../changes/2026-10-30-pool-suspension.md)
-
 ## Someday
 
 - [ ] OIDC provider through `fosite` or `zitadel/oidc` (P4 of the app-scoped RBAC design); before starting, re-check the Better Auth SSO, OIDC provider and MCP plugins, which the [2026-10-29 update](../reviews/2026-10-26-better-auth-comparison.md) did not cover  #identity  P3

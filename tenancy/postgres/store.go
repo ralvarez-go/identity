@@ -141,7 +141,7 @@ func (s *Store) DeletePool(ctx context.Context, id, deletedBy string) error {
 
 	n, err := s.q.DeletePool(ctx, tdb.DeletePoolParams{ID: id, DeletedBy: pgUUID(deletedBy)})
 	if err != nil {
-		return fmt.Errorf("postgres: delete pool: %w", err)
+		return platformOrWrap(err, "postgres: delete pool")
 	}
 	if n == 0 {
 		return tenancy.ErrPoolNotFound
@@ -472,7 +472,7 @@ func (s *Store) CountMemberships(ctx context.Context, appID string) (int, error)
 func (s *Store) RenamePool(ctx context.Context, id, name string) error {
 	n, err := s.q.RenamePool(ctx, tdb.RenamePoolParams{ID: id, Name: name})
 	if err != nil {
-		return fmt.Errorf("postgres: rename pool: %w", err)
+		return platformOrWrap(err, "postgres: rename pool")
 	}
 	if n == 0 {
 		return tenancy.ErrPoolNotFound
