@@ -51,7 +51,7 @@ func WithRequiredPool() Option { return func(s *Store) { s.required = true } }
 // identity/migrations/rls read, on every call and transaction it runs. Use it once
 // those policies are enabled; without them it only costs the extra statement.
 func WithRowLevelSecurity() Option {
-	return func(s *Store) { s.settings = []pgkit.Setting{scope.PoolSetting} }
+	return func(s *Store) { s.settings = []pgkit.Setting{scope.PoolSetting, scope.TenantSetting} }
 }
 
 // pool returns the pool a tenant-scoped call acts in: the one on its context, or

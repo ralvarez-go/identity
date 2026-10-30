@@ -19,11 +19,18 @@ const (
 	// PoolSettingName is the transaction-local database parameter that the
 	// row-level-security policies (identity/migrations/rls) read to learn the pool.
 	PoolSettingName = "app.pool_id"
+	// TenantSettingName is the transaction-local database parameter that the
+	// row-level-security policies read to learn the tenant (ADR 0009). Like the pool
+	// one, an unset or empty value matches no row: the database fails closed.
+	TenantSettingName = "app.tenant_id"
 )
 
 // ErrNoPool is returned by a store configured to require a pool when the call's
 // context carries none, instead of acting in DefaultPoolID.
 var ErrNoPool = errors.New("scope: no pool on the context")
+
+// ErrNoTenant is returned when a call needs a tenant and its context carries none.
+var ErrNoTenant = errors.New("scope: no tenant on the context")
 
 // ErrNoApplication is returned by an issuer or a use case configured to require
 // an application when the call's context carries none, instead of falling back
@@ -32,6 +39,7 @@ var ErrNoApplication = errors.New("scope: no application on the context")
 
 type (
 	poolKey        struct{}
+	tenantKey      struct{}
 	applicationKey struct{}
 )
 
@@ -149,4 +157,44 @@ func PoolSettingStrict(ctx context.Context) (name, value string, ok bool) {
 		return PoolSettingName, "", false
 	}
 	return PoolSettingName, pool, true
+}
+
+// WithTenant returns ctx scoped to tenantID. An empty tenantID leaves ctx unchanged. The edge
+// derives the tenant from the pool row it resolved (ADR 0007, ADR 0009): it is never read
+// from a token claim or from a value the client supplies.
+func WithTenant(ctx context.Context, tenantID string) context.Context {
+	if tenantID == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, tenantKey{}, tenantID)
+}
+
+// Tenant returns the tenant id on ctx, or "" when there is none. There is deliberately no
+// default tenant: a default would let a pool-scoped call with no tenant read every pool of the
+// default tenant through the tenant policy, so an absent tenant stays absent.
+func Tenant(ctx context.Context) string {
+	id, _ := ctx.Value(tenantKey{}).(string)
+	return id
+}
+
+// HasTenant reports whether ctx carries a tenant.
+func HasTenant(ctx context.Context) bool { return Tenant(ctx) != "" }
+
+// RequireTenant returns the tenant id on ctx, or ErrNoTenant when none was set.
+func RequireTenant(ctx context.Context) (string, error) {
+	if id := Tenant(ctx); id != "" {
+		return id, nil
+	}
+	return "", ErrNoTenant
+}
+
+// TenantSetting reports the parameter and value a store sets for a call: the context's tenant.
+// It reports ok=false when the context carries none, so a store sets no parameter and the
+// database sees it unset. Its shape is that of pgkit.Setting, like PoolSetting.
+func TenantSetting(ctx context.Context) (name, value string, ok bool) {
+	tenant := Tenant(ctx)
+	if tenant == "" {
+		return TenantSettingName, "", false
+	}
+	return TenantSettingName, tenant, true
 }

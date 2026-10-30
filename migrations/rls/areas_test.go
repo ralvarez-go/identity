@@ -18,7 +18,7 @@ const (
 	// tableStateSQL reads the two flags row-level security keeps in the catalog.
 	tableStateSQL = `SELECT relrowsecurity, relforcerowsecurity FROM pg_class
 	   WHERE relname = $1 AND relnamespace = current_schema()::regnamespace`
-	policyCountSQL = `SELECT count(*) FROM pg_policies WHERE policyname = 'pool_isolation'`
+	policyCountSQL = `SELECT count(*) FROM pg_policies WHERE policyname IN ('pool_isolation', 'tenant_isolation')`
 	// fakeTable is the table of the test area standing in for an opt-in slice.
 	fakeTable = "fake_slice_things"
 	fakeSetup = `CREATE TABLE ` + fakeTable + ` (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), pool_id uuid NOT NULL)`
@@ -84,7 +84,7 @@ func requirePolicies(ctx context.Context, t *testing.T, tx pgx.Tx, want int) {
 // tablesOf extracts the tables a script puts a policy on.
 func tablesOf(sql string) []string {
 	out := make([]string, 0, len(covered))
-	for _, m := range regexp.MustCompile(`CREATE POLICY pool_isolation ON (\w+)`).FindAllStringSubmatch(sql, -1) {
+	for _, m := range regexp.MustCompile(`CREATE POLICY (?:pool|tenant)_isolation ON (\w+)`).FindAllStringSubmatch(sql, -1) {
 		out = append(out, m[1])
 	}
 
@@ -146,12 +146,12 @@ func TestEnable_convergesFromTheEnableOnlyScript(t *testing.T) {
 	ctx := t.Context()
 	tx := testhelper.BeginTx(t, testPool)
 	mustExec(ctx, t, tx, legacyEnable)
-	// The old script predates application_hosts (migration 042), so it left that table alone.
+	// The old script predates application_hosts (042) and tenants (048), so it left those tables alone.
 	requireState(
 		ctx,
 		t,
 		tx,
-		slices.DeleteFunc(slices.Clone(covered), func(s string) bool { return s == openRead }),
+		slices.DeleteFunc(slices.Clone(covered), func(s string) bool { return s == openRead || s == tenantsTable }),
 		true,
 		false,
 	)

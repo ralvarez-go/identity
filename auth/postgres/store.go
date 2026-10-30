@@ -79,7 +79,7 @@ func (s *Store) RequiresPool() bool {
 // those policies are enabled; without them it only costs the extra statement.
 func WithRowLevelSecurity() Option {
 	return func(s *Store) {
-		s.settings = []pgkit.Setting{scope.PoolSetting}
+		s.settings = []pgkit.Setting{scope.PoolSetting, scope.TenantSetting}
 	}
 }
 

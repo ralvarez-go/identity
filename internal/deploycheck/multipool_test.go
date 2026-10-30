@@ -59,12 +59,10 @@ func newCatalog(areas ...rls.Area) *fakeCatalog {
 				Forced:    true,
 				CanSelect: true,
 			}
-			using := poolPolicyUsing
-			if col := a.PoolColumn(table); col == "id" {
-				using = poolPolicyOnID
-			}
+			iso := a.IsolationPolicy(table)
 			c.policies[table] = []deploycheck.PolicyState{{
-				Table: table, Name: rls.PolicyName, Command: "ALL", Permissive: true, Using: using, WithCheck: using,
+				Table: table, Name: iso.Name, Command: iso.Command, Permissive: true,
+				Using: iso.Predicate, WithCheck: iso.Predicate,
 			}}
 			for _, extra := range a.ExtraPolicies[table] {
 				c.policies[table] = append(c.policies[table], deploycheck.PolicyState{
@@ -251,17 +249,39 @@ func TestMultiPool_policyProblemsFail(t *testing.T) {
 	}
 }
 
-func TestMultiPool_theCoreExpectsUserPoolsOnItsID(t *testing.T) {
+// TestMultiPool_theCoreExpectsTheTenantPolicies: user_pools is isolated by its own id or by its tenant, and
+// tenants by its id against the tenant setting; the pool-column equality of the other tables is wrong for them.
+func TestMultiPool_theCoreExpectsTheTenantPolicies(t *testing.T) {
 	t.Parallel()
-	cat := newCatalog(rls.Core)
-	if rs := run(t, cat, strictWiring); len(failed(rs)) != 0 {
+	if rs := run(t, newCatalog(rls.Core), strictWiring); len(failed(rs)) != 0 {
 		t.Fatalf("baseline failed: %+v", rs)
 	}
-	p := cat.policies["user_pools"][0]
-	p.Using, p.WithCheck = poolPolicyUsing, poolPolicyUsing // pool_id, which user_pools does not have
-	cat.policies["user_pools"] = []deploycheck.PolicyState{p}
-	if got := failed(run(t, cat, strictWiring)); !slices.Equal(got, []string{"rls-policy"}) {
-		t.Errorf("failed = %v, want rls-policy for the wrong column", got)
+	for name, mutate := range map[string]func(*fakeCatalog){
+		"user_pools with only the pool equality": func(c *fakeCatalog) {
+			p := c.policies["user_pools"][0]
+			p.Using, p.WithCheck = poolPolicyOnID, poolPolicyOnID
+			c.policies["user_pools"] = []deploycheck.PolicyState{p}
+		},
+		"user_pools on pool_id, which it does not have": func(c *fakeCatalog) {
+			p := c.policies["user_pools"][0]
+			p.Using, p.WithCheck = poolPolicyUsing, poolPolicyUsing
+			c.policies["user_pools"] = []deploycheck.PolicyState{p}
+		},
+		"tenants with the pool setting": func(c *fakeCatalog) {
+			p := c.policies["tenants"][0]
+			p.Using, p.WithCheck = poolPolicyOnID, poolPolicyOnID
+			c.policies["tenants"] = []deploycheck.PolicyState{p}
+		},
+		"tenants under the pool policy's name": func(c *fakeCatalog) {
+			c.policies["tenants"][0].Name = rls.PolicyName
+		},
+		"tenants with no policy": func(c *fakeCatalog) { delete(c.policies, "tenants") },
+	} {
+		c := newCatalog(rls.Core)
+		mutate(c)
+		if got := failed(run(t, c, strictWiring)); !slices.Equal(got, []string{"rls-policy"}) {
+			t.Errorf("%s: failed = %v, want rls-policy", name, got)
+		}
 	}
 }
 

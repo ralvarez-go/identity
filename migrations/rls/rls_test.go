@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -17,11 +18,28 @@ import (
 // openRead is the one table whose rows every pool may read (host_lookup).
 const openRead = "application_hosts"
 
+// tenantsTable is the table the tenant setting guards (ADR 0009); a call with only a pool reads none of it.
+const tenantsTable = "tenants"
+
 const (
 	poolB = "00000000-0000-7000-8000-0000000000b1"
 	appB  = "00000000-0000-7000-8000-0000000000b2"
 	userA = "00000000-0000-7000-8000-0000000000a3"
 	userB = "00000000-0000-7000-8000-0000000000b3"
+)
+
+const (
+	tenantA = "00000000-0000-7000-8000-0000000000d1"
+	tenantB = "00000000-0000-7000-8000-0000000000d2"
+	poolA   = "00000000-0000-7000-8000-0000000000d3"
+	poolA2  = "00000000-0000-7000-8000-0000000000d4"
+	poolOfB = "00000000-0000-7000-8000-0000000000d5"
+	poolNew = "00000000-0000-7000-8000-0000000000d6"
+
+	setTenant      = `SELECT set_config('app.tenant_id', $1, true)`
+	setPool        = `SELECT set_config('app.pool_id', $1, true)`
+	insertTenant   = `INSERT INTO tenants (id, code, name) VALUES ($1::text::uuid, $1::text, 'T')`
+	insertTenantPl = `INSERT INTO user_pools (id, code, name, tenant_id) VALUES ($1::text::uuid, $1::text, 'P', $2::text::uuid)`
 )
 
 var testPool *pgxpool.Pool
@@ -31,7 +49,7 @@ var covered = []string{
 	"user_pools", "users", "accounts", "applications", "audit_events", "access_tokens", "refresh_tokens",
 	"one_time_tokens", "backup_codes", "webauthn_credentials", "personal_access_tokens", "trusted_devices",
 	"user_roles", "roles", "permissions", "service_accounts", "app_memberships", "role_permissions",
-	"application_hosts",
+	"application_hosts", "tenants",
 }
 
 func TestMain(m *testing.M) {
@@ -235,8 +253,8 @@ func TestEnable_isolatesEveryTenantTableByPool(t *testing.T) {
 	def := counts(ctx, t, tx, scope.DefaultPoolID)
 	b := counts(ctx, t, tx, poolB)
 	for _, table := range covered {
-		if table == openRead {
-			continue // readable by every pool on purpose; see TestApplicationHosts_*
+		if table == openRead || table == tenantsTable {
+			continue // see TestApplicationHosts_* and TestTenantPolicies_*
 		}
 		if unset[table] != 0 {
 			t.Errorf("%s: %d rows visible with no pool, want 0 (fail closed)", table, unset[table])
@@ -336,5 +354,75 @@ func TestApplicationHosts_readIsOpenAndWriteIsScoped(t *testing.T) {
 	if _, err = tx.Exec(ctx, `INSERT INTO application_hosts (host, app_id, pool_id)
 	   VALUES ('stolen.example.com', $1::text::uuid, $2::text::uuid)`, scope.DefaultApplicationID, scope.DefaultPoolID); err == nil {
 		t.Error("pool B registered a host for the default pool, want the policy to refuse it")
+	}
+}
+
+// idsOf lists the fixture ids a role subject to the policies sees in table with the given settings.
+func idsOf(ctx context.Context, t *testing.T, tx pgx.Tx, table, poolSetting, tenantSetting string) []string {
+	t.Helper()
+	mustExec(ctx, t, tx, `SET LOCAL ROLE rls_probe`)
+	defer mustExec(ctx, t, tx, `RESET ROLE`)
+	// Both settings are set on every call, empty when they do not apply: they last for the whole
+	// transaction, so a value left by the previous call would leak into this one.
+	mustExec(ctx, t, tx, setPool, poolSetting)
+	mustExec(ctx, t, tx, setTenant, tenantSetting)
+	rows, err := tx.Query(ctx, `SELECT id::text FROM `+table+` WHERE id::text = ANY($1) ORDER BY id`,
+		[]string{tenantA, tenantB, poolA, poolA2, poolOfB})
+	if err != nil {
+		t.Fatalf("read %s: %v", table, err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, id)
+	}
+
+	return out
+}
+
+// TestTenantPolicies_tenantsAndPoolsFollowTheTenantSetting: ADR 0009. tenants is readable only through the
+// tenant setting; user_pools through the pool setting (its own row) or the tenant setting (every pool of
+// that tenant), the first policy that is not a single equality; with neither, nothing is visible.
+//
+//nolint:paralleltest // it seeds fixed rows
+func TestTenantPolicies_tenantsAndPoolsFollowTheTenantSetting(t *testing.T) {
+	ctx := t.Context()
+	tx := testhelper.BeginTx(t, testPool)
+	mustExec(ctx, t, tx, rls.Enable())
+	mustExec(ctx, t, tx, `CREATE ROLE rls_probe NOLOGIN`)
+	mustExec(ctx, t, tx, `GRANT ALL ON ALL TABLES IN SCHEMA public TO rls_probe`)
+	for _, id := range []string{tenantA, tenantB} {
+		mustExec(ctx, t, tx, insertTenant, id)
+	}
+	mustExec(ctx, t, tx, insertTenantPl, poolA, tenantA)
+	mustExec(ctx, t, tx, insertTenantPl, poolA2, tenantA)
+	mustExec(ctx, t, tx, insertTenantPl, poolOfB, tenantB)
+
+	check := func(table, pool, tenant string, want ...string) {
+		t.Helper()
+		got := idsOf(ctx, t, tx, table, pool, tenant)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s with pool=%q tenant=%q sees %v, want %v", table, pool, tenant, got, want)
+		}
+	}
+	check("tenants", "", "")
+	check("user_pools", "", "")
+	check("user_pools", poolA, "", poolA)
+	check("tenants", poolA, "")
+	check("tenants", "", tenantA, tenantA)
+	check("user_pools", "", tenantA, poolA, poolA2)
+	check("user_pools", "", tenantB, poolOfB)
+	check("user_pools", poolA, tenantA, poolA, poolA2)
+
+	// WITH CHECK: a tenant-scoped connection creates a pool in its own tenant and in no other.
+	// Last: a refused write aborts the transaction.
+	mustExec(ctx, t, tx, `SET LOCAL ROLE rls_probe`)
+	mustExec(ctx, t, tx, setTenant, tenantA)
+	if _, err := tx.Exec(ctx, insertTenantPl, poolNew, tenantB); err == nil {
+		t.Error("tenant A's connection created a pool in tenant B, want the policy to refuse it")
 	}
 }

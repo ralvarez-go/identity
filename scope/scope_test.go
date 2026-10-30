@@ -96,3 +96,44 @@ func TestPoolSettingStrict(t *testing.T) {
 		t.Errorf("PoolSettingStrict = %q, %q, %v", name, value, ok)
 	}
 }
+
+func TestTenant_isNeverDefaulted(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	if got := scope.Tenant(ctx); got != "" {
+		t.Errorf(
+			"Tenant with none on the context = %q, want empty: a default would widen what a pool-scoped call can read",
+			got,
+		)
+	}
+	if scope.HasTenant(ctx) {
+		t.Error("HasTenant reports a tenant on a bare context")
+	}
+	if _, err := scope.RequireTenant(ctx); !errors.Is(err, scope.ErrNoTenant) {
+		t.Errorf("RequireTenant on a bare context = %v, want ErrNoTenant", err)
+	}
+	ctx = scope.WithTenant(ctx, "t-1")
+	if got := scope.Tenant(ctx); got != "t-1" || !scope.HasTenant(ctx) {
+		t.Errorf("Tenant = %q, want t-1", got)
+	}
+	if got, err := scope.RequireTenant(ctx); err != nil || got != "t-1" {
+		t.Errorf("RequireTenant = %q, %v; want t-1", got, err)
+	}
+	if got := scope.Tenant(scope.WithTenant(ctx, "")); got != "t-1" {
+		t.Errorf("an empty tenant replaced the tenant on the context: %q", got)
+	}
+}
+
+func TestTenantSetting_isSetOnlyWhenTheContextCarriesATenant(t *testing.T) {
+	t.Parallel()
+	if _, _, ok := scope.TenantSetting(context.Background()); ok {
+		t.Error("TenantSetting set a parameter with no tenant on the context; the database must see it unset")
+	}
+	name, value, ok := scope.TenantSetting(scope.WithTenant(context.Background(), "t-1"))
+	if !ok || name != scope.TenantSettingName || value != "t-1" {
+		t.Errorf("TenantSetting = %q, %q, %v; want %q, t-1, true", name, value, ok, scope.TenantSettingName)
+	}
+	if scope.TenantSettingName != "app.tenant_id" {
+		t.Errorf("TenantSettingName = %q, want app.tenant_id (ADR 0009)", scope.TenantSettingName)
+	}
+}

@@ -26,12 +26,24 @@
 -- subquery. auth_attempts is not covered: its key is hashed and already carries
 -- the pool.
 
+-- user_pools is reached by its own pool (the pool setting) or by every pool of its tenant (the
+-- tenant setting, ADR 0009): the one policy that is not a single equality. With neither setting
+-- it matches no row. tenants is reached only through the tenant setting.
 ALTER TABLE user_pools ENABLE ROW LEVEL SECURITY;
 ALTER TABLE user_pools FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS pool_isolation ON user_pools;
 CREATE POLICY pool_isolation ON user_pools
-    USING (id = nullif(current_setting('app.pool_id', true), '')::uuid)
-    WITH CHECK (id = nullif(current_setting('app.pool_id', true), '')::uuid);
+    USING (id = nullif(current_setting('app.pool_id', true), '')::uuid
+           OR tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+    WITH CHECK (id = nullif(current_setting('app.pool_id', true), '')::uuid
+                OR tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
+
+ALTER TABLE tenants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tenants FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON tenants;
+CREATE POLICY tenant_isolation ON tenants
+    USING (id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+    WITH CHECK (id = nullif(current_setting('app.tenant_id', true), '')::uuid);
 
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE users FORCE ROW LEVEL SECURITY;

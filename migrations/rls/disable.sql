@@ -76,3 +76,7 @@ DROP POLICY IF EXISTS host_lookup ON application_hosts;
 DROP POLICY IF EXISTS pool_isolation ON application_hosts;
 ALTER TABLE application_hosts NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE application_hosts DISABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS tenant_isolation ON tenants;
+ALTER TABLE tenants NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE tenants DISABLE ROW LEVEL SECURITY;
