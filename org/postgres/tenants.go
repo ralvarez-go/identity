@@ -236,7 +236,7 @@ func (s *Store) deleteTenant(ctx context.Context, id, deletedBy string) error {
 	}
 	n, err := s.q.DeleteTenant(ctx, tdb.DeleteTenantParams{ID: id, DeletedBy: pgUUID(deletedBy)})
 	if err != nil {
-		return fmt.Errorf("postgres: delete tenant: %w", err)
+		return platformOrWrap(err, "postgres: delete tenant")
 	}
 	if n == 0 {
 		return org.ErrTenantNotFound
@@ -246,13 +246,14 @@ func (s *Store) deleteTenant(ctx context.Context, id, deletedBy string) error {
 }
 
 // SetTenantQuotas implements org.TenantWriter. The store writes what it is given; the service and
-// the permission check keep the operation to the platform.
+// the permission check keep the operation to the platform, and the tenants guard (migration 049)
+// refuses the write from any other role with ErrPlatformRoleRequired.
 func (s *Store) SetTenantQuotas(ctx context.Context, id string, maxPools, maxApplications int) error {
 	n, err := s.q.SetTenantQuotas(ctx, tdb.SetTenantQuotasParams{
 		ID: id, MaxPools: int32(maxPools), MaxApplications: int32(maxApplications),
 	})
 	if err != nil {
-		return fmt.Errorf("postgres: set tenant quotas: %w", err)
+		return platformOrWrap(err, "postgres: set tenant quotas")
 	}
 	if n == 0 {
 		return org.ErrTenantNotFound

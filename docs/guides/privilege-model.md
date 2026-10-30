@@ -78,7 +78,7 @@ The same operation can be tenant work or platform work depending on the target. 
 | Read or write the data of one pool | the consumer's permission, plus the pool (and tenant) on the context | application | `pool_isolation` / `tenant_isolation` |
 | Create, rename or delete a pool **of its own tenant** | `pool:create` / `pool:delete` (rename has no code yet) | application, with `app.tenant_id` | policy + the 048 guard (name and deletion) |
 | **Suspend or resume** a pool, or change `allow_shared` | none in Go: platform work | **platform** | the 046 guard → `ErrPlatformRoleRequired` |
-| Create, delete or suspend a tenant; set its ceilings | `system:tenant:*` + `ErrPlatformOnly` | **platform** | the `tenants` policy (a guard is pending, see *Known gaps*) |
+| Create, delete or suspend a tenant; set its ceilings | `system:tenant:*` + `ErrPlatformOnly` | **platform** | policy + the 049 guard |
 | Create an application in its own tenant | `application:create` | application, with `app.tenant_id` | policy + quota |
 | Create an application in another tenant, or move one | none in Go: platform work (`RepointApplication` is refused in multi-pool mode) | **platform** | policy |
 | Retention, global audit reads | the job | **platform** | `BYPASSRLS` |
@@ -107,7 +107,9 @@ Two details that bite:
    tenant_id = app.tenant_id` (`application_hosts` also carries `host_lookup`, a read-everything policy for the edge).
    An unset or empty setting matches no row and refuses an insert: the database fails closed.
 2. **Guard triggers** — 046 (suspension, `allow_shared`), 047 (rename, delete), 048 (`tenant_id` never changes; the
-   tenant setting may rename or delete its own pool). Every one reads
+   tenant setting may rename or delete its own pool), 049 (the `tenants` row: its identity, the ceilings, `code`, the
+   deletion and the two pool columns; `name` stays writable for the tenant's own row, because the catalog grants
+   `tenant:update`). Every one reads
    `pg_roles WHERE rolname = current_user AND (rolsuper OR rolbypassrls)`; the name is irrelevant, the property is not.
 3. **Error mapping** — the store turns SQLSTATE `42501` into `org.ErrPlatformRoleRequired` (`platformOrWrap`), so a
    caller can tell "you need the platform role" from "not found".
@@ -159,7 +161,6 @@ and ask `pg_has_role(app_role, platform_role, 'USAGE')`. They belong next to the
 
 | Gap | Effect | Where it would be fixed |
 |---|---|---|
-| `tenants` has no guard trigger | a connection with `app.tenant_id = T` can raise its own `max_pools`, change `code`, soft-delete its tenant or repoint `admin_pool_id`/`default_pool_id` | a numbered migration (proposed 049). The guard must keep `name` writable for the own tenant — the catalog grants `tenant:update` — and protect the ceilings, `code`, the deletion and the two pool columns |
 | The quota is not enforced in the database on insert | a direct `INSERT` into `user_pools`/`applications` bypasses `max_pools`/`max_applications`; only the service path is bounded | a trigger on insert (proposed 050) |
 | `applications.is_root` is not guarded | the library refuses to **delete** a root application (`ErrApplicationProtected`), but `CreateApplication` accepts `IsRoot` from its caller and no trigger stops a direct `UPDATE` | a guard, or a narrower create path |
 | `roles.AuditAppendOnly` is opt-in | a deployment that skips it leaves the application role able to rewrite the audit trail | the deployment's grants; document it in the runbook |
