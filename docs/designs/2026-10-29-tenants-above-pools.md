@@ -12,7 +12,7 @@ Nothing here is built. This design fixes the model so the changes it implies can
 ## Decisions taken (owner, 2026-10-29)
 
 1. **A person does not cross tenants.** There is no single login for several tenants. Each tenant is isolated from the others. This removes the main driver for a membership layer inside a shared pool; that work is shelved in [the org-memberships idea](../ideas/2026-10-29-org-memberships.md).
-2. **A tenant always exists.** A deployment with one customer has one tenant, the same way it already has one default pool.
+2. **A tenant always exists, with a `DefaultPool` and an `AdminPool` (owner, 2026-10-29).** A deployment with one customer has one tenant. The default pool is no longer a global constant: it is a column of the tenant, and `scope.DefaultPoolID` becomes the `DefaultPool` of the `DefaultTenant`.
 3. **Tenants create their own pools and applications.** The operator stops being a role outside the model and becomes part of it (see *Administration*).
 4. **Tenants do not trust each other.** A tenant may run in its own instance, or share one. The two guarantees differ and are stated in R5.
 5. **The concept is *tenant*; the Go package is `org`.** `tenancy` and the new layer are one module. This reuses a name that [ADR 0001](../adr/0001-feature-modules-own-slice-ports-and-migrations.md) and the [Better Auth review](../reviews/2026-10-26-better-auth-comparison.md) reserved for end-user organizations (open question 2).
@@ -46,7 +46,7 @@ A tenant holds one pool or several. One pool shared by several applications give
 - **R1.** A pool belongs to exactly one tenant, and `tenant_id` never changes after the pool exists. Moving a pool is "create a new one and migrate its users", the same rule ADR 0008 applies to `RepointApplication`. The one exception is the migration's backfill (see *Schema*).
 - **R2.** The tenant is derived from the pool row. It is never a token claim and never a value the client supplies (ADR 0007).
 - **R3.** Credentials do not change. Every credential stays bound to `(pool, application)` (ADR 0008). A person is one user in one pool.
-- **R4.** A fixed default tenant owns the default pool, so a single-customer deployment sees no change, as with `scope.DefaultPoolID`.
+- **R4.** A fixed `DefaultTenant` owns the legacy default pool as its `DefaultPool`, so a single-customer deployment sees no change, as with `scope.DefaultPoolID`.
 - **R5.** Isolation. In a shared instance, tenants are isolated by code and row-level security, against bugs and not against the operator. Tenants that do not trust the operator or each other need their own instance ([deployment models](2026-10-29-deployment-and-consumption-models.md)). A dedicated instance still has a system tenant, whose operators are whoever runs that instance, and one or more customer tenants. The tenant layer does not change the guarantee; it makes the boundary explicit and administrable.
 - **R6.** `auth.Config` stays per instance. A tenant needing its own MFA, SSO or password policy runs its own instance.
 - **R7.** Isolation of the consumer's business data is the consumer's. The library isolates its own tables; a pool or a tenant does not filter a consumer's `orders` table.
@@ -61,7 +61,7 @@ A tenant holds one pool or several. One pool shared by several applications give
 
 ### Tenant lifecycle
 
-- **Create** (platform): one transaction creates the tenant, its admin pool and its console application, and sets `tenants.admin_pool_id`. The first tenant administrator is created by the operator.
+- **Create** (platform): one transaction creates the tenant, its admin pool, its default pool and its console application (in the admin pool), and sets `tenants.admin_pool_id` and `tenants.default_pool_id`. The first tenant administrator is created by the operator.
 - **Suspend** (platform): see open question 3. Today suspension exists only per **account** (`SuspendAccount`, with a reason and an end); there is no pool-level or tenant-level suspension.
 - **Delete** (platform): refused while the tenant owns pools other than its admin pool (`ErrTenantInUse`, like `ErrPoolInUse`); see open question 6.
 
@@ -69,7 +69,7 @@ A tenant holds one pool or several. One pool shared by several applications give
 
 ### Schema (core, numbered, forward-only)
 
-- `tenants` (id, code unique among live rows, name, `admin_pool_id`, `max_pools`, `max_applications`, timestamps, soft delete) and `user_pools.tenant_id NOT NULL` with a foreign key. The two foreign keys form a cycle, so `admin_pool_id` is nullable and set in the transaction that creates the pool.
+- `tenants` (id, code unique among live rows, name, `admin_pool_id`, `default_pool_id`, `max_pools`, `max_applications`, timestamps, soft delete) and `user_pools.tenant_id NOT NULL` with a foreign key. The two foreign keys form a cycle, so `admin_pool_id` and `default_pool_id` are nullable and set in the transaction that creates the pools. For the `DefaultTenant` both point at the legacy default pool (its administrators already live there); for the `RootTenant` both are `RootPool`. A tenant created afterwards has two distinct pools.
 - **Backfill.** The migration inserts the default tenant and the system tenant. Every existing pool goes to the default tenant, except a pool that holds an `is_root` application (identity-service's system pool), which goes to the system tenant. This is the only time a pool's tenant is assigned by anything but its creation.
 - This is a **core** change, not an opt-in slice: the tenant is mandatory (decision 2), and an opt-in slice cannot add a column to a core table (ADR 0001).
 - Nothing changes in the credential tables. A pool belongs to one tenant, so a credential's tenant is derived through its pool.
@@ -110,6 +110,7 @@ A tenant holds one pool or several. One pool shared by several applications give
 | Package, root entity, table, id | `org`, `org.Tenant`, `tenants`, `TenantID` |
 | Context | `scope.WithTenant`, `scope.RequireTenant`, setting `app.tenant_id`, `DefaultTenantID` |
 | Administrators' pool | `AdminPool`, column `tenants.admin_pool_id` |
+| End users' pool | `DefaultPool`, column `tenants.default_pool_id` (one per tenant) |
 | Seeded, protected rows | **`root`**: `RootTenant`, `RootPool`, `RootApp` (the root application). Every other tenant's administrators sign in in its `AdminPool`; the root tenant's admin pool is `RootPool`. The column `applications.is_system` was renamed `is_root` (migration 044) |
 | Privileges | **`system`**: permission codes such as `system:tenant:create`. The database platform role keeps its name until the rename window |
 | Tenant permission codes | `pool:create`, `pool:delete`, `application:create`, `tenant:update`, in the `resource:action` form of `auth/rbac.go` |
