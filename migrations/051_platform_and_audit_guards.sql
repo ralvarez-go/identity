@@ -61,8 +61,10 @@ CREATE TRIGGER applications_root
 -- 2. The audit trail is append-only (ADR 0009: a tenant sees what changed what it may do). The
 --    roles.AuditAppendOnly grants are opt-in; this trigger is always on, so a deployment that skips
 --    them still cannot have its history rewritten. The platform keeps UPDATE and DELETE for pruning
---    and TRUNCATE for retention; every other role is refused. TRUNCATE needs a statement trigger,
---    because it fires no row trigger.
+--    and TRUNCATE for retention; every other role is refused.
+--
+--    It is a statement trigger, not a row one: the role check runs once per statement, so a prune of
+--    a million rows pays it once, and the semantics are the same (the whole statement is refused).
 -- +goose StatementBegin
 CREATE FUNCTION audit_events_append_only_guard() RETURNS trigger
     LANGUAGE plpgsql
@@ -71,11 +73,7 @@ BEGIN
     IF EXISTS (
         SELECT 1 FROM pg_roles WHERE rolname = current_user AND (rolsuper OR rolbypassrls)
     ) THEN
-        CASE TG_OP
-            WHEN 'UPDATE' THEN RETURN NEW;
-            WHEN 'DELETE' THEN RETURN OLD;
-            ELSE RETURN NULL;
-        END CASE;
+        RETURN NULL;
     END IF;
 
     RAISE EXCEPTION 'the audit trail is append-only: only a superuser or a role with BYPASSRLS may change it'
@@ -85,11 +83,7 @@ $$;
 -- +goose StatementEnd
 
 CREATE TRIGGER audit_events_append_only
-    BEFORE UPDATE OR DELETE ON audit_events
-    FOR EACH ROW EXECUTE FUNCTION audit_events_append_only_guard();
-
-CREATE TRIGGER audit_events_no_truncate
-    BEFORE TRUNCATE ON audit_events
+    BEFORE UPDATE OR DELETE OR TRUNCATE ON audit_events
     FOR EACH STATEMENT EXECUTE FUNCTION audit_events_append_only_guard();
 
 -- 3. A suspension carries its reason. Migration 045 already ties suspended_at to suspended_reason;
@@ -102,7 +96,6 @@ ALTER TABLE user_pools
 -- +goose Down
 
 ALTER TABLE user_pools DROP CONSTRAINT user_pools_suspension_reason_not_blank;
-DROP TRIGGER audit_events_no_truncate ON audit_events;
 DROP TRIGGER audit_events_append_only ON audit_events;
 DROP FUNCTION audit_events_append_only_guard();
 DROP TRIGGER applications_root ON applications;

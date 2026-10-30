@@ -1,6 +1,9 @@
 package postgres
 
 const (
+	// sqlstateInsufficientPrivilege is what the guard triggers raise when a role is not a superuser
+	// or does not have BYPASSRLS.
+	sqlstateInsufficientPrivilege = "42501"
 	// sqlstateTenantQuota is what the quota triggers of migration 050 raise when a tenant is at its
 	// ceiling. The store answers it as org.ErrTenantQuotaExceeded, the same sentinel the service's
 	// check returns.

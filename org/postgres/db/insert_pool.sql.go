@@ -13,8 +13,7 @@ import (
 
 const insertPool = `-- name: InsertPool :one
 INSERT INTO user_pools (id, code, name, tenant_id)
-VALUES ($1, $2, $3,
-        COALESCE(NULLIF($4::text, '')::uuid, '00000000-0000-7000-8000-000000000003'))
+VALUES ($1, $2, $3, $4::uuid)
 RETURNING id, code, name, created_at, suspended_at, suspended_reason, tenant_id
 `
 
@@ -35,8 +34,8 @@ type InsertPoolRow struct {
 	TenantID        string
 }
 
-// An empty tenant joins the default tenant (the column default), so a pool created by code that
-// predates tenants keeps working.
+// The tenant is resolved before the call: CreatePool names the default tenant when none is given,
+// and the column default covers a raw INSERT.
 func (q *Queries) InsertPool(ctx context.Context, arg InsertPoolParams) (InsertPoolRow, error) {
 	row := q.db.QueryRow(ctx, insertPool,
 		arg.ID,

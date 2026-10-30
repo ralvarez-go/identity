@@ -11,9 +11,6 @@ import (
 	tdb "github.com/ralvarezdev/identity/v2/org/postgres/db"
 )
 
-// sqlstateInsufficientPrivilege is what the guard trigger of user_pools raises.
-const sqlstateInsufficientPrivilege = "42501"
-
 var _ org.PoolSuspender = (*Store)(nil)
 
 // SuspendPool implements org.PoolSuspender. It is platform work and takes no pool: under

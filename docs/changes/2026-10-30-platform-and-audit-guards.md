@@ -27,8 +27,9 @@ Three columns or rows still trusted the caller:
   needs a superuser or a `BYPASSRLS` role (`42501`); marking one additionally needs the pool to belong to the root
   tenant (`IDR01`). Rewriting the same value is always allowed. The store answers `ErrPlatformRoleRequired` for the
   first and the new `ErrRootApplicationPool` for the second, on `CreateApplication` and `RepointApplication`.
-- **`audit_events_append_only_guard`**: `UPDATE` and `DELETE` (`BEFORE … FOR EACH ROW`) and `TRUNCATE`
-  (`BEFORE … FOR EACH STATEMENT`) are refused to every role except a superuser or a `BYPASSRLS` one. The grants of
+- **`audit_events_append_only_guard`**: one `BEFORE UPDATE OR DELETE OR TRUNCATE … FOR EACH STATEMENT` trigger
+  refuses the statement to every role except a superuser or a `BYPASSRLS` one. A statement trigger, not a row one, so
+  the role check runs once per statement: a prune of a million rows pays it once. The grants of
   `roles.AuditAppendOnly` stay as the second layer; the trigger is always on.
 - **`user_pools_suspension_reason_not_blank`**: a `CHECK` that the reason is `NULL` or not blank. Migration 045's
   equality stays.

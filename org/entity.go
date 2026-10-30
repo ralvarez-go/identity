@@ -1,14 +1,20 @@
 package org
 
-import "time"
+import (
+	"time"
+
+	"github.com/ralvarezdev/identity/v2/scope"
+)
 
 const (
 	// DefaultPoolID is the pool every pre-existing user belongs to and the
-	// column default for new users.
-	DefaultPoolID = "00000000-0000-7000-8000-000000000001"
+	// column default for new users. It is the same id scope uses when a call
+	// carries none.
+	DefaultPoolID = scope.DefaultPoolID
 	// DefaultApplicationID is the application every pre-existing role and
-	// permission belongs to and the column default for new ones.
-	DefaultApplicationID = "00000000-0000-7000-8000-000000000002"
+	// permission belongs to and the column default for new ones. It is the same
+	// id scope uses when a call carries none.
+	DefaultApplicationID = scope.DefaultApplicationID
 	// DefaultCode is the code of the default pool and the default application.
 	DefaultCode = "default"
 	// DefaultTenantID is the tenant that adopts every pool that existed before the tenants

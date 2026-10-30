@@ -35,7 +35,7 @@ func TestPlatformAndAuditGuardsMigration_createsThemAndRollsBack(t *testing.T) {
 	db, ctx := at050(t)
 
 	const triggers = `SELECT count(*) FROM pg_trigger
-	   WHERE tgname IN ('applications_root', 'audit_events_append_only', 'audit_events_no_truncate')
+	   WHERE tgname IN ('applications_root', 'audit_events_append_only')
 	     AND NOT tgisinternal`
 	if n := countObjects(ctx, t, db, triggers); n != 0 {
 		t.Fatalf("guards before the migration = %d, want 0", n)
@@ -43,8 +43,8 @@ func TestPlatformAndAuditGuardsMigration_createsThemAndRollsBack(t *testing.T) {
 	if err := upTo(ctx, t, db, platformAndAuditGuardsMigration); err != nil {
 		t.Fatalf("Up to %d: %v", platformAndAuditGuardsMigration, err)
 	}
-	if n := countObjects(ctx, t, db, triggers); n != 3 {
-		t.Errorf("guards = %d, want 3", n)
+	if n := countObjects(ctx, t, db, triggers); n != 2 {
+		t.Errorf("guards = %d, want 2", n)
 	}
 
 	const constraint = `SELECT count(*) FROM pg_constraint
