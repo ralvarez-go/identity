@@ -59,6 +59,8 @@ a person does not cross tenants. Only identity-service, which the owner maintain
     pool's credentials in the same transaction through the existing revokers. A tenant's suspension is "suspend all its pools". Access tokens already issued end by their TTL.
     This pool-level piece is additive and independent of the tenant layer, so it can ship first.
 
+13. **Pool administration by a tenant runs on the application role, never on a connection of the tenant's.** No tenant, and no tenant administrator, holds a database connection or a database role: the service connects as its application role and checks the administrator's permission in Go, with the tenant setting (`app.tenant_id`) bounding the rows. Migration 047 reserves renaming and deleting a pool to a superuser or a `BYPASSRLS` role while no tenant exists; when this ADR is implemented, the guard is relaxed for those two operations (`name`, `deleted_at`, `deleted_by`) to a connection whose tenant setting matches the pool's tenant. The suspension and `allow_shared` stay reserved to the platform role, because a tenant must not lift its own suspension or open its own ceiling.
+
 This ADR amends, without editing them: [ADR 0001](0001-feature-modules-own-slice-ports-and-migrations.md) (`org` names the tenant layer, `tenancy` is renamed, end-user
 organizations are shelved), [ADR 0007](0007-resolve-the-tenant-at-the-edge.md) (the tenant is derived from the pool row, still never a claim) and
 [ADR 0008](0008-bind-credentials-to-the-application.md) (delegated administration extends to the tenant; quotas are the platform's and not delegated).
@@ -72,4 +74,5 @@ organizations are shelved), [ADR 0007](0007-resolve-the-tenant-at-the-edge.md) (
   `EnsureRoot` leaving identity-service; the `table list` of `validate` and `rls.Enable` growing by `tenants`.
 - **Sequence:** the pool suspension first (additive, no tenant needed); then this ADR accepted; then, in the v3 window, the mechanical rename in its own commit, the
   migration, `scope`, the RLS setting, the tenant use cases, `EnsureRoot` and `ensure-admin`, the matrix rows and identity-service.
+- **Guard to relax:** migration 047's rename and delete guard has to be loosened in the migration that adds `tenant_id`, or a tenant administrator could not manage the pools of their own tenant (decision 13). Keep the suspension and `allow_shared` guard of migration 046 as it is.
 - **Revisit:** whether a person ever must cross tenants (the shelved membership layer returns); a per-tenant `auth.Config`; whether platform audit needs a filtered read.
