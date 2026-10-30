@@ -140,7 +140,7 @@ tasks:
   # Code Quality Tasks
   check:
     aliases: [quality]
-    desc: Comprehensive quality suite (fmt, vet, lint, types, modern, doccheck, align, sqlc, scan)
+    desc: Comprehensive quality suite (fmt, vet, lint, types, modern, doccheck, align, sqlc, diagrams, style, scan)
     cmds:
       - task: fmt
       - task: vet
@@ -151,7 +151,29 @@ tasks:
       - task: align:check
       - task: sqlc:check
       - task: diagrams:check
+      - task: check:style
       - task: scan
+
+  # Style guards (go-architect): no one-line bodies, no separator comments, no anonymous
+  # interfaces. golangci-lint has no linter for them, so they are scripts under scripts/.
+  check:style:oneline:
+    desc: Fail on a one-line function body
+    cmd: ./scripts/check-no-oneline-functions.sh .
+
+  check:style:separators:
+    desc: Fail on a decorative separator comment
+    cmd: ./scripts/check-no-separator-comments.sh .
+
+  check:style:anonymous:
+    desc: Fail on an inline interface instead of a named one
+    cmd: ./scripts/check-no-anonymous-interfaces.sh .
+
+  check:style:
+    desc: Run the three go-architect style guards
+    cmds:
+      - task: check:style:oneline
+      - task: check:style:separators
+      - task: check:style:anonymous
 
   diagrams:
     desc: Write the docs/diagrams/ Mermaid sources into the markdown blocks that reference them
