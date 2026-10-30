@@ -71,3 +71,8 @@ ALTER TABLE app_memberships DISABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS pool_isolation ON role_permissions;
 ALTER TABLE role_permissions NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE role_permissions DISABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS host_lookup ON application_hosts;
+DROP POLICY IF EXISTS pool_isolation ON application_hosts;
+ALTER TABLE application_hosts NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE application_hosts DISABLE ROW LEVEL SECURITY;

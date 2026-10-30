@@ -38,6 +38,7 @@ type Store struct {
 	memberPool map[membershipKey]string
 	settings   map[string]tenancy.PoolSettings
 	approvals  map[string]tenancy.Approval
+	hosts      map[string]tenancy.ApplicationHost
 	votes      map[string]map[string]tenancy.ApprovalVote
 	now        func() time.Time
 	mu         sync.Mutex
@@ -83,6 +84,7 @@ func NewStore(opts ...Option) *Store {
 		memberPool: map[membershipKey]string{},
 		settings:   map[string]tenancy.PoolSettings{},
 		approvals:  map[string]tenancy.Approval{},
+		hosts:      map[string]tenancy.ApplicationHost{},
 		votes:      map[string]map[string]tenancy.ApprovalVote{},
 		now:        time.Now,
 	}
@@ -347,6 +349,11 @@ func (s *Store) DeleteApplication(ctx context.Context, id, _ string) error {
 	cur.app.Code = cur.app.Code + ":" + cur.app.ID
 	cur.deleted = true
 	s.apps[id] = cur
+	for host, row := range s.hosts {
+		if row.AppID == id {
+			delete(s.hosts, host)
+		}
+	}
 
 	return nil
 }

@@ -784,3 +784,113 @@ func validateScope(s Scope) error {
 		return ErrInvalidCode
 	}
 }
+
+// hosts returns the repository's host capability, or ErrNotSupported.
+//
+//nolint:ireturn // the optional capability is an interface by design
+func (s *Service) hosts() (HostStore, error) {
+	hosts, ok := s.repo.(HostStore)
+	if !ok {
+		return nil, ErrNotSupported
+	}
+
+	return hosts, nil
+}
+
+// AddHost registers a host for an application of the pool on the context. The
+// host is normalized first; a name that is not a bare host is ErrInvalidHost.
+func (s *Service) AddHost(ctx context.Context, appID, host string) (ApplicationHost, error) {
+	hosts, err := s.hosts()
+	if err != nil {
+		return ApplicationHost{}, err
+	}
+	normalized, err := NormalizeHost(host)
+	if err != nil {
+		return ApplicationHost{}, err
+	}
+	added, err := hosts.AddHost(ctx, appID, normalized)
+	if err != nil {
+		return ApplicationHost{}, fmt.Errorf("tenancy: add host: %w", err)
+	}
+
+	return added, nil
+}
+
+// RemoveHost removes a host of the pool on the context.
+func (s *Service) RemoveHost(ctx context.Context, host string) error {
+	hosts, err := s.hosts()
+	if err != nil {
+		return err
+	}
+	normalized, err := NormalizeHost(host)
+	if err != nil {
+		return err
+	}
+	if err = hosts.RemoveHost(ctx, normalized); err != nil {
+		return fmt.Errorf("tenancy: remove host: %w", err)
+	}
+
+	return nil
+}
+
+// ListApplicationHosts returns the hosts of an application of the pool on the context.
+func (s *Service) ListApplicationHosts(ctx context.Context, appID string) ([]ApplicationHost, error) {
+	hosts, err := s.hosts()
+	if err != nil {
+		return nil, err
+	}
+	list, err := hosts.ListApplicationHosts(ctx, appID)
+	if err != nil {
+		return nil, fmt.Errorf("tenancy: list application hosts: %w", err)
+	}
+
+	return list, nil
+}
+
+// ResolveHost finds the live application that serves host, with no pool on the
+// context: this is the edge's lookup. It reads the host row, then reads the
+// application inside the pool the row names, so a row-level-security role sees it.
+// A host whose application is gone is ErrHostNotFound.
+func (s *Service) ResolveHost(ctx context.Context, host string) (Application, error) {
+	hosts, err := s.hosts()
+	if err != nil {
+		return Application{}, err
+	}
+	normalized, err := NormalizeHost(host)
+	if err != nil {
+		return Application{}, err
+	}
+	row, err := hosts.ResolveHost(ctx, normalized)
+	if err != nil {
+		return Application{}, fmt.Errorf("tenancy: resolve host: %w", err)
+	}
+	app, err := s.repo.GetApplication(scope.WithPool(ctx, row.PoolID), row.AppID)
+	if errors.Is(err, ErrApplicationNotFound) {
+		return Application{}, fmt.Errorf("tenancy: resolve host: %w", ErrHostNotFound)
+	}
+	if err != nil {
+		return Application{}, fmt.Errorf("tenancy: resolve host: %w", err)
+	}
+
+	return app, nil
+}
+
+// ListHosts returns one page of the hosts of every pool, and the next cursor. It
+// is the platform's view, for loading the host map at start-up.
+func (s *Service) ListHosts(ctx context.Context, page Page) (hosts []ApplicationHost, next string, err error) {
+	store, err := s.hosts()
+	if err != nil {
+		return nil, "", err
+	}
+	limit := clamp(page.Limit)
+	rows, err := store.ListHosts(ctx, Page{After: page.After, Limit: limit + 1})
+	if err != nil {
+		return nil, "", fmt.Errorf("tenancy: list hosts: %w", err)
+	}
+	if len(rows) > limit {
+		rows = rows[:limit]
+		next = rows[len(rows)-1].Host
+	}
+
+	return rows, next, nil
+}

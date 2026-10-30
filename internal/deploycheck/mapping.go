@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 
 	"github.com/ralvarezdev/identity/v2/tenancy"
 )
@@ -80,19 +79,12 @@ func ParseMapping(r io.Reader) (Mapping, error) {
 	return m, nil
 }
 
-// normalizeHost applies the host map's normalization and refuses anything that
-// is not a bare host name.
+// normalizeHost applies the host map's normalization (tenancy.NormalizeHost, the same
+// one the host store uses) and reports a failure as ErrMappingHost.
 func normalizeHost(host string) (string, error) {
-	h := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
-	switch {
-	case h == "":
-		return "", fmt.Errorf("%w: a blank host", ErrMappingHost)
-	case strings.Contains(h, "://"), strings.ContainsAny(h, "/?#*: "):
-		return "", fmt.Errorf(
-			"%w: %q is not a bare host name (no scheme, path, port or wildcard)",
-			ErrMappingHost,
-			host,
-		)
+	h, err := tenancy.NormalizeHost(host)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrMappingHost, err)
 	}
 
 	return h, nil

@@ -14,6 +14,9 @@ import (
 	"github.com/ralvarezdev/identity/v2/scope"
 )
 
+// openRead is the one table whose rows every pool may read (host_lookup).
+const openRead = "application_hosts"
+
 const (
 	poolB = "00000000-0000-7000-8000-0000000000b1"
 	appB  = "00000000-0000-7000-8000-0000000000b2"
@@ -28,6 +31,7 @@ var covered = []string{
 	"user_pools", "users", "accounts", "applications", "audit_events", "access_tokens", "refresh_tokens",
 	"one_time_tokens", "backup_codes", "webauthn_credentials", "personal_access_tokens", "trusted_devices",
 	"user_roles", "roles", "permissions", "service_accounts", "app_memberships", "role_permissions",
+	"application_hosts",
 }
 
 func TestMain(m *testing.M) {
@@ -127,6 +131,8 @@ func seed(ctx context.Context, t *testing.T, tx pgx.Tx) {
 			u.app,
 			u.pool,
 		)
+		mustExec(ctx, t, tx, `INSERT INTO application_hosts (host, app_id, pool_id)
+		   VALUES ('h-' || $1::text, $1::text::uuid, $2::text::uuid)`, u.app, u.pool)
 		mustExec(ctx, t, tx, `INSERT INTO service_accounts (client_id, name, app_id, secret_hash, pool_id)
 		   VALUES ('c-' || $1::text, 'n', $1::text::uuid, 'h', $2::text::uuid)`, u.app, u.pool)
 	}
@@ -229,6 +235,9 @@ func TestEnable_isolatesEveryTenantTableByPool(t *testing.T) {
 	def := counts(ctx, t, tx, scope.DefaultPoolID)
 	b := counts(ctx, t, tx, poolB)
 	for _, table := range covered {
+		if table == openRead {
+			continue // readable by every pool on purpose; see TestApplicationHosts_*
+		}
 		if unset[table] != 0 {
 			t.Errorf("%s: %d rows visible with no pool, want 0 (fail closed)", table, unset[table])
 		}
@@ -282,5 +291,50 @@ func TestDisable_restoresVisibility(t *testing.T) {
 		Scan(&policies); err != nil ||
 		policies != 0 {
 		t.Errorf("policies after Disable = %d (%v), want 0", policies, err)
+	}
+}
+
+// TestApplicationHosts_readIsOpenAndWriteIsScoped: the edge resolves a host before it
+// knows the pool, so every role reads every host; a pool still writes only its own.
+//
+//nolint:paralleltest // it seeds the same fixed rows another test does
+func TestApplicationHosts_readIsOpenAndWriteIsScoped(t *testing.T) {
+	ctx := t.Context()
+	tx := testhelper.BeginTx(t, testPool)
+	mustExec(ctx, t, tx, rls.Enable())
+	mustExec(ctx, t, tx, `CREATE ROLE rls_probe NOLOGIN`)
+	mustExec(ctx, t, tx, `GRANT ALL ON ALL TABLES IN SCHEMA public TO rls_probe`)
+	seed(ctx, t, tx)
+	mustExec(ctx, t, tx, `SET LOCAL ROLE rls_probe`)
+
+	var n int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM application_hosts`).Scan(&n); err != nil || n < 2 {
+		t.Fatalf("with no pool, hosts visible = %d (%v), want every host", n, err)
+	}
+	mustExec(ctx, t, tx, `SELECT set_config('app.pool_id', $1, true)`, poolB)
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM application_hosts`).Scan(&n); err != nil || n < 2 {
+		t.Errorf("in pool B, hosts visible = %d (%v), want every host", n, err)
+	}
+	// Writes: another pool's host cannot be changed or removed, and none can be registered for it.
+	tag, err := tx.Exec(ctx, `DELETE FROM application_hosts WHERE pool_id = $1::text::uuid`, scope.DefaultPoolID)
+	if err != nil || tag.RowsAffected() != 0 {
+		t.Errorf("pool B deleted %d hosts of the default pool (%v), want 0", tag.RowsAffected(), err)
+	}
+	tag, err = tx.Exec(
+		ctx,
+		`UPDATE application_hosts SET host = host || 'x' WHERE pool_id = $1::text::uuid`,
+		scope.DefaultPoolID,
+	)
+	if err != nil || tag.RowsAffected() != 0 {
+		t.Errorf("pool B renamed %d hosts of the default pool (%v), want 0", tag.RowsAffected(), err)
+	}
+	if tag, err = tx.Exec(ctx, `DELETE FROM application_hosts WHERE pool_id = $1::text::uuid`, poolB); err != nil ||
+		tag.RowsAffected() != 1 {
+		t.Errorf("pool B removed %d of its own hosts (%v), want 1", tag.RowsAffected(), err)
+	}
+	// Last: a refused insert aborts the transaction.
+	if _, err = tx.Exec(ctx, `INSERT INTO application_hosts (host, app_id, pool_id)
+	   VALUES ('stolen.example.com', $1::text::uuid, $2::text::uuid)`, scope.DefaultApplicationID, scope.DefaultPoolID); err == nil {
+		t.Error("pool B registered a host for the default pool, want the policy to refuse it")
 	}
 }

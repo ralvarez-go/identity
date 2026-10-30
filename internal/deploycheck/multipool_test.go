@@ -66,6 +66,11 @@ func newCatalog(areas ...rls.Area) *fakeCatalog {
 			c.policies[table] = []deploycheck.PolicyState{{
 				Table: table, Name: rls.PolicyName, Command: "ALL", Permissive: true, Using: using, WithCheck: using,
 			}}
+			for _, extra := range a.ExtraPolicies[table] {
+				c.policies[table] = append(c.policies[table], deploycheck.PolicyState{
+					Table: table, Name: extra.Name, Command: extra.Command, Permissive: true, Using: extra.Predicate,
+				})
+			}
 		}
 	}
 
@@ -364,5 +369,33 @@ func TestMultiPool_aWiringErrorFailsClosed(t *testing.T) {
 	rs := run(t, newCatalog(rls.Core), fakeWiring{err: errors.New("no service")})
 	if got := failed(rs); !slices.Equal(got, []string{"wiring"}) {
 		t.Errorf("failed = %v, want wiring", got)
+	}
+}
+
+// TestMultiPool_theAreasOwnExtraPolicyIsAccepted: application_hosts carries host_lookup on
+// purpose; the same policy with a wider command or predicate is not the declared one.
+func TestMultiPool_theAreasOwnExtraPolicyIsAccepted(t *testing.T) {
+	t.Parallel()
+	cat := newCatalog(rls.Core)
+	if rs := run(t, cat, strictWiring); len(failed(rs)) != 0 {
+		t.Fatalf("the declared host_lookup policy failed the gate: %+v", rs)
+	}
+	for name, mutate := range map[string]func(*deploycheck.PolicyState){
+		"a wider command":    func(p *deploycheck.PolicyState) { p.Command = "ALL" },
+		"another predicate":  func(p *deploycheck.PolicyState) { p.Using = "(pool_id IS NOT NULL)" },
+		"a restrictive kind": func(p *deploycheck.PolicyState) { p.Permissive = false },
+	} {
+		c := newCatalog(rls.Core)
+		mutate(&c.policies["application_hosts"][1])
+		if got := failed(run(t, c, strictWiring)); !slices.Equal(got, []string{"rls-policy"}) {
+			t.Errorf("%s: failed = %v, want rls-policy", name, got)
+		}
+	}
+	c := newCatalog(rls.Core)
+	c.policies["users"] = append(c.policies["users"], deploycheck.PolicyState{
+		Table: "users", Name: "host_lookup", Command: "SELECT", Permissive: true, Using: "true",
+	})
+	if got := failed(run(t, c, strictWiring)); !slices.Equal(got, []string{"rls-policy"}) {
+		t.Errorf("host_lookup on another table: failed = %v, want rls-policy", got)
 	}
 }

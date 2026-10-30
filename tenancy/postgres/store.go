@@ -348,6 +348,14 @@ func (s *Store) DeleteApplication(ctx context.Context, id, deletedBy string) err
 		return fmt.Errorf("postgres: delete application: %w", err)
 	}
 	if n > 0 {
+		// Free the application's hosts. A failure here leaves them reserved but
+		// harmless: ResolveHost reads the application and finds it gone.
+		if err = s.q.DeleteApplicationHostsForApp(
+			ctx, tdb.DeleteApplicationHostsForAppParams{AppID: id, PoolID: pool},
+		); err != nil {
+			return fmt.Errorf("postgres: free application hosts: %w", err)
+		}
+
 		return nil
 	}
 
@@ -547,6 +555,11 @@ func toApplication(
 		IsSystem:          isSystem,
 		CreatedAt:         timeOf(created),
 	}
+}
+
+// toHost maps the generated columns onto the domain model.
+func toHost(host, appID, poolID string, created pgtype.Timestamptz) tenancy.ApplicationHost {
+	return tenancy.ApplicationHost{Host: host, AppID: appID, PoolID: poolID, CreatedAt: timeOf(created)}
 }
 
 // toMembership maps the generated columns onto the domain model.

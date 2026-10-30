@@ -109,7 +109,7 @@ say, what `pg_policies` holds, and what the role is:
 | Check | Fails when |
 |---|---|
 | `rls-enabled`, `rls-forced` | a protected table does not exist, is not enabled, or is enabled but not forced |
-| `rls-policy` | a table has no `pool_isolation` policy, has one that is not the expected shape (a policy of that name that is not the pool equality), or has any other policy (a permissive one would widen it) |
+| `rls-policy` | a table has no `pool_isolation` policy, has one that is not the expected shape (a policy of that name that is not the pool equality), or has any other policy (a permissive one would widen it), except one an area declares on purpose (`host_lookup` on `application_hosts`) |
 | `role-owner` | the connecting role owns, or inherits the privileges of the owner of, a protected table (`pg_has_role`) |
 | `role-bypassrls` | the role is a superuser or has `BYPASSRLS` |
 | `role-privilege` | the role has no `SELECT` on a protected table (`has_table_privilege`), so the other results mean nothing |
@@ -123,6 +123,13 @@ change note.
 A single-pool instance is not flagged when its wiring is inspected: a `WiringInspector` that reports
 `MultiPool` off makes the command print `skipped: single-pool instance` and pass. The stock command inspects
 nothing, so its database checks always run; pass `--multi-pool` only for a multi-pool instance.
+
+### `application_hosts` is readable by every role
+
+The edge resolves a host before it knows the pool, so `application_hosts` carries a second policy,
+`host_lookup FOR SELECT USING (true)`. Every role reads every host row (host, application id, pool id);
+writing stays pool-scoped through `pool_isolation`. See the
+[change note](../changes/2026-10-29-application-hosts.md).
 
 ### The policy name is shared
 

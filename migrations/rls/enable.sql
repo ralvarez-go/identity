@@ -151,3 +151,18 @@ DROP POLICY IF EXISTS pool_isolation ON role_permissions;
 CREATE POLICY pool_isolation ON role_permissions
     USING (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid)
     WITH CHECK (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid);
+
+-- application_hosts maps a host to its application, and the edge resolves a host
+-- before it knows the pool, so reading it cannot depend on the pool setting: host_lookup
+-- lets every role read every row (a host name is public DNS, but the pool and
+-- application ids are not secret-free; this is the accepted exposure). Writing stays
+-- tenant-scoped: pool_isolation applies to INSERT, UPDATE and DELETE, so a pool can
+-- register and remove only its own applications' hosts.
+ALTER TABLE application_hosts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE application_hosts FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS pool_isolation ON application_hosts;
+CREATE POLICY pool_isolation ON application_hosts
+    USING (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid)
+    WITH CHECK (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid);
+DROP POLICY IF EXISTS host_lookup ON application_hosts;
+CREATE POLICY host_lookup ON application_hosts FOR SELECT USING (true);

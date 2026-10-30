@@ -61,6 +61,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{repointApplication, "RepointApplication"},
 		{otherPoolIsolation, "OtherPoolIsolation"},
 		{applicationPlatform, "ApplicationPlatform"},
+		{applicationHosts, "ApplicationHosts"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -612,4 +613,95 @@ func applicationPlatform(t *testing.T, h Harness) {
 	if _, err = reader.GetApplicationPlatform(ctx, appB.ID); err != nil {
 		t.Errorf("the other application stopped resolving: %v", err)
 	}
+}
+
+// applicationHosts proves the optional host store: a host registers under an
+// application of the pool on the context, is unique across pools, resolves with no
+// pool, lists page by page, and goes away with its application.
+func applicationHosts(t *testing.T, h Harness) {
+	t.Helper()
+
+	hosts, ok := h.Store.(tenancy.HostStore)
+	if !ok {
+		t.Skip("repository does not implement tenancy.HostStore")
+	}
+
+	ctx := context.Background()
+	poolA, poolB := newPool(t, h, "host-a").ID, newPool(t, h, "host-b").ID
+	appA, appB := newApplication(t, h, "host-a", poolA), newApplication(t, h, "host-b", poolB)
+	inA, inB := inPool(appA), inPool(appB)
+	hostA, hostA2, hostB := code("a")+".example.com", code("a2")+".example.com", code("b")+".example.com"
+
+	added, err := hosts.AddHost(inA, appA.ID, hostA)
+	if err != nil || added.Host != hostA || added.AppID != appA.ID || added.PoolID != poolA {
+		t.Fatalf("AddHost = %+v, %v; want the host of %s in pool %s", added, err, appA.ID, poolA)
+	}
+	if _, err = hosts.AddHost(inA, appA.ID, hostA2); err != nil {
+		t.Fatalf("a second host for the same application: %v", err)
+	}
+	if _, err = hosts.AddHost(inB, appB.ID, hostB); err != nil {
+		t.Fatalf("AddHost in pool B: %v", err)
+	}
+
+	got, err := hosts.ListApplicationHosts(inA, appA.ID)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("ListApplicationHosts = %+v, %v; want the 2 hosts", got, err)
+	}
+	if other, _ := hosts.ListApplicationHosts(inB, appA.ID); len(other) != 0 {
+		t.Errorf("pool B lists %d hosts of pool A's application, want 0", len(other))
+	}
+
+	// Resolution needs no pool: the edge does not have one yet.
+	res, err := hosts.ResolveHost(ctx, hostA)
+	if err != nil || res.AppID != appA.ID || res.PoolID != poolA {
+		t.Errorf("ResolveHost(%s) = %+v, %v; want application %s in pool %s", hostA, res, err, appA.ID, poolA)
+	}
+	_, err = hosts.ResolveHost(ctx, "nobody.example.com")
+	wantErr(t, "ResolveHost of an unknown host", err, tenancy.ErrHostNotFound)
+
+	// A pool registers only for its own applications, and a host is unique across pools.
+	_, err = hosts.AddHost(inB, appA.ID, code("steal")+".example.com")
+	wantErr(t, "AddHost for another pool's application", err, tenancy.ErrApplicationNotFound)
+	if err = hosts.RemoveHost(inB, hostA); !errors.Is(err, tenancy.ErrHostNotFound) {
+		t.Errorf("RemoveHost of another pool's host = %v, want ErrHostNotFound", err)
+	}
+	if _, err = hosts.ResolveHost(ctx, hostA); err != nil {
+		t.Errorf("the host stopped resolving after another pool tried to remove it: %v", err)
+	}
+
+	// Listing across pools is the platform's view: keyset by host.
+	var all []tenancy.ApplicationHost
+	for after := ""; ; {
+		page, pageErr := hosts.ListHosts(ctx, tenancy.Page{After: after, Limit: 2})
+		if pageErr != nil {
+			t.Fatalf("ListHosts: %v", pageErr)
+		}
+		all = append(all, page...)
+		if len(page) < 2 {
+			break
+		}
+		after = page[len(page)-1].Host
+	}
+	for _, want := range []string{hostA, hostA2, hostB} {
+		if !slices.ContainsFunc(all, func(x tenancy.ApplicationHost) bool { return x.Host == want }) {
+			t.Errorf("ListHosts is missing %s", want)
+		}
+	}
+
+	if err = hosts.RemoveHost(inA, hostA2); err != nil {
+		t.Fatalf("RemoveHost: %v", err)
+	}
+	_, err = hosts.ResolveHost(ctx, hostA2)
+	wantErr(t, "ResolveHost of a removed host", err, tenancy.ErrHostNotFound)
+
+	// Deleting the application frees its hosts, so the name can be registered again.
+	if err = h.Store.DeleteApplication(inA, appA.ID, ""); err != nil {
+		t.Fatalf("DeleteApplication: %v", err)
+	}
+	_, err = hosts.ResolveHost(ctx, hostA)
+	wantErr(t, "ResolveHost of a deleted application's host", err, tenancy.ErrHostNotFound)
+
+	// A host that is already taken is the last step: a violation aborts a Postgres transaction.
+	_, err = hosts.AddHost(inB, appB.ID, hostB)
+	wantErr(t, "AddHost of a taken host", err, tenancy.ErrHostTaken)
 }

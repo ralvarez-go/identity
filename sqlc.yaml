@@ -103,6 +103,7 @@ sql:
       - migrations/037_app_membership_pool_id.sql
       - migrations/038_pool_id_on_user_children.sql
       - migrations/040_credential_application_binding.sql
+      - migrations/042_application_hosts.sql
     queries: "tenancy/postgres/queries/"
     gen:
       go:

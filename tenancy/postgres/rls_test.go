@@ -167,3 +167,41 @@ func TestRowLevelSecurity_ApplicationPlatformLookupIsThePlatformRolesAlone(t *te
 		t.Errorf("application role in the owning pool: %v, want its own row", err)
 	}
 }
+
+// TestRowLevelSecurity_HostsResolveWithoutAPool: the edge resolves a host before it
+// has a pool, so the application role reads the host row (host_lookup) and then the
+// application inside the pool the row names; it still cannot write another pool's hosts.
+//
+//nolint:paralleltest // it commits the policies to the package's shared database
+func TestRowLevelSecurity_HostsResolveWithoutAPool(t *testing.T) {
+	ctx := t.Context()
+	restricted := testhelper.RestrictedPool(t, testPool)
+	poolA, poolB := testhelper.NewPool(t, testPool), testhelper.NewPool(t, testPool)
+	appA := testhelper.NewApplication(t, testPool, poolA)
+	testhelper.NewApplication(t, testPool, poolB)
+	host := "rls-" + appA + ".example.com"
+	if _, err := testPool.Exec(ctx, `INSERT INTO application_hosts (host, app_id, pool_id)
+	   VALUES ($1, $2::text::uuid, $3::text::uuid)`, host, appA, poolA); err != nil {
+		t.Fatal(err)
+	}
+
+	svc := tenancy.NewService(NewStore(restricted, WithRowLevelSecurity(), WithRequiredPool()))
+	app, err := svc.ResolveHost(ctx, host) // no pool on the context
+	if err != nil || app.ID != appA || app.PoolID != poolA {
+		t.Fatalf("ResolveHost with no pool = %+v, %v; want application %s in pool %s", app, err, appA, poolA)
+	}
+	other := scope.WithPool(ctx, poolB)
+	if err = svc.RemoveHost(other, host); !errors.Is(err, tenancy.ErrHostNotFound) {
+		t.Errorf("pool B removed pool A's host: %v, want ErrHostNotFound", err)
+	}
+	if _, err = svc.AddHost(
+		other,
+		appA,
+		"stolen-"+appA+".example.com",
+	); !errors.Is(
+		err,
+		tenancy.ErrApplicationNotFound,
+	) {
+		t.Errorf("pool B added a host to pool A's application: %v, want ErrApplicationNotFound", err)
+	}
+}

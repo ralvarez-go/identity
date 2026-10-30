@@ -26,6 +26,9 @@ On 2026-10-29 the [multi-pool hardening design](../designs/2026-10-29-multi-pool
   plan: [multi-pool hardening](../plans/2026-10-29-multi-pool-hardening.md)
   design: [multi-pool hardening](../designs/2026-10-29-multi-pool-hardening.md), [row-level security guide](../guides/row-level-security.md)
   change: [L0-9 auth filters](../changes/2026-10-29-auth-store-pool-filters.md), [L0-14 host map](../changes/2026-10-29-host-map-and-application-source.md), [L0-15 deploy gates](../changes/2026-10-29-deploy-gates.md)
+- [ ] Hosts in the database, remaining: load the `identitygin` host map from `Service.ListHosts` at start-up (or a live resolver) so deployments drop the host file, and an RPC in identity-service for `identityclient` consumers. Library side done 2026-10-29 (migration 042, `application_hosts`)  #identity  P2
+  change: [application hosts](../changes/2026-10-29-application-hosts.md)
+  adr: [ADR 0007](../adr/0007-resolve-the-tenant-at-the-edge.md)
 
 ## Next
 

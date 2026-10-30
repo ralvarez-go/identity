@@ -146,7 +146,15 @@ func TestEnable_convergesFromTheEnableOnlyScript(t *testing.T) {
 	ctx := t.Context()
 	tx := testhelper.BeginTx(t, testPool)
 	mustExec(ctx, t, tx, legacyEnable)
-	requireState(ctx, t, tx, covered, true, false)
+	// The old script predates application_hosts (migration 042), so it left that table alone.
+	requireState(
+		ctx,
+		t,
+		tx,
+		slices.DeleteFunc(slices.Clone(covered), func(s string) bool { return s == openRead }),
+		true,
+		false,
+	)
 
 	mustExec(ctx, t, tx, rls.Enable())
 	requireState(ctx, t, tx, covered, true, true)
@@ -234,7 +242,7 @@ func TestForce_bindsTheTableOwner(t *testing.T) {
 func TestEnable_everyStatementIsRepeatable(t *testing.T) {
 	t.Parallel()
 	sql := rls.Enable()
-	drops := regexp.MustCompile(`(?m)^DROP POLICY IF EXISTS pool_isolation`)
+	drops := regexp.MustCompile(`(?m)^DROP POLICY IF EXISTS \w+ ON`)
 	creates := regexp.MustCompile(`(?m)^CREATE POLICY`)
 	if got, want := len(drops.FindAllString(sql, -1)), len(creates.FindAllString(sql, -1)); got != want {
 		t.Errorf("%d DROP POLICY IF EXISTS for %d CREATE POLICY: each create needs its drop", got, want)

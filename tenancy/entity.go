@@ -137,6 +137,15 @@ type Application struct {
 	Isolated bool
 }
 
+// ApplicationHost maps a host name to the application that serves it. PoolID is
+// the application's pool, copied so the edge learns the pool from the host alone.
+type ApplicationHost struct {
+	CreatedAt time.Time
+	Host      string
+	AppID     string
+	PoolID    string
+}
+
 // Membership records that a user may use an application.
 type Membership struct {
 	GrantedAt time.Time

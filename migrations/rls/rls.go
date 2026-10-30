@@ -42,17 +42,34 @@ var Core = Area{
 		"user_pools", "users", "accounts", "applications", "audit_events", "access_tokens",
 		"refresh_tokens", "one_time_tokens", "backup_codes", "webauthn_credentials",
 		"personal_access_tokens", "trusted_devices", "user_roles", "roles", "permissions",
-		"service_accounts", "app_memberships", "role_permissions",
+		"service_accounts", "app_memberships", "role_permissions", "application_hosts",
 	},
 	EnableSQL:   coreEnableSQL,
 	DisableSQL:  coreDisableSQL,
 	PoolColumns: map[string]string{"user_pools": "id"},
+	ExtraPolicies: map[string][]PolicySpec{
+		"application_hosts": {{Name: "host_lookup", Command: "SELECT", Predicate: "true"}},
+	},
+}
+
+// PolicySpec describes a policy an area creates besides pool_isolation.
+type PolicySpec struct {
+	// Name is the policy's name.
+	Name string
+	// Command is the command it applies to: SELECT, INSERT, UPDATE, DELETE or ALL.
+	Command string
+	// Predicate is its USING expression, in the form the catalog prints it.
+	Predicate string
 }
 
 // Area is a set of tables that share one row-level-security script: the core
 // schema, or an opt-in slice. Tables lists every table EnableSQL puts a policy
 // on, so a deployment check knows what to expect without parsing the script.
 type Area struct {
+	// ExtraPolicies lists, per table, the policies besides pool_isolation that
+	// EnableSQL creates on purpose. A deployment check accepts exactly these and
+	// reports any other policy.
+	ExtraPolicies map[string][]PolicySpec
 	// PoolColumns names, for a table whose policy compares a column other than
 	// pool_id, that column (user_pools compares its own id). A deployment check
 	// reads it to know what the policy should say.

@@ -35,9 +35,11 @@ func normalize(expr string) string {
 // command, or is restrictive), and any other policy, which could widen it.
 func policyProblems(areas []rls.Area, tables []string, policies []PolicyState) []string {
 	column := map[string]string{}
+	extras := map[string][]rls.PolicySpec{}
 	for _, a := range areas {
 		for _, table := range a.Tables {
 			column[table] = a.PoolColumn(table)
+			extras[table] = a.ExtraPolicies[table]
 		}
 	}
 	byTable := map[string][]PolicyState{}
@@ -50,7 +52,9 @@ func policyProblems(areas []rls.Area, tables []string, policies []PolicyState) [
 		var found bool
 		for _, p := range byTable[table] {
 			if p.Name != rls.PolicyName {
-				problems = append(problems, fmt.Sprintf("%s has another policy %q", table, p.Name))
+				if !isDeclaredExtra(p, extras[table]) {
+					problems = append(problems, fmt.Sprintf("%s has another policy %q", table, p.Name))
+				}
 				continue
 			}
 			found = true
@@ -75,4 +79,17 @@ func matchesPoolEquality(p PolicyState, column string) bool {
 	want := normalize(expectedPredicate(column))
 
 	return p.Command == "ALL" && p.Permissive && normalize(p.Using) == want && normalize(p.WithCheck) == want
+}
+
+// isDeclaredExtra reports whether p is one of the extra policies its area creates
+// on purpose: same name, command and predicate, and permissive.
+func isDeclaredExtra(p PolicyState, specs []rls.PolicySpec) bool {
+	for _, spec := range specs {
+		if p.Name == spec.Name && p.Command == spec.Command && p.Permissive &&
+			normalize(p.Using) == normalize(spec.Predicate) {
+			return true
+		}
+	}
+
+	return false
 }

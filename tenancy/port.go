@@ -181,3 +181,33 @@ type ApplicationPlatformReader interface {
 	// soft-deleted.
 	GetApplicationPlatform(ctx context.Context, id string) (Application, error)
 }
+
+// HostWriter registers and removes the hosts of the pool on the context.
+type HostWriter interface {
+	// AddHost registers host (already normalized) for the live application appID of
+	// the pool on the context. It returns ErrApplicationNotFound when the pool does
+	// not own the application and ErrHostTaken when any pool already uses the host.
+	AddHost(ctx context.Context, appID, host string) (ApplicationHost, error)
+	// RemoveHost removes a host of the pool on the context, or returns ErrHostNotFound.
+	RemoveHost(ctx context.Context, host string) error
+}
+
+// HostReader reads hosts. Resolving and listing across pools take no pool on the
+// context: the edge resolves a host before it has one.
+type HostReader interface {
+	// ListApplicationHosts returns the hosts of an application of the pool on the context.
+	ListApplicationHosts(ctx context.Context, appID string) ([]ApplicationHost, error)
+	// ResolveHost returns the row of a host whatever its pool, or ErrHostNotFound.
+	ResolveHost(ctx context.Context, host string) (ApplicationHost, error)
+	// ListHosts returns one keyset page of every host ordered by host; page.After is
+	// the last host of the previous page.
+	ListHosts(ctx context.Context, page Page) ([]ApplicationHost, error)
+}
+
+// HostStore is an optional capability of a repository: the host → application map
+// kept in the database. The Service reports ErrNotSupported over a repository that
+// does not implement it.
+type HostStore interface {
+	HostWriter
+	HostReader
+}

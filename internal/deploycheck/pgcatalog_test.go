@@ -99,15 +99,16 @@ func TestPGCatalog_againstTheRealCatalog(t *testing.T) {
 			t.Errorf("a database set up by rls.Enable failed the gate: %+v", rs)
 		}
 	})
-	t.Run("the old ENABLE-only script fails on FORCE only", func(t *testing.T) {
+	t.Run("the old ENABLE-only script leaves FORCE and the 042 table unprotected", func(t *testing.T) {
 		exec(t, rls.Disable())
 		legacy, err := os.ReadFile("../../migrations/rls/testdata/enable_v1_enable_only.sql")
 		if err != nil {
 			t.Fatal(err)
 		}
 		exec(t, string(legacy))
-		if got := failed(multiPoolAs(t, "dc_app", strictWiring)); !slices.Equal(got, []string{"rls-forced"}) {
-			t.Errorf("failed = %v, want only rls-forced", got)
+		want := []string{"rls-enabled", "rls-forced", "rls-policy"} // application_hosts postdates that script
+		if got := failed(multiPoolAs(t, "dc_app", strictWiring)); !slices.Equal(got, want) {
+			t.Errorf("failed = %v, want %v", got, want)
 		}
 		exec(t, rls.Enable())
 	})

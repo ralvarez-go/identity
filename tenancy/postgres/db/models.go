@@ -134,6 +134,13 @@ type Application struct {
 	Isolated          bool
 }
 
+type ApplicationHost struct {
+	Host      string
+	AppID     string
+	PoolID    string
+	CreatedAt pgtype.Timestamptz
+}
+
 type BackupCode struct {
 	ID        string
 	UserID    string

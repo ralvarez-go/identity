@@ -27,6 +27,14 @@ var (
 	// ErrApplicationRefIncomplete is returned by Verify for a declaration that
 	// leaves out a required field, which would pass by comparing nothing.
 	ErrApplicationRefIncomplete = errors.New("tenancy: application declaration needs an id, a code and a pool")
+	// ErrHostNotFound is returned when no host row matches (or the pool on the
+	// context does not own it).
+	ErrHostNotFound = errors.New("tenancy: host not found")
+	// ErrHostTaken is returned when another application already uses the host.
+	// Hosts are unique across every pool.
+	ErrHostTaken = errors.New("tenancy: host already in use")
+	// ErrInvalidHost is returned for a host that is not a bare host name.
+	ErrInvalidHost = errors.New("tenancy: host must be a bare host name")
 	// ErrApplicationCodeTaken is returned when a live application already
 	// uses the code.
 	ErrApplicationCodeTaken = errors.New("tenancy: application code already in use")
