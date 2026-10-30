@@ -84,6 +84,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-07-04 | [WebAuthn / Passkeys — Web Integration Guide](guides/webauthn-passkeys.md) | active |
 | 2026-10-28 | [Upgrading the consumers to identity v3](guides/upgrading-consumers.md) | active |
 | 2026-10-29 | [Operating identity with row-level security](guides/row-level-security.md) | active |
+| 2026-10-30 | [The privilege model: root, system, platform and the database roles](guides/privilege-model.md) | active |
 
 ## ideas/
 

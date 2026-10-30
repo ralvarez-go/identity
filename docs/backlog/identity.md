@@ -149,6 +149,7 @@ Phase E, when a consumer asks (listed here while it is wanted but unscheduled).
   adr: [ADR 0009](../adr/0009-tenants-above-pools.md)
   design: [tenants above pools](../designs/2026-10-29-tenants-above-pools.md)
   idea: [organization memberships (shelved)](../ideas/2026-10-29-org-memberships.md)
+- [ ] The credential pair is half-verified: `identity validate --multi-pool` checks the application role (not the owner, not a superuser or `BYPASSRLS`, able to read) but never the platform one. Add `--platform-dsn` to `--multi-pool`: the platform role must bypass (a retention job that does not is a silent no-op), the application role must not be a member of it (`pg_has_role(app, platform, 'USAGE')`), and the platform role must be able to do the jobs' work. The model and the three missing checks are in [the privilege model](../guides/privilege-model.md)  #identity  P2
 ## Someday
 
 - [ ] OIDC provider through `fosite` or `zitadel/oidc` (P4 of the app-scoped RBAC design); before starting, re-check the Better Auth SSO, OIDC provider and MCP plugins, which the [2026-10-29 update](../reviews/2026-10-26-better-auth-comparison.md) did not cover  #identity  P3

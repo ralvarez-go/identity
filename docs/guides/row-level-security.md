@@ -15,7 +15,9 @@ is the design of record.
 
 ## Two roles
 
-A deployment needs two database roles. They are names you choose; nothing here creates them.
+A deployment needs two database roles. They are names you choose; nothing here creates them. The words that surround
+them (`root`, `system`, `platform`, `owner`) and which connection runs which operation are in
+[the privilege model](privilege-model.md).
 
 | | Application role | Platform role |
 |---|---|---|
