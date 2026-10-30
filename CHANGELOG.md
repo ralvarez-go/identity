@@ -17,6 +17,7 @@ to [Semantic Versioning](https://semver.org/).
 - `SuspendTenant` refuses the root tenant with `ErrRootTenantProtected`, whose message now reads "cannot be deleted or suspended"; `ResumeTenant` stays allowed. See [the change note](docs/changes/2026-10-30-root-tenant-not-suspendable.md).
 
 ### Added
+- `migrate/audit/code_shape.sql`: a read-only audit of the pool and application codes that break the code shape, ignoring a deleted application's `:<id>` tombstone. Run it as the platform role before any `CHECK` on those columns. See [the change note](docs/changes/2026-10-30-code-shape-audit.md).
 - `org.Service.EnsureRoot` seeds the root tenant's pool and protected application (adopting what the root tenant already holds, the race loser adopts the winner's row, `org.ErrRootCodeConflict` for a squatted code), with `org.TenantPoolNamer` (`NameTenantPools`, Postgres and memory, with a conformance row) and `identity.Service.EnsureRootAdmin`, the shared bootstrap that then makes the first administrator in the root pool. No migration. See [the change note](docs/changes/2026-10-30-ensure-root.md).
 - Migration 052: three integrity guards. A deleted pool, tenant or application cannot be restored (`deleted_at` going
   back to `NULL` is refused with `23514` to **every** role); `tenants.code` carries the 1-55 character shape the derived

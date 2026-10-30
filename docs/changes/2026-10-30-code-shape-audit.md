@@ -1,0 +1,37 @@
+---
+status: done
+project: identity
+date: 2026-10-30
+related: [changes/2026-10-30-tenant-integrity-guards.md, adr/0009-tenants-above-pools.md]
+---
+
+# An audit of the shape of pool and application codes
+
+## Why
+
+Migration 052 put a `CHECK` on `tenants.code` only. Pool and application codes predate the Go validation, a deployment
+may hold codes from another rule, and a deleted application's code is the tombstone `code:id`, so a `CHECK` written
+without looking could fail a migration on real data. The owner approved the audit first (2026-10-30).
+
+## What changed
+
+- **`migrate/audit/code_shape.sql`**, a read-only query for the platform role: it lists every pool and application whose
+  code is not 1-63 characters of `a-z`, `0-9` and `-` without a leading or trailing `-`, with its id and whether it is
+  deleted. A deleted application's `:<id>` suffix is stripped before the check; a deleted pool keeps its code unchanged.
+  An empty result means the `CHECK` could be added.
+- A test runs it over a fully migrated database with good codes, bad codes and both kinds of tombstone.
+
+## Not done
+
+The `CHECK` itself: it needs a migration and a clean audit of real data, which only the owner can run. It stays in the
+backlog.
+
+## Impact and migration
+
+None: no code path calls the query and no migration changes.
+
+## Verified
+
+| Claim | Command |
+|---|---|
+| The audit lists the bad live codes and the bad deleted code, and ignores a well-formed tombstone | `go test ./migrate/ -run CodeShapeAudit` |
