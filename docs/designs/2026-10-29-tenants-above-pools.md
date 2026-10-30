@@ -2,12 +2,12 @@
 status: draft
 project: identity
 date: 2026-10-29
-related: [adr/0001-feature-modules-own-slice-ports-and-migrations.md, adr/0007-resolve-the-tenant-at-the-edge.md, adr/0008-bind-credentials-to-the-application.md, designs/2026-10-29-deployment-and-consumption-models.md, designs/2026-10-29-multi-pool-hardening.md, reviews/2026-10-26-better-auth-comparison.md, ideas/2026-10-29-org-memberships.md, backlog/identity.md]
+related: [adr/0009-tenants-above-pools.md, adr/0001-feature-modules-own-slice-ports-and-migrations.md, adr/0007-resolve-the-tenant-at-the-edge.md, adr/0008-bind-credentials-to-the-application.md, designs/2026-10-29-deployment-and-consumption-models.md, designs/2026-10-29-multi-pool-hardening.md, reviews/2026-10-26-better-auth-comparison.md, ideas/2026-10-29-org-memberships.md, backlog/identity.md]
 ---
 
 # Tenants above pools: the customer boundary and delegated administration
 
-Nothing here is built. This design fixes the model so the changes it implies can be sized and ordered. One question remains open (suspending a tenant, see the end); the rest is decided.
+Nothing here is built. This design fixes the model so the changes it implies can be sized and ordered. Every question is answered; the decision record is [ADR 0009](../adr/0009-tenants-above-pools.md) (proposed).
 
 ## Decisions taken (owner, 2026-10-29)
 
@@ -184,6 +184,4 @@ Answered by the owner on 2026-10-29:
 6. **Deleting a tenant.** Option (a): refuse while it owns pools other than its staff pool, and delete the staff pool with it.
 7. **Order.** L0-15 first, the tenant work in the v3 window.
 
-Still open:
-
-3. **Suspending a tenant.** To evaluate before ADR 0009. Today suspension exists only per account; no pool or tenant level. Options: (A) `tenants.suspended_at` and a reason, checked in `CanEnter` at issue and refresh, with the tenant's credentials revoked in the same transaction (one more read on the sign-in path); (B) suspend every account of the tenant (mutates user data, cannot be undone cleanly); (C) pool-level suspension first, tenant suspension as "suspend all its pools". Access tokens already issued end by their TTL in every option. Also: first version or later?
+3. **Suspending a tenant.** Option (C), decided 2026-10-29: pool-level suspension first (a timestamp and a reason on `user_pools`, checked in `CanEnter` at sign-in and refresh, credentials revoked in the same transaction), and a tenant's suspension is "suspend all its pools". Access tokens already issued end by their TTL. The pool-level piece is additive and does not need tenants.

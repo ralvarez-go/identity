@@ -60,6 +60,9 @@ newer APIs, so it builds only inside the temporary `libraries/go/go.work` (delet
 - [ ] Migrate the module path to `go.ralvarez.dev/<module>` in dependency order (corekit; email, pgkit, ratelimit, restkit; ginkit, mcpkit, identity; identitygin, identityclient; then the applications), updating `go.work`, Taskfiles and docs, with `GOWORK=off` builds as the check  #identity  P1
   adr: [ADR 0005](../adr/0005-vanity-import-path-and-publication.md)
 
+- [ ] Pool-level suspension (first step of ADR 0009, additive and independent of tenants): a suspension timestamp and reason on `user_pools` (a numbered migration), checked in `tenancy.CanEnter` at issue and refresh, with the pool's credentials revoked in the same transaction through the existing revokers; platform role only, audited, in memory and Postgres, with matrix rows (a suspended pool's user cannot sign in or refresh; another pool is unaffected)  #identity  P2
+  adr: [ADR 0009](../adr/0009-tenants-above-pools.md)
+
 ## Later
 
 Multi-pool hardening, what remains after phase 2 (all P1; phase 3 follows the closed phase 2, see the [plan](../plans/2026-10-29-multi-pool-hardening.md)).
@@ -140,7 +143,8 @@ Phase E, when a consumer asks (listed here while it is wanted but unscheduled).
   plan: [adoption plan, E](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Session device metadata and last-active display; record the last login method  #identity  P3
   plan: [adoption plan, E](../plans/2026-10-26-better-auth-adoption.md)
-- [ ] Tenant layer: decide the remaining open question of the design (suspending a tenant), then write ADR 0009 as `proposed`. The model is decided: a mandatory **tenant** above the pool (tenant → pool → application), created and administered by the tenants themselves, each with a staff pool; operators hold system permissions in a seeded **root tenant** (identity-service's `EnsureSystem` moves into the library); per-tenant quotas set by the platform; the `tenancy` slice becomes `org` in the v3 window; persons do not cross tenants. Answered 2026-10-29: names (`StaffPool`; `root` for the seeded `RootTenant`/`RootPool`, `system` for privileges; `Membership` unchanged), `org` with `Tenant` as root entity, audit of platform actions also in the tenant's staff pool, two distinct default and root tenants, delete refused while the tenant owns pools, L0-15 first. Still open: (3) suspending a tenant (a flag checked in `CanEnter`, to evaluate). Nothing is built until these close and the ADR is accepted  #identity  P2
+- [ ] Tenant layer: [ADR 0009](../adr/0009-tenants-above-pools.md) is `proposed` (2026-10-29, every question answered). Accept it, then do it in the v3 window in this order: the mechanical rename `tenancy` to `org` in its own commit, the core migration (`tenants`, `user_pools.tenant_id`, default and root tenants, backfill), `scope` and the second RLS setting, the tenant use cases (lifecycle, permissions, quotas, audit in both pools), `EnsureSystem` and `ensure-admin`, the matrix rows, then identity-service  #identity  P2
+  adr: [ADR 0009](../adr/0009-tenants-above-pools.md)
   design: [tenants above pools](../designs/2026-10-29-tenants-above-pools.md)
   idea: [organization memberships (shelved)](../ideas/2026-10-29-org-memberships.md)
 
