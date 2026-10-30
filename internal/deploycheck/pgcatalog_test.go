@@ -166,3 +166,40 @@ func currentOwner(t *testing.T, table string) string {
 
 	return `"` + owner + `"`
 }
+
+// TestPGCatalog_thePlatformPair is serial: it grants a role to another in the shared database.
+//
+//nolint:paralleltest // it changes the grants of the shared database
+func TestPGCatalog_thePlatformPair(t *testing.T) {
+	createRole(t, "dc_app", "")
+	createRole(t, "dc_bypass", "BYPASSRLS")
+	createRole(t, "dc_plain", "")
+	exec(t, rls.Enable())
+
+	multiPool := func(app, platform string) []deploycheck.Result {
+		return deploycheck.MultiPool(t.Context(), deploycheck.MultiPoolDeps{
+			Catalog:  deploycheck.NewPGCatalog(asRole(t, app)),
+			Platform: deploycheck.NewPGCatalog(asRole(t, platform)),
+			Wiring:   strictWiring,
+			Areas:    []rls.Area{rls.Core},
+		})
+	}
+
+	if got := failed(multiPool("dc_app", "dc_bypass")); len(got) != 0 {
+		t.Errorf("application and platform: failed = %v, want none", got)
+	}
+	if got := failed(multiPool("dc_app", "dc_plain")); !slices.Equal(got, []string{"platform-role"}) {
+		t.Errorf("a platform role without BYPASSRLS: failed = %v, want platform-role", got)
+	}
+	if got := failed(multiPool("dc_app", "dc_app")); !slices.Equal(
+		got, []string{"platform-role", "platform-separation"},
+	) {
+		t.Errorf("the same role twice: failed = %v, want platform-role and platform-separation", got)
+	}
+
+	exec(t, `GRANT dc_bypass TO dc_app`)
+	t.Cleanup(func() { exec(t, `REVOKE dc_bypass FROM dc_app`) })
+	if got := failed(multiPool("dc_app", "dc_bypass")); !slices.Equal(got, []string{"platform-separation"}) {
+		t.Errorf("an application role that inherits the platform one: failed = %v, want platform-separation", got)
+	}
+}

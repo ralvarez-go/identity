@@ -41,6 +41,8 @@ type TableState struct {
 	OwnedByRole bool
 	// CanSelect is has_table_privilege(role, table, 'SELECT').
 	CanSelect bool
+	// CanDelete is has_table_privilege(role, table, 'DELETE').
+	CanDelete bool
 }
 
 // PolicyState is one row of pg_policies.
@@ -79,6 +81,13 @@ type RoleReader interface {
 	Role(ctx context.Context) (RoleState, error)
 }
 
+// MembershipReader says whether one role inherits another, which is how an application role would
+// reach the platform role with a SET ROLE.
+type MembershipReader interface {
+	// IsMember reports pg_has_role(member, role, 'USAGE').
+	IsMember(ctx context.Context, member, role string) (bool, error)
+}
+
 // TableExistenceReader says whether a table exists, which is how an installed
 // schema area is detected: by its goose version table.
 type TableExistenceReader interface {
@@ -88,10 +97,11 @@ type TableExistenceReader interface {
 // Catalog is the part of the Postgres catalog the multi-pool gate reads. The
 // PGCatalog adapter implements it over database/sql.
 //
-//nolint:interfacebloat // a pure aggregation of the four narrow readers above
+//nolint:interfacebloat // a pure aggregation of the five narrow readers above
 type Catalog interface {
 	TableReader
 	PolicyReader
 	RoleReader
+	MembershipReader
 	TableExistenceReader
 }

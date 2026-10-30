@@ -19,6 +19,9 @@ var roleSQL string
 //go:embed sql/table_exists.sql
 var tableExistsSQL string
 
+//go:embed sql/is_member.sql
+var isMemberSQL string
+
 // querier is the part of *sql.DB the catalog reads through.
 type querier interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
@@ -45,7 +48,9 @@ func (c *PGCatalog) Tables(ctx context.Context, names []string) ([]TableState, e
 	out := make([]TableState, 0, len(names))
 	for rows.Next() {
 		var st TableState
-		if err = rows.Scan(&st.Name, &st.Exists, &st.Enabled, &st.Forced, &st.OwnedByRole, &st.CanSelect); err != nil {
+		if err = rows.Scan(
+			&st.Name, &st.Exists, &st.Enabled, &st.Forced, &st.OwnedByRole, &st.CanSelect, &st.CanDelete,
+		); err != nil {
 			return nil, fmt.Errorf("deploycheck: scan table: %w", err)
 		}
 		out = append(out, st)
@@ -95,6 +100,16 @@ func (c *PGCatalog) TableExists(ctx context.Context, name string) (bool, error) 
 	var ok bool
 	if err := c.db.QueryRowContext(ctx, tableExistsSQL, name).Scan(&ok); err != nil {
 		return false, fmt.Errorf("deploycheck: look up table %s: %w", name, err)
+	}
+
+	return ok, nil
+}
+
+// IsMember implements MembershipReader.
+func (c *PGCatalog) IsMember(ctx context.Context, member, role string) (bool, error) {
+	var ok bool
+	if err := c.db.QueryRowContext(ctx, isMemberSQL, member, role).Scan(&ok); err != nil {
+		return false, fmt.Errorf("deploycheck: compare %s with %s: %w", member, role, err)
 	}
 
 	return ok, nil

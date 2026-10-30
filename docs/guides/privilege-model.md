@@ -109,7 +109,8 @@ Two details that bite:
 2. **Guard triggers** — 046 (suspension, `allow_shared`), 047 (rename, delete), 048 (`tenant_id` never changes; the
    tenant setting may rename or delete its own pool), 049 (the `tenants` row: its identity, the ceilings, `code`, the
    deletion and the two pool columns; `name` stays writable for the tenant's own row, because the catalog grants
-   `tenant:update`). Every one reads
+   `tenant:update`), 050 (the quota: a `BEFORE INSERT` on `user_pools` and on `applications` locks the tenant, counts and
+   refuses past `max_pools`/`max_applications`, root exempt). Every one of 046-049 reads
    `pg_roles WHERE rolname = current_user AND (rolsuper OR rolbypassrls)`; the name is irrelevant, the property is not.
 3. **Error mapping** — the store turns SQLSTATE `42501` into `org.ErrPlatformRoleRequired` (`platformOrWrap`), so a
    caller can tell "you need the platform role" from "not found".
@@ -142,26 +143,25 @@ it.
 
 ## Verifying the pair
 
-Today only half of the credential pair is checked.
+`identity validate --multi-pool --dsn <application> --platform-dsn <platform>` checks both credentials. Without
+`--platform-dsn` the three platform lines are skipped, not failed, so an existing single-credential run keeps working.
 
-| Check | Exists | What it proves |
-|---|---|---|
-| The application role is subject to the policies | yes, `role-bypassrls` | the request path is bounded |
-| The application role does not own the tables | yes, `role-owner` | `FORCE` is not bypassed by ownership |
-| The application role can read every protected table | yes, `role-privilege` | the other checks mean something |
-| The platform role **does** bypass | **no** | a retention job that deletes nothing and reports zero |
-| The application role is **not** a member of the platform role | **no** | isolation one `SET ROLE` away |
-| The platform role can do the jobs' work | **no** | a backfill or prune that silently affects no row |
+| Check | What it proves |
+|---|---|
+| `role-bypassrls` | the application role is subject to the policies |
+| `role-owner` | it does not own the tables, so `FORCE` is not bypassed by ownership |
+| `role-privilege` | it can read every protected table, so the other checks mean something |
+| `platform-role` | the platform role **does** bypass; one that does not is a retention job that deletes nothing and reports zero |
+| `platform-separation` | the two roles are not the same and the application role does not inherit the platform one (`pg_has_role`), which would leave the isolation one `SET ROLE` away |
+| `platform-privilege` | the platform role can `SELECT` from `tenants`, `user_pools` and `audit_events` and `DELETE` from the trail it prunes — `BYPASSRLS` skips the policies, not the grants |
 
-The three missing checks are additive: read `pg_roles` through the platform DSN, compare the two `current_user` values
-and ask `pg_has_role(app_role, platform_role, 'USAGE')`. They belong next to the existing ones in
-`internal/deploycheck`.
+A deployment that uses the superuser as its platform credential passes `platform-role` (a superuser bypasses) but
+should prefer a `BYPASSRLS` role with only the grants its jobs need.
 
 ## Known gaps (2026-10-30)
 
 | Gap | Effect | Where it would be fixed |
 |---|---|---|
-| The quota is not enforced in the database on insert | a direct `INSERT` into `user_pools`/`applications` bypasses `max_pools`/`max_applications`; only the service path is bounded | a trigger on insert (proposed 050) |
 | `applications.is_root` is not guarded | the library refuses to **delete** a root application (`ErrApplicationProtected`), but `CreateApplication` accepts `IsRoot` from its caller and no trigger stops a direct `UPDATE` | a guard, or a narrower create path |
 | `roles.AuditAppendOnly` is opt-in | a deployment that skips it leaves the application role able to rewrite the audit trail | the deployment's grants; document it in the runbook |
 | `validate` cannot see the service graph | `wiring: skipped`; a non-strict store is only caught by `identity.New` at start-up | a `WiringInspector` implemented by the deployment |

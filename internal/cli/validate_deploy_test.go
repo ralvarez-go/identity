@@ -19,6 +19,7 @@ const (
 	loginPassword = "login-pass"
 	appLogin      = "cli_app"
 	platformLogin = "cli_platform"
+	plainLogin    = "cli_plain"
 )
 
 func writeMapping(t *testing.T, doc string) string {
@@ -93,13 +94,15 @@ func TestValidate_deployGatesAgainstADatabase(t *testing.T) {
 	for _, stmt := range []string{
 		`CREATE ROLE ` + appLogin + ` LOGIN PASSWORD '` + loginPassword + `'`,
 		`CREATE ROLE ` + platformLogin + ` LOGIN PASSWORD '` + loginPassword + `' BYPASSRLS`,
-		`GRANT ALL ON ALL TABLES IN SCHEMA public TO ` + appLogin + `, ` + platformLogin,
+		`CREATE ROLE ` + plainLogin + ` LOGIN PASSWORD '` + loginPassword + `'`,
+		`GRANT ALL ON ALL TABLES IN SCHEMA public TO ` + appLogin + `, ` + platformLogin + `, ` + plainLogin,
 	} {
 		if _, err = pool.Exec(ctx, stmt); err != nil {
 			t.Fatalf("%.50q: %v", stmt, err)
 		}
 	}
 	appDSN, platformDSN := loginDSN(t, pool, appLogin), loginDSN(t, pool, platformLogin)
+	plainDSN := loginDSN(t, pool, plainLogin)
 
 	t.Run("policies off: the gate fails", func(t *testing.T) {
 		out, err := run(t, "validate", "--multi-pool", "--dsn", appDSN)
@@ -121,6 +124,29 @@ func TestValidate_deployGatesAgainstADatabase(t *testing.T) {
 			if !strings.Contains(out, want) {
 				t.Errorf("out missing %q:\n%s", want, out)
 			}
+		}
+	})
+	t.Run("policies on, both roles: the platform pair passes", func(t *testing.T) {
+		out, err := run(t, "validate", "--multi-pool", "--dsn", appDSN, "--platform-dsn", platformDSN)
+		if err != nil {
+			t.Fatalf("err = %v, out:\n%s", err, out)
+		}
+		for _, want := range []string{"platform-role", "platform-separation", "platform-privilege"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("out missing %q:\n%s", want, out)
+			}
+		}
+	})
+	t.Run("a platform DSN that does not bypass fails", func(t *testing.T) {
+		out, err := run(t, "validate", "--multi-pool", "--dsn", appDSN, "--platform-dsn", plainDSN)
+		if err == nil || !strings.Contains(out, "platform-role") {
+			t.Errorf("err = %v, out:\n%s\nwant platform-role to fail", err, out)
+		}
+	})
+	t.Run("the same DSN twice fails the separation", func(t *testing.T) {
+		out, err := run(t, "validate", "--multi-pool", "--dsn", appDSN, "--platform-dsn", appDSN)
+		if err == nil || !strings.Contains(out, "platform-separation") {
+			t.Errorf("err = %v, out:\n%s\nwant platform-separation to fail", err, out)
 		}
 	})
 	t.Run("the superuser DSN never passes", func(t *testing.T) {

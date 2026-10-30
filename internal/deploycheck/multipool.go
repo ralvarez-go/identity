@@ -11,18 +11,27 @@ import (
 
 // Names of the checks in the report.
 const (
-	checkMultiPool  = "multi-pool"
-	checkAreas      = "areas"
-	checkEnabled    = "rls-enabled"
-	checkForced     = "rls-forced"
-	checkPolicy     = "rls-policy"
-	checkOwner      = "role-owner"
-	checkBypass     = "role-bypassrls"
-	checkPrivilege  = "role-privilege"
-	checkWiring     = "wiring"
-	maxNamesShown   = 5
-	versionTableFmt = "identity_%s_schema_version"
+	checkMultiPool          = "multi-pool"
+	checkAreas              = "areas"
+	checkEnabled            = "rls-enabled"
+	checkForced             = "rls-forced"
+	checkPolicy             = "rls-policy"
+	checkOwner              = "role-owner"
+	checkBypass             = "role-bypassrls"
+	checkPrivilege          = "role-privilege"
+	checkWiring             = "wiring"
+	checkPlatformRole       = "platform-role"
+	checkPlatformSeparation = "platform-separation"
+	checkPlatformPrivilege  = "platform-privilege"
+	maxNamesShown           = 5
+	versionTableFmt         = "identity_%s_schema_version"
+	// auditTable is the trail the platform role prunes.
+	auditTable = "audit_events"
 )
+
+// platformTables are the tables a platform role must always reach: the tenant and pool rows it
+// administers, and the audit trail it prunes.
+var platformTables = []string{"tenants", "user_pools", auditTable}
 
 // WiringState is what the service graph reports about its multi-pool strictness.
 // Known is false when nobody could inspect it.
@@ -52,6 +61,11 @@ type UnknownWiring struct{}
 type MultiPoolDeps struct {
 	Catalog Catalog
 	Wiring  WiringInspector
+	// Platform is the catalog read through the platform DSN. Nil skips the platform checks, which
+	// is what a deployment that passes no platform DSN gets; PlatformErr is why it could not be
+	// built, and turns them into a failure instead of a skip.
+	Platform    Catalog
+	PlatformErr error
 	// Areas are the schema areas that may be installed, core first.
 	Areas []rls.Area
 }
@@ -74,7 +88,9 @@ func MultiPool(ctx context.Context, d MultiPoolDeps) []Result {
 
 	installed, results := installedAreas(ctx, d)
 	if len(installed) > 0 {
-		results = append(results, tableChecks(ctx, d.Catalog, installed)...)
+		tables := rls.TableNames(installed...)
+		results = append(results, tableChecks(ctx, d.Catalog, installed, tables)...)
+		results = append(results, platformChecks(ctx, d)...)
 	}
 
 	return append(results, wiringCheck(wiring))
@@ -119,8 +135,7 @@ func versionTable(a rls.Area) string {
 }
 
 // tableChecks reads the tables, policies and role and reports what is wrong.
-func tableChecks(ctx context.Context, cat Catalog, areas []rls.Area) []Result {
-	tables := rls.TableNames(areas...)
+func tableChecks(ctx context.Context, cat Catalog, areas []rls.Area, tables []string) []Result {
 	states, err := cat.Tables(ctx, tables)
 	if err != nil {
 		return []Result{{Name: checkEnabled, Status: StatusFailed, Detail: "read the catalog: " + err.Error()}}
@@ -215,6 +230,130 @@ func roleVerdict(role RoleState) Result {
 	}
 
 	return Result{Name: checkBypass, Status: StatusOK, Detail: role.Name + " is subject to the policies"}
+}
+
+// platformChecks reads the platform credential: it must bypass the policies, be a different role
+// from the application one, and be able to do the work the platform jobs do.
+func platformChecks(ctx context.Context, d MultiPoolDeps) []Result {
+	switch {
+	case d.PlatformErr != nil:
+		return []Result{{
+			Name: checkPlatformRole, Status: StatusFailed,
+			Detail: "read the platform catalog: " + d.PlatformErr.Error(),
+		}}
+	case d.Platform == nil:
+		return []Result{{
+			Name: checkPlatformRole, Status: StatusSkipped,
+			Detail: "no --platform-dsn (or IDENTITY_PLATFORM_DSN): the platform role is not checked",
+		}}
+	}
+
+	app, err := d.Catalog.Role(ctx)
+	if err != nil {
+		return []Result{{
+			Name: checkPlatformSeparation, Status: StatusFailed,
+			Detail: "read the application role: " + err.Error(),
+		}}
+	}
+	platform, err := d.Platform.Role(ctx)
+	if err != nil {
+		return []Result{{
+			Name: checkPlatformRole, Status: StatusFailed,
+			Detail: "read the platform role: " + err.Error(),
+		}}
+	}
+
+	return []Result{
+		platformRoleVerdict(platform),
+		separationVerdict(ctx, d.Platform, app, platform),
+		platformPrivilegeVerdict(ctx, d.Platform),
+	}
+}
+
+// platformRoleVerdict proves the platform role bypasses the policies; a role that does not is the
+// quiet failure the guide warns about: a retention job that deletes nothing and reports zero.
+func platformRoleVerdict(role RoleState) Result {
+	if role.Superuser || role.BypassRLS {
+		return Result{
+			Name: checkPlatformRole, Status: StatusOK,
+			Detail: role.Name + " bypasses the policies",
+		}
+	}
+
+	return Result{
+		Name: checkPlatformRole, Status: StatusFailed,
+		Detail: role.Name + " is subject to the policies: a cross-tenant job would affect no row",
+	}
+}
+
+// separationVerdict proves the application role cannot reach the platform role: the same role, or
+// a membership that a SET ROLE would use, is the isolation one statement away.
+func separationVerdict(ctx context.Context, cat Catalog, app, platform RoleState) Result {
+	if app.Name == platform.Name {
+		return Result{
+			Name: checkPlatformSeparation, Status: StatusFailed,
+			Detail: "the application role and the platform role are the same (" + app.Name + ")",
+		}
+	}
+	member, err := cat.IsMember(ctx, app.Name, platform.Name)
+	if err != nil {
+		return Result{Name: checkPlatformSeparation, Status: StatusFailed, Detail: err.Error()}
+	}
+	if member {
+		return Result{
+			Name: checkPlatformSeparation, Status: StatusFailed,
+			Detail: app.Name + " inherits " + platform.Name +
+				" (pg_has_role): the application role could SET ROLE into it",
+		}
+	}
+
+	return Result{
+		Name: checkPlatformSeparation, Status: StatusOK,
+		Detail: app.Name + " cannot act as " + platform.Name,
+	}
+}
+
+// platformPrivilegeVerdict proves the platform role can read the rows it administers and delete
+// from the audit trail it prunes. BYPASSRLS skips the policies, not the grants.
+func platformPrivilegeVerdict(ctx context.Context, cat Catalog) Result {
+	states, err := cat.Tables(ctx, platformTables)
+	if err != nil {
+		return Result{
+			Name: checkPlatformPrivilege, Status: StatusFailed,
+			Detail: "read the platform tables: " + err.Error(),
+		}
+	}
+	var unreadable, undeletable []string
+	for _, st := range states {
+		switch {
+		case !st.Exists:
+			unreadable = append(unreadable, st.Name+" (missing)")
+			continue
+		case !st.CanSelect:
+			unreadable = append(unreadable, st.Name)
+		}
+		if st.Name == auditTable && !st.CanDelete {
+			undeletable = append(undeletable, st.Name)
+		}
+	}
+	if len(unreadable) > 0 {
+		return Result{
+			Name: checkPlatformPrivilege, Status: StatusFailed,
+			Detail: "the platform role cannot SELECT from " + summarize(unreadable),
+		}
+	}
+	if len(undeletable) > 0 {
+		return Result{
+			Name: checkPlatformPrivilege, Status: StatusFailed,
+			Detail: "the platform role cannot DELETE from " + summarize(undeletable) +
+				": the audit prune would delete nothing",
+		}
+	}
+
+	return Result{
+		Name: checkPlatformPrivilege, Status: StatusOK,
+		Detail: "the platform role reads the administration tables and can prune the audit trail",
+	}
 }
 
 // wiringCheck reports the strictness of the service graph, or that it cannot be

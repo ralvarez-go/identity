@@ -105,6 +105,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-29 | [The platform role is proved and documented; the prefix search and the write path are measured](changes/2026-10-29-rls-platform-role-and-cost.md) | done |
 | 2026-10-29 | [L0-10, first piece: the pool-prefixed client id](changes/2026-10-29-service-account-client-ids.md) | done |
 | 2026-10-29 | [L0-10: the service-account lifecycle in the library](changes/2026-10-29-service-account-lifecycle.md) | done |
+| 2026-10-30 | [The platform credential is checked too: three new `validate` gates](changes/2026-10-30-platform-pair-checks.md) | done |
 | 2026-10-30 | [Pool-level suspension](changes/2026-10-30-pool-suspension.md) | done |
 | 2026-10-30 | [A pool carries its tenant, and the tenant is derived from it](changes/2026-10-30-pool-tenant-and-scope.md) | done |
 | 2026-10-30 | [`tenancy` becomes `org`](changes/2026-10-30-rename-tenancy-to-org.md) | done |
@@ -114,7 +115,9 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-30 | [The tenant lifecycle: one transaction to create, one rule to delete](changes/2026-10-30-tenant-lifecycle.md) | done |
 | 2026-10-30 | [The tenant attack rows, in memory and on Postgres](changes/2026-10-30-tenant-matrix.md) | done |
 | 2026-10-30 | [The permission catalog: `system:*` for the root tenant, `resource:action` for the rest](changes/2026-10-30-tenant-permissions.md) | done |
+| 2026-10-30 | [The quota holds for every writer: migration 050 guards the insert](changes/2026-10-30-tenant-quota-guard.md) | done |
 | 2026-10-30 | [Tenant quotas are counted under the tenant row lock](changes/2026-10-30-tenant-quotas.md) | done |
+| 2026-10-30 | [A tenant can rename itself: `RenameTenant`](changes/2026-10-30-tenant-rename.md) | done |
 | 2026-10-30 | [The tenant on the context, and its row-level security](changes/2026-10-30-tenant-scope-and-rls.md) | done |
 | 2026-10-30 | [The tenants schema (migration 048)](changes/2026-10-30-tenants-schema.md) | done |
 

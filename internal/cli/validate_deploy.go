@@ -20,14 +20,22 @@ import (
 const mappingCheck = "mapping"
 
 // checkMultiPool runs the multi-pool gate through db, which connects as the role
-// the application runs as. The command composes no service, so the wiring is
+// the application runs as, and through platform, the platform role, when the
+// deployment supplied one. The command composes no service, so the wiring is
 // unknown to it and the check says so (deploycheck.UnknownWiring).
-func checkMultiPool(ctx context.Context, db *sql.DB) []validationCheck {
-	results := deploycheck.MultiPool(ctx, deploycheck.MultiPoolDeps{
-		Catalog: deploycheck.NewPGCatalog(db),
-		Wiring:  deploycheck.UnknownWiring{},
-		Areas:   []rls.Area{rls.Core},
-	})
+func checkMultiPool(
+	ctx context.Context, db, platform *sql.DB, platformErr error,
+) []validationCheck {
+	deps := deploycheck.MultiPoolDeps{
+		Catalog:     deploycheck.NewPGCatalog(db),
+		Wiring:      deploycheck.UnknownWiring{},
+		Areas:       []rls.Area{rls.Core},
+		PlatformErr: platformErr,
+	}
+	if platform != nil {
+		deps.Platform = deploycheck.NewPGCatalog(platform)
+	}
+	results := deploycheck.MultiPool(ctx, deps)
 	checks := make([]validationCheck, 0, len(results))
 	for _, r := range results {
 		checks = append(checks, validationCheck{name: r.Name, status: string(r.Status), detail: r.Detail})
@@ -78,4 +86,27 @@ func mappingFailure(err error) validationCheck {
 	detail := strings.ReplaceAll(err.Error(), "\n", "; ")
 
 	return validationCheck{name: mappingCheck, status: checkFailed, detail: detail}
+}
+
+// openPlatform connects to the platform DSN when the deployment supplied one. A DSN that is given
+// but unreachable comes back as an error, so the gate fails instead of skipping the platform role.
+func openPlatform(ctx context.Context, dsn string) (*sql.DB, error) {
+	if dsn == "" {
+		return nil, nil //nolint:nilnil // no DSN is not an error: the platform checks are skipped
+	}
+
+	return connect(ctx, dsn)
+}
+
+// addMultiPoolChecks runs the multi-pool gate with both credentials and records its lines.
+func addMultiPoolChecks(
+	ctx context.Context, add func(validationCheck), db *sql.DB, platformDSN string,
+) {
+	platform, platformErr := openPlatform(ctx, platformDSN)
+	if platform != nil {
+		defer func() { _ = platform.Close() }()
+	}
+	for _, c := range checkMultiPool(ctx, db, platform, platformErr) {
+		add(c)
+	}
 }

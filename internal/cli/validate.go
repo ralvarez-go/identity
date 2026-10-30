@@ -89,7 +89,8 @@ func newValidateCommand(opts *options) *cobra.Command {
 	flags.StringVar(&v.mapping, "mapping", "",
 		"path to the host mapping JSON; each host's application is read with --platform-dsn")
 	flags.StringVar(&v.platformDSN, "platform-dsn", os.Getenv("IDENTITY_PLATFORM_DSN"),
-		"Postgres DSN of the platform role that reads the application rows (default $IDENTITY_PLATFORM_DSN)")
+		"Postgres DSN of the platform role: it reads the application rows for --mapping and is "+
+			"checked by --multi-pool (default $IDENTITY_PLATFORM_DSN)")
 
 	return cmd
 }
@@ -133,9 +134,7 @@ func runValidate(cmd *cobra.Command, opts *options, v *validateOptions) error {
 			defer func() { _ = db.Close() }()
 			add(checkMigrations(ctx, db, opts))
 			if v.multiPool {
-				for _, c := range checkMultiPool(ctx, db) {
-					add(c)
-				}
+				addMultiPoolChecks(ctx, add, db, v.platformDSN)
 			}
 		}
 	}

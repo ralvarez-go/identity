@@ -149,10 +149,16 @@ Phase E, when a consumer asks (listed here while it is wanted but unscheduled).
   adr: [ADR 0009](../adr/0009-tenants-above-pools.md)
   design: [tenants above pools](../designs/2026-10-29-tenants-above-pools.md)
   idea: [organization memberships (shelved)](../ideas/2026-10-29-org-memberships.md)
-- [x] The ceilings of a tenant are the platform's (ADR 0009, decision 13; done 2026-10-30, migration 049): a guard on `tenants` refuses `max_pools`, `max_applications`, `code`, the deletion, the two pool columns and the id from a role that is neither a superuser nor `BYPASSRLS`; `SetTenantQuotas` and the tenant delete answer `ErrPlatformRoleRequired` when it refuses, and renaming the tenant stays allowed (`tenant:update`). Still open in the family: the quota in the database on insert (050), `is_root`, and the stored counters (c-bis)  #identity  P2
+- [x] The ceilings of a tenant are the platform's (ADR 0009, decision 13; done 2026-10-30, migration 049): a guard on `tenants` refuses `max_pools`, `max_applications`, `code`, the deletion, the two pool columns and the id from a role that is neither a superuser nor `BYPASSRLS`; `SetTenantQuotas` and the tenant delete answer `ErrPlatformRoleRequired` when it refuses, and renaming the tenant stays allowed (`tenant:update`). Still open in the family: `is_root` and the stored counters (c-bis)  #identity  P2
   adr: [ADR 0009](../adr/0009-tenants-above-pools.md)
   change: [tenant ceiling guard](../changes/2026-10-30-tenant-ceiling-guard.md)
-- [ ] The credential pair is half-verified: `identity validate --multi-pool` checks the application role (not the owner, not a superuser or `BYPASSRLS`, able to read) but never the platform one. Add `--platform-dsn` to `--multi-pool`: the platform role must bypass (a retention job that does not is a silent no-op), the application role must not be a member of it (`pg_has_role(app, platform, 'USAGE')`), and the platform role must be able to do the jobs' work. The model and the three missing checks are in [the privilege model](../guides/privilege-model.md)  #identity  P2
+- [x] The quota holds for every writer (ADR 0009, decision 9; done 2026-10-30, migration 050): two `BEFORE INSERT` triggers on `user_pools` and `applications` lock the tenant, count and refuse past the ceiling with SQLSTATE `IDQ01`, mapped to `ErrTenantQuotaExceeded`; the root tenant is exempt. The service's check stays as the fast path  #identity  P2
+  adr: [ADR 0009](../adr/0009-tenants-above-pools.md)
+  change: [tenant quota guard](../changes/2026-10-30-tenant-quota-guard.md)
+- [x] A tenant renames itself (done 2026-10-30): `org.TenantRenamer` and `Service.RenameTenant` with `requireTenantAccess` (platform, root tenant or the tenant itself; `ErrTenantMismatch` otherwise), `tenant:update` audited in the tenant's admin pool and, for a platform rename, in both. Additive, no migration  #identity  P3
+  change: [tenant rename](../changes/2026-10-30-tenant-rename.md)
+- [x] The platform credential is checked too (done 2026-10-30): `validate --multi-pool --platform-dsn` gains `platform-role` (it must bypass), `platform-separation` (not the application role, not a role it inherits) and `platform-privilege` (reads the administration tables and prunes the trail). Without the flag the three lines are skipped. See [the privilege model](../guides/privilege-model.md)  #identity  P2
+  change: [platform pair checks](../changes/2026-10-30-platform-pair-checks.md)
 ## Someday
 
 - [ ] OIDC provider through `fosite` or `zitadel/oidc` (P4 of the app-scoped RBAC design); before starting, re-check the Better Auth SSO, OIDC provider and MCP plugins, which the [2026-10-29 update](../reviews/2026-10-26-better-auth-comparison.md) did not cover  #identity  P3

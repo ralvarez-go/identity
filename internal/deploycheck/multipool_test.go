@@ -14,6 +14,8 @@ import (
 const (
 	fakeTable        = "fake_slice_things"
 	appRole          = "app"
+	platformRoleName = "platform"
+	auditTableName   = "audit_events"
 	poolPolicyUsing  = "(pool_id = (NULLIF(current_setting('app.pool_id'::text, true), ''::text))::uuid)"
 	poolPolicyOnID   = "(id = (NULLIF(current_setting('app.pool_id'::text, true), ''::text))::uuid)"
 	coreVersionTable = "identity_schema_version"
@@ -31,10 +33,12 @@ var strictWiring = fakeWiring{state: deploycheck.WiringState{
 // areas starts enabled, forced and with the expected policy, read by a plain role.
 type fakeCatalog struct {
 	err       error
+	memberErr error
 	tables    map[string]deploycheck.TableState
 	policies  map[string][]deploycheck.PolicyState
 	installed map[string]bool
 	role      deploycheck.RoleState
+	isMember  bool
 }
 
 // fakeWiring is the service graph a test reports.
@@ -104,6 +108,10 @@ func (c *fakeCatalog) Policies(_ context.Context, names []string) ([]deploycheck
 }
 
 func (c *fakeCatalog) Role(context.Context) (deploycheck.RoleState, error) { return c.role, c.err }
+
+func (c *fakeCatalog) IsMember(context.Context, string, string) (bool, error) {
+	return c.isMember, c.memberErr
+}
 
 func (c *fakeCatalog) TableExists(_ context.Context, name string) (bool, error) {
 	return c.installed[name], c.err
@@ -417,5 +425,96 @@ func TestMultiPool_theAreasOwnExtraPolicyIsAccepted(t *testing.T) {
 	})
 	if got := failed(run(t, c, strictWiring)); !slices.Equal(got, []string{"rls-policy"}) {
 		t.Errorf("host_lookup on another table: failed = %v, want rls-policy", got)
+	}
+}
+
+// newPlatformCatalog is the platform role: it bypasses the policies, can read the tables it
+// administers and can delete from the audit trail it prunes.
+func newPlatformCatalog() *fakeCatalog {
+	c := newCatalog(rls.Core)
+	c.role = deploycheck.RoleState{Name: platformRoleName, BypassRLS: true}
+	c.set(auditTableName, func(s *deploycheck.TableState) { s.CanSelect, s.CanDelete = true, true })
+
+	return c
+}
+
+// runWithPlatform runs the gate with the two credentials.
+func runWithPlatform(
+	t *testing.T, app, platform *fakeCatalog, w deploycheck.WiringInspector,
+) []deploycheck.Result {
+	t.Helper()
+
+	return deploycheck.MultiPool(t.Context(), deploycheck.MultiPoolDeps{
+		Catalog: app, Wiring: w, Areas: []rls.Area{rls.Core}, Platform: platform,
+	})
+}
+
+func TestMultiPool_thePlatformRoleIsChecked(t *testing.T) {
+	t.Parallel()
+	if got := failed(runWithPlatform(t, newCatalog(rls.Core), newPlatformCatalog(), strictWiring)); len(got) != 0 {
+		t.Errorf("failed = %v, want none", got)
+	}
+}
+
+func TestMultiPool_aPlatformRoleThatDoesNotBypassFails(t *testing.T) {
+	t.Parallel()
+	platform := newPlatformCatalog()
+	platform.role = deploycheck.RoleState{Name: platformRoleName}
+	if got := failed(runWithPlatform(t, newCatalog(rls.Core), platform, strictWiring)); !slices.Equal(
+		got, []string{"platform-role"},
+	) {
+		t.Errorf("failed = %v, want platform-role", got)
+	}
+}
+
+func TestMultiPool_theApplicationRoleCannotBeThePlatformRole(t *testing.T) {
+	t.Parallel()
+	for name, platform := range map[string]*fakeCatalog{
+		"the same role": func() *fakeCatalog {
+			c := newPlatformCatalog()
+			c.role.Name = appRole
+
+			return c
+		}(),
+		"a role the application inherits": func() *fakeCatalog {
+			c := newPlatformCatalog()
+			c.isMember = true
+
+			return c
+		}(),
+	} {
+		if got := failed(runWithPlatform(t, newCatalog(rls.Core), platform, strictWiring)); !slices.Equal(
+			got, []string{"platform-separation"},
+		) {
+			t.Errorf("%s: failed = %v, want platform-separation", name, got)
+		}
+	}
+}
+
+func TestMultiPool_thePlatformRoleMustReachItsTables(t *testing.T) {
+	t.Parallel()
+	for name, mutate := range map[string]func(*fakeCatalog){
+		"cannot prune the audit trail": func(c *fakeCatalog) {
+			c.set(auditTableName, func(s *deploycheck.TableState) { s.CanDelete = false })
+		},
+		"cannot read the pools": func(c *fakeCatalog) {
+			c.set("user_pools", func(s *deploycheck.TableState) { s.CanSelect = false })
+		},
+	} {
+		platform := newPlatformCatalog()
+		mutate(platform)
+		if got := failed(runWithPlatform(t, newCatalog(rls.Core), platform, strictWiring)); !slices.Equal(
+			got, []string{"platform-privilege"},
+		) {
+			t.Errorf("%s: failed = %v, want platform-privilege", name, got)
+		}
+	}
+}
+
+func TestMultiPool_withoutAPlatformDSNThePlatformChecksAreSkipped(t *testing.T) {
+	t.Parallel()
+	result := find(t, run(t, newCatalog(rls.Core), strictWiring), "platform-role")
+	if result.Status != deploycheck.StatusSkipped || !strings.Contains(result.Detail, "platform-dsn") {
+		t.Errorf("platform-role = %+v, want a skip that asks for --platform-dsn", result)
 	}
 }
