@@ -20,6 +20,8 @@ const (
 	listed     = 5
 	pageSize   = 2
 	pageBudget = 10
+	// maxPoolPages bounds a walk through every pool of a shared database.
+	maxPoolPages = 5000
 )
 
 // Harness is one isolated repository for one test. A write that violates a
@@ -462,7 +464,9 @@ func paging(t *testing.T, h Harness) {
 	// for equality with them.
 	var seen []string
 	var after string
-	for range pageBudget {
+	// The shared database can hold many more pools than this test created, so the walk ends on
+	// the short last page, not after a fixed number of pages.
+	for range maxPoolPages {
 		page, err := h.Store.ListPools(ctx, org.Page{After: after, Limit: pageSize})
 		if err != nil {
 			t.Fatalf("ListPools: %v", err)

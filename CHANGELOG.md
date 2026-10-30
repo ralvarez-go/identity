@@ -7,6 +7,7 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Migration 048, the tenants (ADR 0009): `tenants` with `admin_pool_id`, `default_pool_id` and per-tenant quotas, `user_pools.tenant_id` (default: the default tenant), the seeded `org.DefaultTenantID` and `org.RootTenantID`, a backfill that puts a pool holding a root application in the root tenant and every other pool in the default tenant, and a tenant-aware version of the `user_pools` guard (`tenant_id` never changes; a connection whose `app.tenant_id` is the pool's tenant may rename or delete it). The migration refuses a root application in the default pool.
 - Migration 047: the `user_pools` guard trigger also refuses a change to `name`, `deleted_at` or `deleted_by` from a role that is neither a superuser nor `BYPASSRLS`; `RenamePool` and `DeletePool` answer `tenancy.ErrPlatformRoleRequired`. Renaming or deleting a pool through the application role no longer works; use the platform role.
 - `identity.NewPoolAuditor` and `WithPoolAuditActor`: the `tenancy.Auditor` adapter over an `auth.AuditRecorder`, so `SuspendPool` and `ResumePool` leave `pool.suspend` and `pool.resume` events in the affected pool's audit trail.
 - Migration 046: a trigger on `user_pools` that refuses a change to `suspended_at`, `suspended_reason` or `allow_shared` from a role that is neither a superuser nor `BYPASSRLS`; the Postgres store reports it as `tenancy.ErrPlatformRoleRequired`. Changing the sharing ceiling through the application role no longer works; use the platform role.

@@ -11,6 +11,12 @@ const (
 	DefaultApplicationID = "00000000-0000-7000-8000-000000000002"
 	// DefaultCode is the code of the default pool and the default application.
 	DefaultCode = "default"
+	// DefaultTenantID is the tenant that adopts every pool that existed before the tenants
+	// (ADR 0009): the historical default pool and the pools of the customer.
+	DefaultTenantID = "00000000-0000-7000-8000-000000000003"
+	// RootTenantID is the seeded tenant of the operators. It cannot be deleted and is exempt
+	// from quotas.
+	RootTenantID = "00000000-0000-7000-8000-000000000004"
 
 	// ScopeApplication limits the credential to the application that issued it.
 	ScopeApplication Scope = "application"
