@@ -11,7 +11,8 @@ related: [adr/0010-tenant-layer-implementation-decisions.md, adr/0009-tenants-ab
 
 `EnsureRootAdmin` exists ([change](2026-10-30-ensure-root.md)) and the backlog still carried `identity ensure-admin` as the
 command that would run it. Building it means constructing an `identity.Service` in the CLI, and `New` requires ten ports:
-five of them (issuer, TOTP, WebAuthn, mailer, limiter) mean nothing to a bootstrap and would have to be stubs, which would
+six of them (pre-auth store, issuer, limiter, TOTP, WebAuthn, mailer) mean nothing to a bootstrap — `EnsureAdmin` touches
+only the user store, the auth store, the permission cache and the hasher — and would have to be stubs, which would
 let the binary bypass the fail-closed contract `New` exists to enforce. The owner decided on 2026-10-30 that the command is
 not built.
 

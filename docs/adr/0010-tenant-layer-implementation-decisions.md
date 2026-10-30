@@ -11,7 +11,7 @@ project: global
 
 [ADR 0009](0009-tenants-above-pools.md) fixed the model (a mandatory tenant above the pool, two pools and a console per
 tenant, the seeded root tenant with `system:*` permissions, quotas counted in the creating transaction, the `org` package).
-Implementing it (migrations 048-052, `org`, the matrix) forced five decisions the ADR left open, and one of its options was
+Implementing it (migrations 048-052, `org`, the matrix) forced six decisions the ADR left open, and one of its options was
 rejected on the way. None of them contradicts a decision of 0009, so this ADR records them next to it instead of editing an
 accepted body; the parts it narrows are named below.
 
@@ -22,8 +22,9 @@ accepted body; the parts it narrows are named below.
   identity-service's `EnsureSystem` already created.
 - **The root rows are identified by their derived code, adopting what exists (chosen).** No new fixed id, and a deployment
   migrated from `EnsureSystem` is adopted instead of duplicated.
-- **`identity ensure-admin` builds a full `identity.Service` in the CLI.** `New` requires ten ports, five of which
-  (issuer, TOTP, WebAuthn, mailer, limiter) mean nothing to a bootstrap; they would be stubs, and `New`'s fail-closed
+- **`identity ensure-admin` builds a full `identity.Service` in the CLI.** `New` requires ten ports, six of which
+  (pre-auth store, issuer, limiter, TOTP, WebAuthn, mailer) mean nothing to a bootstrap — `EnsureAdmin` touches only the
+  user store, the auth store, the permission cache and the hasher — so they would be stubs, and `New`'s fail-closed
   contract would be bypassed by the very binary that uses it.
 - **The bootstrap is a library call the deployment makes at start-up (chosen).** One implementation, no stubbed ports,
   and each consumer already has the graph.
@@ -49,7 +50,7 @@ accepted body; the parts it narrows are named below.
 
 3. **The bootstrap is `identity.Service.EnsureRootAdmin`, and the deployment calls it.** It runs `EnsureRoot` and then
    `EnsureAdmin` on the root tenant, pool and application, so the first operator is born where the operators live. There is
-   no `identity ensure-admin` command: the CLI composes no service, and building one there would mean five stubbed ports.
+   no `identity ensure-admin` command: the CLI composes no service, and building one there would mean six stubbed ports.
    This replaces the step 0009's sequence named as "`EnsureRoot` and `ensure-admin`".
 
 4. **The root tenant cannot be suspended, only resumed.** `SuspendTenant` answers `ErrRootTenantProtected`; `ResumeTenant`

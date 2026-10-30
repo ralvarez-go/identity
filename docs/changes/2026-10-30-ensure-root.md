@@ -36,7 +36,7 @@ then by their derived code, that the loser of a race adopts the winner's row, an
 
 - The `identity ensure-admin` **command** is not built, and it will not be (owner's decision, 2026-10-30,
   [ADR 0010](../adr/0010-tenant-layer-implementation-decisions.md)): the CLI does not see the dependency graph (hashers,
-  keys, stores), so it cannot construct an `identity.Service` without stubbing five ports. The consumer (identity-service)
+  keys, stores), so it cannot construct an `identity.Service` without stubbing six of the ten ports `New` requires. The consumer (identity-service)
   calls `EnsureRootAdmin` at startup or from its own one-off command; moving its `EnsureSystem` is that repo's work.
 - The in-memory store does not enforce `ErrRootApplicationPool` (only migration 051 does); a gap that predates this change.
 
