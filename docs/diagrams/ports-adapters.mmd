@@ -20,7 +20,7 @@ classDiagram
         <<interface>>
         pat.Repository
     }
-    class TenancyRepository {
+    class OrgRepository {
         <<interface>>
         org.Repository
     }
@@ -69,7 +69,7 @@ classDiagram
     class authpg_Store["auth/postgres.Store"]
     class userpg_Store["user/postgres.Store"]
     class patpg_Store["pat/postgres.Store"]
-    class tenancypg_Store["org/postgres.Store"]
+    class orgpg_Store["org/postgres.Store"]
     class sapg_Store["serviceaccount/postgres.Store"]
     class jwt_Issuer["jwt.Issuer"]
     class jwt_KeyedIssuer["jwt.KeyedIssuer"]
@@ -92,7 +92,7 @@ classDiagram
     AuthStore <|.. authpg_Store
     UserStore <|.. userpg_Store
     PATRepository <|.. patpg_Store
-    TenancyRepository <|.. tenancypg_Store
+    OrgRepository <|.. orgpg_Store
     SARepository <|.. sapg_Store
     TokenIssuer <|.. jwt_Issuer
     TokenIssuer <|.. jwt_KeyedIssuer

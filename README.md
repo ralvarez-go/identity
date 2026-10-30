@@ -58,7 +58,7 @@ flowchart LR
     core["core<br/>identity_schema_version"] --> org["org slice<br/>identity_org_schema_version"]
     core --> teams["teams slice<br/>After: org"]
     org --> teams
-    note["A prerequisite left out of the call is ErrMissingSlice<br/>before anything runs, not a foreign key halfway"]
+    hint["A prerequisite left out of the call is ErrMissingSlice<br/>before anything runs, not a foreign key halfway"]
 ```
 <!-- /diagram -->
 
@@ -284,8 +284,8 @@ classDiagram
     }
 
     Tenant "1" o-- "*" Pool : owns
-    Tenant "1" --> "1" Pool : admin pool
-    Tenant "1" --> "1" Pool : default pool
+    Tenant "1" --> "0..1" Pool : admin pool
+    Tenant "1" --> "0..1" Pool : default pool
     Pool "1" o-- "*" User : contains
     Pool "1" o-- "*" Application : serves
     User "1" --> "*" Membership
@@ -330,7 +330,7 @@ classDiagram
         <<interface>>
         pat.Repository
     }
-    class TenancyRepository {
+    class OrgRepository {
         <<interface>>
         org.Repository
     }
@@ -379,7 +379,7 @@ classDiagram
     class authpg_Store["auth/postgres.Store"]
     class userpg_Store["user/postgres.Store"]
     class patpg_Store["pat/postgres.Store"]
-    class tenancypg_Store["org/postgres.Store"]
+    class orgpg_Store["org/postgres.Store"]
     class sapg_Store["serviceaccount/postgres.Store"]
     class jwt_Issuer["jwt.Issuer"]
     class jwt_KeyedIssuer["jwt.KeyedIssuer"]
@@ -402,7 +402,7 @@ classDiagram
     AuthStore <|.. authpg_Store
     UserStore <|.. userpg_Store
     PATRepository <|.. patpg_Store
-    TenancyRepository <|.. tenancypg_Store
+    OrgRepository <|.. orgpg_Store
     SARepository <|.. sapg_Store
     TokenIssuer <|.. jwt_Issuer
     TokenIssuer <|.. jwt_KeyedIssuer
@@ -450,10 +450,9 @@ classDiagram
         +Refresh()
         +ValidateAccess()
         +GetPermissionsForUser()
-        +WithExtensions()
     }
     class UserService["user.Service"]
-    class TenancyService["org.Service"] {
+    class OrgService["org.Service"] {
         +CreatePool()
         +CreateApplication()
         +GrantMembership()

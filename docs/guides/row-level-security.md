@@ -139,7 +139,6 @@ erDiagram
     TENANTS |o--o| USER_POOLS : "default_pool_id + id"
     USER_POOLS ||--o{ APPLICATIONS : "pool_id"
     APPLICATIONS ||--o{ APPLICATION_HOSTS : "app_id + pool_id"
-    USER_POOLS ||--o{ APPLICATION_HOSTS : "pool_id copied"
 ```
 <!-- /diagram -->
 

@@ -89,8 +89,8 @@ classDiagram
     }
 
     Tenant "1" o-- "*" Pool : owns
-    Tenant "1" --> "1" Pool : admin pool
-    Tenant "1" --> "1" Pool : default pool
+    Tenant "1" --> "0..1" Pool : admin pool
+    Tenant "1" --> "0..1" Pool : default pool
     Pool "1" o-- "*" User : contains
     Pool "1" o-- "*" Application : serves
     User "1" --> "*" Membership

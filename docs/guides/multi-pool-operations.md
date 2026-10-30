@@ -100,11 +100,11 @@ sequenceDiagram
     participant DB as pool_setting_approvals
 
     A->>S: UpdatePoolSettings(ctx, pool, settings)
-    S->>S: narrowing is direct; widening needs votes
+    S->>S: narrowing is direct, widening needs votes when required
     S->>DB: INSERT approval (operation, from, to, required votes)
     Note over DB: pending
     A->>S: ApproveSetting(approvalID)
-    S->>DB: INSERT the vote; count the votes
+    S->>DB: INSERT the vote, count the votes
     alt fewer votes than required
         DB-->>S: still pending
     else enough votes

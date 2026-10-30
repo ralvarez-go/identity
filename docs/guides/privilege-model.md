@@ -138,9 +138,9 @@ sequenceDiagram
     participant R as Policies and guards
 
     C->>S: CreatePool(ctx, code, name)
-    S->>S: validate; TenantID = scope.Tenant(ctx)
+    S->>S: validate, TenantID = scope.Tenant(ctx)
     S->>P: CreatePool(ctx, pool)
-    P->>DB: BEGIN; set_config(app.pool_id, app.tenant_id)
+    P->>DB: BEGIN + set_config(app.pool_id, app.tenant_id)
     P->>DB: SELECT … FROM tenants WHERE id = $1 FOR UPDATE
     DB->>R: tenant_isolation: id = app.tenant_id
     R-->>DB: the tenant's row, or none
@@ -172,7 +172,7 @@ sequenceDiagram
     participant DB as Postgres (platform role)
 
     C->>S: CreateTenant(ctx, Tenant{Code, Name, ceilings})
-    S->>S: requirePlatform; ValidateTenantCode; defaults; uuid v7
+    S->>S: requirePlatform, ValidateTenantCode, defaults, uuid v7
     S->>P: CreateTenant(ctx, tenant)
     P->>DB: BEGIN
     P->>DB: INSERT INTO tenants (id, code, name, max_pools, max_applications)

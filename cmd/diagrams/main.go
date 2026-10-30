@@ -98,6 +98,11 @@ func syncFile(path string, check bool, referenced, stale map[string]bool) error 
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}
+	blocks := blockRe.FindAllString(string(src), -1)
+	if len(blocks) != strings.Count(string(src), "<!-- diagram:") ||
+		len(blocks) != strings.Count(string(src), "<!-- /diagram -->") {
+		return fmt.Errorf("%s: a diagram block is malformed (an opening comment without its closing one)", path)
+	}
 	var readErr error
 	out := blockRe.ReplaceAllStringFunc(string(src), func(block string) string {
 		match := blockRe.FindStringSubmatch(block)

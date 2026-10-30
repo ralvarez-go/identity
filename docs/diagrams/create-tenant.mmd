@@ -6,7 +6,7 @@ sequenceDiagram
     participant DB as Postgres (platform role)
 
     C->>S: CreateTenant(ctx, Tenant{Code, Name, ceilings})
-    S->>S: requirePlatform; ValidateTenantCode; defaults; uuid v7
+    S->>S: requirePlatform, ValidateTenantCode, defaults, uuid v7
     S->>P: CreateTenant(ctx, tenant)
     P->>DB: BEGIN
     P->>DB: INSERT INTO tenants (id, code, name, max_pools, max_applications)

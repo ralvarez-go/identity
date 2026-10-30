@@ -7,9 +7,9 @@ sequenceDiagram
     participant R as Policies and guards
 
     C->>S: CreatePool(ctx, code, name)
-    S->>S: validate; TenantID = scope.Tenant(ctx)
+    S->>S: validate, TenantID = scope.Tenant(ctx)
     S->>P: CreatePool(ctx, pool)
-    P->>DB: BEGIN; set_config(app.pool_id, app.tenant_id)
+    P->>DB: BEGIN + set_config(app.pool_id, app.tenant_id)
     P->>DB: SELECT … FROM tenants WHERE id = $1 FOR UPDATE
     DB->>R: tenant_isolation: id = app.tenant_id
     R-->>DB: the tenant's row, or none
