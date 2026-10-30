@@ -24,7 +24,7 @@ func TestAudit_AppendOnlyRoleCannotRewriteHistory(t *testing.T) {
 		t.Fatalf("AuditAppendOnly: %v", err)
 	}
 	for _, stmt := range []string{
-		`CREATE ROLE "` + app + `" NOLOGIN BYPASSRLS`, `CREATE ROLE "` + platform + `" NOLOGIN BYPASSRLS`, sql,
+		`CREATE ROLE "` + app + `" NOLOGIN BYPASSRLS`, `CREATE ROLE "` + platform + `" NOLOGIN BYPASSRLS`, sql, sql, // twice: idempotent
 	} {
 		if _, err := tx.Exec(ctx, stmt); err != nil {
 			t.Fatalf("setup %.40q: %v", stmt, err)
