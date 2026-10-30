@@ -77,21 +77,62 @@ func NewStore(pool *pgxpool.Pool, opts ...Option) *Store {
 	return s
 }
 
-// CreatePool implements org.PoolStore.
+// CreatePool implements org.PoolStore. The tenant is resolved first (the one named, or the default
+// tenant), its row is locked and the ceiling checked in the same transaction, so two concurrent
+// creations cannot both pass it (ADR 0009).
 func (s *Store) CreatePool(ctx context.Context, p org.Pool) (org.Pool, error) {
-	row, err := s.q.InsertPool(ctx, tdb.InsertPoolParams{ID: p.ID, Code: p.Code, Name: p.Name, TenantID: p.TenantID})
-	if err != nil {
-		switch {
-		case pgerr.IsUniqueViolation(err):
-			return org.Pool{}, org.ErrPoolCodeTaken
-		case pgerr.IsForeignKeyViolation(err):
-			return org.Pool{}, org.ErrTenantNotFound
-		default:
-			return org.Pool{}, fmt.Errorf("postgres: insert pool: %w", err)
+	tenantID := p.TenantID
+	if tenantID == "" {
+		tenantID = org.DefaultTenantID
+	}
+	var pool org.Pool
+	err := s.withinTx(ctx, func(ctx context.Context) error {
+		if quotaErr := s.checkPoolQuota(ctx, tenantID); quotaErr != nil {
+			return quotaErr
 		}
+		row, err := s.q.InsertPool(ctx, tdb.InsertPoolParams{
+			ID: p.ID, Code: p.Code, Name: p.Name, TenantID: tenantID,
+		})
+		if err != nil {
+			switch {
+			case pgerr.IsUniqueViolation(err):
+				return org.ErrPoolCodeTaken
+			case pgerr.IsForeignKeyViolation(err):
+				return org.ErrTenantNotFound
+			default:
+				return fmt.Errorf("postgres: insert pool: %w", err)
+			}
+		}
+		pool = toPool(row.ID, row.Code, row.Name, row.TenantID, row.CreatedAt, row.SuspendedAt, row.SuspendedReason)
+
+		return nil
+	})
+	if err != nil {
+		return org.Pool{}, err
 	}
 
-	return toPool(row.ID, row.Code, row.Name, row.TenantID, row.CreatedAt, row.SuspendedAt, row.SuspendedReason), nil
+	return pool, nil
+}
+
+// checkPoolQuota locks the tenant row and refuses a pool beyond the tenant's ceiling. The root
+// tenant is exempt (ADR 0009).
+func (s *Store) checkPoolQuota(ctx context.Context, tenantID string) error {
+	tenant, err := s.q.LockTenant(ctx, tenantID)
+	if err != nil {
+		return mapMissing(err, org.ErrTenantNotFound, "postgres: lock tenant")
+	}
+	if tenantID == org.RootTenantID {
+		return nil
+	}
+	n, err := s.q.CountTenantPools(ctx, tenantID)
+	if err != nil {
+		return fmt.Errorf("postgres: count tenant pools: %w", err)
+	}
+	if n >= int64(tenant.MaxPools) {
+		return org.ErrTenantQuotaExceeded
+	}
+
+	return nil
 }
 
 // GetPool implements org.PoolStore.
@@ -161,30 +202,67 @@ func (s *Store) DeletePool(ctx context.Context, id, deletedBy string) error {
 // A tenant-scoped connection is held to its own pool by the row-level-security
 // policy, not by this method.
 func (s *Store) CreateApplication(ctx context.Context, app org.Application) (org.Application, error) {
-	row, err := s.q.InsertApplication(ctx, tdb.InsertApplicationParams{
-		ID:                app.ID,
-		Code:              app.Code,
-		Name:              app.Name,
-		Description:       pgkit.Text(app.Description),
-		PoolID:            app.PoolID,
-		RequireMembership: app.RequireMembership,
-		IsRoot:            app.IsRoot,
+	var created org.Application
+	err := s.withinTx(ctx, func(ctx context.Context) error {
+		if quotaErr := s.checkApplicationQuota(ctx, app.PoolID); quotaErr != nil {
+			return quotaErr
+		}
+		row, err := s.q.InsertApplication(ctx, tdb.InsertApplicationParams{
+			ID:                app.ID,
+			Code:              app.Code,
+			Name:              app.Name,
+			Description:       pgkit.Text(app.Description),
+			PoolID:            app.PoolID,
+			RequireMembership: app.RequireMembership,
+			IsRoot:            app.IsRoot,
+		})
+		if err != nil {
+			switch {
+			case pgerr.IsUniqueViolation(err):
+				return org.ErrApplicationCodeTaken
+			case pgerr.IsForeignKeyViolation(err):
+				return org.ErrPoolNotFound
+			default:
+				return fmt.Errorf("postgres: insert application: %w", err)
+			}
+		}
+		created = toApplication(
+			row.ID, row.Code, row.Name, row.Description, row.PoolID,
+			row.RequireMembership, row.IsRoot, row.CreatedAt,
+		)
+
+		return nil
 	})
 	if err != nil {
-		switch {
-		case pgerr.IsUniqueViolation(err):
-			return org.Application{}, org.ErrApplicationCodeTaken
-		case pgerr.IsForeignKeyViolation(err):
-			return org.Application{}, org.ErrPoolNotFound
-		default:
-			return org.Application{}, fmt.Errorf("postgres: insert application: %w", err)
-		}
+		return org.Application{}, err
 	}
 
-	return toApplication(
-		row.ID, row.Code, row.Name, row.Description, row.PoolID,
-		row.RequireMembership, row.IsRoot, row.CreatedAt,
-	), nil
+	return created, nil
+}
+
+// checkApplicationQuota locks the tenant that owns poolID and refuses an application beyond its
+// ceiling. The root tenant is exempt (ADR 0009).
+func (s *Store) checkApplicationQuota(ctx context.Context, poolID string) error {
+	pool, err := s.q.GetPool(ctx, poolID)
+	if err != nil {
+		return mapMissing(err, org.ErrPoolNotFound, "postgres: get pool for quota")
+	}
+	if pool.TenantID == org.RootTenantID {
+		return nil
+	}
+	tenant, err := s.q.LockTenant(ctx, pool.TenantID)
+	if err != nil {
+		return mapMissing(err, org.ErrTenantNotFound, "postgres: lock tenant")
+	}
+	n, err := s.q.CountTenantApplications(ctx, pool.TenantID)
+	if err != nil {
+		return fmt.Errorf("postgres: count tenant applications: %w", err)
+	}
+	if n >= int64(tenant.MaxApplications) {
+		return org.ErrTenantQuotaExceeded
+	}
+
+	return nil
 }
 
 // GetApplication implements org.ApplicationStore. It is scoped to the pool on

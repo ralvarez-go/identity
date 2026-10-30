@@ -2,6 +2,8 @@ package postgres
 
 import (
 	"context"
+	"errors"
+	"sync"
 	"testing"
 	"uuid"
 
@@ -154,5 +156,83 @@ func TestTenants_theGuardLetsTheTenantRenameButNotSuspend(t *testing.T) {
 	}
 	if err := asApp(ctx, t, restricted, pool, org.DefaultTenantID, suspendSQL, pool); err == nil {
 		t.Error("the pool's own tenant suspended it, want the suspension to stay with the platform")
+	}
+}
+
+// A tenant never passes its pool ceiling, however many creations race: the create use case holds
+// the tenant row lock and counts inside the same transaction (ADR 0009).
+//
+//nolint:paralleltest // it commits rows and cleans them up explicitly
+func TestTenants_concurrentCreationsStopAtTheCeiling(t *testing.T) {
+	const (
+		ceiling  = 5
+		attempts = 20
+		room     = ceiling - 2 // the two pools every tenant is born with
+	)
+
+	ctx := context.Background()
+	store := NewStore(testPool)
+	id, tenantCode := uuid.New().String(), "conc-"+uuid.New().String()
+	if _, err := store.CreateTenant(ctx, org.Tenant{
+		ID: id, Code: tenantCode, Name: "Concurrent", MaxPools: ceiling,
+		MaxApplications: org.DefaultMaxApplications,
+	}); err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+	t.Cleanup(func() { cleanupTenant(t, id) })
+
+	var (
+		wg       sync.WaitGroup
+		mu       sync.Mutex
+		created  int
+		refusals int
+	)
+	for range attempts {
+		wg.Go(func() {
+			_, err := store.CreatePool(ctx, org.Pool{
+				ID: uuid.New().String(), Code: tenantCode + "-" + uuid.New().String(),
+				Name: "Concurrent pool", TenantID: id,
+			})
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case err == nil:
+				created++
+			case errors.Is(err, org.ErrTenantQuotaExceeded):
+				refusals++
+			default:
+				t.Errorf("unexpected error: %v", err)
+			}
+		})
+	}
+	wg.Wait()
+
+	if created != room || refusals != attempts-room {
+		t.Errorf("created %d pools and refused %d, want %d and %d", created, refusals, room, attempts-room)
+	}
+}
+
+// cleanupTenant hard-deletes a tenant a committed test created.
+func cleanupTenant(t *testing.T, id string) {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := testPool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	statements := []string{
+		`UPDATE tenants SET admin_pool_id = NULL, default_pool_id = NULL WHERE id = $1::text::uuid`,
+		`DELETE FROM applications WHERE pool_id IN (SELECT id FROM user_pools WHERE tenant_id = $1::text::uuid)`,
+		`DELETE FROM user_pools WHERE tenant_id = $1::text::uuid`,
+		`DELETE FROM tenants WHERE id = $1::text::uuid`,
+	}
+	for _, stmt := range statements {
+		if _, err = tx.Exec(ctx, stmt, id); err != nil {
+			t.Fatalf("cleanup tenant: %v", err)
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
 	}
 }

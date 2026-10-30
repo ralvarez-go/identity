@@ -127,6 +127,25 @@ func (s *Service) DeleteTenant(ctx context.Context, id, deletedBy string) error 
 	return nil
 }
 
+// SetTenantQuotas sets a tenant's ceilings. Only the platform calls it: a tenant never changes its
+// own ceiling, which is why the delegated-administration rule (narrow cheaply, widen with
+// approvals) does not apply. A ceiling without room for the two pools and the console is
+// ErrInvalidQuota.
+func (s *Service) SetTenantQuotas(ctx context.Context, id string, maxPools, maxApplications int) error {
+	writer, err := s.tenantWriter()
+	if err != nil {
+		return err
+	}
+	if maxPools < minPoolsPerTenant || maxApplications < minApplicationsPerTenant {
+		return ErrInvalidQuota
+	}
+	if err = writer.SetTenantQuotas(ctx, id, maxPools, maxApplications); err != nil {
+		return fmt.Errorf("org: set tenant quotas: %w", err)
+	}
+
+	return nil
+}
+
 // SuspendTenant suspends every pool of a tenant: its users cannot sign in or refresh, and the
 // credentials of each pool are revoked. The suspension is written pool by pool, so a failure
 // leaves the pools it reached closed and the caller runs it again. It is platform work.

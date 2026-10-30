@@ -146,8 +146,12 @@ func (s *Store) CreatePool(_ context.Context, p org.Pool) (org.Pool, error) {
 	if p.TenantID == "" {
 		p.TenantID = org.DefaultTenantID
 	}
-	if cur, ok := s.tenants[p.TenantID]; !ok || cur.deleted {
+	tenant, ok := s.tenants[p.TenantID]
+	if !ok || tenant.deleted {
 		return org.Pool{}, org.ErrTenantNotFound
+	}
+	if err := s.checkPoolQuotaLocked(p.TenantID, tenant.tenant); err != nil {
+		return org.Pool{}, err
 	}
 	s.pools[p.ID] = poolRecord{pool: p}
 	if _, ok := s.settings[p.ID]; !ok {
@@ -228,8 +232,12 @@ func (s *Store) CreateApplication(_ context.Context, app org.Application) (org.A
 
 	// The foreign key checks that the pool row exists, deleted or not, so the
 	// store does the same.
-	if _, ok := s.pools[app.PoolID]; !ok {
+	pool, ok := s.pools[app.PoolID]
+	if !ok {
 		return org.Application{}, org.ErrPoolNotFound
+	}
+	if err := s.checkApplicationQuotaLocked(pool.pool.TenantID); err != nil {
+		return org.Application{}, err
 	}
 	for _, cur := range s.apps {
 		if !cur.deleted && cur.app.Code == app.Code {
@@ -730,6 +738,51 @@ func (s *Store) DecideApproval(
 	a.Status = status
 	a.DecidedAt = &at
 	s.approvals[id] = a
+
+	return nil
+}
+
+// checkPoolQuotaLocked refuses a pool beyond its tenant's ceiling. The caller holds the lock. The
+// root tenant is exempt (ADR 0009).
+func (s *Store) checkPoolQuotaLocked(tenantID string, tenant org.Tenant) error {
+	if tenantID == org.RootTenantID {
+		return nil
+	}
+	var live int
+	for _, cur := range s.pools {
+		if !cur.deleted && cur.pool.TenantID == tenantID {
+			live++
+		}
+	}
+	if live >= tenant.MaxPools {
+		return org.ErrTenantQuotaExceeded
+	}
+
+	return nil
+}
+
+// checkApplicationQuotaLocked refuses an application beyond the ceiling of the tenant that owns
+// its pool. The caller holds the lock. The root tenant is exempt (ADR 0009).
+func (s *Store) checkApplicationQuotaLocked(tenantID string) error {
+	tenant, ok := s.tenants[tenantID]
+	if !ok || tenant.deleted {
+		return org.ErrTenantNotFound
+	}
+	if tenantID == org.RootTenantID {
+		return nil
+	}
+	var live int
+	for _, cur := range s.apps {
+		if cur.deleted {
+			continue
+		}
+		if pool, exists := s.pools[cur.app.PoolID]; exists && pool.pool.TenantID == tenantID {
+			live++
+		}
+	}
+	if live >= tenant.tenant.MaxApplications {
+		return org.ErrTenantQuotaExceeded
+	}
 
 	return nil
 }

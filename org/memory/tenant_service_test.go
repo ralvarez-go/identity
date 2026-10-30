@@ -122,3 +122,31 @@ func TestSuspendTenant_needsAReasonAndAKnownTenant(t *testing.T) {
 	require.ErrorIs(t, svc.SuspendTenant(context.Background(), "00000000-0000-7000-8000-00000000dead", "x"),
 		org.ErrTenantNotFound)
 }
+
+func TestSetTenantQuotas_validatesTheCeilingAndTheTenant(t *testing.T) {
+	t.Parallel()
+
+	svc, _ := newTenantService()
+	ctx := context.Background()
+	tenant, err := svc.CreateTenant(ctx, org.Tenant{Code: "acme", Name: "Acme"})
+	require.NoError(t, err)
+
+	require.ErrorIs(t, svc.SetTenantQuotas(ctx, tenant.ID, 1, 10), org.ErrInvalidQuota)
+	require.ErrorIs(t, svc.SetTenantQuotas(ctx, tenant.ID, 2, 0), org.ErrInvalidQuota)
+	require.NoError(t, svc.SetTenantQuotas(ctx, tenant.ID, 3, 2))
+	require.ErrorIs(t, svc.SetTenantQuotas(ctx, "00000000-0000-7000-8000-00000000dead", 3, 2),
+		org.ErrTenantNotFound)
+}
+
+// A tenant administrator creating a pool through the service is held to the tenant on the context.
+func TestCreatePool_refusesBeyondTheCeiling(t *testing.T) {
+	t.Parallel()
+
+	svc, _ := newTenantService()
+	ctx := context.Background()
+	tenant, err := svc.CreateTenant(ctx, org.Tenant{Code: "acme", Name: "Acme", MaxPools: 2})
+	require.NoError(t, err)
+
+	_, err = svc.CreatePool(scope.WithTenant(ctx, tenant.ID), "acme-one-too-many", "One too many")
+	require.ErrorIs(t, err, org.ErrTenantQuotaExceeded)
+}

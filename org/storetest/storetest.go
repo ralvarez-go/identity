@@ -24,6 +24,10 @@ const (
 	maxPoolPages = 5000
 	// cloneName is the name of the second row in a duplicate-code case.
 	cloneName = "Clone"
+	// minPools and minApplications are the smallest ceiling a tenant accepts: its two pools and
+	// its console application already count.
+	minPools        = 2
+	minApplications = 1
 )
 
 // Harness is one isolated repository for one test. A write that violates a
@@ -73,6 +77,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{tenantInUse, "TenantInUse"},
 		{tenantCodeUnique, "TenantCodeUnique"},
 		{rootTenantProtected, "RootTenantProtected"},
+		{tenantQuota, "TenantQuota"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -1058,4 +1063,61 @@ func rootTenantProtected(t *testing.T, h Harness) {
 
 	wantErr(t, "DeleteTenant(root)", writer.DeleteTenant(context.Background(), org.RootTenantID, ""),
 		org.ErrRootTenantProtected)
+}
+
+// tenantQuota proves the ceiling is counted per tenant, that the two pools and the console it is
+// born with already count, and that the root tenant is exempt.
+func tenantQuota(t *testing.T, h Harness) {
+	t.Helper()
+
+	writer, ok := h.Store.(org.TenantWriter)
+	if !ok {
+		t.Skip("repository does not implement org.TenantWriter")
+	}
+
+	ctx := context.Background()
+	tenant, err := writer.CreateTenant(ctx, org.Tenant{
+		ID: uuid.New().String(), Code: code("quota"), Name: "Quota",
+		MaxPools: minPools, MaxApplications: minApplications,
+	})
+	if err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+
+	// The two pools it was born with already fill the ceiling.
+	_, err = h.Store.CreatePool(ctx, org.Pool{
+		ID: uuid.New().String(), Code: code("quota-extra"), Name: "Extra", TenantID: tenant.ID,
+	})
+	wantErr(t, "CreatePool at the pool ceiling", err, org.ErrTenantQuotaExceeded)
+
+	// The console already fills the application ceiling of the admin pool.
+	_, err = h.Store.CreateApplication(ctx, org.Application{
+		ID: uuid.New().String(), Code: code("quota-app"), Name: "App", PoolID: tenant.AdminPoolID,
+	})
+	wantErr(t, "CreateApplication at the application ceiling", err, org.ErrTenantQuotaExceeded)
+
+	// Raising the ceiling is platform work and lets the creation through.
+	if err = writer.SetTenantQuotas(ctx, tenant.ID, minPools+1, minApplications+1); err != nil {
+		t.Fatalf("SetTenantQuotas: %v", err)
+	}
+	if _, err = h.Store.CreatePool(ctx, org.Pool{
+		ID: uuid.New().String(), Code: code("quota-room"), Name: "Room", TenantID: tenant.ID,
+	}); err != nil {
+		t.Errorf("CreatePool under the raised ceiling: %v", err)
+	}
+
+	// The root tenant is exempt: its row can carry a ceiling the seeded pools already pass.
+	if err = writer.SetTenantQuotas(ctx, org.RootTenantID, minPools, minApplications); err != nil {
+		t.Fatalf("SetTenantQuotas(root): %v", err)
+	}
+	for range minPools + 1 {
+		if _, err = h.Store.CreatePool(ctx, org.Pool{
+			ID: uuid.New().String(), Code: code("root-exempt"), Name: "Exempt", TenantID: org.RootTenantID,
+		}); err != nil {
+			t.Fatalf("CreatePool in the exempt root tenant: %v", err)
+		}
+	}
+
+	wantErr(t, "SetTenantQuotas of an unknown tenant", writer.SetTenantQuotas(ctx, uuid.New().String(), 3, 3),
+		org.ErrTenantNotFound)
 }
