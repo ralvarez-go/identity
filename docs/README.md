@@ -26,8 +26,8 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-26 | [Optional features are modules: their own slice, ports and migrations](adr/0001-feature-modules-own-slice-ports-and-migrations.md) | accepted |
 | 2026-10-26 | [An `accounts` table for federated sign-in; password and TOTP stay on `users`](adr/0002-accounts-table-for-federated-sign-in.md) | accepted |
 | 2026-10-26 | [One outbox kit for jobs and events, port first](adr/0003-shared-outbox-kit.md) | proposed |
-| 2026-10-27 | [Publish the Go libraries under a vanity import path on an owned domain](adr/0005-vanity-import-path-and-publication.md) | proposed |
 | 2026-10-27 | [OAuth sign-in: server-held state, a browser binding, no 2FA bypass, sign-up off by default](adr/0004-oauth-sign-in-trust-model.md) | accepted |
+| 2026-10-27 | [Publish the Go libraries under a vanity import path on an owned domain](adr/0005-vanity-import-path-and-publication.md) | proposed |
 | 2026-10-28 | [A transaction port for use cases that span stores](adr/0006-transaction-port-for-use-cases.md) | accepted |
 | 2026-10-29 | [Resolve the tenant at the edge, never from the token](adr/0007-resolve-the-tenant-at-the-edge.md) | accepted |
 | 2026-10-29 | [Bind every credential to the application, and make multi-pool a mode](adr/0008-bind-credentials-to-the-application.md) | accepted |
@@ -43,21 +43,80 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 
 | Date | Doc | Status |
 |---|---|---|
-| 2026-10-27 | [The options constructor: New takes Deps and options](changes/2026-10-27-options-constructor.md) | done |
+| 2026-10-27 | [Account linking for a signed-in user (B2)](changes/2026-10-27-account-linking.md) | done |
 | 2026-10-27 | [The accounts table and the sign-in-methods view](changes/2026-10-27-accounts-table.md) | done |
+| 2026-10-27 | [Argon2id password hasher](changes/2026-10-27-argon2id-hasher.md) | done |
+| 2026-10-27 | [Email change needs a fresh session and tells the old address](changes/2026-10-27-email-change-hardening.md) | done |
+| 2026-10-27 | [Magic link and email code sign-in (B3)](changes/2026-10-27-email-sign-in.md) | done |
+| 2026-10-27 | [Per-flow request-rate limits (C3)](changes/2026-10-27-flow-limits.md) | done |
+| 2026-10-27 | [In-process hooks on the use cases (A3a)](changes/2026-10-27-hooks.md) | done |
+| 2026-10-27 | [identitygin: the email-change and impersonation routes](changes/2026-10-27-identitygin-email-change-and-impersonation-routes.md) | done |
+| 2026-10-27 | [Impersonation with an act claim](changes/2026-10-27-impersonation.md) | done |
+| 2026-10-27 | [Key versions for the SecretBox and the ceremony signing key](changes/2026-10-27-key-versions.md) | done |
+| 2026-10-27 | [OAuth/OIDC sign-in (B1)](changes/2026-10-27-oauth-sign-in.md) | done |
+| 2026-10-27 | [The options constructor: New takes Deps and options](changes/2026-10-27-options-constructor.md) | done |
+| 2026-10-27 | [Password policy: breached and denied passwords](changes/2026-10-27-password-policy.md) | done |
+| 2026-10-27 | [A grace window for refresh tokens used twice at once](changes/2026-10-27-refresh-reuse-grace.md) | done |
 | 2026-10-27 | [Session freshness: auth_time and RequireFresh](changes/2026-10-27-session-freshness.md) | done |
-| 2026-10-28 | [Optional slices own their schema; migrate applies them](changes/2026-10-28-migration-contract.md) | done |
-| 2026-10-28 | [Passkey sign-ins fire the login hooks](changes/2026-10-28-passkey-login-hooks.md) | done |
-| 2026-10-28 | [Passkey management routes; the passkey logins fire the hooks](changes/2026-10-28-identitygin-passkey-routes.md) | done |
-| 2026-10-28 | [The login lockout key includes the client IP](changes/2026-10-28-login-lockout-key.md) | done |
-| 2026-10-28 | [Row-level security by pool (opt-in)](changes/2026-10-28-row-level-security.md) | done |
+| 2026-10-27 | [Suspension with a reason and an end](changes/2026-10-27-suspension-details.md) | done |
+| 2026-10-27 | [Vulnerability scan and leak check in the gate](changes/2026-10-27-vuln-and-leak-gate.md) | done |
+| 2026-10-28 | [The PHC strings agree with the reference Argon2id implementation](changes/2026-10-28-argon2id-reference-check.md) | done |
+| 2026-10-28 | [Append-only audit trail for the application role](changes/2026-10-28-audit-append-only-roles.md) | done |
+| 2026-10-28 | [The audit trail is per pool](changes/2026-10-28-audit-events-per-pool.md) | done |
+| 2026-10-28 | [The backup-code pepper can be rotated](changes/2026-10-28-backup-code-pepper-rotation.md) | done |
+| 2026-10-28 | [`identity validate` checks a deployment from outside the service](changes/2026-10-28-cli-validate.md) | done |
+| 2026-10-28 | [Three more values are configurable](changes/2026-10-28-configurable-limits.md) | done |
+| 2026-10-28 | [Sign in with a passkey, no email first](changes/2026-10-28-discoverable-passkey-login.md) | done |
+| 2026-10-28 | [The email entry points canonicalize the address once](changes/2026-10-28-email-boundaries.md) | done |
 | 2026-10-28 | [`users.email` and `pending_email` are `text`, kept lower case by a trigger](changes/2026-10-28-email-column-text.md) | done |
-| 2026-10-29 | [The platform role is proved and documented; the prefix search and the write path are measured](changes/2026-10-29-rls-platform-role-and-cost.md) | done |
-| 2026-10-29 | [The child rows carry their pool, and the stores filter on it](changes/2026-10-29-child-rows-carry-their-pool.md) | done |
-| 2026-10-29 | [Every tenant row carries its pool](changes/2026-10-29-every-tenant-row-carries-its-pool.md) | done |
-| 2026-10-29 | [Multi-pool phase 1: the revoker, the ceremony rows and one-transaction approvals](changes/2026-10-29-multi-pool-phase-1-residuals.md) | done |
+| 2026-10-28 | [The canonical email form lives in the email kit](changes/2026-10-28-email-kit-canonical.md) | done |
+| 2026-10-28 | [The stored email is normalized once](changes/2026-10-28-email-normalization.md) | done |
+| 2026-10-28 | [Passkey management routes; the passkey logins fire the hooks](changes/2026-10-28-identitygin-passkey-routes.md) | done |
+| 2026-10-28 | [An impersonation target can be refused by policy](changes/2026-10-28-impersonation-policy.md) | done |
+| 2026-10-28 | [The impersonation token can live less than an access token](changes/2026-10-28-impersonation-ttl.md) | done |
+| 2026-10-28 | [The legacy data is counted before its readers are retired](changes/2026-10-28-legacy-data-report.md) | done |
+| 2026-10-28 | [The login lockout key includes the client IP](changes/2026-10-28-login-lockout-key.md) | done |
+| 2026-10-28 | [Optional slices own their schema; `migrate` applies them](changes/2026-10-28-migration-contract.md) | done |
+| 2026-10-28 | [The observer reports the second factor and the hasher's duration](changes/2026-10-28-observer-second-half.md) | done |
+| 2026-10-28 | [The use cases report telemetry through an Observer](changes/2026-10-28-observer.md) | done |
+| 2026-10-28 | [Passkey sign-ins fire the login hooks](changes/2026-10-28-passkey-login-hooks.md) | done |
+| 2026-10-28 | [How many password hashes are still bcrypt](changes/2026-10-28-password-hash-report.md) | done |
+| 2026-10-28 | [A password cannot contain the account's identity](changes/2026-10-28-password-identity-check.md) | done |
+| 2026-10-28 | [A stored password is re-checked in the background](changes/2026-10-28-password-recheck.md) | done |
+| 2026-10-28 | [The deprecated APIs are gone for v3](changes/2026-10-28-remove-deprecated-apis.md) | done |
+| 2026-10-28 | [A pool can be required, and the lockout is per pool](changes/2026-10-28-require-pool-and-pooled-lockout.md) | done |
+| 2026-10-28 | [Row-level security by pool (opt-in)](changes/2026-10-28-row-level-security.md) | done |
+| 2026-10-28 | [sqlc configs see only their slice's tables](changes/2026-10-28-sqlc-scoped-to-slices.md) | done |
+| 2026-10-28 | [sqlc: the user slice lists its own migrations](changes/2026-10-28-sqlc-user-slice.md) | done |
+| 2026-10-28 | [A step-up challenge caps login guessing per address](changes/2026-10-28-step-up-challenge.md) | done |
+| 2026-10-28 | [The Postgres stores join a transaction carried by the context](changes/2026-10-28-stores-over-context-db.md) | done |
+| 2026-10-28 | [The suspensions with an end get a sweep, a filter and a hook](changes/2026-10-28-suspension-leftovers.md) | done |
+| 2026-10-28 | [A remembered device skips the second factor](changes/2026-10-28-trusted-devices.md) | done |
+| 2026-10-28 | [User reads and writes by id are scoped to the pool](changes/2026-10-28-user-store-pool-scoped-by-id.md) | done |
+| 2026-10-29 | [The host → application map in the database](changes/2026-10-29-application-hosts.md) | done |
 | 2026-10-29 | [L0-9: the auth store filters by pool in Go, not only with RLS](changes/2026-10-29-auth-store-pool-filters.md) | done |
+| 2026-10-29 | [The child rows carry their pool, and the stores filter on it](changes/2026-10-29-child-rows-carry-their-pool.md) | done |
+| 2026-10-29 | [L0-15: the deploy gates](changes/2026-10-29-deploy-gates.md) | done |
+| 2026-10-29 | [Every tenant row carries its pool](changes/2026-10-29-every-tenant-row-carries-its-pool.md) | done |
 | 2026-10-29 | [L0-14: the host map and the application source](changes/2026-10-29-host-map-and-application-source.md) | done |
+| 2026-10-29 | [Multi-pool hardening, phase 0: no application acts as another](changes/2026-10-29-multi-pool-phase-0.md) | done |
+| 2026-10-29 | [Multi-pool hardening, phase 1 residuals: the revoker, the ceremony rows and one-transaction approvals](changes/2026-10-29-multi-pool-phase-1-residuals.md) | done |
+| 2026-10-29 | [Multi-pool hardening, phase 1: the credential knows its application](changes/2026-10-29-multi-pool-phase-1.md) | done |
+| 2026-10-29 | [The platform role is proved and documented; the prefix search and the write path are measured](changes/2026-10-29-rls-platform-role-and-cost.md) | done |
+| 2026-10-29 | [L0-10, first piece: the pool-prefixed client id](changes/2026-10-29-service-account-client-ids.md) | done |
+| 2026-10-29 | [L0-10: the service-account lifecycle in the library](changes/2026-10-29-service-account-lifecycle.md) | done |
+| 2026-10-30 | [Pool-level suspension](changes/2026-10-30-pool-suspension.md) | done |
+| 2026-10-30 | [A pool carries its tenant, and the tenant is derived from it](changes/2026-10-30-pool-tenant-and-scope.md) | done |
+| 2026-10-30 | [`tenancy` becomes `org`](changes/2026-10-30-rename-tenancy-to-org.md) | done |
+| 2026-10-30 | [A platform action on a tenant leaves a trail in both pools](changes/2026-10-30-tenant-audit.md) | done |
+| 2026-10-30 | [The ceilings of a tenant are the platform's: migration 049 guards the `tenants` row](changes/2026-10-30-tenant-ceiling-guard.md) | done |
+| 2026-10-30 | [The tenant is an entity with a store of its own](changes/2026-10-30-tenant-entity.md) | done |
+| 2026-10-30 | [The tenant lifecycle: one transaction to create, one rule to delete](changes/2026-10-30-tenant-lifecycle.md) | done |
+| 2026-10-30 | [The tenant attack rows, in memory and on Postgres](changes/2026-10-30-tenant-matrix.md) | done |
+| 2026-10-30 | [The permission catalog: `system:*` for the root tenant, `resource:action` for the rest](changes/2026-10-30-tenant-permissions.md) | done |
+| 2026-10-30 | [Tenant quotas are counted under the tenant row lock](changes/2026-10-30-tenant-quotas.md) | done |
+| 2026-10-30 | [The tenant on the context, and its row-level security](changes/2026-10-30-tenant-scope-and-rls.md) | done |
+| 2026-10-30 | [The tenants schema (migration 048)](changes/2026-10-30-tenants-schema.md) | done |
 
 ## designs/
 
@@ -66,16 +125,17 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-06-19 | [`identity` — Architecture & Build Specification](designs/2026-06-19-identity-architecture-spec.md) | active |
 | 2026-07-04 | [WebAuthn / Biometric Login — Extension Spec for `identity`](designs/2026-07-04-webauthn-extension.md) | active |
 | 2026-09-28 | [Personal Access Tokens (`pat/`)](designs/2026-09-28-personal-access-tokens.md) | active |
-| 2026-10-10 | [App-scoped identity: hybrid RBAC across apps (2026-10-10)](designs/2026-10-10-app-scoped-rbac-hybrid.md) | draft |
+| 2026-10-10 | [App-scoped identity: hybrid RBAC across apps (2026-10-10)](designs/2026-10-10-app-scoped-rbac-hybrid.md) | active |
 | 2026-10-10 | [identity proto module sketch: public + internal (2026-10-10)](designs/2026-10-10-identity-proto-module-sketch.md) | draft |
-| 2026-10-27 | [OAuth/OIDC relying party (B1)](designs/2026-10-27-oauth-relying-party.md) | active |
 | 2026-10-27 | [Account linking for a signed-in user (B2)](designs/2026-10-27-account-linking.md) | active |
 | 2026-10-27 | [Magic link and email code sign-in (B3)](designs/2026-10-27-email-sign-in.md) | active |
+| 2026-10-27 | [OAuth/OIDC relying party (B1)](designs/2026-10-27-oauth-relying-party.md) | active |
 | 2026-10-28 | [Tenant isolation between pools: threat model and options](designs/2026-10-28-tenant-isolation-threat-model.md) | draft |
+| 2026-10-29 | [How identity can be deployed and consumed](designs/2026-10-29-deployment-and-consumption-models.md) | draft |
+| 2026-10-29 | [Multi-pool hardening: no application acts as another](designs/2026-10-29-multi-pool-hardening.md) | draft |
 | 2026-10-29 | [Which pool does a call act in? The flows that start from a secret](designs/2026-10-29-secret-lookups-and-the-pool.md) | draft |
 | 2026-10-29 | [Host → application resolution at the edge: where the map comes from](designs/2026-10-29-tenant-resolution.md) | draft |
-| 2026-10-29 | [How identity can be deployed and consumed](designs/2026-10-29-deployment-and-consumption-models.md) | draft |
-| 2026-10-29 | [Tenants above pools: the customer boundary and delegated administration](designs/2026-10-29-tenants-above-pools.md) | draft |
+| 2026-10-29 | [Tenants above pools: the customer boundary and delegated administration](designs/2026-10-29-tenants-above-pools.md) | active |
 
 ## guides/
 
@@ -83,6 +143,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 |---|---|---|
 | 2026-07-04 | [WebAuthn / Passkeys — Web Integration Guide](guides/webauthn-passkeys.md) | active |
 | 2026-10-28 | [Upgrading the consumers to identity v3](guides/upgrading-consumers.md) | active |
+| 2026-10-29 | [Operating identity with more than one pool](guides/multi-pool-operations.md) | active |
 | 2026-10-29 | [Operating identity with row-level security](guides/row-level-security.md) | active |
 | 2026-10-30 | [The privilege model: root, system, platform and the database roles](guides/privilege-model.md) | active |
 
@@ -101,6 +162,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-26 | [Better Auth adoption: everything that is left](plans/2026-10-26-better-auth-adoption.md) | draft |
 | 2026-10-27 | [Publish the Go ecosystem under go.ralvarez.dev](plans/2026-10-27-publish-the-ecosystem.md) | draft |
 | 2026-10-28 | [Tenant isolation rollout](plans/2026-10-28-tenant-isolation-rollout.md) | draft |
+| 2026-10-29 | [Multi-pool hardening: execution plan](plans/2026-10-29-multi-pool-hardening.md) | draft |
 
 ## reviews/
 
@@ -111,4 +173,5 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-10 | [Contract-first (archived) vs in-process (active): what to adopt (2026-10-10)](reviews/2026-10-10-contract-first-vs-in-process.md) | done |
 | 2026-10-18 | [Token purge review (R86)](reviews/2026-10-18-token-purge-review.md) | done |
 | 2026-10-26 | [Better Auth comparison: what to adopt, extend or leave (2026-10-26)](reviews/2026-10-26-better-auth-comparison.md) | done |
+| 2026-10-27 | [identitygin audit: origins, CSRF, cookies, client IP, email change (C4)](reviews/2026-10-27-identitygin-audit.md) | done |
 
