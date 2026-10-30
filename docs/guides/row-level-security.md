@@ -103,6 +103,49 @@ Every tenant table compares a column of its own — `pool_id`, or `id` on `user_
 subquery. The child rows copy their parent's pool (migrations 035–039) and a composite foreign key keeps the copy
 equal to it, which also means a row can never name another tenant's user, application, role or permission.
 
+The tenant tables follow the same shape, with `tenant_id` on the pool and the pool copied onto every child:
+
+```mermaid
+erDiagram
+    TENANTS {
+        uuid id PK
+        text code
+        uuid admin_pool_id FK
+        uuid default_pool_id FK
+        int max_pools
+        int max_applications
+    }
+    USER_POOLS {
+        uuid id PK
+        uuid tenant_id FK
+        text code
+        timestamptz suspended_at
+    }
+    APPLICATIONS {
+        uuid id PK
+        uuid pool_id FK
+        text code
+        bool is_root
+    }
+    APPLICATION_HOSTS {
+        text host PK
+        uuid app_id FK
+        uuid pool_id FK
+    }
+
+    TENANTS ||--o{ USER_POOLS : "tenant_id"
+    TENANTS |o--o| USER_POOLS : "admin_pool_id + id"
+    TENANTS |o--o| USER_POOLS : "default_pool_id + id"
+    USER_POOLS ||--o{ APPLICATIONS : "pool_id"
+    APPLICATIONS ||--o{ APPLICATION_HOSTS : "app_id + pool_id"
+    USER_POOLS ||--o{ APPLICATION_HOSTS : "pool_id copied"
+```
+
+`(admin_pool_id, id)` and `(default_pool_id, id)` are composite foreign keys into `user_pools (id, tenant_id)`, so a
+tenant can only name a pool of its own; `applications.pool_id` and `application_hosts.pool_id` are pinned the same way.
+That is why every policy is an equality on the row's own column and none needs a subquery, and why an insert naming
+another tenant's parent fails on the foreign key, not on the policy.
+
 ## Tenants: the second setting
 
 With the tenant layer ([ADR 0009](../adr/0009-tenants-above-pools.md)) the stores also set `app.tenant_id` when the context carries a tenant (`scope.WithTenant`). `tenants` is reached only through it. `user_pools` is reached through the pool setting (its own row) or the tenant setting (every pool of that tenant): `pool_isolation` is `id = pool OR tenant_id = tenant`, the only policy that is not a single equality. There is no default tenant on the context, so a call with only a pool reads its own pool and no tenant. Re-apply `rls.Enable()` after upgrading; `validate --multi-pool` reports a database that still has the older policies.

@@ -120,6 +120,44 @@ Two details that bite:
   the context names another tenant — even if the connection is the platform one. A job that iterates tenants must call
   them with a tenant-less (or root) context and scope only its per-pool reads.
 
+### A tenant-scoped write, step by step
+
+A tenant administrator creating a pool is the case where the two planes meet: Go checks the permission, the database
+bounds the rows, and both check the ceiling.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Caller (tenant admin)
+    participant S as org.Service
+    participant P as org/postgres.Store
+    participant DB as Postgres (application role)
+    participant R as Policies and guards
+
+    C->>S: CreatePool(ctx, code, name)
+    S->>S: validate; TenantID = scope.Tenant(ctx)
+    S->>P: CreatePool(ctx, pool)
+    P->>DB: BEGIN; set_config(app.pool_id, app.tenant_id)
+    P->>DB: SELECT … FROM tenants WHERE id = $1 FOR UPDATE
+    DB->>R: tenant_isolation: id = app.tenant_id
+    R-->>DB: the tenant's row, or none
+    P->>DB: SELECT count(*) FROM user_pools WHERE tenant_id = $1
+    alt at the ceiling
+        P-->>S: ErrTenantQuotaExceeded
+    else room
+        P->>DB: INSERT INTO user_pools (id, code, name, tenant_id)
+        DB->>R: pool_isolation WITH CHECK (id = app.pool_id OR tenant_id = app.tenant_id)
+        DB->>R: user_pools_tenant_quota: lock, count, refuse past the ceiling
+        R-->>DB: the row, or IDQ01
+        P-->>S: Pool
+    end
+    S-->>C: Pool
+```
+
+The service's count is the fast path; the trigger is the backstop for a writer that does not go through it (050). The
+platform role skips both policies and the guard's role check, which is why the same call works for an operator and why
+`validate` refuses an application DSN that could bypass them.
+
 ## What enforces each layer
 
 1. **Policies** — `migrations/rls/enable.sql` enables and **forces** row-level security on the 20 tables of
