@@ -23,8 +23,23 @@ without looking could fail a migration on real data. The owner approved the audi
 
 ## Not done
 
-The `CHECK` itself: it needs a migration and a clean audit of real data, which only the owner can run. It stays in the
-backlog.
+The `CHECK` itself: it needs a migration and the owner's approval, and the audit has to come back empty on every real deployment. It
+stays in the backlog.
+
+## Measured
+
+2026-10-30, on every deployment of the identity schema that has the pools model:
+
+| Deployment | Live pools / applications | Rows |
+|---|---|---|
+| `identity-postgres` (homelab, `identity` DB) | 6 / 6 | 0 |
+| `identity-dev-identity-postgres-1` (dev, `identity` DB) | 2 / 3 | 0 |
+| `finance-postgres` (`finance` DB) | 1 / 1 | 0 |
+| `finance-dev-postgres-1` (`finance` DB) | 1 / 1 | 0 |
+
+`ralvagym-postgres-1` (`gym` DB) has no `user_pools` at all (its identity schema stops at version 20), and `notifier-postgres`
+carries no identity schema, so neither applies. Every deployment is at identity schema version 26, `tenants` does not exist yet,
+and the codes that exist are of the shape the Go side requires.
 
 ## Impact and migration
 
