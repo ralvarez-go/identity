@@ -156,12 +156,12 @@ tasks:
   diagrams:
     desc: Write the docs/diagrams/ Mermaid sources into the markdown blocks that reference them
     cmds:
-      - go run ./cmd/diagrams
+      - go tool diagrams
 
   diagrams:check:
     desc: Fail when a diagram block is out of date or a diagram is not referenced
     cmds:
-      - go run ./cmd/diagrams -check
+      - go tool diagrams -check
 
   diagrams:render:
     desc: Render every diagram with mermaid-cli (needs npx and a Chrome for puppeteer)

@@ -128,7 +128,6 @@ Phase E, when a consumer asks (listed here while it is wanted but unscheduled).
   design: [tenants above pools](../designs/2026-10-29-tenants-above-pools.md)
   idea: [organization memberships (shelved)](../ideas/2026-10-29-org-memberships.md)
 - [ ] Remove the unused `github.com/Masterminds/squirrel` pin from `tools.go` (or record why it stays): the module imports it nowhere, and the SQL stays in `queries/*.sql` + sqlc, with `sqlc.narg`/`COALESCE` covering the optional filters and the keyset cursors  #identity  P3
-- [ ] Replace the local `cmd/diagrams` with [repokit](https://github.com/ralvarezdev/repokit): add the `tool` directive, point the `diagrams`/`diagrams:check` tasks at `go tool diagrams`, and delete the copy. The library is the same code and already passes `go tool diagrams -check` over the blocks here  #identity  P3
 - [ ] Decisions left open on the tenant layer (2026-10-30), each small: refuse `SuspendTenant` on the root tenant with `ErrRootTenantProtected` (recommended: the operators would lock themselves out; `ResumeTenant` stays allowed); set the `DefaultTenant` ceiling to `GREATEST(max_pools, live pools)` at the backfill so a deployment with more than 100 pools does not start over its ceiling; and a Postgres variant of the tenant matrix rows that enables the **real** policies (`RestrictedPool`) instead of only the setting  #identity  P3
 ## Someday
 

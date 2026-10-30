@@ -828,7 +828,7 @@ go work init
 go work use ./identity ./email ./yourapp
 ```
 
-Tasks (test, lint, migrate, sqlc generate, diagrams) are defined in `Taskfile.yml`, with tool versions pinned in `mise.toml`. The Mermaid sources live in [`docs/diagrams/`](docs/diagrams); `task diagrams` writes them into the README and the guides, `task diagrams:check` (part of `task check`) fails when a block drifts, and `task diagrams:render` renders every source with mermaid-cli (needs `npx` and a Chrome for puppeteer). The full architecture specification is in [`docs/designs/2026-06-19-identity-architecture-spec.md`](docs/designs/2026-06-19-identity-architecture-spec.md).
+Tasks (test, lint, migrate, sqlc generate, diagrams) are defined in `Taskfile.yml`, with tool versions pinned in `mise.toml`. The Mermaid sources live in [`docs/diagrams/`](docs/diagrams); `task diagrams` writes them into the README and the guides through the [`repokit`](https://github.com/ralvarezdev/repokit) `diagrams` tool (pinned with a `tool` directive), `task diagrams:check` (part of `task check`) fails when a block drifts, and `task diagrams:render` renders every source with mermaid-cli (needs `npx` and a Chrome for puppeteer). The full architecture specification is in [`docs/designs/2026-06-19-identity-architecture-spec.md`](docs/designs/2026-06-19-identity-architecture-spec.md).
 
 ## Related repositories
 

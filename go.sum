@@ -263,6 +263,8 @@ github.com/ralvarezdev/pgkit v0.11.0 h1:EIncwHVrR1WJGrYRgBvLoqISO9e5SMm7RgDqZTB/
 github.com/ralvarezdev/pgkit v0.11.0/go.mod h1:B2OkG9BhBFfxuBd6hYMToqwxX4FquhvdLLS/Hue2+CY=
 github.com/ralvarezdev/ratelimit v0.6.0 h1:CHtnMC7XvItO6AsVKQFeXbtpRWLMdCnqAnKKacxjzyM=
 github.com/ralvarezdev/ratelimit v0.6.0/go.mod h1:kjoes8F+yhJ5slsoGbWynpZalu/rTjUwLbXS3OtEMeM=
+github.com/ralvarezdev/repokit v0.1.0 h1:8YZr0/ypSENqQaa1uvc9dhKX83+3Jlgk031ueg67MtE=
+github.com/ralvarezdev/repokit v0.1.0/go.mod h1:SsIplPBKmeoyyY0711tCaDaKYd1EMH7bHWElSX5v2us=
 github.com/rekby/fixenv v0.6.1 h1:jUFiSPpajT4WY2cYuc++7Y1zWrnCxnovGCIX72PZniM=
 github.com/rekby/fixenv v0.6.1/go.mod h1:/b5LRc06BYJtslRtHKxsPWFT/ySpHV+rWvzTg+XWk4c=
 github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec h1:W09IVJc94icq4NjY3clb7Lk8O1qJ8BdBEF8z0ibU0rE=
