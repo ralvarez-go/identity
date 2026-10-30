@@ -17,7 +17,9 @@ type bare struct{ serviceaccount.Repository }
 // clock is a settable time source.
 type clock struct{ now time.Time }
 
-func (c *clock) Now() time.Time { return c.now }
+func (c *clock) Now() time.Time {
+	return c.now
+}
 
 func newLifecycle(t *testing.T, opts ...serviceaccount.Option) (*serviceaccount.Service, *memory.Store, *clock) {
 	t.Helper()

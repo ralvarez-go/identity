@@ -107,7 +107,9 @@ func (c *fakeCatalog) Policies(_ context.Context, names []string) ([]deploycheck
 	return out, nil
 }
 
-func (c *fakeCatalog) Role(context.Context) (deploycheck.RoleState, error) { return c.role, c.err }
+func (c *fakeCatalog) Role(context.Context) (deploycheck.RoleState, error) {
+	return c.role, c.err
+}
 
 func (c *fakeCatalog) IsMember(context.Context, string, string) (bool, error) {
 	return c.isMember, c.memberErr
@@ -123,7 +125,9 @@ func (c *fakeCatalog) set(table string, mutate func(*deploycheck.TableState)) {
 	c.tables[table] = st
 }
 
-func (w fakeWiring) Wiring(context.Context) (deploycheck.WiringState, error) { return w.state, w.err }
+func (w fakeWiring) Wiring(context.Context) (deploycheck.WiringState, error) {
+	return w.state, w.err
+}
 
 func run(t *testing.T, cat *fakeCatalog, w deploycheck.WiringInspector, areas ...rls.Area) []deploycheck.Result {
 	t.Helper()

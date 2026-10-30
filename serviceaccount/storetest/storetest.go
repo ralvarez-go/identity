@@ -50,7 +50,9 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 	}
 }
 
-func inPool(pool string) context.Context { return scope.WithPool(context.Background(), pool) }
+func inPool(pool string) context.Context {
+	return scope.WithPool(context.Background(), pool)
+}
 
 func insert(t *testing.T, h Harness, pool, app, clientID string) serviceaccount.Account {
 	t.Helper()

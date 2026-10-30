@@ -325,7 +325,9 @@ func newJWKSOutageRig(t *testing.T, cfg jwt.JWKSClientConfig) *jwksOutageRig {
 	return rig
 }
 
-func (r *jwksOutageRig) advance(d time.Duration) { r.clock.Add(int64(d)) }
+func (r *jwksOutageRig) advance(d time.Duration) {
+	r.clock.Add(int64(d))
+}
 
 func (r *jwksOutageRig) has(t *testing.T, kid string) bool {
 	t.Helper()

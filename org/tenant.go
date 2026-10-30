@@ -322,14 +322,20 @@ func (s *Service) allTenantPools(ctx context.Context, tenantID string) ([]Pool, 
 }
 
 // TenantAdminPoolCode returns the code of the admin pool a tenant is created with.
-func TenantAdminPoolCode(tenantCode string) string { return tenantCode + adminPoolSuffix }
+func TenantAdminPoolCode(tenantCode string) string {
+	return tenantCode + adminPoolSuffix
+}
 
 // TenantDefaultPoolCode returns the code of the default pool a tenant is created with.
-func TenantDefaultPoolCode(tenantCode string) string { return tenantCode + defaultPoolSuffix }
+func TenantDefaultPoolCode(tenantCode string) string {
+	return tenantCode + defaultPoolSuffix
+}
 
 // TenantConsoleCode returns the code of the console application a tenant's admin pool is created
 // with.
-func TenantConsoleCode(tenantCode string) string { return tenantCode + consoleAppSuffix }
+func TenantConsoleCode(tenantCode string) string {
+	return tenantCode + consoleAppSuffix
+}
 
 // RenameTenant changes a tenant's name. A tenant may rename itself (the catalog grants
 // tenant:update); the platform and the root tenant's operators may rename any tenant. A blank name

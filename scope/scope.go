@@ -178,7 +178,9 @@ func Tenant(ctx context.Context) string {
 }
 
 // HasTenant reports whether ctx carries a tenant.
-func HasTenant(ctx context.Context) bool { return Tenant(ctx) != "" }
+func HasTenant(ctx context.Context) bool {
+	return Tenant(ctx) != ""
+}
 
 // RequireTenant returns the tenant id on ctx, or ErrNoTenant when none was set.
 func RequireTenant(ctx context.Context) (string, error) {

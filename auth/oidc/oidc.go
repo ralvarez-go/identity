@@ -112,7 +112,9 @@ func New(ctx context.Context, cfg Config) (*Provider, error) {
 }
 
 // ID implements auth.OAuthProvider.
-func (p *Provider) ID() string { return p.id }
+func (p *Provider) ID() string {
+	return p.id
+}
 
 // oauthConfig builds the x/oauth2 config for one redirect URI.
 func (p *Provider) oauthConfig(redirectURI string) *oauth2.Config {

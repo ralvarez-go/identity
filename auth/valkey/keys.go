@@ -32,10 +32,14 @@ const (
 )
 
 // ceremonyKey is a WebAuthn ceremony record keyed by its one-time id.
-func ceremonyKey(id string) string { return ceremonyKeyPrefix + id }
+func ceremonyKey(id string) string {
+	return ceremonyKeyPrefix + id
+}
 
 // preAuthKey is a two-factor pre-auth token keyed by the token.
-func preAuthKey(token string) string { return preAuthKeyPrefix + token }
+func preAuthKey(token string) string {
+	return preAuthKeyPrefix + token
+}
 
 // totpReplayKey marks a (user, code) pair as used.
 func totpReplayKey(userID, code string) string {
@@ -43,16 +47,24 @@ func totpReplayKey(userID, code string) string {
 }
 
 // permKey is a user's cached permission set.
-func permKey(userID string) string { return permKeyPrefix + userID }
+func permKey(userID string) string {
+	return permKeyPrefix + userID
+}
 
 // permVersionKey is a user's permission-cache version counter.
-func permVersionKey(userID string) string { return permVersionKeyPrefix + userID }
+func permVersionKey(userID string) string {
+	return permVersionKeyPrefix + userID
+}
 
 // throttleKey is a failure counter keyed by the throttle subject.
-func throttleKey(key string) string { return throttleKeyPrefix + key }
+func throttleKey(key string) string {
+	return throttleKeyPrefix + key
+}
 
 // revokedTokenKey marks one access token, by jti, revoked.
-func revokedTokenKey(tokenID string) string { return revokedTokenPrefix + tokenID }
+func revokedTokenKey(tokenID string) string {
+	return revokedTokenPrefix + tokenID
+}
 
 // revokedUserEpochKey is a user's invalidation epoch ("sign out everywhere").
 func revokedUserEpochKey(userID string) string {

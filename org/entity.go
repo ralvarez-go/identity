@@ -204,4 +204,6 @@ type Page struct {
 }
 
 // Suspended reports whether the pool is suspended.
-func (p Pool) Suspended() bool { return p.SuspendedAt != nil }
+func (p Pool) Suspended() bool {
+	return p.SuspendedAt != nil
+}

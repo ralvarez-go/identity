@@ -58,9 +58,13 @@ func TestRevocationTokenAndEpoch(t *testing.T) {
 	}
 }
 
-func (s *countingStore) SaveAccessToken(context.Context, auth.AccessToken) error { return nil }
+func (s *countingStore) SaveAccessToken(context.Context, auth.AccessToken) error {
+	return nil
+}
 
-func (s *countingStore) IsAccessTokenActive(context.Context, string) (bool, error) { return true, nil }
+func (s *countingStore) IsAccessTokenActive(context.Context, string) (bool, error) {
+	return true, nil
+}
 
 func (s *countingStore) RevokeAccessToken(_ context.Context, id string) error {
 	s.revokedID = id

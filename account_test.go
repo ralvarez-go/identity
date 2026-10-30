@@ -26,24 +26,34 @@ type acctAuthn struct {
 	needsRehash  bool
 }
 
-func (f *acctUsers) GetByID(context.Context, string) (user.User, error) { return f.u, f.getErr }
+func (f *acctUsers) GetByID(context.Context, string) (user.User, error) {
+	return f.u, f.getErr
+}
 
-func (f *acctUsers) GetByEmail(context.Context, string) (user.User, error) { return f.u, f.getErr }
+func (f *acctUsers) GetByEmail(context.Context, string) (user.User, error) {
+	return f.u, f.getErr
+}
 
 func (f *acctUsers) SetPasswordHash(_ context.Context, _, hash string) error {
 	f.setHashes = append(f.setHashes, hash)
 	return nil
 }
 
-func (f *acctAuthn) VerifyPassword(string, string) error { return nil }
+func (f *acctAuthn) VerifyPassword(string, string) error {
+	return nil
+}
 
-func (f *acctAuthn) ValidatePasswordPolicy(string) error { return nil }
+func (f *acctAuthn) ValidatePasswordPolicy(string) error {
+	return nil
+}
 
 func (f *acctAuthn) HashPassword(plain string) (string, error) {
 	return "hashed:" + plain, f.hashErr
 }
 
-func (f *acctAuthn) NeedsRehash(string) bool { return f.needsRehash }
+func (f *acctAuthn) NeedsRehash(string) bool {
+	return f.needsRehash
+}
 
 func (f *acctAuthn) LogoutAll(_ context.Context, userID string) error {
 	f.logoutAll = append(f.logoutAll, userID)

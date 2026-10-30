@@ -19,9 +19,13 @@ type stubCeremonies struct{ auth.CeremonyStore }
 // stubBox is a SecretBox that is never used.
 type stubBox struct{ auth.SecretBox }
 
-func (s stubProvider) ID() string { return s.id }
+func (s stubProvider) ID() string {
+	return s.id
+}
 
-func (stubProvider) AuthCodeURL(string, string, string, string) string { return "" }
+func (stubProvider) AuthCodeURL(string, string, string, string) string {
+	return ""
+}
 
 func (stubProvider) Exchange(context.Context, string, string, string, string) (auth.OAuthIdentity, error) {
 	return auth.OAuthIdentity{}, nil

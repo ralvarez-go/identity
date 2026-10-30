@@ -36,7 +36,9 @@ func (b *lockedBackup) SaveBackupCodes(_ context.Context, userID string, hashes 
 	return nil
 }
 
-func (b *lockedBackup) DeleteAllBackupCodes(context.Context, string) error { return nil }
+func (b *lockedBackup) DeleteAllBackupCodes(context.Context, string) error {
+	return nil
+}
 
 func (b *lockedBackup) FindBackupCodeByHash(_ context.Context, _, hash string) (BackupCode, error) {
 	b.mu.Lock()

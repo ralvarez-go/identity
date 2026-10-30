@@ -30,7 +30,9 @@ type expiredSuspension struct {
 	u user.User
 }
 
-func (o oneUser) GetByID(context.Context, string) (user.User, error) { return o.u, nil }
+func (o oneUser) GetByID(context.Context, string) (user.User, error) {
+	return o.u, nil
+}
 
 func TestUserLookupFindByID_actsInTheScopedPool(t *testing.T) {
 	t.Parallel()
@@ -71,7 +73,9 @@ func TestUserLookupFindByID_actsInTheScopedPool(t *testing.T) {
 	}
 }
 
-func (e expiredSuspension) GetByID(context.Context, string) (user.User, error) { return e.u, nil }
+func (e expiredSuspension) GetByID(context.Context, string) (user.User, error) {
+	return e.u, nil
+}
 
 func (expiredSuspension) Reactivate(context.Context, string) error {
 	return errors.New("store down")

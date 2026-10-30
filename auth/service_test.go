@@ -86,13 +86,17 @@ func (f *fakeOTTs) FindOTTByHash(context.Context, string, OTTKind) (OneTimeToken
 	return f.found, nil
 }
 
-func (f *fakeOTTs) MarkOTTUsed(context.Context, string) error { return f.markErr }
+func (f *fakeOTTs) MarkOTTUsed(context.Context, string) error {
+	return f.markErr
+}
 
 func (f *fakeBackup) FindBackupCodeByHash(context.Context, string, string) (BackupCode, error) {
 	return f.found, nil
 }
 
-func (f *fakeBackup) MarkBackupCodeUsed(context.Context, string) error { return f.markErr }
+func (f *fakeBackup) MarkBackupCodeUsed(context.Context, string) error {
+	return f.markErr
+}
 
 // sessionFixture seeds three live sessions: two for userA ("s1" with raw token
 // "raw-1", "s2" with "raw-2") and one for userB ("s3", "raw-3").

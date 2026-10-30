@@ -42,7 +42,9 @@ func loginKey(ctx context.Context, email, ip string) string {
 }
 
 // twoFAKey is the limiter key for a user's second-factor attempts.
-func twoFAKey(userID string) string { return twoFAKeyPrefix + userID }
+func twoFAKey(userID string) string {
+	return twoFAKeyPrefix + userID
+}
 
 // stepUpKey is the limiter key for an address's unproven login failures across
 // every client IP: the budget Config.StepUpAfter lets it spend before a step-up

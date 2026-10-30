@@ -96,9 +96,13 @@ func (r *revokeAllStub) RevokeAllAccessTokens(_ context.Context, userID string) 
 	return nil
 }
 
-func (r *revokeAllStub) RevokeAllRefreshTokens(context.Context, string) error { return nil }
+func (r *revokeAllStub) RevokeAllRefreshTokens(context.Context, string) error {
+	return nil
+}
 
-func (plainHasher) Hash(plain string) (string, error) { return "h:" + plain, nil }
+func (plainHasher) Hash(plain string) (string, error) {
+	return "h:" + plain, nil
+}
 
 func newPoolKit(t *testing.T) *poolKit {
 	t.Helper()
@@ -120,9 +124,13 @@ func newPoolKit(t *testing.T) *poolKit {
 	}
 }
 
-func (k *poolKit) inA() context.Context { return scope.WithPool(context.Background(), tokenPoolA) }
+func (k *poolKit) inA() context.Context {
+	return scope.WithPool(context.Background(), tokenPoolA)
+}
 
-func (k *poolKit) inB() context.Context { return scope.WithPool(context.Background(), tokenPoolB) }
+func (k *poolKit) inB() context.Context {
+	return scope.WithPool(context.Background(), tokenPoolB)
+}
 
 func (k *poolKit) issue(t *testing.T, kind auth.OTTKind) string {
 	t.Helper()

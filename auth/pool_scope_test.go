@@ -81,9 +81,13 @@ func newTwoPools() *twoPools {
 	return &twoPools{rig: r, access: access, otts: otts}
 }
 
-func (p *twoPools) inA() context.Context { return scope.WithPool(context.Background(), poolA) }
+func (p *twoPools) inA() context.Context {
+	return scope.WithPool(context.Background(), poolA)
+}
 
-func (p *twoPools) inB() context.Context { return scope.WithPool(context.Background(), poolB) }
+func (p *twoPools) inB() context.Context {
+	return scope.WithPool(context.Background(), poolB)
+}
 
 // session opens a session of "alice" in pool A and returns the raw refresh token and the access token id.
 func (p *twoPools) session(t *testing.T) (rawRefresh, accessID string) {

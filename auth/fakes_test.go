@@ -176,7 +176,9 @@ func (l *memLookup) FindByID(_ context.Context, id string) (UserIdentity, error)
 	return u, nil
 }
 
-func (h *fakeHasher) Hash(plain string) (string, error) { return "h:" + plain, nil }
+func (h *fakeHasher) Hash(plain string) (string, error) {
+	return "h:" + plain, nil
+}
 
 func (h *fakeHasher) Verify(plain, hash string) error {
 	h.mu.Lock()
@@ -189,7 +191,9 @@ func (h *fakeHasher) Verify(plain, hash string) error {
 	return nil
 }
 
-func (h *fakeHasher) NeedsRehash(string) bool { return false }
+func (h *fakeHasher) NeedsRehash(string) bool {
+	return false
+}
 
 func newLimiter(maxAttempts int) *memLimiter {
 	return &memLimiter{counts: map[string]int{}, max: maxAttempts}
@@ -243,11 +247,15 @@ func (l *memLimiter) BeginAttempt(_ context.Context, key string) error {
 	return nil
 }
 
-func (c counterOnlyLimiter) Check(ctx context.Context, k string) error { return c.l.Check(ctx, k) }
+func (c counterOnlyLimiter) Check(ctx context.Context, k string) error {
+	return c.l.Check(ctx, k)
+}
 func (c counterOnlyLimiter) RecordFailure(ctx context.Context, k string) error {
 	return c.l.RecordFailure(ctx, k)
 }
-func (c counterOnlyLimiter) Reset(ctx context.Context, k string) error { return c.l.Reset(ctx, k) }
+func (c counterOnlyLimiter) Reset(ctx context.Context, k string) error {
+	return c.l.Reset(ctx, k)
+}
 func (c counterOnlyLimiter) Attempts(ctx context.Context, k string) (int, error) {
 	return c.l.Attempts(ctx, k)
 }
@@ -502,7 +510,10 @@ func (b *memBackup) SaveBackupCodes(_ context.Context, userID string, hashes []s
 	return nil
 }
 
-func (b *memBackup) DeleteAllBackupCodes(context.Context, string) error { b.codes = nil; return nil }
+func (b *memBackup) DeleteAllBackupCodes(context.Context, string) error {
+	b.codes = nil
+	return nil
+}
 
 func (b *memBackup) FindBackupCodeByHash(_ context.Context, userID, hash string) (BackupCode, error) {
 	if b.err != nil {
@@ -552,9 +563,15 @@ func (c *memPermCache) Set(_ context.Context, id string, p []string, _ time.Dura
 	return nil
 }
 
-func (c *memPermCache) Invalidate(_ context.Context, id string) error { delete(c.m, id); return nil }
+func (c *memPermCache) Invalidate(_ context.Context, id string) error {
+	delete(c.m, id)
+	return nil
+}
 
-func (c *memPermCache) InvalidateAll(context.Context) error { c.m = nil; return nil }
+func (c *memPermCache) InvalidateAll(context.Context) error {
+	c.m = nil
+	return nil
+}
 
 func (c *memCreds) SaveCredential(_ context.Context, cr Credential) error {
 	c.list = append(c.list, cr)
@@ -569,7 +586,9 @@ func (c *memCreds) UpdateCredentialSignCount(_ context.Context, id string, n uin
 	return nil
 }
 
-func (c *memCreds) DeleteCredential(context.Context, string, string) error { return nil }
+func (c *memCreds) DeleteCredential(context.Context, string, string) error {
+	return nil
+}
 
 func (c *memCreds) FindCredentialsByUserID(_ context.Context, userID string) ([]Credential, error) {
 	var out []Credential
@@ -616,7 +635,9 @@ func (c *memCeremonies) TakeCeremony(_ context.Context, id string) (userID strin
 	return r.userID, r.state, ok, nil
 }
 
-func (xorBox) Seal(p string) (string, error) { return strings.ToLower(p), nil }
+func (xorBox) Seal(p string) (string, error) {
+	return strings.ToLower(p), nil
+}
 
 func (xorBox) Open(s string) (string, error) {
 	if s == "bad" {

@@ -105,7 +105,9 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 	}
 }
 
-func now() time.Time { return time.Now().UTC().Truncate(time.Microsecond) }
+func now() time.Time {
+	return time.Now().UTC().Truncate(time.Microsecond)
+}
 
 func newUser(t *testing.T, email string, createdAt time.Time) user.User {
 	t.Helper()

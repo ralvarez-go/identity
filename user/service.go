@@ -126,6 +126,11 @@ type Accounts interface {
 	SecurityCredentials
 }
 
+// poolRequirer is the capability a store has when it refuses a call whose context carries no pool.
+type poolRequirer interface {
+	RequiresPool() bool
+}
+
 // Service is the concrete implementation of UserService. It also implements
 // PasswordSwapper.
 type Service struct {
@@ -153,7 +158,8 @@ type Service struct {
 // context carries no pool. identity.New checks it in multi-pool mode, so a
 // forgotten scope.WithPool fails closed instead of reading the default pool.
 func (s *Service) RequiresPool() bool {
-	r, ok := s.store.(interface{ RequiresPool() bool })
+	r, ok := s.store.(poolRequirer)
+
 	return ok && r.RequiresPool()
 }
 

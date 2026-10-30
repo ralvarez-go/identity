@@ -293,7 +293,9 @@ func TestCompleteTwoFA_InactiveAccountRejected(t *testing.T) {
 	}
 }
 
-func (c *epochCache) tok() string { return string(rune('a' + c.epoch)) }
+func (c *epochCache) tok() string {
+	return string(rune('a' + c.epoch))
+}
 
 func (c *epochCache) Get(_ context.Context, id string) (perms []string, ok bool, _ error) {
 	v, ok := c.m[id]

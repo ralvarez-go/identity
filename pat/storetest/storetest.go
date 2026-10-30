@@ -69,7 +69,9 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 }
 
 // tokenHash returns a unique token hash for a row.
-func tokenHash() string { return "hash-" + uuid.New().String() }
+func tokenHash() string {
+	return "hash-" + uuid.New().String()
+}
 
 // insert creates a PAT for userID and returns its record and hash.
 func insert(t *testing.T, h Harness, userID string, expiresAt *time.Time) (rec pat.PersonalAccessToken, hash string) {

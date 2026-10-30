@@ -17,7 +17,9 @@ import (
 
 type funcMailer func(ctx context.Context, msg email.Message) error
 
-func (f funcMailer) Send(ctx context.Context, msg email.Message) error { return f(ctx, msg) }
+func (f funcMailer) Send(ctx context.Context, msg email.Message) error {
+	return f(ctx, msg)
+}
 
 // --- EnsureAdmin ownership proof -------------------------------------------
 

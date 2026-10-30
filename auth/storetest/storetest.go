@@ -106,13 +106,19 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 	}
 }
 
-func now() time.Time { return time.Now().UTC().Truncate(time.Microsecond) }
+func now() time.Time {
+	return time.Now().UTC().Truncate(time.Microsecond)
+}
 
 // hash returns a unique token hash for a row.
-func hash() string { return "hash-" + uuid.New().String() }
+func hash() string {
+	return "hash-" + uuid.New().String()
+}
 
 // code returns a unique code for a role or permission.
-func code(prefix string) string { return prefix + "-" + uuid.New().String()[:8] }
+func code(prefix string) string {
+	return prefix + "-" + uuid.New().String()[:8]
+}
 
 // appCtx scopes ctx to appID, as a consumer's request does.
 func appCtx(appID string) context.Context {

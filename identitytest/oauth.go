@@ -48,7 +48,9 @@ func NewOAuthProvider(id string, who auth.OAuthIdentity) *OAuthProvider {
 }
 
 // ID implements auth.OAuthProvider.
-func (p *OAuthProvider) ID() string { return p.name }
+func (p *OAuthProvider) ID() string {
+	return p.name
+}
 
 // AuthCodeURL implements auth.OAuthProvider.
 func (p *OAuthProvider) AuthCodeURL(state, nonce, codeChallenge, redirectURI string) string {

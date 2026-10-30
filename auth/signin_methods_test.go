@@ -28,7 +28,9 @@ func (s *stubAccounts) DeleteAccount(context.Context, string, string) error {
 	return ErrAccountNotFound
 }
 
-func (s *stubAccounts) TouchAccountLastUsed(context.Context, string) error { return nil }
+func (s *stubAccounts) TouchAccountLastUsed(context.Context, string) error {
+	return nil
+}
 
 func TestSignInMethods_ReportsPasswordPasskeysAndProviders(t *testing.T) {
 	t.Parallel()

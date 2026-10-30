@@ -443,7 +443,9 @@ func (f *fakeAuthn) LogoutAll(_ context.Context, userID string) error {
 	return f.err
 }
 
-func (suspendableUsers) Suspend(context.Context, string) error { return nil }
+func (suspendableUsers) Suspend(context.Context, string) error {
+	return nil
+}
 
 func newLogoutApp(repo *fakePATs, authn *fakeAuthn) *Service {
 	a := newPATApp(repo, user.StatusActive)

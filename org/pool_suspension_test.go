@@ -27,7 +27,9 @@ type poolRevoker struct {
 	pools []string
 }
 
-func (r *poolRevoker) RevokeShared(context.Context, string) error { return nil }
+func (r *poolRevoker) RevokeShared(context.Context, string) error {
+	return nil
+}
 func (r *poolRevoker) RevokeUserApplication(context.Context, string, string, string) error {
 	return nil
 }

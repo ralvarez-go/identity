@@ -79,7 +79,9 @@ func writeJSON(w http.ResponseWriter, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
+func b64(b []byte) string {
+	return base64.RawURLEncoding.EncodeToString(b)
+}
 
 // token is the token endpoint.
 func (f *fakeProvider) token(w http.ResponseWriter, r *http.Request) {

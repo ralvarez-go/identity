@@ -288,10 +288,14 @@ func (h *observedHasher) Verify(plain, hash string) error {
 }
 
 // NeedsRehash implements auth.PasswordHasher.
-func (h *observedHasher) NeedsRehash(hash string) bool { return h.inner.NeedsRehash(hash) }
+func (h *observedHasher) NeedsRehash(hash string) bool {
+	return h.inner.NeedsRehash(hash)
+}
 
 // MaxPasswordBytes implements auth.PasswordLengthLimiter.
-func (h *observedHasher) MaxPasswordBytes() int { return h.limit }
+func (h *observedHasher) MaxPasswordBytes() int {
+	return h.limit
+}
 
 // report sends one observation. The password port carries no context, so the
 // observation arrives with a background one; it is a metric, not a span.

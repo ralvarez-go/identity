@@ -67,15 +67,21 @@ var (
 type Permission string
 
 // String returns the code.
-func (p Permission) String() string { return string(p) }
+func (p Permission) String() string {
+	return string(p)
+}
 
 // System reports whether the permission is a platform privilege, held by the root tenant's
 // administrators only.
-func (p Permission) System() bool { return strings.HasPrefix(string(p), systemPrefix) }
+func (p Permission) System() bool {
+	return strings.HasPrefix(string(p), systemPrefix)
+}
 
 // Valid reports whether the code has the resource:action shape, or system:resource:action for a
 // system permission.
-func (p Permission) Valid() bool { return validatePermission(string(p)) == nil }
+func (p Permission) Valid() bool {
+	return validatePermission(string(p)) == nil
+}
 
 // ParsePermission checks a permission code and returns it typed.
 func ParsePermission(code string) (Permission, error) {
@@ -103,10 +109,14 @@ func IsTenantPermission(code string) bool {
 }
 
 // TenantPermissionCatalog returns the permissions a tenant administrator holds.
-func TenantPermissionCatalog() []Permission { return slices.Clone(tenantPermissions) }
+func TenantPermissionCatalog() []Permission {
+	return slices.Clone(tenantPermissions)
+}
 
 // SystemPermissionCatalog returns the permissions only the root tenant's administrators hold.
-func SystemPermissionCatalog() []Permission { return slices.Clone(systemPermissions) }
+func SystemPermissionCatalog() []Permission {
+	return slices.Clone(systemPermissions)
+}
 
 // validatePermission checks the shape of a permission code.
 func validatePermission(code string) error {

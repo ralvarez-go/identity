@@ -125,7 +125,10 @@ func (s *flowStore) Save(_ context.Context, u user.User) error {
 	return nil
 }
 
-func (s *flowStore) Update(_ context.Context, u user.User) error { s.rows[u.ID] = u; return nil }
+func (s *flowStore) Update(_ context.Context, u user.User) error {
+	s.rows[u.ID] = u
+	return nil
+}
 
 func (s *flowStore) FindByID(_ context.Context, id string) (user.User, error) {
 	u, ok := s.rows[id]
@@ -144,7 +147,9 @@ func (s *flowStore) FindByEmail(_ context.Context, e string) (user.User, error) 
 	return user.User{}, user.ErrNotFound
 }
 
-func (s *flowStore) FindByIDs(context.Context, []string) ([]user.User, error) { return nil, nil }
+func (s *flowStore) FindByIDs(context.Context, []string) ([]user.User, error) {
+	return nil, nil
+}
 
 func (s *flowStore) ListUsers(_ context.Context, limit int, after user.Cursor) ([]user.User, error) {
 	all := make([]user.User, 0, len(s.rows))
@@ -167,7 +172,9 @@ func (s *flowStore) ListUsers(_ context.Context, limit int, after user.Cursor) (
 	return out, nil
 }
 
-func (s *flowStore) CountUsers(context.Context) (int, error) { return len(s.rows), nil }
+func (s *flowStore) CountUsers(context.Context) (int, error) {
+	return len(s.rows), nil
+}
 
 func (s *flowStore) SearchByEmail(context.Context, string, int) ([]user.User, error) {
 	return nil, nil
@@ -228,7 +235,9 @@ func (r *flowRoles) GetRoleByCode(_ context.Context, code string) (auth.Role, er
 	return auth.Role{}, auth.ErrRoleNotFound
 }
 
-func (r *flowRoles) ListRoles(context.Context) ([]auth.Role, error) { return nil, nil }
+func (r *flowRoles) ListRoles(context.Context) ([]auth.Role, error) {
+	return nil, nil
+}
 
 func (r *flowRoles) AssignRoleToUser(_ context.Context, userID, roleID, _ string) error {
 	if r.members[userID] == nil {
@@ -260,7 +269,9 @@ func (f *flowAuthn) ValidatePasswordPolicy(p string) error {
 	return nil
 }
 
-func (f *flowAuthn) HashPassword(p string) (string, error) { return "h:" + p, nil }
+func (f *flowAuthn) HashPassword(p string) (string, error) {
+	return "h:" + p, nil
+}
 
 func (f *flowAuthn) VerifyPassword(plain, hash string) error {
 	if "h:"+plain != hash {
@@ -269,7 +280,9 @@ func (f *flowAuthn) VerifyPassword(plain, hash string) error {
 	return nil
 }
 
-func (f *flowAuthn) NeedsRehash(string) bool { return false }
+func (f *flowAuthn) NeedsRehash(string) bool {
+	return false
+}
 
 func (f *flowAuthn) IssueOTT(_ context.Context, userID string, kind auth.OTTKind, _ time.Duration) (string, error) {
 	f.mu.Lock()
@@ -343,7 +356,9 @@ func (f *flowAuthn) DeleteBackupCodes(context.Context, string) error {
 	return nil
 }
 
-func (f *flowAuthn) ValidateTOTPCode(_, code string) bool { return f.totpOK && code == "123456" }
+func (f *flowAuthn) ValidateTOTPCode(_, code string) bool {
+	return f.totpOK && code == "123456"
+}
 
 // VerifyTOTPCode mirrors ValidateTOTPCode but claims the code, so a test can
 // assert a spent code is not accepted twice.
@@ -867,7 +882,9 @@ func (s *swapUsers) SetPasswordHash(ctx context.Context, id, hash string) error 
 	return s.Service.SetPasswordHash(ctx, id, hash) //nolint:wrapcheck // test double
 }
 
-func (rehashAuthn) NeedsRehash(string) bool { return true }
+func (rehashAuthn) NeedsRehash(string) bool {
+	return true
+}
 
 func (rehashAuthn) Authenticate(context.Context, string, string, auth.DeviceInfo) (auth.Result, error) {
 	return auth.Result{}, nil

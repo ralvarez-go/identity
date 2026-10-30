@@ -265,4 +265,6 @@ func accountPoolIsolation(a, b context.Context, t *testing.T, h Harness, userA s
 
 // errOf drops a value and returns its error, so a call can be read as a single
 // expression in wantErr.
-func errOf[T any](_ T, err error) error { return err }
+func errOf[T any](_ T, err error) error {
+	return err
+}
