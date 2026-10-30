@@ -20,7 +20,12 @@ import (
 	sdb "github.com/ralvarezdev/identity/v2/serviceaccount/postgres/db"
 )
 
-var _ serviceaccount.Repository = (*Store)(nil)
+var (
+	_ serviceaccount.Repository         = (*Store)(nil)
+	_ serviceaccount.OverlapRotator     = (*Store)(nil)
+	_ serviceaccount.ApplicationRevoker = (*Store)(nil)
+	_ serviceaccount.Prefixer           = (*Store)(nil)
+)
 
 // Store implements serviceaccount.Repository.
 type Store struct {
@@ -113,9 +118,100 @@ func (s *Store) GetByClientID(ctx context.Context, clientID string) (serviceacco
 	}
 
 	return serviceaccount.Record{
-		SecretHash: row.SecretHash,
-		Account:    toAccount(row.ID, row.ClientID, row.Name, row.AppID, row.CreatedAt, row.LastUsedAt, row.RevokedAt),
+		SecretHash:         row.SecretHash,
+		PreviousSecretHash: row.PreviousSecretHash.String,
+		PreviousUntil:      pgkit.TimePtr(row.PreviousSecretUntil),
+		LegacyClientID:     row.LegacyClientID.String,
+		LegacyUntil:        pgkit.TimePtr(row.LegacyUntil),
+		Account: toAccount(
+			row.ID,
+			row.ClientID,
+			row.Name,
+			row.AppID,
+			row.CreatedAt,
+			row.LastUsedAt,
+			row.RevokedAt,
+		),
 	}, nil
+}
+
+// SetSecretHashKeepPrevious implements serviceaccount.OverlapRotator.
+func (s *Store) SetSecretHashKeepPrevious(ctx context.Context, id, newHash string, until time.Time) error {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return err
+	}
+	n, err := s.q.SetServiceAccountSecretHashKeepPrevious(ctx, sdb.SetServiceAccountSecretHashKeepPreviousParams{
+		ID: id, SecretHash: newHash, PreviousUntil: pgkit.Timestamptz(until), PoolID: pool,
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: rotate service account secret with overlap: %w", err)
+	}
+	if n == 0 {
+		return serviceaccount.ErrNotFound
+	}
+
+	return nil
+}
+
+// RevokeApplication implements serviceaccount.ApplicationRevoker.
+func (s *Store) RevokeApplication(ctx context.Context, appID string) (int, error) {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return 0, err
+	}
+	n, err := s.q.RevokeApplicationServiceAccounts(
+		ctx,
+		sdb.RevokeApplicationServiceAccountsParams{AppID: appID, PoolID: pool},
+	)
+	if err != nil {
+		return 0, fmt.Errorf("postgres: revoke application service accounts: %w", err)
+	}
+
+	return int(n), nil
+}
+
+// ListUnprefixed implements serviceaccount.Prefixer.
+func (s *Store) ListUnprefixed(ctx context.Context, page serviceaccount.Page) ([]serviceaccount.Account, error) {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.q.ListUnprefixedServiceAccounts(ctx, sdb.ListUnprefixedServiceAccountsParams{
+		PoolID: pool, AfterID: page.After, PageLimit: int32(page.Limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("postgres: list unprefixed service accounts: %w", err)
+	}
+	out := make([]serviceaccount.Account, 0, len(rows))
+	for _, row := range rows {
+		out = append(
+			out,
+			toAccount(row.ID, row.ClientID, row.Name, row.AppID, row.CreatedAt, row.LastUsedAt, row.RevokedAt),
+		)
+	}
+
+	return out, nil
+}
+
+// SetClientID implements serviceaccount.Prefixer.
+func (s *Store) SetClientID(ctx context.Context, id, oldClientID, newClientID string, legacyUntil time.Time) error {
+	pool, err := s.pool(ctx)
+	if err != nil {
+		return err
+	}
+	n, err := s.q.SetServiceAccountClientID(ctx, sdb.SetServiceAccountClientIDParams{
+		ID: id, OldClientID: oldClientID, NewClientID: newClientID,
+		LegacyUntil: pgkit.Timestamptz(legacyUntil), PoolID: pool,
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: set service account client id: %w", err)
+	}
+	if n == 0 {
+		return serviceaccount.ErrNotFound
+	}
+
+	return nil
 }
 
 // List implements serviceaccount.Reader.

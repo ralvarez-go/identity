@@ -11,6 +11,9 @@ var (
 	// ErrUnknownApplication is returned when creating an account for an
 	// application that does not exist.
 	ErrUnknownApplication = errors.New("serviceaccount: application not found")
+	// ErrNotSupported is returned when the repository does not implement an optional
+	// capability the call needs.
+	ErrNotSupported = errors.New("serviceaccount: the repository does not support this operation")
 	// ErrInvalidName is returned for a blank name.
 	ErrInvalidName = errors.New("serviceaccount: name is required")
 )

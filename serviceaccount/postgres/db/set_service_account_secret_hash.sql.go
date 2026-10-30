@@ -11,7 +11,9 @@ import (
 
 const setServiceAccountSecretHash = `-- name: SetServiceAccountSecretHash :execrows
 UPDATE service_accounts
-   SET secret_hash = $1
+   SET secret_hash = $1,
+       previous_secret_hash = NULL,
+       previous_secret_until = NULL
  WHERE id      = $2
    AND pool_id = $3::uuid
    AND revoked_at IS NULL
@@ -23,6 +25,7 @@ type SetServiceAccountSecretHashParams struct {
 	PoolID     string
 }
 
+// A plain rotation cuts the previous secret too.
 func (q *Queries) SetServiceAccountSecretHash(ctx context.Context, arg SetServiceAccountSecretHashParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setServiceAccountSecretHash, arg.SecretHash, arg.ID, arg.PoolID)
 	if err != nil {

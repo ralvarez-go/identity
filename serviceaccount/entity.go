@@ -22,7 +22,15 @@ type Account struct {
 // Record is Account plus the stored secret digest, for the persistence port
 // only.
 type Record struct {
-	SecretHash string
+	// PreviousUntil, PreviousSecretHash: the secret before the last rotation with overlap,
+	// valid until PreviousUntil. Both are unset otherwise.
+	PreviousUntil      *time.Time
+	LegacyUntil        *time.Time
+	SecretHash         string
+	PreviousSecretHash string
+	// LegacyClientID is the client id the account had before the pool prefix, valid
+	// until LegacyUntil. Both are unset otherwise.
+	LegacyClientID string
 	Account
 }
 

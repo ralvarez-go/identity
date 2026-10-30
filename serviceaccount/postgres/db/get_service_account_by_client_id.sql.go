@@ -12,30 +12,37 @@ import (
 )
 
 const getServiceAccountByClientID = `-- name: GetServiceAccountByClientID :one
-SELECT id, client_id, name, app_id, secret_hash, created_at, last_used_at, revoked_at
+SELECT id, client_id, name, app_id, secret_hash, created_at, last_used_at, revoked_at,
+       previous_secret_hash, previous_secret_until, legacy_client_id, legacy_until
   FROM service_accounts
- WHERE client_id = $1
-   AND pool_id   = $2::uuid
+ WHERE pool_id = $1::uuid
+   AND (client_id = $2 OR legacy_client_id = $2)
 `
 
 type GetServiceAccountByClientIDParams struct {
-	ClientID string
 	PoolID   string
+	ClientID string
 }
 
 type GetServiceAccountByClientIDRow struct {
-	ID         string
-	ClientID   string
-	Name       string
-	AppID      string
-	SecretHash string
-	CreatedAt  pgtype.Timestamptz
-	LastUsedAt pgtype.Timestamptz
-	RevokedAt  pgtype.Timestamptz
+	ID                  string
+	ClientID            string
+	Name                string
+	AppID               string
+	SecretHash          string
+	CreatedAt           pgtype.Timestamptz
+	LastUsedAt          pgtype.Timestamptz
+	RevokedAt           pgtype.Timestamptz
+	PreviousSecretHash  pgtype.Text
+	PreviousSecretUntil pgtype.Timestamptz
+	LegacyClientID      pgtype.Text
+	LegacyUntil         pgtype.Timestamptz
 }
 
+// The id may be the account's current client id or its legacy one; the service decides
+// whether the legacy id is still valid.
 func (q *Queries) GetServiceAccountByClientID(ctx context.Context, arg GetServiceAccountByClientIDParams) (GetServiceAccountByClientIDRow, error) {
-	row := q.db.QueryRow(ctx, getServiceAccountByClientID, arg.ClientID, arg.PoolID)
+	row := q.db.QueryRow(ctx, getServiceAccountByClientID, arg.PoolID, arg.ClientID)
 	var i GetServiceAccountByClientIDRow
 	err := row.Scan(
 		&i.ID,
@@ -46,6 +53,10 @@ func (q *Queries) GetServiceAccountByClientID(ctx context.Context, arg GetServic
 		&i.CreatedAt,
 		&i.LastUsedAt,
 		&i.RevokedAt,
+		&i.PreviousSecretHash,
+		&i.PreviousSecretUntil,
+		&i.LegacyClientID,
+		&i.LegacyUntil,
 	)
 	return i, err
 }

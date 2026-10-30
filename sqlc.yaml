@@ -118,6 +118,7 @@ sql:
     schema:
       - migrations/024_create_service_accounts.sql
       - migrations/036_service_account_pool_id.sql
+      - migrations/043_service_account_rotation_and_legacy.sql
     queries: "serviceaccount/postgres/queries/"
     gen:
       go:

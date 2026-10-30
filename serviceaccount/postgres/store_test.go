@@ -12,6 +12,7 @@ import (
 	"github.com/ralvarezdev/identity/v2/internal/testhelper"
 	"github.com/ralvarezdev/identity/v2/serviceaccount"
 	sdb "github.com/ralvarezdev/identity/v2/serviceaccount/postgres/db"
+	"github.com/ralvarezdev/identity/v2/serviceaccount/storetest"
 	"github.com/ralvarezdev/identity/v2/tenancy"
 )
 
@@ -102,4 +103,18 @@ func TestUnknownClientIDIsNotFound(t *testing.T) {
 	if _, err := s.GetByClientID(context.Background(), "sa_missing"); !errors.Is(err, serviceaccount.ErrNotFound) {
 		t.Fatalf("want ErrNotFound, got %v", err)
 	}
+}
+
+func TestStore_Conformance(t *testing.T) {
+	t.Parallel()
+	storetest.Run(t, func(t *testing.T) storetest.Harness {
+		t.Helper()
+		store, _ := newTestStore(t)
+
+		return storetest.Harness{
+			Store:   store,
+			NewApp:  func(pool string) string { return testhelper.NewApplication(t, testPool, pool) },
+			NewPool: func() string { return testhelper.NewPool(t, testPool) },
+		}
+	})
 }

@@ -38,3 +38,30 @@ type Repository interface {
 	Writer
 	UsageRecorder
 }
+
+// OverlapRotator is an optional capability of a repository: rotating a secret while the
+// previous one keeps working for a while.
+type OverlapRotator interface {
+	// SetSecretHashKeepPrevious stores newHash and keeps the current digest as the
+	// previous one, valid until until, or returns ErrNotFound.
+	SetSecretHashKeepPrevious(ctx context.Context, id, newHash string, until time.Time) error
+}
+
+// ApplicationRevoker is an optional capability of a repository: revoking every account
+// of an application at once.
+type ApplicationRevoker interface {
+	// RevokeApplication revokes the live accounts of appID in the pool on the context
+	// and returns how many it revoked.
+	RevokeApplication(ctx context.Context, appID string) (int, error)
+}
+
+// Prefixer is an optional capability of a repository: moving accounts with a legacy
+// client id to the pool-prefixed form.
+type Prefixer interface {
+	// ListUnprefixed returns one keyset page of the pool's live accounts whose client
+	// id has no pool prefix, ordered by id.
+	ListUnprefixed(ctx context.Context, page Page) ([]Account, error)
+	// SetClientID gives the live account the new client id and keeps oldClientID as its
+	// legacy id until legacyUntil. It is ErrNotFound when the account no longer has oldClientID.
+	SetClientID(ctx context.Context, id, oldClientID, newClientID string, legacyUntil time.Time) error
+}

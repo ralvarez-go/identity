@@ -9,13 +9,17 @@ import (
 )
 
 type ServiceAccount struct {
-	ID         string
-	ClientID   string
-	Name       string
-	AppID      string
-	SecretHash string
-	CreatedAt  pgtype.Timestamptz
-	LastUsedAt pgtype.Timestamptz
-	RevokedAt  pgtype.Timestamptz
-	PoolID     string
+	ID                  string
+	ClientID            string
+	Name                string
+	AppID               string
+	SecretHash          string
+	CreatedAt           pgtype.Timestamptz
+	LastUsedAt          pgtype.Timestamptz
+	RevokedAt           pgtype.Timestamptz
+	PoolID              string
+	PreviousSecretHash  pgtype.Text
+	PreviousSecretUntil pgtype.Timestamptz
+	LegacyClientID      pgtype.Text
+	LegacyUntil         pgtype.Timestamptz
 }

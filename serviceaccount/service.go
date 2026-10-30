@@ -38,6 +38,27 @@ type Service struct {
 // Option configures a Service.
 type Option func(*Service)
 
+// Authentication is the outcome of AuthenticateDetailed: the account and which
+// credentials got it in, so the audit can say whether an old secret or an old client
+// id is still in use.
+type Authentication struct {
+	Account Account
+	// UsedPreviousSecret is true when the secret was the one kept by a rotation with overlap.
+	UsedPreviousSecret bool
+	// UsedLegacyClientID is true when the client id was the account's pre-prefix id.
+	UsedLegacyClientID bool
+}
+
+// Renamed is one account PrefixAccounts moved (or, in a dry run, would move).
+type Renamed struct {
+	ID          string
+	OldClientID string
+	NewClientID string
+}
+
+// WithClock replaces the time source, for tests.
+func WithClock(now func() time.Time) Option { return func(s *Service) { s.now = now } }
+
 // WithLegacyClientIDs says whether Authenticate accepts the client ids accounts had
 // before the pool prefix (no dot). It is true by default, so a single-pool instance
 // keeps working; a multi-pool instance turns it off, or keeps it on only while it
@@ -93,10 +114,21 @@ func (s *Service) Create(ctx context.Context, appID, name string) (account Accou
 // failure (unknown id, wrong secret, revoked account) is ErrInvalidCredentials,
 // and the digest comparison is constant time.
 func (s *Service) Authenticate(ctx context.Context, clientID, secret string) (Account, error) {
+	auth, err := s.AuthenticateDetailed(ctx, clientID, secret)
+	if err != nil {
+		return Account{}, err
+	}
+
+	return auth.Account, nil
+}
+
+// AuthenticateDetailed is Authenticate that also reports whether the previous secret
+// (kept by a rotation with overlap) or the legacy client id was the one presented.
+func (s *Service) AuthenticateDetailed(ctx context.Context, clientID, secret string) (Authentication, error) {
 	if !s.routable(ctx, clientID) {
 		burn(secret)
 
-		return Account{}, ErrInvalidCredentials
+		return Authentication{}, ErrInvalidCredentials
 	}
 	rec, err := s.repo.GetByClientID(ctx, clientID)
 	if err != nil {
@@ -105,21 +137,32 @@ func (s *Service) Authenticate(ctx context.Context, clientID, secret string) (Ac
 			// secret does.
 			burn(secret)
 
-			return Account{}, ErrInvalidCredentials
+			return Authentication{}, ErrInvalidCredentials
 		}
 
-		return Account{}, fmt.Errorf("serviceaccount: authenticate: %w", err)
+		return Authentication{}, fmt.Errorf("serviceaccount: authenticate: %w", err)
 	}
 
+	now := s.now()
 	presented := tokenhash.Sum(secret)
-	if subtle.ConstantTimeCompare([]byte(presented), []byte(rec.SecretHash)) != 1 || rec.RevokedAt != nil {
-		return Account{}, ErrInvalidCredentials
+	// Both digests are always compared, so the time does not say whether an overlap is open.
+	currentOK := subtle.ConstantTimeCompare([]byte(presented), []byte(rec.SecretHash)) == 1
+	previousOK := subtle.ConstantTimeCompare([]byte(presented), []byte(rec.PreviousSecretHash)) == 1 &&
+		rec.PreviousSecretHash != "" && rec.PreviousUntil != nil && now.Before(*rec.PreviousUntil)
+	usedLegacy := clientID != rec.ClientID
+	legacyOK := !usedLegacy || (rec.LegacyUntil != nil && now.Before(*rec.LegacyUntil))
+	if (!currentOK && !previousOK) || rec.RevokedAt != nil || !legacyOK {
+		return Authentication{}, ErrInvalidCredentials
 	}
 
 	// Last-used is best-effort: a failed write must not fail the exchange.
-	_ = s.repo.TouchLastUsed(ctx, rec.ID, s.now())
+	_ = s.repo.TouchLastUsed(ctx, rec.ID, now)
 
-	return rec.Account, nil
+	return Authentication{
+		Account:            rec.Account,
+		UsedPreviousSecret: !currentOK,
+		UsedLegacyClientID: usedLegacy,
+	}, nil
 }
 
 // routable reports whether clientID may be looked up in the pool on the context: a
@@ -151,6 +194,84 @@ func (s *Service) RotateSecret(ctx context.Context, id string) (string, error) {
 	}
 
 	return secret, nil
+}
+
+// RotateSecretKeepPrevious replaces the account's secret and returns the new one. The
+// previous secret also authenticates for keep; zero or less (the answer to a leak)
+// cuts it at once, like RotateSecret. It is ErrNotSupported over a repository that cannot
+// keep a previous secret.
+func (s *Service) RotateSecretKeepPrevious(ctx context.Context, id string, keep time.Duration) (string, error) {
+	if keep <= 0 {
+		return s.RotateSecret(ctx, id)
+	}
+	rotator, ok := s.repo.(OverlapRotator)
+	if !ok {
+		return "", ErrNotSupported
+	}
+	secret, err := newSecret()
+	if err != nil {
+		return "", err
+	}
+	if err = rotator.SetSecretHashKeepPrevious(ctx, id, tokenhash.Sum(secret), s.now().Add(keep)); err != nil {
+		return "", fmt.Errorf("serviceaccount: rotate secret with overlap: %w", err)
+	}
+
+	return secret, nil
+}
+
+// RevokeAllForApplication revokes every live account of appID in the pool on the context
+// and returns how many it revoked. Call it when an application is removed or its
+// credentials are suspected leaked.
+func (s *Service) RevokeAllForApplication(ctx context.Context, appID string) (int, error) {
+	revoker, ok := s.repo.(ApplicationRevoker)
+	if !ok {
+		return 0, ErrNotSupported
+	}
+	n, err := revoker.RevokeApplication(ctx, appID)
+	if err != nil {
+		return 0, fmt.Errorf("serviceaccount: revoke application accounts: %w", err)
+	}
+
+	return n, nil
+}
+
+// PrefixAccounts gives every live account of the pool on the context that still has a
+// legacy client id the pool-prefixed one, and keeps the old id valid for legacyTTL. With
+// dryRun it only reports what it would do. It is ErrNotSupported over a repository without
+// the Prefixer capability.
+func (s *Service) PrefixAccounts(ctx context.Context, legacyTTL time.Duration, dryRun bool) ([]Renamed, error) {
+	prefixer, ok := s.repo.(Prefixer)
+	if !ok {
+		return nil, ErrNotSupported
+	}
+	pool := scope.Pool(ctx)
+	until := s.now().Add(legacyTTL)
+
+	var out []Renamed
+	// The set shrinks as accounts move, so a dry run pages by cursor and a real run by cursor too.
+	for after := ""; ; {
+		page, err := prefixer.ListUnprefixed(ctx, Page{After: after, Limit: maxPageLimit})
+		if err != nil {
+			return out, fmt.Errorf("serviceaccount: list unprefixed: %w", err)
+		}
+		for _, acc := range page {
+			random, err := randomHex(clientIDBytes)
+			if err != nil {
+				return out, err
+			}
+			renamed := Renamed{ID: acc.ID, OldClientID: acc.ClientID, NewClientID: FormatClientID(pool, random)}
+			if !dryRun {
+				if err = prefixer.SetClientID(ctx, acc.ID, acc.ClientID, renamed.NewClientID, until); err != nil {
+					return out, fmt.Errorf("serviceaccount: prefix %s: %w", acc.ID, err)
+				}
+			}
+			out = append(out, renamed)
+		}
+		if len(page) < maxPageLimit {
+			return out, nil
+		}
+		after = page[len(page)-1].ID
+	}
 }
 
 // Revoke disables the account.
