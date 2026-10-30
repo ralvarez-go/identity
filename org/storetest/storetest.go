@@ -863,8 +863,8 @@ func tenants(t *testing.T, h Harness) {
 	if err != nil {
 		t.Fatalf("GetTenant(default): %v", err)
 	}
-	if def.Code != org.DefaultCode || def.AdminPoolID != org.DefaultPoolID ||
-		def.DefaultPoolID != org.DefaultPoolID {
+	if def.Code != org.DefaultCode || def.AdminPoolID != scope.DefaultPoolID ||
+		def.DefaultPoolID != scope.DefaultPoolID {
 		t.Errorf("default tenant = %+v, want code %q and the historical default pool", def, org.DefaultCode)
 	}
 	if def.MaxPools != org.DefaultMaxPools || def.MaxApplications != org.DefaultMaxApplications {

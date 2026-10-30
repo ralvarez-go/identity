@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ralvarezdev/identity/v2/auth"
-	"github.com/ralvarezdev/identity/v2/org"
 	"github.com/ralvarezdev/identity/v2/scope"
 )
 
@@ -22,7 +21,7 @@ const insertApplicationSQL = `INSERT INTO applications (id, code, name, pool_id)
 func newApp(t *testing.T, tx pgx.Tx, code string) string {
 	t.Helper()
 
-	return newAppInPool(t, tx, org.DefaultPoolID, code)
+	return newAppInPool(t, tx, scope.DefaultPoolID, code)
 }
 
 // newAppInPool inserts an application in pool, returning the app id.

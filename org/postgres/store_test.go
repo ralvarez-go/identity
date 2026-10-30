@@ -68,13 +68,13 @@ func TestMigrationBackfillsTheDefaultPoolAndApplication(t *testing.T) {
 	s, _ := newTestStore(t)
 	ctx := context.Background()
 
-	pool, err := s.GetPool(ctx, org.DefaultPoolID)
+	pool, err := s.GetPool(ctx, scope.DefaultPoolID)
 	if err != nil || pool.Code != org.DefaultCode {
 		t.Fatalf("default pool: %+v, %v", pool, err)
 	}
 
-	app, err := s.GetApplication(ctx, org.DefaultApplicationID)
-	if err != nil || app.PoolID != org.DefaultPoolID || app.Code != org.DefaultCode {
+	app, err := s.GetApplication(ctx, scope.DefaultApplicationID)
+	if err != nil || app.PoolID != scope.DefaultPoolID || app.Code != org.DefaultCode {
 		t.Fatalf("default application: %+v, %v", app, err)
 	}
 }
@@ -386,11 +386,11 @@ func TestMembershipsListInKeysetPagesAndCount(t *testing.T) {
 	c := scope.WithPool(ctx, pool.ID)
 	const members = 5
 	for range members {
-		if _, err := s.Grant(c, seedUser(t, tx, pool.ID), app.ID, org.DefaultPoolID); err != nil {
+		if _, err := s.Grant(c, seedUser(t, tx, pool.ID), app.ID, scope.DefaultPoolID); err != nil {
 			t.Fatalf("grant: %v", err)
 		}
 	}
-	if _, err := s.Grant(c, seedUser(t, tx, pool.ID), other.ID, org.DefaultPoolID); err != nil {
+	if _, err := s.Grant(c, seedUser(t, tx, pool.ID), other.ID, scope.DefaultPoolID); err != nil {
 		t.Fatalf("grant elsewhere: %v", err)
 	}
 

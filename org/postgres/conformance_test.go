@@ -3,8 +3,8 @@ package postgres
 import (
 	"testing"
 
-	"github.com/ralvarezdev/identity/v2/org"
 	"github.com/ralvarezdev/identity/v2/org/storetest"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 func TestStore_Conformance(t *testing.T) {
@@ -16,7 +16,7 @@ func TestStore_Conformance(t *testing.T) {
 
 		return storetest.Harness{
 			Store:         store,
-			NewUser:       func() string { return seedUser(t, tx, org.DefaultPoolID) },
+			NewUser:       func() string { return seedUser(t, tx, scope.DefaultPoolID) },
 			NewUserInPool: func(pool string) string { return seedUser(t, tx, pool) },
 		}
 	})

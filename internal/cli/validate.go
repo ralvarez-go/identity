@@ -17,18 +17,19 @@ import (
 	"github.com/ralvarezdev/identity/v2/auth"
 	"github.com/ralvarezdev/identity/v2/auth/jwt"
 	"github.com/ralvarezdev/identity/v2/auth/totp"
+	"github.com/ralvarezdev/identity/v2/internal/deploycheck"
 	"github.com/ralvarezdev/identity/v2/migrate"
 )
 
 // Check statuses in the validate report, the names of the two database checks
 // and the size of the report it builds.
 const (
-	checkOK       = "ok"
-	checkFailed   = "failed"
-	checkSkipped  = "skipped"
+	checkOK       = deploycheck.StatusOK
+	checkFailed   = deploycheck.StatusFailed
+	checkSkipped  = deploycheck.StatusSkipped
 	databaseCheck = "database"
 	schemaCheck   = "schema"
-	checksCap     = 16
+	checksCap     = 20
 	// maxPendingShown is how many pending migration names the report lists
 	// before it switches to a count, so the table stays readable on a fresh
 	// database.
@@ -46,13 +47,6 @@ type validateOptions struct {
 	platformDSN string
 	keysOnly    bool
 	multiPool   bool
-}
-
-// validationCheck is one line of the validate report.
-type validationCheck struct {
-	name   string
-	status string
-	detail string
 }
 
 // newValidateCommand builds the configuration check. It validates the wiring a
@@ -108,12 +102,12 @@ func runValidate(cmd *cobra.Command, opts *options, v *validateOptions) error {
 		return errors.New("--multi-pool reads the database as the application role: pass --dsn and not --keys-only")
 	}
 
-	checks := make([]validationCheck, 0, checksCap)
+	checks := make([]deploycheck.Result, 0, checksCap)
 	var failed []string
-	add := func(c validationCheck) {
+	add := func(c deploycheck.Result) {
 		checks = append(checks, c)
-		if c.status == checkFailed {
-			failed = append(failed, c.name)
+		if c.Status == checkFailed {
+			failed = append(failed, c.Name)
 		}
 	}
 
@@ -163,30 +157,30 @@ func runValidate(cmd *cobra.Command, opts *options, v *validateOptions) error {
 func openValidateDB(
 	ctx context.Context,
 	dsn string,
-	add func(validationCheck),
+	add func(deploycheck.Result),
 ) (*sql.DB, error) {
 	db, err := connect(ctx, dsn)
 	if err != nil {
-		add(validationCheck{name: databaseCheck, status: checkFailed, detail: err.Error()})
-		add(validationCheck{name: schemaCheck, status: checkSkipped, detail: "needs the database"})
+		add(deploycheck.Result{Name: databaseCheck, Status: checkFailed, Detail: err.Error()})
+		add(deploycheck.Result{Name: schemaCheck, Status: checkSkipped, Detail: "needs the database"})
 
 		return nil, err
 	}
-	add(validationCheck{name: databaseCheck, status: checkOK, detail: "connected"})
+	add(deploycheck.Result{Name: databaseCheck, Status: checkOK, Detail: "connected"})
 
 	return db, nil
 }
 
 // checkMigrations reports whether every segment's schema is at the version the
 // binary carries.
-func checkMigrations(ctx context.Context, db *sql.DB, opts *options) validationCheck {
+func checkMigrations(ctx context.Context, db *sql.DB, opts *options) deploycheck.Result {
 	slices, err := opts.slicesFS()
 	if err != nil {
-		return validationCheck{name: schemaCheck, status: checkFailed, detail: err.Error()}
+		return deploycheck.Result{Name: schemaCheck, Status: checkFailed, Detail: err.Error()}
 	}
 	segments, err := migrate.Status(ctx, db, slices...)
 	if err != nil {
-		return validationCheck{name: schemaCheck, status: checkFailed, detail: err.Error()}
+		return deploycheck.Result{Name: schemaCheck, Status: checkFailed, Detail: err.Error()}
 	}
 
 	var pending []string
@@ -207,14 +201,14 @@ func checkMigrations(ctx context.Context, db *sql.DB, opts *options) validationC
 	}
 	detail := fmt.Sprintf("%d/%d applied", applied, total)
 	if len(pending) > 0 {
-		return validationCheck{
-			name:   schemaCheck,
-			status: checkFailed,
-			detail: fmt.Sprintf("%s; pending: %s", detail, summarizePending(pending)),
+		return deploycheck.Result{
+			Name:   schemaCheck,
+			Status: checkFailed,
+			Detail: fmt.Sprintf("%s; pending: %s", detail, summarizePending(pending)),
 		}
 	}
 
-	return validationCheck{name: schemaCheck, status: checkOK, detail: detail}
+	return deploycheck.Result{Name: schemaCheck, Status: checkOK, Detail: detail}
 }
 
 // summarizePending joins the pending migration names, capping the list.
@@ -228,68 +222,68 @@ func summarizePending(pending []string) string {
 }
 
 // checkJWTKey parses the access-token signing key and reports its key id.
-func checkJWTKey(file string) validationCheck {
+func checkJWTKey(file string) deploycheck.Result {
 	const name = "jwt-key"
 	data, err := os.ReadFile(file)
 	if err != nil {
-		return validationCheck{name: name, status: checkFailed, detail: err.Error()}
+		return deploycheck.Result{Name: name, Status: checkFailed, Detail: err.Error()}
 	}
 	key, err := jwt.ParsePrivateKeyPEM(data)
 	if err != nil {
-		return validationCheck{name: name, status: checkFailed, detail: err.Error()}
+		return deploycheck.Result{Name: name, Status: checkFailed, Detail: err.Error()}
 	}
 
-	return validationCheck{name: name, status: checkOK, detail: "kid=" + key.KID}
+	return deploycheck.Result{Name: name, Status: checkOK, Detail: "kid=" + key.KID}
 }
 
 // checkSecretBoxKey builds the TOTP SecretBox and seals and opens a probe, so a
 // key that has the right size but is unusable still fails here.
-func checkSecretBoxKey(value string) validationCheck {
+func checkSecretBoxKey(value string) deploycheck.Result {
 	const name = "secretbox-key"
 	raw, err := decodeKey(value)
 	if err != nil {
-		return validationCheck{name: name, status: checkFailed, detail: err.Error()}
+		return deploycheck.Result{Name: name, Status: checkFailed, Detail: err.Error()}
 	}
 	box, err := totp.NewSecretBox(raw)
 	if err != nil {
-		return validationCheck{name: name, status: checkFailed, detail: err.Error()}
+		return deploycheck.Result{Name: name, Status: checkFailed, Detail: err.Error()}
 	}
 	const probe = "identity-validate"
 	sealed, err := box.Seal(probe)
 	if err != nil {
-		return validationCheck{name: name, status: checkFailed, detail: "seal: " + err.Error()}
+		return deploycheck.Result{Name: name, Status: checkFailed, Detail: "seal: " + err.Error()}
 	}
 	if opened, err := box.Open(sealed); err != nil || opened != probe {
-		return validationCheck{
-			name:   name,
-			status: checkFailed,
-			detail: "seal/open round trip failed",
+		return deploycheck.Result{
+			Name:   name,
+			Status: checkFailed,
+			Detail: "seal/open round trip failed",
 		}
 	}
 
-	return validationCheck{
-		name:   name,
-		status: checkOK,
-		detail: fmt.Sprintf("%d-byte key, round trip ok", len(raw)),
+	return deploycheck.Result{
+		Name:   name,
+		Status: checkOK,
+		Detail: fmt.Sprintf("%d-byte key, round trip ok", len(raw)),
 	}
 }
 
 // checkSecretKey checks a key the deployment only hashes with (the backup-code
 // pepper and the ceremony signing key) against the port's minimum.
-func checkSecretKey(name, value string) validationCheck {
+func checkSecretKey(name, value string) deploycheck.Result {
 	raw, err := decodeKey(value)
 	if err != nil {
-		return validationCheck{name: name, status: checkFailed, detail: err.Error()}
+		return deploycheck.Result{Name: name, Status: checkFailed, Detail: err.Error()}
 	}
 	if len(raw) < auth.MinSecretKeyBytes {
-		return validationCheck{
-			name:   name,
-			status: checkFailed,
-			detail: fmt.Sprintf("%d bytes, want at least %d", len(raw), auth.MinSecretKeyBytes),
+		return deploycheck.Result{
+			Name:   name,
+			Status: checkFailed,
+			Detail: fmt.Sprintf("%d bytes, want at least %d", len(raw), auth.MinSecretKeyBytes),
 		}
 	}
 
-	return validationCheck{name: name, status: checkOK, detail: fmt.Sprintf("%d-byte key", len(raw))}
+	return deploycheck.Result{Name: name, Status: checkOK, Detail: fmt.Sprintf("%d-byte key", len(raw))}
 }
 
 // decodeKey reads a base64 key, tolerating the surrounding whitespace a secret
@@ -304,11 +298,11 @@ func decodeKey(value string) ([]byte, error) {
 }
 
 // printChecks writes the report table.
-func printChecks(cmd *cobra.Command, checks []validationCheck) error {
+func printChecks(cmd *cobra.Command, checks []deploycheck.Result) error {
 	w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(w, "CHECK\tSTATUS\tDETAIL")
 	for _, c := range checks {
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", c.name, c.status, c.detail)
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", c.Name, c.Status, c.Detail)
 	}
 	if err := w.Flush(); err != nil {
 		return fmt.Errorf("write the report: %w", err)

@@ -25,7 +25,7 @@ const mappingCheck = "mapping"
 // unknown to it and the check says so (deploycheck.UnknownWiring).
 func checkMultiPool(
 	ctx context.Context, db, platform *sql.DB, platformErr error,
-) []validationCheck {
+) []deploycheck.Result {
 	deps := deploycheck.MultiPoolDeps{
 		Catalog:     deploycheck.NewPGCatalog(db),
 		Wiring:      deploycheck.UnknownWiring{},
@@ -35,18 +35,12 @@ func checkMultiPool(
 	if platform != nil {
 		deps.Platform = deploycheck.NewPGCatalog(platform)
 	}
-	results := deploycheck.MultiPool(ctx, deps)
-	checks := make([]validationCheck, 0, len(results))
-	for _, r := range results {
-		checks = append(checks, validationCheck{name: r.Name, status: string(r.Status), detail: r.Detail})
-	}
-
-	return checks
+	return deploycheck.MultiPool(ctx, deps)
 }
 
 // checkMapping reads the mapping file and verifies each declared application
 // with the platform role.
-func checkMapping(ctx context.Context, v *validateOptions) validationCheck {
+func checkMapping(ctx context.Context, v *validateOptions) deploycheck.Result {
 	if v.platformDSN == "" {
 		return mappingFailure(
 			errors.New("--platform-dsn (or IDENTITY_PLATFORM_DSN) is required to read the application rows"),
@@ -75,24 +69,24 @@ func checkMapping(ctx context.Context, v *validateOptions) validationCheck {
 		return mappingFailure(err)
 	}
 
-	return validationCheck{
-		name: mappingCheck, status: checkOK,
-		detail: fmt.Sprintf("%d hosts match their application rows", len(mapping.Hosts)),
+	return deploycheck.Result{
+		Name: mappingCheck, Status: checkOK,
+		Detail: fmt.Sprintf("%d hosts match their application rows", len(mapping.Hosts)),
 	}
 }
 
 // mappingFailure is a failed mapping line; a joined error becomes one line.
-func mappingFailure(err error) validationCheck {
+func mappingFailure(err error) deploycheck.Result {
 	detail := strings.ReplaceAll(err.Error(), "\n", "; ")
 
-	return validationCheck{name: mappingCheck, status: checkFailed, detail: detail}
+	return deploycheck.Result{Name: mappingCheck, Status: checkFailed, Detail: detail}
 }
 
 // addMultiPoolChecks runs the multi-pool gate with both credentials and records its lines. A
 // platform DSN that is given but unreachable is passed as an error, so the gate fails instead of
 // skipping the platform role.
 func addMultiPoolChecks(
-	ctx context.Context, db *sql.DB, platformDSN string, add func(validationCheck),
+	ctx context.Context, db *sql.DB, platformDSN string, add func(deploycheck.Result),
 ) {
 	var (
 		platform    *sql.DB

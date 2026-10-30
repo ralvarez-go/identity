@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ralvarezdev/identity/v2/internal/testhelper"
-	"github.com/ralvarezdev/identity/v2/org"
+	"github.com/ralvarezdev/identity/v2/scope"
 	"github.com/ralvarezdev/identity/v2/user"
 	udb "github.com/ralvarezdev/identity/v2/user/postgres/db"
 )
@@ -332,7 +332,7 @@ func TestStore_CountUsersWithRole(t *testing.T) {
 	roleID := uuid.New().String()
 	if _, err := tx.Exec(
 		ctx, `INSERT INTO roles (id, code, name, pool_id) VALUES ($1, $2, 'R', $3)`,
-		roleID, "r-"+roleID, org.DefaultPoolID,
+		roleID, "r-"+roleID, scope.DefaultPoolID,
 	); err != nil {
 		t.Fatalf("insert role: %v", err)
 	}

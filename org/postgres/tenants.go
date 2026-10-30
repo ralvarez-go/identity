@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"uuid"
 
-	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/ralvarezdev/pgkit"
 	"github.com/ralvarezdev/pgkit/pgerr"
 
@@ -30,10 +28,11 @@ func (s *Store) GetTenant(ctx context.Context, id string) (org.Tenant, error) {
 		return org.Tenant{}, mapMissing(err, org.ErrTenantNotFound, "postgres: get tenant")
 	}
 
-	return toTenant(
-		row.ID, row.Code, row.Name, row.AdminPoolID, row.DefaultPoolID,
-		row.MaxPools, row.MaxApplications, row.CreatedAt,
-	), nil
+	return toTenant(tenantRow{
+		ID: row.ID, Code: row.Code, Name: row.Name,
+		AdminPoolID: row.AdminPoolID, DefaultPoolID: row.DefaultPoolID,
+		MaxPools: row.MaxPools, MaxApplications: row.MaxApplications, CreatedAt: row.CreatedAt,
+	}), nil
 }
 
 // GetTenantByCode implements org.TenantReader.
@@ -43,10 +42,11 @@ func (s *Store) GetTenantByCode(ctx context.Context, code string) (org.Tenant, e
 		return org.Tenant{}, mapMissing(err, org.ErrTenantNotFound, "postgres: get tenant by code")
 	}
 
-	return toTenant(
-		row.ID, row.Code, row.Name, row.AdminPoolID, row.DefaultPoolID,
-		row.MaxPools, row.MaxApplications, row.CreatedAt,
-	), nil
+	return toTenant(tenantRow{
+		ID: row.ID, Code: row.Code, Name: row.Name,
+		AdminPoolID: row.AdminPoolID, DefaultPoolID: row.DefaultPoolID,
+		MaxPools: row.MaxPools, MaxApplications: row.MaxApplications, CreatedAt: row.CreatedAt,
+	}), nil
 }
 
 // ListTenants implements org.TenantReader: one keyset page ordered by id.
@@ -61,10 +61,11 @@ func (s *Store) ListTenants(ctx context.Context, page org.Page) ([]org.Tenant, e
 
 	tenants := make([]org.Tenant, 0, len(rows))
 	for _, row := range rows {
-		tenants = append(tenants, toTenant(
-			row.ID, row.Code, row.Name, row.AdminPoolID, row.DefaultPoolID,
-			row.MaxPools, row.MaxApplications, row.CreatedAt,
-		))
+		tenants = append(tenants, toTenant(tenantRow{
+			ID: row.ID, Code: row.Code, Name: row.Name,
+			AdminPoolID: row.AdminPoolID, DefaultPoolID: row.DefaultPoolID,
+			MaxPools: row.MaxPools, MaxApplications: row.MaxApplications, CreatedAt: row.CreatedAt,
+		}))
 	}
 
 	return tenants, nil
@@ -155,10 +156,11 @@ func (s *Store) createTenant(ctx context.Context, tenant org.Tenant) (org.Tenant
 		return org.Tenant{}, fmt.Errorf("postgres: set tenant pools: %w", err)
 	}
 
-	return toTenant(
-		row.ID, row.Code, row.Name, row.AdminPoolID, row.DefaultPoolID,
-		row.MaxPools, row.MaxApplications, row.CreatedAt,
-	), nil
+	return toTenant(tenantRow{
+		ID: row.ID, Code: row.Code, Name: row.Name,
+		AdminPoolID: row.AdminPoolID, DefaultPoolID: row.DefaultPoolID,
+		MaxPools: row.MaxPools, MaxApplications: row.MaxApplications, CreatedAt: row.CreatedAt,
+	}), nil
 }
 
 // insertTenantPool inserts one of the two pools a tenant is born with.
@@ -199,10 +201,11 @@ func (s *Store) deleteTenant(ctx context.Context, id, deletedBy string) error {
 	if id == org.RootTenantID {
 		return org.ErrRootTenantProtected
 	}
-	tenant := toTenant(
-		row.ID, row.Code, row.Name, row.AdminPoolID, row.DefaultPoolID,
-		row.MaxPools, row.MaxApplications, row.CreatedAt,
-	)
+	tenant := toTenant(tenantRow{
+		ID: row.ID, Code: row.Code, Name: row.Name,
+		AdminPoolID: row.AdminPoolID, DefaultPoolID: row.DefaultPoolID,
+		MaxPools: row.MaxPools, MaxApplications: row.MaxApplications, CreatedAt: row.CreatedAt,
+	})
 	deps, err := s.q.CountTenantDependents(ctx, tdb.CountTenantDependentsParams{
 		TenantID:      id,
 		AdminPoolID:   orNilUUID(tenant.AdminPoolID),
@@ -276,16 +279,6 @@ func (s *Store) RenameTenant(ctx context.Context, id, name string) error {
 	return nil
 }
 
-// withinTx runs fn in a transaction of its own, or in the caller's when the store was built over
-// one (the conformance harness, which has no transactor).
-func (s *Store) withinTx(ctx context.Context, fn func(context.Context) error) error {
-	if s.transactor == nil {
-		return fn(ctx)
-	}
-
-	return s.transactor.WithinTx(ctx, fn)
-}
-
 // orNilUUID returns id, or the nil UUID when it is empty.
 func orNilUUID(id string) string {
 	if id == "" {
@@ -305,18 +298,5 @@ func distinctPools(admin, def string) []string {
 		return []string{admin}
 	default:
 		return []string{admin, def}
-	}
-}
-
-// toTenant maps the generated columns onto the domain model.
-func toTenant(
-	id, code, name string, adminPoolID, defaultPoolID pgtype.UUID,
-	maxPools, maxApplications int32, created pgtype.Timestamptz,
-) org.Tenant {
-	return org.Tenant{
-		ID: id, Code: code, Name: name,
-		AdminPoolID: pgkit.UUIDString(adminPoolID), DefaultPoolID: pgkit.UUIDString(defaultPoolID),
-		MaxPools: int(maxPools), MaxApplications: int(maxApplications),
-		CreatedAt: timeOf(created),
 	}
 }

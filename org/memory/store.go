@@ -110,7 +110,7 @@ func NewStore(opts ...Option) *Store {
 func (s *Store) seedTenants() {
 	s.tenants[org.DefaultTenantID] = tenantRecord{tenant: org.Tenant{
 		ID: org.DefaultTenantID, Code: org.DefaultCode, Name: "Default",
-		AdminPoolID: org.DefaultPoolID, DefaultPoolID: org.DefaultPoolID,
+		AdminPoolID: scope.DefaultPoolID, DefaultPoolID: scope.DefaultPoolID,
 		MaxPools: org.DefaultMaxPools, MaxApplications: org.DefaultMaxApplications,
 		CreatedAt: s.now(),
 	}}
