@@ -1,6 +1,6 @@
 # identity
 
-A reusable Go module owning a single bounded context: who a user is and how they prove it. It covers user accounts, authentication, sessions, TOTP/2FA, WebAuthn and RBAC. The gin adapter lives in [`identitygin`](https://github.com/ralvarezdev/identitygin).
+A reusable Go module owning a single bounded context: who a user is and how they prove it. It covers user accounts, authentication, sessions, TOTP/2FA, WebAuthn, RBAC and the tenant layer above the pools (ADR 0009). The gin adapter lives in [`identitygin`](https://github.com/ralvarezdev/identitygin).
 
 ---
 
@@ -17,9 +17,9 @@ A reusable Go module owning a single bounded context: who a user is and how they
 
 - **`user/`** — user entity, email value object, account lifecycle (`pending -> active -> suspended -> deleted`).
 - **`auth/`** — token lifecycle, session management, TOTP/2FA, RBAC, all driven ports. `auth/jwt` holds the HS256 `Issuer`, the EdDSA `KeyedIssuer` with its JWKS, and the verify-only `Verifier` and `JWKSClient`.
-- **`org/`** — user pools, applications (the OIDC clients and token audiences) and invite-only memberships.
+- **`org/`** — tenants (the customer boundary), their pools, applications (the OIDC clients and token audiences), the host map and invite-only memberships. `org.Service` carries the tenant lifecycle, the quotas, the permission catalog, the platform audit and the pool suspension.
 - **`serviceaccount/`** — an application backend's machine credentials (client id and secret, rotation, revocation).
-- **`scope/`** — the pool and application a call acts in, carried on the context.
+- **`scope/`** — the pool, the tenant and the application a call acts in, carried on the context and read by the row-level-security policies (`app.pool_id`, `app.tenant_id`).
 - **`pat/`** — Personal Access Tokens: long-lived Bearer credentials that resolve to the same `auth.Claims` as a cookie session.
 - **the module root (`package identity`)** — cross-domain use cases (Register, Login, ResetPassword, CreatePAT, AuthenticatePAT, ...), built with `identity.New`.
 - **`tokenhash/`** — the digest persisted for a bearer secret (`tokenhash.Sum`).
@@ -132,9 +132,9 @@ flowchart TD
         user["user<br/>User, Email, Accounts, Store"]
         auth["auth<br/>Service, TokenIssuer, AuthStore ports,<br/>PermCachePort, PreAuthStore, CeremonyStore,<br/>AttemptLimiter, PasswordHasher, TOTPPort, WebAuthnPort"]
         pat["pat<br/>PersonalAccessToken, Repository"]
-        org["org<br/>Pool, Application, Membership, Repository"]
+        org["org<br/>Tenant, Pool, Application, Membership, Repository"]
         serviceaccount["serviceaccount<br/>Account, Repository"]
-        scope["scope<br/>pool / application in context"]
+        scope["scope<br/>pool / tenant / application in context"]
         tokenhash["tokenhash<br/>Sum"]
     end
 
@@ -183,10 +183,20 @@ The entities and value objects of the user, auth, org, serviceaccount and pat pa
 classDiagram
     direction LR
 
+    class Tenant {
+        +string ID
+        +string Code
+        +string Name
+        +string AdminPoolID
+        +string DefaultPoolID
+        +int MaxPools
+        +int MaxApplications
+    }
     class Pool {
         +string ID
         +string Code
         +string Name
+        +string TenantID
     }
     class Application {
         +string ID
@@ -260,6 +270,9 @@ classDiagram
         +string TokenID
     }
 
+    Tenant "1" o-- "*" Pool : owns
+    Tenant "1" --> "1" Pool : admin pool
+    Tenant "1" --> "1" Pool : default pool
     Pool "1" o-- "*" User : contains
     Pool "1" o-- "*" Application : serves
     User "1" --> "*" Membership
@@ -573,6 +586,66 @@ sequenceDiagram
 
 ```
 
+## Tenants and multi-pool
+
+A **tenant** is the customer above the pool (ADR 0009): it owns pools, and a pool owns applications. Every tenant is
+born with two pools — its `TenantAdminPool` (`<code>-admin`, where its administrators sign in, with a console
+application) and its `TenantDefaultPool` (`<code>-default`, where its end users go) — plus per-tenant quotas
+(`max_pools`, `max_applications`). The seeded `RootTenant` holds the operators (`RootPool`, `RootApp`), cannot be
+deleted and is exempt from quotas. A person does not cross tenants.
+
+```mermaid
+flowchart TD
+    subgraph root["Root tenant (seeded, protected)"]
+        rootpool["RootPool"] --> rootapp["RootApp<br/>is_root"]
+    end
+    subgraph customer["A tenant"]
+        admin["TenantAdminPool<br/>code-admin"] --> console["console application<br/>code-console"]
+        def["TenantDefaultPool<br/>code-default"] --> users["end users"]
+    end
+    tenant["Tenant<br/>max_pools, max_applications"] --> admin
+    tenant --> def
+```
+
+**Isolation is opt-in and lives in the database.** `migrations/rls` turns on and **forces** row-level security on the
+pool-scoped tables, with `pool_isolation` (`pool_id = app.pool_id`) and `tenant_isolation` (`id = app.tenant_id`); a
+setting that is unset matches no row. The stores set both from the context (`WithRowLevelSecurity`), so a call without a
+pool fails closed with `WithRequiredPool`.
+
+A deployment needs two credentials, and they answer different questions:
+
+```mermaid
+flowchart LR
+    subgraph go["Application plane: who authorizes"]
+        op["Operator<br/>root tenant + system:*"]
+        tadmin["Tenant administrator<br/>own tenant + pool:create ..."]
+        svc["identity.Service<br/>requirePlatform, permissions"]
+    end
+    subgraph pg["Database plane: which connection executes"]
+        app["Application role<br/>subject to every policy"]
+        plat["Platform role<br/>BYPASSRLS"]
+        owner["Owner<br/>DDL; FORCE binds it too"]
+    end
+    op --> svc
+    tadmin --> svc
+    svc -->|"request traffic<br/>app.pool_id + app.tenant_id"| app
+    svc -->|"tenant lifecycle, suspension,<br/>retention, backfills"| plat
+    app -->|"policies + guard triggers"| rows[(rows)]
+    plat -->|"skips the policies"| rows
+    owner -->|"migrate up, rls.Enable"| rows
+```
+
+The guard triggers refuse what the policy alone would allow: the suspension and `allow_shared` of a pool (046), its
+rename and delete (047), `user_pools.tenant_id` (048), the ceilings, code and deletion of a tenant (049), the quota on
+insert (050), and `is_root` plus the audit trail (051). `identity validate --multi-pool --dsn <app> --platform-dsn
+<platform>` reads the catalog and fails closed when a protected table has no policy, when the application role owns a
+table or has `BYPASSRLS`, when the platform role does not bypass, or when the application role inherits the platform
+one.
+
+Read [the privilege model](docs/guides/privilege-model.md) for the four words (`root`, `system`, `platform`, `owner`) and
+[operating identity with row-level security](docs/guides/row-level-security.md) for the two roles, the cost and the
+quiet failures.
+
 ## Hardening options
 
 All off by default, so zero-value config behaves as before.
@@ -650,6 +723,13 @@ All off by default, so zero-value config behaves as before.
 - An email-change token confirms whichever address is pending at confirmation
   time, not the one it was mailed for.
 - `New` nil-checks interfaces only; a typed nil pointer passes.
+- **A tenant is not a token claim.** It comes from the pool row (ADR 0007 and 0009), so a call that has not resolved its
+  pool cannot be tenant-scoped, and a token is valid only in the pool and application it names.
+- **Isolation is against bugs, not against the operator.** The platform role bypasses every policy; a tenant that does
+  not trust the operator, or another tenant, needs its own instance. `auth.Config` is per instance: there is no
+  per-tenant configuration.
+- **A tenant holds no database role.** Per-tenant scoping is `app.tenant_id` on the application role; a deployment that
+  hands a tenant its own connection has left the model.
 
 ---
 
