@@ -101,7 +101,10 @@ matrix cover cross-pool ids with the RLS setting on and off. L0-14 is done (2026
 exposes `HostApplication`/`HostMap`, the `ApplicationSource` port, the S1
 `StaticApplicationSource` and `NewHostMapFromSource`; the transport never reads the database.
 Remaining: L0-15 (`identity validate --multi-pool` and `--mapping`, where the platform role
-reads the application rows, `FORCE ROW LEVEL SECURITY` and the role checks).
+reads the application rows, `FORCE ROW LEVEL SECURITY` and the role checks). `enable.sql`
+becomes repeatable and `validate` reads the catalog, not a version table; the table list is per
+installed slice, so an opt-in slice such as `org/` adds its own tables without touching the core
+script.
 
 The host map is host → application, not a business tenant. A pool is the identity directory and
 data boundary; an organization (`org/`) or a deployment grouping is the business-tenant layer.
