@@ -7,6 +7,7 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `identity.NewPoolAuditor` and `WithPoolAuditActor`: the `tenancy.Auditor` adapter over an `auth.AuditRecorder`, so `SuspendPool` and `ResumePool` leave `pool.suspend` and `pool.resume` events in the affected pool's audit trail.
 - Migration 046: a trigger on `user_pools` that refuses a change to `suspended_at`, `suspended_reason` or `allow_shared` from a role that is neither a superuser nor `BYPASSRLS`; the Postgres store reports it as `tenancy.ErrPlatformRoleRequired`. Changing the sharing ceiling through the application role no longer works; use the platform role.
 - Pool suspension (migration 045): `user_pools.suspended_at` and `suspended_reason`, `tenancy.Pool.Suspended()`, the optional `PoolSuspender` port with `Service.SuspendPool`/`ResumePool`, `ErrPoolSuspended` and `ErrSuspensionReason`, `tenancy.WithAuditor`, and `RevokeAllByPool` on the auth and PAT stores behind `identity.CredentialRevoker.RevokePool`. `CanEnter` refuses a user of a suspended pool.
 - Service accounts, L0-10 (migration 043): rotation overlap (`RotateSecretKeepPrevious`), `RevokeAllForApplication`, the legacy client id migration (`PrefixAccounts`, `identity service-accounts prefix`), `AuthenticateDetailed`, `serviceaccount/memory` and `serviceaccount/storetest`. `identity.ServiceTokens` (`ServiceToken`, `AuthenticateCaller`), `KeyedIssuer.IssueServiceToken`, `Verifier.PeekSubject` and `FlowServiceToken`.
