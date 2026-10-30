@@ -88,23 +88,21 @@ func mappingFailure(err error) validationCheck {
 	return validationCheck{name: mappingCheck, status: checkFailed, detail: detail}
 }
 
-// openPlatform connects to the platform DSN when the deployment supplied one. A DSN that is given
-// but unreachable comes back as an error, so the gate fails instead of skipping the platform role.
-func openPlatform(ctx context.Context, dsn string) (*sql.DB, error) {
-	if dsn == "" {
-		return nil, nil //nolint:nilnil // no DSN is not an error: the platform checks are skipped
-	}
-
-	return connect(ctx, dsn)
-}
-
-// addMultiPoolChecks runs the multi-pool gate with both credentials and records its lines.
+// addMultiPoolChecks runs the multi-pool gate with both credentials and records its lines. A
+// platform DSN that is given but unreachable is passed as an error, so the gate fails instead of
+// skipping the platform role.
 func addMultiPoolChecks(
 	ctx context.Context, db *sql.DB, platformDSN string, add func(validationCheck),
 ) {
-	platform, platformErr := openPlatform(ctx, platformDSN)
-	if platform != nil {
-		defer func() { _ = platform.Close() }()
+	var (
+		platform    *sql.DB
+		platformErr error
+	)
+	if platformDSN != "" {
+		platform, platformErr = connect(ctx, platformDSN)
+		if platform != nil {
+			defer func() { _ = platform.Close() }()
+		}
 	}
 	for _, c := range checkMultiPool(ctx, db, platform, platformErr) {
 		add(c)

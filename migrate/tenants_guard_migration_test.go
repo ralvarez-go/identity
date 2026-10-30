@@ -3,6 +3,7 @@ package migrate_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"testing"
 
 	"github.com/ralvarezdev/identity/v2/internal/testhelper"
@@ -37,9 +38,11 @@ func upTo(ctx context.Context, t *testing.T, db *sql.DB, version int64) error {
 	if err != nil {
 		t.Fatalf("provider: %v", err)
 	}
-	_, err = p.UpTo(ctx, version)
+	if _, err = p.UpTo(ctx, version); err != nil {
+		return fmt.Errorf("up to %d: %w", version, err)
+	}
 
-	return err //nolint:wrapcheck // the test inspects the message
+	return nil
 }
 
 // countObjects counts the catalog rows a name matches: a trigger or a function.

@@ -55,13 +55,8 @@ func exec(ctx context.Context, t *testing.T, db *sql.DB, stmt string, args ...an
 
 func up(ctx context.Context, t *testing.T, db *sql.DB) error {
 	t.Helper()
-	p, err := migrate.NewProvider(db)
-	if err != nil {
-		t.Fatalf("provider: %v", err)
-	}
-	_, err = p.UpTo(ctx, tenantsMigration)
 
-	return err //nolint:wrapcheck // the test inspects the message
+	return upTo(ctx, t, db, tenantsMigration)
 }
 
 func scan(ctx context.Context, t *testing.T, db *sql.DB, query string, args []any, dest ...any) {
