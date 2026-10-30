@@ -100,7 +100,7 @@ func openPlatform(ctx context.Context, dsn string) (*sql.DB, error) {
 
 // addMultiPoolChecks runs the multi-pool gate with both credentials and records its lines.
 func addMultiPoolChecks(
-	ctx context.Context, add func(validationCheck), db *sql.DB, platformDSN string,
+	ctx context.Context, db *sql.DB, platformDSN string, add func(validationCheck),
 ) {
 	platform, platformErr := openPlatform(ctx, platformDSN)
 	if platform != nil {

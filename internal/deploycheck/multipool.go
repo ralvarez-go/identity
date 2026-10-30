@@ -29,10 +29,6 @@ const (
 	auditTable = "audit_events"
 )
 
-// platformTables are the tables a platform role must always reach: the tenant and pool rows it
-// administers, and the audit trail it prunes.
-var platformTables = []string{"tenants", "user_pools", auditTable}
-
 // WiringState is what the service graph reports about its multi-pool strictness.
 // Known is false when nobody could inspect it.
 type WiringState struct {
@@ -252,7 +248,7 @@ func platformChecks(ctx context.Context, d MultiPoolDeps) []Result {
 	if err != nil {
 		return []Result{{
 			Name: checkPlatformSeparation, Status: StatusFailed,
-			Detail: "read the application role: " + err.Error(),
+			Detail: "read the application role for the separation check: " + err.Error(),
 		}}
 	}
 	platform, err := d.Platform.Role(ctx)
@@ -316,7 +312,7 @@ func separationVerdict(ctx context.Context, cat Catalog, app, platform RoleState
 // platformPrivilegeVerdict proves the platform role can read the rows it administers and delete
 // from the audit trail it prunes. BYPASSRLS skips the policies, not the grants.
 func platformPrivilegeVerdict(ctx context.Context, cat Catalog) Result {
-	states, err := cat.Tables(ctx, platformTables)
+	states, err := cat.Tables(ctx, []string{"tenants", "user_pools", auditTable})
 	if err != nil {
 		return Result{
 			Name: checkPlatformPrivilege, Status: StatusFailed,

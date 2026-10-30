@@ -149,9 +149,9 @@ type TenantPoolReader interface {
 	ListPoolsByTenant(ctx context.Context, tenantID string, page Page) ([]Pool, error)
 }
 
-// TenantWriter is the mutating half of the tenant persistence port (ADR 0009). It is platform
-// work: a tenant is created, renamed or deleted through the platform role, never through a
-// connection of the tenant.
+// TenantWriter is the mutating half of the tenant persistence port (ADR 0009). Creating, deleting
+// and re-ceilinging a tenant are platform work; renaming is the platform's or the tenant's own
+// (TenantRenamer), never a connection of the tenant's.
 type TenantWriter interface {
 	// CreateTenant stores the tenant, its admin pool, its default pool and the console
 	// application of the admin pool in one transaction, and names both pools on the row. It

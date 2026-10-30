@@ -134,7 +134,7 @@ func runValidate(cmd *cobra.Command, opts *options, v *validateOptions) error {
 			defer func() { _ = db.Close() }()
 			add(checkMigrations(ctx, db, opts))
 			if v.multiPool {
-				addMultiPoolChecks(ctx, add, db, v.platformDSN)
+				addMultiPoolChecks(ctx, db, v.platformDSN, add)
 			}
 		}
 	}
