@@ -14,6 +14,7 @@ import (
 var (
 	_ org.PoolSuspender       = (*Store)(nil)
 	_ org.TenantPoolSuspender = (*Store)(nil)
+	_ org.TenantPoolResumer   = (*Store)(nil)
 )
 
 // SuspendPool implements org.PoolSuspender. It is platform work and takes no pool: under
@@ -38,6 +39,17 @@ func (s *Store) SuspendPoolsByTenant(ctx context.Context, tenantID, reason strin
 	})
 	if err != nil {
 		return nil, platformOrWrap(err, "postgres: suspend tenant pools")
+	}
+
+	return ids, nil
+}
+
+// ResumePoolsByTenant implements org.TenantPoolResumer: one statement for every live pool of the
+// tenant, so a tenant resume is all or nothing.
+func (s *Store) ResumePoolsByTenant(ctx context.Context, tenantID string) ([]string, error) {
+	ids, err := s.q.ResumePoolsByTenant(ctx, tenantID)
+	if err != nil {
+		return nil, platformOrWrap(err, "postgres: resume tenant pools")
 	}
 
 	return ids, nil

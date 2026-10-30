@@ -72,7 +72,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{applicationPlatform, "ApplicationPlatform"},
 		{applicationHosts, "ApplicationHosts"},
 		{poolSuspension, "PoolSuspension"},
-		{tenantPoolsSuspend, "TenantPoolsSuspend"},
+		{tenantPoolsSuspension, "TenantPoolsSuspension"},
 		{poolTenant, "PoolTenant"},
 		{tenants, "Tenants"},
 		{tenantLifecycle, "TenantLifecycle"},
@@ -927,9 +927,9 @@ func getTenantByCodeErr(reader org.TenantReader, code string) error {
 	return err //nolint:wrapcheck // the test matches the sentinel with errors.Is
 }
 
-// tenantPoolsSuspend proves one store call suspends every live pool of a tenant and keeps the first
-// suspension time.
-func tenantPoolsSuspend(t *testing.T, h Harness) {
+// tenantPoolsSuspension proves one store call suspends every live pool of a tenant, keeps the first
+// suspension time, and one call lifts it.
+func tenantPoolsSuspension(t *testing.T, h Harness) {
 	t.Helper()
 
 	suspender, ok := h.Store.(org.TenantPoolSuspender)
@@ -974,6 +974,24 @@ func tenantPoolsSuspend(t *testing.T, h Harness) {
 			pool.SuspendedReason != "second" {
 			t.Errorf("pool %s after the second suspension = %+v, %v; want the first time and the new reason",
 				id, pool, poolErr)
+		}
+	}
+
+	resumer, ok := h.Store.(org.TenantPoolResumer)
+	if !ok {
+		t.Skip("repository does not implement org.TenantPoolResumer")
+	}
+	ids, err = resumer.ResumePoolsByTenant(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("ResumePoolsByTenant: %v", err)
+	}
+	if len(ids) != 2 {
+		t.Fatalf("ResumePoolsByTenant = %d pools, want the two the tenant was born with", len(ids))
+	}
+	for _, id := range ids {
+		pool, poolErr := h.Store.GetPool(ctx, id)
+		if poolErr != nil || pool.SuspendedAt != nil || pool.SuspendedReason != "" {
+			t.Errorf("pool %s after the resume = %+v, %v; want it live", id, pool, poolErr)
 		}
 	}
 }

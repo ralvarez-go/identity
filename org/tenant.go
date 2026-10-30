@@ -238,8 +238,9 @@ func (s *Service) closeTenantPoolsOneByOne(ctx context.Context, id, reason strin
 	return nil
 }
 
-// ResumeTenant lifts the suspension of every pool of a tenant. Credentials revoked by the
-// suspension stay revoked: users sign in again. It is platform work.
+// ResumeTenant lifts the suspension of every pool of a tenant. When the repository can lift them in
+// one statement the resume is all or nothing; otherwise it is written pool by pool. Credentials
+// revoked by the suspension stay revoked: users sign in again. It is platform work.
 func (s *Service) ResumeTenant(ctx context.Context, id string) error {
 	if err := requirePlatform(ctx); err != nil {
 		return err
@@ -248,6 +249,40 @@ func (s *Service) ResumeTenant(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	if err := s.reopenTenantPools(ctx, id); err != nil {
+		return err
+	}
+	s.auditTenant(ctx, auditTenantResume, id, tenant.AdminPoolID, nil)
+
+	return nil
+}
+
+// reopenTenantPools resumes every live pool of the tenant: in one store call when the repository can,
+// so the resume is all or nothing, and pool by pool otherwise.
+func (s *Service) reopenTenantPools(ctx context.Context, id string) error {
+	if bulk, ok := s.repo.(TenantPoolResumer); ok {
+		return s.reopenTenantPoolsBulk(ctx, bulk, id)
+	}
+
+	return s.reopenTenantPoolsOneByOne(ctx, id)
+}
+
+// reopenTenantPoolsBulk lifts the suspension with one store call and leaves a pool.resume event per
+// pool it reached.
+func (s *Service) reopenTenantPoolsBulk(ctx context.Context, bulk TenantPoolResumer, id string) error {
+	ids, err := bulk.ResumePoolsByTenant(ctx, id)
+	if err != nil {
+		return fmt.Errorf("org: resume tenant: %w", err)
+	}
+	for _, poolID := range ids {
+		s.audit(ctx, auditPoolResume, poolID, "")
+	}
+
+	return nil
+}
+
+// reopenTenantPoolsOneByOne is the path of a repository without TenantPoolResumer.
+func (s *Service) reopenTenantPoolsOneByOne(ctx context.Context, id string) error {
 	pools, err := s.allTenantPools(ctx, id)
 	if err != nil {
 		return err
@@ -257,7 +292,6 @@ func (s *Service) ResumeTenant(ctx context.Context, id string) error {
 			return fmt.Errorf("org: resume tenant: %w", err)
 		}
 	}
-	s.auditTenant(ctx, auditTenantResume, id, tenant.AdminPoolID, nil)
 
 	return nil
 }

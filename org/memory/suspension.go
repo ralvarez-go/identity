@@ -10,6 +10,7 @@ import (
 var (
 	_ org.PoolSuspender       = (*Store)(nil)
 	_ org.TenantPoolSuspender = (*Store)(nil)
+	_ org.TenantPoolResumer   = (*Store)(nil)
 )
 
 // SuspendPool implements org.PoolSuspender with the Postgres store's rules: suspending
@@ -48,6 +49,25 @@ func (s *Store) SuspendPoolsByTenant(_ context.Context, tenantID, reason string)
 			cur.pool.SuspendedAt = &at
 		}
 		cur.pool.SuspendedReason = reason
+		s.pools[id] = cur
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+
+	return ids, nil
+}
+
+// ResumePoolsByTenant implements org.TenantPoolResumer under one lock for the whole tenant.
+func (s *Store) ResumePoolsByTenant(_ context.Context, tenantID string) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	ids := make([]string, 0)
+	for id, cur := range s.pools {
+		if cur.deleted || cur.pool.TenantID != tenantID {
+			continue
+		}
+		cur.pool.SuspendedAt, cur.pool.SuspendedReason = nil, ""
 		s.pools[id] = cur
 		ids = append(ids, id)
 	}

@@ -180,6 +180,14 @@ type TenantPoolSuspender interface {
 	SuspendPoolsByTenant(ctx context.Context, tenantID, reason string) ([]string, error)
 }
 
+// TenantPoolResumer is the optional capability of a repository that resumes every pool of a tenant
+// in one store call, the counterpart of TenantPoolSuspender.
+type TenantPoolResumer interface {
+	// ResumePoolsByTenant clears the suspension of every live pool of the tenant and returns their
+	// ids.
+	ResumePoolsByTenant(ctx context.Context, tenantID string) ([]string, error)
+}
+
 // Repository is the full org persistence port. The Postgres adapter in
 // org/postgres implements it.
 //
