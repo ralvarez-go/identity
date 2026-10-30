@@ -228,6 +228,23 @@ func (s *Store) GetApplication(ctx context.Context, id string) (tenancy.Applicat
 	return cur.app, nil
 }
 
+// GetApplicationPlatform implements tenancy.ApplicationPlatformReader. It reads
+// by id whatever the pool, as the platform role does against Postgres.
+func (s *Store) GetApplicationPlatform(_ context.Context, id string) (tenancy.Application, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	cur, ok := s.apps[id]
+	switch {
+	case !ok:
+		return tenancy.Application{}, tenancy.ErrApplicationNotFound
+	case cur.deleted:
+		return tenancy.Application{}, tenancy.ErrApplicationDeleted
+	}
+
+	return cur.app, nil
+}
+
 // GetApplicationByCode implements tenancy.ApplicationReader.
 func (s *Store) GetApplicationByCode(_ context.Context, code string) (tenancy.Application, error) {
 	s.mu.Lock()

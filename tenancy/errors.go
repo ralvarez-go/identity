@@ -12,6 +12,21 @@ var (
 	ErrPoolInUse = errors.New("tenancy: pool still has users or applications")
 	// ErrApplicationNotFound is returned when no live application matches.
 	ErrApplicationNotFound = errors.New("tenancy: application not found")
+	// ErrApplicationDeleted is returned by the platform lookup when the row
+	// exists but was soft-deleted.
+	ErrApplicationDeleted = errors.New("tenancy: application was deleted")
+	// ErrApplicationMismatch is wrapped by Application.Verify when the row does
+	// not match what was declared. The more specific sentinels below say which field.
+	ErrApplicationMismatch = errors.New("tenancy: application does not match its declaration")
+	// ErrApplicationIDMismatch is returned by Verify when the ids differ.
+	ErrApplicationIDMismatch = errors.New("tenancy: application id differs")
+	// ErrApplicationCodeMismatch is returned by Verify when the codes differ.
+	ErrApplicationCodeMismatch = errors.New("tenancy: application code differs")
+	// ErrApplicationPoolMismatch is returned by Verify when the pools differ.
+	ErrApplicationPoolMismatch = errors.New("tenancy: application pool differs")
+	// ErrApplicationRefIncomplete is returned by Verify for a declaration that
+	// leaves out a required field, which would pass by comparing nothing.
+	ErrApplicationRefIncomplete = errors.New("tenancy: application declaration needs an id, a code and a pool")
 	// ErrApplicationCodeTaken is returned when a live application already
 	// uses the code.
 	ErrApplicationCodeTaken = errors.New("tenancy: application code already in use")

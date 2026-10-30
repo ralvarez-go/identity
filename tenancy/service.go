@@ -170,6 +170,23 @@ func (s *Service) GetApplication(ctx context.Context, id string) (Application, e
 	return app, nil
 }
 
+// GetApplicationPlatform returns the application with the id whatever its pool,
+// for the platform role: it needs no pool on the context. It reports
+// ErrApplicationNotFound for an unknown id, ErrApplicationDeleted for a deleted
+// row and ErrNotSupported over a repository without ApplicationPlatformReader.
+func (s *Service) GetApplicationPlatform(ctx context.Context, id string) (Application, error) {
+	reader, ok := s.repo.(ApplicationPlatformReader)
+	if !ok {
+		return Application{}, ErrNotSupported
+	}
+	app, err := reader.GetApplicationPlatform(ctx, id)
+	if err != nil {
+		return Application{}, fmt.Errorf("tenancy: get application (platform): %w", err)
+	}
+
+	return app, nil
+}
+
 // GetApplicationByCode returns an application by its code, which is also the
 // audience of the tokens minted for it.
 func (s *Service) GetApplicationByCode(ctx context.Context, code string) (Application, error) {

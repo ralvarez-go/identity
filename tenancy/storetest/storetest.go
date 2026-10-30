@@ -60,6 +60,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{paging, "Paging"},
 		{repointApplication, "RepointApplication"},
 		{otherPoolIsolation, "OtherPoolIsolation"},
+		{applicationPlatform, "ApplicationPlatform"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -573,5 +574,42 @@ func otherPoolIsolation(t *testing.T, h Harness) {
 	}
 	if m, err := h.Store.GetMembership(owner, user, app.ID); err != nil || m.Status != tenancy.MembershipActive {
 		t.Errorf("the membership changed from another pool: %+v, %v", m, err)
+	}
+}
+
+// applicationPlatform proves the optional platform lookup: it finds an
+// application by id with no pool on the context, in any pool, says "deleted" for
+// a soft-deleted row and "not found" for an unknown id.
+func applicationPlatform(t *testing.T, h Harness) {
+	t.Helper()
+
+	reader, ok := h.Store.(tenancy.ApplicationPlatformReader)
+	if !ok {
+		t.Skip("repository does not implement tenancy.ApplicationPlatformReader")
+	}
+
+	ctx := context.Background()
+	poolA, poolB := newPool(t, h, "plat-a").ID, newPool(t, h, "plat-b").ID
+	appA, appB := newApplication(t, h, "plat-a", poolA), newApplication(t, h, "plat-b", poolB)
+
+	for _, want := range []tenancy.Application{appA, appB} {
+		got, err := reader.GetApplicationPlatform(ctx, want.ID)
+		if err != nil {
+			t.Fatalf("GetApplicationPlatform(%s): %v", want.Code, err)
+		}
+		if got.ID != want.ID || got.Code != want.Code || got.PoolID != want.PoolID {
+			t.Errorf("GetApplicationPlatform = %+v, want id, code and pool of %+v", got, want)
+		}
+	}
+	_, err := reader.GetApplicationPlatform(ctx, uuid.New().String())
+	wantErr(t, "GetApplicationPlatform of an unknown id", err, tenancy.ErrApplicationNotFound)
+
+	if err := h.Store.DeleteApplication(inPool(appA), appA.ID, ""); err != nil {
+		t.Fatalf("DeleteApplication: %v", err)
+	}
+	_, err = reader.GetApplicationPlatform(ctx, appA.ID)
+	wantErr(t, "GetApplicationPlatform of a deleted application", err, tenancy.ErrApplicationDeleted)
+	if _, err = reader.GetApplicationPlatform(ctx, appB.ID); err != nil {
+		t.Errorf("the other application stopped resolving: %v", err)
 	}
 }

@@ -200,6 +200,26 @@ func (s *Store) GetApplication(ctx context.Context, id string) (tenancy.Applicat
 	), nil
 }
 
+// GetApplicationPlatform implements tenancy.ApplicationPlatformReader. It is not
+// scoped to a pool: under row-level security only a role that bypasses the
+// policy (the platform role) finds the row.
+func (s *Store) GetApplicationPlatform(ctx context.Context, id string) (tenancy.Application, error) {
+	row, err := s.q.GetApplicationPlatform(ctx, id)
+	if err != nil {
+		return tenancy.Application{}, mapMissing(
+			err, tenancy.ErrApplicationNotFound, "postgres: get application (platform)",
+		)
+	}
+	if row.Deleted {
+		return tenancy.Application{}, tenancy.ErrApplicationDeleted
+	}
+
+	return toApplication(
+		row.ID, row.Code, row.Name, row.Description, row.PoolID,
+		row.RequireMembership, row.IsSystem, row.CreatedAt,
+	), nil
+}
+
 // GetApplicationByCode implements tenancy.ApplicationStore. It is not scoped to
 // the pool: it is how a caller learns which pool an application serves before it
 // has one on the context. The row carries PoolID.

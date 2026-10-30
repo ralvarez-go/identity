@@ -169,3 +169,15 @@ type ApplicationEditor interface {
 	// ErrApplicationNotFound.
 	UpdateApplication(ctx context.Context, id, name, description string) error
 }
+
+// ApplicationPlatformReader is an optional capability of a repository: reading an application by
+// id with no pool on the context. It is for the platform role (a deploy-time check, a job), which
+// bypasses row-level security; the pool-scoped GetApplication cannot answer which pool an
+// application belongs to before the caller has one. Service.GetApplicationPlatform reports
+// ErrNotSupported over a repository that does not implement it.
+type ApplicationPlatformReader interface {
+	// GetApplicationPlatform returns the application with the id whatever its pool, or
+	// ErrApplicationNotFound when no row has it, or ErrApplicationDeleted when the row was
+	// soft-deleted.
+	GetApplicationPlatform(ctx context.Context, id string) (Application, error)
+}

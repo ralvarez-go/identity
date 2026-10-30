@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"uuid"
@@ -133,5 +134,36 @@ func TestRowLevelSecurity_PlatformRoleAdministersPools(t *testing.T) {
 	}
 	if err = store.DeletePool(ctx, created.ID, ""); err != nil {
 		t.Errorf("DeletePool as the platform role: %v", err)
+	}
+}
+
+// TestRowLevelSecurity_ApplicationPlatformLookupIsThePlatformRolesAlone: the lookup
+// by id with no pool finds the row for the role that bypasses the policy, and
+// answers "not found" to the application role unless the context carries the
+// pool that owns the row.
+//
+//nolint:paralleltest // it commits the policies to the package's shared database
+func TestRowLevelSecurity_ApplicationPlatformLookupIsThePlatformRolesAlone(t *testing.T) {
+	ctx := t.Context()
+	platform := testhelper.PlatformPool(t, testPool)
+	restricted := testhelper.RestrictedPool(t, testPool)
+	poolA, poolB := testhelper.NewPool(t, testPool), testhelper.NewPool(t, testPool)
+	appA := testhelper.NewApplication(t, testPool, poolA)
+
+	got, err := NewStore(platform).GetApplicationPlatform(ctx, appA)
+	if err != nil || got.PoolID != poolA {
+		t.Fatalf("platform role: GetApplicationPlatform = %+v, %v; want the row of pool %s", got, err, poolA)
+	}
+	tenant := NewStore(restricted, WithRowLevelSecurity())
+	for name, c := range map[string]context.Context{
+		"no pool":    ctx,
+		"other pool": scope.WithPool(ctx, poolB),
+	} {
+		if _, err = tenant.GetApplicationPlatform(c, appA); !errors.Is(err, tenancy.ErrApplicationNotFound) {
+			t.Errorf("application role, %s: GetApplicationPlatform = %v, want ErrApplicationNotFound", name, err)
+		}
+	}
+	if _, err = tenant.GetApplicationPlatform(scope.WithPool(ctx, poolA), appA); err != nil {
+		t.Errorf("application role in the owning pool: %v, want its own row", err)
 	}
 }
