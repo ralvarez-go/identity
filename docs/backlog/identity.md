@@ -128,7 +128,9 @@ Phase E, when a consumer asks (listed here while it is wanted but unscheduled).
   design: [tenants above pools](../designs/2026-10-29-tenants-above-pools.md)
   idea: [organization memberships (shelved)](../ideas/2026-10-29-org-memberships.md)
 - [ ] Remove the unused `github.com/Masterminds/squirrel` pin from `tools.go` (or record why it stays): the module imports it nowhere, and the SQL stays in `queries/*.sql` + sqlc, with `sqlc.narg`/`COALESCE` covering the optional filters and the keyset cursors  #identity  P3
+- [ ] Adopt the go-architect style guards in this repo: copy `check-no-oneline-functions.sh`, `check-no-separator-comments.sh` and `check-no-anonymous-interfaces.sh` (with its `//go:build ignore` walker) from the skill, add `check:style` targets, and run them in CI. `repokit` already does; identity has none  #identity  P3
 - [ ] Decisions left open on the tenant layer (2026-10-30), each small: refuse `SuspendTenant` on the root tenant with `ErrRootTenantProtected` (recommended: the operators would lock themselves out; `ResumeTenant` stays allowed); set the `DefaultTenant` ceiling to `GREATEST(max_pools, live pools)` at the backfill so a deployment with more than 100 pools does not start over its ceiling; and a Postgres variant of the tenant matrix rows that enables the **real** policies (`RestrictedPool`) instead of only the setting  #identity  P3
+
 ## Someday
 
 - [ ] OIDC provider through `fosite` or `zitadel/oidc` (P4 of the app-scoped RBAC design); before starting, re-check the Better Auth SSO, OIDC provider and MCP plugins, which the [2026-10-29 update](../reviews/2026-10-26-better-auth-comparison.md) did not cover  #identity  P3
