@@ -17,6 +17,9 @@ import (
 	"github.com/ralvarezdev/identity/v2/migrate"
 )
 
+// errNoDSN is returned by a command that needs the database and was given no DSN.
+var errNoDSN = errors.New("a Postgres DSN is required (--dsn or IDENTITY_DSN)")
+
 // options holds the flags shared by the migrate subcommands.
 type options struct {
 	dsn    string
@@ -46,7 +49,7 @@ func NewRootCommand() *cobra.Command {
 		"Postgres DSN (default $IDENTITY_DSN)")
 	cmd.PersistentFlags().StringArrayVar(&opts.slices, "slice", nil,
 		"optional schema slice as name=dir (repeatable; the dir holds the goose files)")
-	cmd.AddCommand(newMigrateCommand(opts), newKeysCommand(), newValidateCommand(opts))
+	cmd.AddCommand(newMigrateCommand(opts), newKeysCommand(), newValidateCommand(opts), newServiceAccountsCommand(opts))
 
 	return cmd
 }
@@ -54,7 +57,7 @@ func NewRootCommand() *cobra.Command {
 // openDB connects to the DSN the flags carry.
 func (o *options) openDB(ctx context.Context) (*sql.DB, error) {
 	if o.dsn == "" {
-		return nil, errors.New("a Postgres DSN is required (--dsn or IDENTITY_DSN)")
+		return nil, errNoDSN
 	}
 
 	return connect(ctx, o.dsn)

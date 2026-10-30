@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-29
-related: [designs/2026-10-29-multi-pool-hardening.md, plans/2026-10-29-multi-pool-hardening.md]
+related: [designs/2026-10-29-multi-pool-hardening.md, plans/2026-10-29-multi-pool-hardening.md, changes/2026-10-29-service-account-lifecycle.md]
 ---
 
 # L0-10, first piece: the pool-prefixed client id
@@ -17,11 +17,9 @@ related: [designs/2026-10-29-multi-pool-hardening.md, plans/2026-10-29-multi-poo
   option defaults to allowing legacy ids, so a single-pool instance is unchanged.
 - `ClientIDPrefix` ("sa_") stays, documented as the legacy form.
 
-## Not yet (rest of L0-10)
+## Rest of L0-10
 
-`ServiceToken` and `AuthenticateCaller` in `identity`, `RevokeAllForApplication`, `RotateSecret(id, keepPrevious)`, the `Resolver` port, rate limits and
-audit, and the legacy migration (`legacy_client_id`, `legacy_until`, the `identity service-accounts prefix` command). Rotation overlap and the
-legacy columns need a numbered migration (043), which waits for the owner's go-ahead.
+Done in the [service-account lifecycle](2026-10-29-service-account-lifecycle.md).
 
 ## Verified
 
