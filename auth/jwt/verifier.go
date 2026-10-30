@@ -6,6 +6,8 @@ import (
 	"errors"
 	"time"
 
+	gojwt "github.com/golang-jwt/jwt/v5"
+
 	"github.com/ralvarezdev/identity/v2/auth"
 )
 
@@ -159,6 +161,23 @@ func (v *Verifier) ValidateAccessFor(ctx context.Context, raw, audience string) 
 	}
 
 	return claimsFrom(jc), nil
+}
+
+// PeekSubject returns the "sub" claim of a token WITHOUT verifying it. It is only a lookup
+// key: the caller reads which service account the token claims to be, loads that account's
+// application, and then verifies the whole token with ValidateAccessForApplication. Never
+// trust the result for anything else.
+func (v *Verifier) PeekSubject(raw string) (string, bool) {
+	claims := gojwt.MapClaims{}
+	if _, _, err := gojwt.NewParser().ParseUnverified(raw, claims); err != nil {
+		return "", false
+	}
+	sub, err := claims.GetSubject()
+	if err != nil || sub == "" {
+		return "", false
+	}
+
+	return sub, true
 }
 
 // ValidateAccessForApplication is ValidateAccessFor bound to both halves of the

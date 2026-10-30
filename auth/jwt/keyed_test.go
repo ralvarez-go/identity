@@ -548,3 +548,43 @@ func TestKeyedIssuer_carriesTheActorToIssuerAndVerifier(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, sc.Actor)
 }
+
+func TestKeyedIssuer_serviceTokenBindsTheApplication(t *testing.T) {
+	t.Parallel()
+
+	issuer, key := newKeyed(t, nil)
+	token, err := issuer.IssueServiceToken(t.Context(), "pool.abc", "app-1", "finance")
+	require.NoError(t, err)
+
+	verifier, err := jwt.NewVerifier(
+		jwt.VerifierConfig{Keys: jwt.NewStaticKeys(key.Public())},
+	) //nolint:exhaustruct // the audience is per call
+	require.NoError(t, err)
+
+	sub, ok := verifier.PeekSubject(token.Raw)
+	require.True(t, ok)
+	require.Equal(t, jwt.ServiceSubjectPrefix+"pool.abc", sub)
+
+	claims, err := verifier.ValidateAccessForApplication(t.Context(), token.Raw, "finance", "app-1")
+	require.NoError(t, err)
+	require.Equal(t, "app-1", claims.ClientID, "client_id is the application id")
+	require.Empty(t, claims.UserID)
+
+	_, err = verifier.ValidateAccessForApplication(t.Context(), token.Raw, "finance", "app-2")
+	require.ErrorIs(t, err, auth.ErrTokenInvalid, "another application id is refused")
+	_, err = verifier.ValidateAccessForApplication(t.Context(), token.Raw, "gym", "app-1")
+	require.ErrorIs(t, err, auth.ErrTokenInvalid, "another audience is refused")
+}
+
+func TestVerifier_peekSubjectReadsWithoutTrusting(t *testing.T) {
+	t.Parallel()
+
+	verifier, err := jwt.NewVerifier(
+		jwt.VerifierConfig{Keys: jwt.NewStaticKeys()},
+	) //nolint:exhaustruct // only the peek is under test
+	require.NoError(t, err)
+	_, ok := verifier.PeekSubject("not a jwt")
+	require.False(t, ok)
+	_, ok = verifier.PeekSubject("")
+	require.False(t, ok)
+}

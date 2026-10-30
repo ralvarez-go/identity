@@ -34,6 +34,8 @@ const (
 	// exchanges the service makes to that provider. It is charged once the state
 	// and binding check out, so a request with a made-up state cannot spend it.
 	FlowOAuthCallback Flow = "oauth-callback"
+	// FlowServiceToken is the service-account token exchange, keyed by client id.
+	FlowServiceToken Flow = "service-token"
 )
 
 // ErrRateLimited is matched (errors.Is) by the error a limited flow returns.

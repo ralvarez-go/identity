@@ -172,6 +172,16 @@ func (i *KeyedIssuer) IssueServiceAccess(
 	return i.sign(ServiceSubjectPrefix+clientID, "", "", time.Time{}, audience, "", i.accessTTL)
 }
 
+// IssueServiceToken signs the token of the service-account exchange: the subject is
+// "sa:<client id>", there is no user, the audience is the application's code and client_id
+// its id, so a resource server bound to that application accepts it and no other does.
+func (i *KeyedIssuer) IssueServiceToken(
+	_ context.Context,
+	clientID, appID, appCode string,
+) (auth.AccessToken, error) {
+	return i.sign(ServiceSubjectPrefix+clientID, "", "", time.Time{}, []string{appCode}, appID, i.accessTTL)
+}
+
 // sign mints one EdDSA access token carrying the active key's id.
 func (i *KeyedIssuer) sign(
 	subject, userID, actor string,

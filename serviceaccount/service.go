@@ -196,6 +196,28 @@ func (s *Service) RotateSecret(ctx context.Context, id string) (string, error) {
 	return secret, nil
 }
 
+// Lookup returns the live account with the client id (current or legacy) in the pool on
+// the context, without a secret: it is how a verified token is tied back to its account.
+// An unknown or revoked account is ErrInvalidCredentials.
+func (s *Service) Lookup(ctx context.Context, clientID string) (Account, error) {
+	if !s.routable(ctx, clientID) {
+		return Account{}, ErrInvalidCredentials
+	}
+	rec, err := s.repo.GetByClientID(ctx, clientID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return Account{}, ErrInvalidCredentials
+		}
+
+		return Account{}, fmt.Errorf("serviceaccount: lookup: %w", err)
+	}
+	if rec.RevokedAt != nil {
+		return Account{}, ErrInvalidCredentials
+	}
+
+	return rec.Account, nil
+}
+
 // RotateSecretKeepPrevious replaces the account's secret and returns the new one. The
 // previous secret also authenticates for keep; zero or less (the answer to a leak)
 // cuts it at once, like RotateSecret. It is ErrNotSupported over a repository that cannot
