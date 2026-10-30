@@ -16,6 +16,9 @@ import (
 	"github.com/ralvarezdev/identity/v2/scope"
 )
 
+// refusedCeiling is a ceiling the application role must not be able to set.
+const refusedCeiling = 4
+
 // RunAttackMatrix runs the attack matrix over mp. It is the suite a service
 // runs from its own test over its own Driver, so "we did not skip level 0" is a
 // command, not a claim. The ceremony rows (one-time token, remembered device,
@@ -84,6 +87,27 @@ func RunAttackMatrix(t *testing.T, mp *MultiPool) {
 	// This row deletes X, so it runs last.
 	t.Run("repoint is refused and a code is tombstoned", func(t *testing.T) {
 		rowRepointAndCodeReuse(t, mp)
+	})
+}
+
+// RunTenantMatrix runs the tenant rows of the matrix alone. It is for a harness that runs the
+// application's stores under the real row-level-security policies
+// (NewMultiPoolPostgresPolicies), where the fixture rows of RunAttackMatrix, which act across
+// pools with one connection, are not the point.
+func RunTenantMatrix(t *testing.T, mp *MultiPool) {
+	t.Helper()
+
+	t.Run("a tenant administrator cannot reach another tenant by id", func(t *testing.T) {
+		rowTenantAdministratorCannotReachAnotherTenant(t, mp)
+	})
+	t.Run("concurrent creations stop at the tenant ceiling", func(t *testing.T) {
+		rowConcurrentCreationsStopAtTheCeiling(t, mp)
+	})
+	t.Run("a tenant cannot use a platform permission or set its ceiling", func(t *testing.T) {
+		rowTenantCannotUseAPlatformPermission(t, mp)
+	})
+	t.Run("the root tenant is protected and the platform acts in it", func(t *testing.T) {
+		rowRootTenantIsProtected(t, mp)
 	})
 }
 
@@ -625,7 +649,7 @@ func rowAuthStorePoolIsolation(t *testing.T, mp *MultiPool) {
 func matrixTenant(t *testing.T, mp *MultiPool, prefix string) org.Tenant {
 	t.Helper()
 
-	tenant, err := mp.Org.CreateTenant(context.Background(), org.Tenant{
+	tenant, err := mp.platformOrg().CreateTenant(context.Background(), org.Tenant{
 		Code: "t-" + prefix + "-" + uuid.NewV7().String(), Name: "Tenant " + prefix,
 	})
 	if err != nil {
@@ -642,9 +666,14 @@ func rowTenantAdministratorCannotReachAnotherTenant(t *testing.T, mp *MultiPool)
 
 	ctx := context.Background()
 	mine, theirs := matrixTenant(t, mp, "a"), matrixTenant(t, mp, "b")
-	appB, err := mp.Org.CreateApplication(scope.WithPool(ctx, theirs.AdminPoolID), org.Application{
-		Code: "app-b-" + uuid.NewV7().String(), Name: "Application B", PoolID: theirs.AdminPoolID,
-	})
+	// The application role acts inside one tenant: under the policies a call without one cannot
+	// even see the tenant that owns the pool.
+	appB, err := mp.Org.CreateApplication(
+		scope.WithTenant(scope.WithPool(ctx, theirs.AdminPoolID), theirs.ID),
+		org.Application{
+			Code: "app-b-" + uuid.NewV7().String(), Name: "Application B", PoolID: theirs.AdminPoolID,
+		},
+	)
 	if err != nil {
 		t.Fatalf("create an application in tenant B: %v", err)
 	}
@@ -652,6 +681,12 @@ func rowTenantAdministratorCannotReachAnotherTenant(t *testing.T, mp *MultiPool)
 	inA := scope.WithTenant(scope.WithPool(ctx, mine.AdminPoolID), mine.ID)
 	if _, err = mp.Org.GetPool(inA, theirs.AdminPoolID); !errors.Is(err, org.ErrPoolNotFound) {
 		t.Errorf("GetPool of another tenant's pool = %v, want org.ErrPoolNotFound", err)
+	}
+	if mp.policyReads != nil {
+		// Under the real policies the store itself, with no Go-side filter, finds nothing.
+		if _, err = mp.policyReads.GetPool(inA, theirs.AdminPoolID); !errors.Is(err, org.ErrPoolNotFound) {
+			t.Errorf("the store read of another tenant's pool = %v, want org.ErrPoolNotFound from the policy", err)
+		}
 	}
 	if _, err = mp.Org.GetApplication(inA, appB.ID); !errors.Is(err, org.ErrApplicationNotFound) {
 		t.Errorf("GetApplication of another tenant's application = %v, want org.ErrApplicationNotFound", err)
@@ -676,7 +711,7 @@ func rowConcurrentCreationsStopAtTheCeiling(t *testing.T, mp *MultiPool) {
 
 	ctx := context.Background()
 	tenant := matrixTenant(t, mp, "race")
-	if err := mp.Org.SetTenantQuotas(ctx, tenant.ID, ceiling, org.DefaultMaxApplications); err != nil {
+	if err := mp.platformOrg().SetTenantQuotas(ctx, tenant.ID, ceiling, org.DefaultMaxApplications); err != nil {
 		t.Fatalf("set the tenant ceiling: %v", err)
 	}
 	var (
@@ -735,9 +770,25 @@ func rowTenantCannotUseAPlatformPermission(t *testing.T, mp *MultiPool) {
 		t.Errorf("SuspendTenant from the tenant itself = %v, want org.ErrPlatformOnly", err)
 	}
 
-	// The root tenant on the context is the operator's, so the same call is allowed.
-	if err := mp.Org.SetTenantQuotas(scope.WithTenant(ctx, org.RootTenantID), tenant.ID, 3, 3); err != nil {
+	// The root tenant on the context is the operator's, so the same call is allowed on the
+	// platform's connection...
+	if err := mp.platformOrg().SetTenantQuotas(
+		scope.WithTenant(ctx, org.RootTenantID), tenant.ID, 3, 3,
+	); err != nil {
 		t.Errorf("SetTenantQuotas from the root tenant: %v", err)
+	}
+	// ...and refused on the application's: the policies hide the tenant from a call scoped to
+	// the root tenant (decision 13: no tenant's connection reaches another's row, not even the
+	// root's), so the ceiling cannot move from there.
+	if mp.platform != nil {
+		if err := mp.Org.SetTenantQuotas(
+			scope.WithTenant(ctx, org.RootTenantID),
+			tenant.ID,
+			refusedCeiling,
+			refusedCeiling,
+		); err == nil {
+			t.Error("SetTenantQuotas on the application role succeeded, want a refusal")
+		}
 	}
 }
 
@@ -747,7 +798,7 @@ func rowRootTenantIsProtected(t *testing.T, mp *MultiPool) {
 	t.Helper()
 
 	ctx := context.Background()
-	if err := mp.Org.DeleteTenant(ctx, org.RootTenantID, ""); !errors.Is(err, org.ErrRootTenantProtected) {
+	if err := mp.platformOrg().DeleteTenant(ctx, org.RootTenantID, ""); !errors.Is(err, org.ErrRootTenantProtected) {
 		t.Errorf("DeleteTenant(root) = %v, want org.ErrRootTenantProtected", err)
 	}
 	tenant := matrixTenant(t, mp, "op")

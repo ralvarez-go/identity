@@ -43,3 +43,14 @@ func TestIntegrationAttackMatrixPostgresRLS(t *testing.T) {
 	t.Parallel()
 	identitytest.RunAttackMatrix(t, identitytest.NewMultiPoolPostgres(t, testPool, true))
 }
+
+// TestIntegrationTenantMatrixRealPolicies runs the tenant rows with the application's stores on a
+// role the policies apply to and the platform's work on a role that bypasses them. It is not
+// parallel: it turns the policies on for the package's database.
+//
+//nolint:paralleltest // it commits the policies to the package's shared database
+func TestIntegrationTenantMatrixRealPolicies(t *testing.T) {
+	appPool := testhelper.RestrictedPool(t, testPool)
+	platformPool := testhelper.PlatformPool(t, testPool)
+	identitytest.RunTenantMatrix(t, identitytest.NewMultiPoolPostgresPolicies(t, appPool, platformPool))
+}

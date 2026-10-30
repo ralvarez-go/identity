@@ -120,3 +120,23 @@ func NewMultiPoolPostgres(tb testing.TB, pool *pgxpool.Pool, rls bool) *MultiPoo
 
 	return mp
 }
+
+// NewMultiPoolPostgresPolicies is NewMultiPoolPostgres with the real row-level-security policies in
+// play: the fixture and the platform's work (creating a tenant, setting its ceiling) run on
+// platformPool, a role that bypasses the policies, while mp.Org runs on appPool, a role they apply
+// to, with the stores' setting on. Both pools come from internal/testhelper (PlatformPool and
+// RestrictedPool). Run RunTenantMatrix over it: the policies stay in the database for the rest of
+// the package's tests, so a test that uses it does not run in parallel with one that expects them off.
+func NewMultiPoolPostgresPolicies(tb testing.TB, appPool, platformPool *pgxpool.Pool) *MultiPool {
+	tb.Helper()
+
+	mp := NewMultiPoolPostgres(tb, platformPool, false)
+	appStore := tenancypostgres.NewStore(
+		appPool, tenancypostgres.WithRequiredPool(), tenancypostgres.WithRowLevelSecurity(),
+	)
+	mp.platform = mp.Org
+	mp.Org = org.NewService(appStore, org.WithMultiPool())
+	mp.policyReads = appStore
+
+	return mp
+}

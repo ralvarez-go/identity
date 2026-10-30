@@ -93,12 +93,19 @@ type MultiPool struct {
 	hasher auth.PasswordHasher
 	*identity.Service
 	// Org is the org use cases over the harness's store.
-	Org   *org.Service
-	P     Pool
-	Q     Pool
-	Alice Person
-	Carol Person
-	Bob   Person
+	Org *org.Service
+	// platform is the org use cases over the platform role, set only by the harness that runs
+	// Org under the real policies (NewMultiPoolPostgresPolicies): creating a tenant and setting
+	// its ceiling are the platform's. Nil means Org does both.
+	platform *org.Service
+	// policyReads is Org's store, set with platform: the rows read through it to prove that the
+	// policy, not the use case's Go-side filter, hides another tenant's rows.
+	policyReads org.PoolReader
+	P           Pool
+	Q           Pool
+	Alice       Person
+	Carol       Person
+	Bob         Person
 	// Password is the password of every seeded account.
 	Password string
 	// Mailer records the mail the magic-link and email-code rows send.
@@ -390,4 +397,14 @@ func mustApp(tb testing.TB, svc *org.Service, pool Pool, code, name string, requ
 // PersonFromUser is the seeded person view of a user.
 func PersonFromUser(u user.User) Person {
 	return Person{ID: u.ID, Email: u.Email.String()}
+}
+
+// platformOrg returns the org use cases that create tenants and set their ceilings: the platform
+// role's when the harness runs Org under the real policies, Org itself otherwise.
+func (m *MultiPool) platformOrg() *org.Service {
+	if m.platform != nil {
+		return m.platform
+	}
+
+	return m.Org
 }
