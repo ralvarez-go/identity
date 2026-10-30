@@ -9,6 +9,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/ralvarezdev/identity/v2/org"
@@ -71,6 +72,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{applicationPlatform, "ApplicationPlatform"},
 		{applicationHosts, "ApplicationHosts"},
 		{poolSuspension, "PoolSuspension"},
+		{tenantPoolsSuspend, "TenantPoolsSuspend"},
 		{poolTenant, "PoolTenant"},
 		{tenants, "Tenants"},
 		{tenantLifecycle, "TenantLifecycle"},
@@ -923,6 +925,57 @@ func getTenantByCodeErr(reader org.TenantReader, code string) error {
 	_, err := reader.GetTenantByCode(context.Background(), code)
 
 	return err //nolint:wrapcheck // the test matches the sentinel with errors.Is
+}
+
+// tenantPoolsSuspend proves one store call suspends every live pool of a tenant and keeps the first
+// suspension time.
+func tenantPoolsSuspend(t *testing.T, h Harness) {
+	t.Helper()
+
+	suspender, ok := h.Store.(org.TenantPoolSuspender)
+	if !ok {
+		t.Skip("repository does not implement org.TenantPoolSuspender")
+	}
+	writer, ok := h.Store.(org.TenantWriter)
+	if !ok {
+		t.Skip("repository does not implement org.TenantWriter")
+	}
+
+	ctx := context.Background()
+	created, err := writer.CreateTenant(ctx, org.Tenant{
+		ID: uuid.New().String(), Code: code("suspend"), Name: "Suspended",
+		MaxPools: org.DefaultMaxPools, MaxApplications: org.DefaultMaxApplications,
+	})
+	if err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+	ids, err := suspender.SuspendPoolsByTenant(ctx, created.ID, "maintenance")
+	if err != nil {
+		t.Fatalf("SuspendPoolsByTenant: %v", err)
+	}
+	if len(ids) != 2 {
+		t.Fatalf("SuspendPoolsByTenant = %d pools, want the two the tenant was born with", len(ids))
+	}
+	first := make(map[string]time.Time, len(ids))
+	for _, id := range ids {
+		pool, poolErr := h.Store.GetPool(ctx, id)
+		if poolErr != nil || pool.SuspendedAt == nil || pool.SuspendedReason != "maintenance" {
+			t.Errorf("pool %s = %+v, %v; want it suspended with the reason", id, pool, poolErr)
+			continue
+		}
+		first[id] = *pool.SuspendedAt
+	}
+	if _, err = suspender.SuspendPoolsByTenant(ctx, created.ID, "second"); err != nil {
+		t.Fatalf("SuspendPoolsByTenant again: %v", err)
+	}
+	for id, at := range first {
+		pool, poolErr := h.Store.GetPool(ctx, id)
+		if poolErr != nil || pool.SuspendedAt == nil || !pool.SuspendedAt.Equal(at) ||
+			pool.SuspendedReason != "second" {
+			t.Errorf("pool %s after the second suspension = %+v, %v; want the first time and the new reason",
+				id, pool, poolErr)
+		}
+	}
 }
 
 // tenantRename proves a live tenant's name changes and that an unknown tenant is refused.

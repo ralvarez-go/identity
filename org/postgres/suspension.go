@@ -11,7 +11,10 @@ import (
 	tdb "github.com/ralvarezdev/identity/v2/org/postgres/db"
 )
 
-var _ org.PoolSuspender = (*Store)(nil)
+var (
+	_ org.PoolSuspender       = (*Store)(nil)
+	_ org.TenantPoolSuspender = (*Store)(nil)
+)
 
 // SuspendPool implements org.PoolSuspender. It is platform work and takes no pool: under
 // row-level security the platform role writes the row of any pool.
@@ -25,6 +28,19 @@ func (s *Store) SuspendPool(ctx context.Context, id, reason string) error {
 	}
 
 	return nil
+}
+
+// SuspendPoolsByTenant implements org.TenantPoolSuspender: one statement for every live pool of the
+// tenant, so a tenant suspension is all or nothing.
+func (s *Store) SuspendPoolsByTenant(ctx context.Context, tenantID, reason string) ([]string, error) {
+	ids, err := s.q.SuspendPoolsByTenant(ctx, tdb.SuspendPoolsByTenantParams{
+		TenantID: tenantID, Reason: pgkit.Text(reason),
+	})
+	if err != nil {
+		return nil, platformOrWrap(err, "postgres: suspend tenant pools")
+	}
+
+	return ids, nil
 }
 
 // ResumePool implements org.PoolSuspender.

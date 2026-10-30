@@ -173,8 +173,9 @@ func (s *Service) SetTenantQuotas(ctx context.Context, id string, maxPools, maxA
 }
 
 // SuspendTenant suspends every pool of a tenant: its users cannot sign in or refresh, and the
-// credentials of each pool are revoked. The suspension is written pool by pool, so a failure
-// leaves the pools it reached closed and the caller runs it again. It is platform work.
+// credentials of each pool are revoked. When the repository can close them in one statement the
+// suspension is all or nothing; otherwise it is written pool by pool and a failure leaves the pools
+// it reached closed, for the caller to run it again. It is platform work.
 func (s *Service) SuspendTenant(ctx context.Context, id, reason string) error {
 	if err := requirePlatform(ctx); err != nil {
 		return err
@@ -187,6 +188,43 @@ func (s *Service) SuspendTenant(ctx context.Context, id, reason string) error {
 	if err != nil {
 		return err
 	}
+	if err := s.closeTenantPools(ctx, id, reason); err != nil {
+		return err
+	}
+	s.auditTenant(ctx, auditTenantSuspend, id, tenant.AdminPoolID, map[string]any{detailReason: reason})
+
+	return nil
+}
+
+// closeTenantPools suspends every live pool of the tenant: in one store call when the repository can,
+// so the suspension is all or nothing, and pool by pool otherwise.
+func (s *Service) closeTenantPools(ctx context.Context, id, reason string) error {
+	if bulk, ok := s.repo.(TenantPoolSuspender); ok {
+		return s.closeTenantPoolsBulk(ctx, bulk, id, reason)
+	}
+
+	return s.closeTenantPoolsOneByOne(ctx, id, reason)
+}
+
+// closeTenantPoolsBulk closes the pools with one store call and then cuts each pool's credentials.
+func (s *Service) closeTenantPoolsBulk(
+	ctx context.Context, bulk TenantPoolSuspender, id, reason string,
+) error {
+	ids, err := bulk.SuspendPoolsByTenant(ctx, id, reason)
+	if err != nil {
+		return fmt.Errorf("org: suspend tenant: %w", err)
+	}
+	for _, poolID := range ids {
+		if err = s.afterPoolSuspended(ctx, poolID, reason); err != nil {
+			return fmt.Errorf("org: suspend tenant: %w", err)
+		}
+	}
+
+	return nil
+}
+
+// closeTenantPoolsOneByOne is the path of a repository without TenantPoolSuspender.
+func (s *Service) closeTenantPoolsOneByOne(ctx context.Context, id, reason string) error {
 	pools, err := s.allTenantPools(ctx, id)
 	if err != nil {
 		return err
@@ -196,7 +234,6 @@ func (s *Service) SuspendTenant(ctx context.Context, id, reason string) error {
 			return fmt.Errorf("org: suspend tenant: %w", err)
 		}
 	}
-	s.auditTenant(ctx, auditTenantSuspend, id, tenant.AdminPoolID, map[string]any{detailReason: reason})
 
 	return nil
 }

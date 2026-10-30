@@ -172,6 +172,14 @@ type TenantRenamer interface {
 	RenameTenant(ctx context.Context, id, name string) error
 }
 
+// TenantPoolSuspender is the optional capability of a repository that suspends every live pool of
+// a tenant in one store call, so a tenant suspension is all or nothing instead of one transaction
+// per pool. A repository without it still works through the per-pool path.
+type TenantPoolSuspender interface {
+	// SuspendPoolsByTenant suspends every live pool of the tenant and returns their ids.
+	SuspendPoolsByTenant(ctx context.Context, tenantID, reason string) ([]string, error)
+}
+
 // Repository is the full org persistence port. The Postgres adapter in
 // org/postgres implements it.
 //

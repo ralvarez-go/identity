@@ -120,6 +120,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-30 | [Tenant quotas are counted under the tenant row lock](changes/2026-10-30-tenant-quotas.md) | done |
 | 2026-10-30 | [A tenant can rename itself: `RenameTenant`](changes/2026-10-30-tenant-rename.md) | done |
 | 2026-10-30 | [The tenant on the context, and its row-level security](changes/2026-10-30-tenant-scope-and-rls.md) | done |
+| 2026-10-30 | [A tenant suspension is one statement](changes/2026-10-30-tenant-suspension-atomic.md) | done |
 | 2026-10-30 | [The tenants schema (migration 048)](changes/2026-10-30-tenants-schema.md) | done |
 
 ## designs/

@@ -953,8 +953,14 @@ func (s *Service) SuspendPool(ctx context.Context, poolID, reason string) error 
 	if err := suspender.SuspendPool(ctx, poolID, reason); err != nil {
 		return fmt.Errorf("org: suspend pool: %w", err)
 	}
-	s.audit(ctx, auditPoolSuspend, poolID, reason)
 
+	return s.afterPoolSuspended(ctx, poolID, reason)
+}
+
+// afterPoolSuspended records the suspension in the pool's trail and cuts its credentials. It is the
+// half of SuspendPool a tenant suspension repeats for every pool it closed.
+func (s *Service) afterPoolSuspended(ctx context.Context, poolID, reason string) error {
+	s.audit(ctx, auditPoolSuspend, poolID, reason)
 	if revoker, ok := s.revoker.(PoolRevoker); ok {
 		if err := revoker.RevokePool(ctx, poolID); err != nil {
 			return fmt.Errorf("org: pool %s is suspended but its credentials were not all revoked: %w", poolID, err)
