@@ -32,13 +32,13 @@ a person does not cross tenants. Only identity-service, which the owner maintain
 1. **A person does not cross tenants.** No single login across tenants; each tenant is isolated from the others.
 2. **A tenant always exists.** A deployment with one customer has one tenant, as it already has one default pool. The **default tenant** owns the default pool and every
    pool that existed before the migration (`DefaultTenantID`).
-3. **Tenants create and administer their own pools and applications.** Each tenant has a **staff pool**, created with it, holding its administrators and a console
+3. **Tenants create and administer their own pools and applications.** Each tenant has a **admin pool**, created with it, holding its administrators and a console
    application, so no account crosses tenants.
 4. **The operator is part of the model.** Operators hold **system** permissions in the **root tenant**: a seeded tenant (`RootTenant`, with `RootPool` and a root
    application) that cannot be deleted and is exempt from quotas. It is a distinct row from the default tenant, so a later expansion needs no migration.
    identity-service's `EnsureSystem` moves into the library, renamed `EnsureRoot`, as the seed of the root tenant. The operator console stays in the service.
 5. **Names.** The concept is *tenant* and the Go package is `org`, with `Tenant` as its root entity (`tenancy` becomes `org`); nothing is reserved for end-user
-   organizations. `root` names what is seeded and protected (`RootTenant`, `RootPool`, `RootApp`, `EnsureRoot`); the pool where a tenant's administrators sign in is its `StaffPool`, and `RootPool` is the root tenant's; `system` names what may be done (permission codes `system:tenant:create`, in the `resource:action`
+   organizations. `root` names what is seeded and protected (`RootTenant`, `RootPool`, `RootApp`, `EnsureRoot`); the pool where a tenant's administrators sign in is its `AdminPool`, and `RootPool` is the root tenant's; `system` names what may be done (permission codes `system:tenant:create`, in the `resource:action`
    form of `auth/rbac.go`). `Membership` keeps its name. `platform` is not a third word for the same thing: it names only the database role with `BYPASSRLS` and its DSN, an infrastructure credential that is neither a person nor a tenant, and it keeps that name. The seeded application flag `applications.is_system` is renamed `is_root` (migration 044, done 2026-10-29), because it marks something seeded and protected.
 6. **Rules.** A pool belongs to exactly one tenant and `tenant_id` never changes (the migration backfill is the one exception). The tenant is derived from the pool
    row, never from a token claim or a client value. Credentials stay bound to `(pool, application)`. `auth.Config` stays per instance. Isolation of the consumer's own data
@@ -48,8 +48,8 @@ a person does not cross tenants. Only identity-service, which the owner maintain
    cross-tenant platform operations run on the database platform role with a permission check in Go, never through a policy that lets one tenant id read every tenant.
 9. **Quotas** (`max_pools`, `max_applications`) are per tenant, checked in the creating transaction under a lock on the tenant row, set only by the platform in either
    direction, and exempt for the root tenant. Users, plans and billing stay a consumer hook.
-10. **Audit of platform actions** is recorded in the system's own pool **and** in the target tenant's staff pool, so the tenant sees what changed what it may do.
-11. **Deleting a tenant** is refused while it owns pools other than its staff pool (`ErrTenantInUse`, like `ErrPoolInUse`); the staff pool goes with it.
+10. **Audit of platform actions** is recorded in the system's own pool **and** in the target tenant's admin pool, so the tenant sees what changed what it may do.
+11. **Deleting a tenant** is refused while it owns pools other than its admin pool (`ErrTenantInUse`, like `ErrPoolInUse`); the admin pool goes with it.
 12. **Suspension is per pool first (option C).** `user_pools` gains a suspension (a timestamp and a reason) that `CanEnter` checks at sign-in and refresh, revoking the
     pool's credentials in the same transaction through the existing revokers. A tenant's suspension is "suspend all its pools". Access tokens already issued end by their TTL.
     This pool-level piece is additive and independent of the tenant layer, so it can ship first.
