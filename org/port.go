@@ -52,7 +52,7 @@ type ApplicationConfigurer interface {
 	SetRequireMembership(ctx context.Context, id string, require bool) error
 	// RepointApplication moves an application to another pool and, in the
 	// same transaction, drops its memberships: the old pool's users do not
-	// carry over.
+	// carry over. A target pool of another tenant is ErrCrossTenantRepoint.
 	RepointApplication(ctx context.Context, id, poolID string) error
 }
 

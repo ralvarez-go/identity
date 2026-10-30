@@ -329,7 +329,9 @@ func (s *Service) UpdateApplication(ctx context.Context, id, name, description s
 //
 // In multi-pool mode it is refused with ErrRepointNotAllowed: the audience, and
 // every credential minted for it, would move to another pool's users. Create a
-// new application and migrate the users instead.
+// new application and migrate the users instead. A move to a pool of another
+// tenant is ErrCrossTenantRepoint even in single-pool mode: an application's
+// tenant is its pool's, and the tenant boundary is not crossed by a repoint.
 func (s *Service) RepointApplication(ctx context.Context, id, poolID string) error {
 	if s.multiPool {
 		return ErrRepointNotAllowed

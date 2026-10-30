@@ -348,8 +348,12 @@ func (s *Store) RepointApplication(_ context.Context, id, poolID string) error {
 	if !ok || cur.deleted {
 		return org.ErrApplicationNotFound
 	}
-	if _, ok := s.pools[poolID]; !ok {
+	target, ok := s.pools[poolID]
+	if !ok {
 		return org.ErrPoolNotFound
+	}
+	if from, ok := s.pools[cur.app.PoolID]; ok && from.pool.TenantID != target.pool.TenantID {
+		return org.ErrCrossTenantRepoint
 	}
 	cur.app.PoolID = poolID
 	s.apps[id] = cur

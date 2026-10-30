@@ -11,4 +11,7 @@ const (
 	// sqlstateRootApplication is what the applications root guard of migration 051 raises when a
 	// root application names a pool of another tenant.
 	sqlstateRootApplication = "IDR01"
+	// sqlstateCrossTenantRepoint is what the applications pool guard of migration 052 raises when
+	// an application moves to a pool of another tenant.
+	sqlstateCrossTenantRepoint = "IDT01"
 )

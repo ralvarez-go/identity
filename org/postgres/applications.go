@@ -207,6 +207,9 @@ func (s *Store) RepointApplication(ctx context.Context, id, poolID string) error
 		if pgerr.HasCode(err, sqlstateRootApplication) {
 			return org.ErrRootApplicationPool
 		}
+		if pgerr.HasCode(err, sqlstateCrossTenantRepoint) {
+			return org.ErrCrossTenantRepoint
+		}
 
 		return fmt.Errorf("postgres: repoint application: %w", err)
 	}

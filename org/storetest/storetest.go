@@ -68,6 +68,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{listMemberships, "ListMemberships"},
 		{paging, "Paging"},
 		{repointApplication, "RepointApplication"},
+		{crossTenantRepoint, "CrossTenantRepoint"},
 		{otherPoolIsolation, "OtherPoolIsolation"},
 		{applicationPlatform, "ApplicationPlatform"},
 		{applicationHosts, "ApplicationHosts"},
@@ -551,6 +552,34 @@ func repointApplication(t *testing.T, h Harness) {
 	// Last step: a foreign-key violation aborts a Postgres transaction.
 	wantErr(t, "RepointApplication to an unknown pool",
 		h.Store.RepointApplication(ctx, app.ID, uuid.New().String()), org.ErrPoolNotFound)
+}
+
+// crossTenantRepoint proves an application cannot move to a pool of another tenant: its tenant is
+// its pool's, so the move would carry its audience and its credentials across the tenant boundary
+// (ADR 0009, R1; migration 052). A move inside the tenant stays allowed, which repointApplication
+// covers.
+func crossTenantRepoint(t *testing.T, h Harness) {
+	t.Helper()
+
+	writer, ok := h.Store.(org.TenantWriter)
+	if !ok {
+		t.Skip("repository does not implement org.TenantWriter")
+	}
+
+	ctx := context.Background()
+	tenant, err := writer.CreateTenant(ctx, org.Tenant{
+		ID: uuid.New().String(), Code: code("move"), Name: "Move",
+		MaxPools: org.DefaultMaxPools, MaxApplications: org.DefaultMaxApplications,
+	})
+	if err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+	pool := newPool(t, h, "house")
+	app := newApplication(t, h, "cross", pool.ID)
+
+	// Last step: the refusal aborts a Postgres transaction.
+	wantErr(t, "RepointApplication to a pool of another tenant",
+		h.Store.RepointApplication(ctx, app.ID, tenant.DefaultPoolID), org.ErrCrossTenantRepoint)
 }
 
 // otherPoolIsolation proves a call scoped to one pool neither reads nor changes

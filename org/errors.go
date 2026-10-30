@@ -76,6 +76,11 @@ var (
 	// ErrRootApplicationPool is returned when a root application names a pool that is not the root
 	// tenant's (migration 051): the flag is seeded with the root pool, never somewhere else.
 	ErrRootApplicationPool = errors.New("org: a root application must live in a pool of the root tenant")
+	// ErrCrossTenantRepoint is returned by RepointApplication when the target pool belongs to
+	// another tenant (migration 052): an application's tenant is its pool's, so the move would
+	// carry its audience and every credential minted for it across the tenant boundary. A move
+	// inside the tenant still works.
+	ErrCrossTenantRepoint = errors.New("org: an application cannot move to a pool of another tenant")
 	// ErrRepointNotAllowed is returned by RepointApplication in multi-pool mode:
 	// moving an application to another pool would bring its audience, and every
 	// credential minted for it, to a different set of users. Create a new
