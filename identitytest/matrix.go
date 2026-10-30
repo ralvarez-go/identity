@@ -10,9 +10,9 @@ import (
 	totpgen "github.com/pquerna/otp/totp"
 
 	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/org"
 	"github.com/ralvarezdev/identity/v2/pat"
 	"github.com/ralvarezdev/identity/v2/scope"
-	"github.com/ralvarezdev/identity/v2/tenancy"
 )
 
 // RunAttackMatrix runs the attack matrix over mp. It is the suite a service
@@ -146,7 +146,7 @@ func rowMembershipGate(t *testing.T, mp *MultiPool) {
 	}
 
 	pair := mp.Login(t, mp.X, mp.Alice)
-	if err := mp.Tenancy.SuspendMembership(ctxP, mp.Alice.ID, mp.X.ID); err != nil {
+	if err := mp.Org.SuspendMembership(ctxP, mp.Alice.ID, mp.X.ID); err != nil {
 		t.Fatalf("suspend membership: %v", err)
 	}
 	// Suspending cuts the credentials of the application (L0-8), so the old
@@ -156,7 +156,7 @@ func rowMembershipGate(t *testing.T, mp *MultiPool) {
 	) {
 		t.Errorf("refresh after suspension = %v, want auth.ErrTokenRevoked", err)
 	}
-	if _, err := mp.Tenancy.GrantMembership(ctxP, mp.Alice.ID, mp.X.ID, testGrantedBy); err != nil {
+	if _, err := mp.Org.GrantMembership(ctxP, mp.Alice.ID, mp.X.ID, testGrantedBy); err != nil {
 		t.Fatalf("re-grant membership: %v", err)
 	}
 	// Re-granting lets the user sign in again, but never revives the token the
@@ -181,13 +181,13 @@ func rowPoolSuspension(t *testing.T, mp *MultiPool) {
 	pair := mp.Login(t, mp.Y, mp.Carol)
 	otherPool := mp.Login(t, mp.Z, mp.Bob)
 
-	if err := mp.Tenancy.SuspendPool(ctxP, mp.P.ID, "matrix"); err != nil {
+	if err := mp.Org.SuspendPool(ctxP, mp.P.ID, "matrix"); err != nil {
 		t.Fatalf("suspend pool: %v", err)
 	}
 	if _, err := mp.Driver.Login(mp.Context(mp.Y), mp.Carol.Email, mp.Password); !errors.Is(
-		err, tenancy.ErrPoolSuspended,
+		err, org.ErrPoolSuspended,
 	) {
-		t.Errorf("login into a suspended pool = %v, want tenancy.ErrPoolSuspended", err)
+		t.Errorf("login into a suspended pool = %v, want org.ErrPoolSuspended", err)
 	}
 	if _, err := mp.Driver.Refresh(mp.Context(mp.Y), pair.Refresh); !errors.Is(err, auth.ErrTokenRevoked) {
 		t.Errorf("refresh of a suspended pool's session = %v, want auth.ErrTokenRevoked", err)
@@ -203,7 +203,7 @@ func rowPoolSuspension(t *testing.T, mp *MultiPool) {
 		t.Errorf("login in an unrelated pool: %v", err)
 	}
 
-	if err := mp.Tenancy.ResumePool(ctxP, mp.P.ID); err != nil {
+	if err := mp.Org.ResumePool(ctxP, mp.P.ID); err != nil {
 		t.Fatalf("resume pool: %v", err)
 	}
 	if _, err := mp.Driver.Login(mp.Context(mp.Y), mp.Carol.Email, mp.Password); err != nil {
@@ -218,14 +218,14 @@ func rowRepointAndCodeReuse(t *testing.T, mp *MultiPool) {
 	t.Helper()
 
 	ctxP := mp.PoolContext(mp.P)
-	if err := mp.Tenancy.RepointApplication(ctxP, mp.Y.ID, mp.Q.ID); !errors.Is(
-		err, tenancy.ErrRepointNotAllowed,
+	if err := mp.Org.RepointApplication(ctxP, mp.Y.ID, mp.Q.ID); !errors.Is(
+		err, org.ErrRepointNotAllowed,
 	) {
-		t.Errorf("repoint in multi-pool mode = %v, want tenancy.ErrRepointNotAllowed", err)
+		t.Errorf("repoint in multi-pool mode = %v, want org.ErrRepointNotAllowed", err)
 	}
 
 	pair := mp.Login(t, mp.X, mp.Alice)
-	if err := mp.Tenancy.DeleteApplication(ctxP, mp.X.ID, testGrantedBy); err != nil {
+	if err := mp.Org.DeleteApplication(ctxP, mp.X.ID, testGrantedBy); err != nil {
 		t.Fatalf("delete application X: %v", err)
 	}
 	reused := mp.CreateApp(t, mp.Q, mp.X.Code, "Application X (reused)", false)
@@ -243,11 +243,11 @@ func rowPoolSessionScope(t *testing.T, mp *MultiPool) {
 	t.Helper()
 
 	ctxP := mp.PoolContext(mp.P)
-	if err := mp.Tenancy.SetPoolAllowShared(ctxP, mp.P.ID, true); err != nil {
+	if err := mp.Org.SetPoolAllowShared(ctxP, mp.P.ID, true); err != nil {
 		t.Fatalf("allow sharing in the pool: %v", err)
 	}
-	result, err := mp.Tenancy.UpdatePoolSettings(ctxP, mp.P.ID, testGrantedBy, tenancy.PoolSettings{
-		SessionScope: tenancy.ScopePool, PATScopeMax: tenancy.ScopeApplication,
+	result, err := mp.Org.UpdatePoolSettings(ctxP, mp.P.ID, testGrantedBy, org.PoolSettings{
+		SessionScope: org.ScopePool, PATScopeMax: org.ScopeApplication,
 	})
 	if err != nil || !result.Applied {
 		t.Fatalf("open the pool session scope = %+v, %v", result, err)
@@ -276,7 +276,7 @@ func rowPoolSessionScope(t *testing.T, mp *MultiPool) {
 
 	// An isolated application closes the sharing for itself, even after the
 	// session was accepted there.
-	if _, err := mp.Tenancy.SetApplicationIsolated(mp.Context(mp.Y), mp.Y.ID, testGrantedBy, true); err != nil {
+	if _, err := mp.Org.SetApplicationIsolated(mp.Context(mp.Y), mp.Y.ID, testGrantedBy, true); err != nil {
 		t.Fatalf("isolate Y: %v", err)
 	}
 	if _, err := mp.Driver.Refresh(mp.Context(mp.Y), atY.Refresh); !errors.Is(
@@ -290,11 +290,11 @@ func rowPATScope(t *testing.T, mp *MultiPool) {
 	t.Helper()
 
 	ctxP := mp.PoolContext(mp.P)
-	if _, err := mp.Tenancy.SetApplicationIsolated(mp.Context(mp.Y), mp.Y.ID, testGrantedBy, false); err != nil {
+	if _, err := mp.Org.SetApplicationIsolated(mp.Context(mp.Y), mp.Y.ID, testGrantedBy, false); err != nil {
 		t.Fatalf("clear Y's isolation: %v", err)
 	}
-	if _, err := mp.Tenancy.UpdatePoolSettings(ctxP, mp.P.ID, testGrantedBy, tenancy.PoolSettings{
-		SessionScope: tenancy.ScopePool, PATScopeMax: tenancy.ScopePool,
+	if _, err := mp.Org.UpdatePoolSettings(ctxP, mp.P.ID, testGrantedBy, org.PoolSettings{
+		SessionScope: org.ScopePool, PATScopeMax: org.ScopePool,
 	}); err != nil {
 		t.Fatalf("open the PAT scope: %v", err)
 	}
@@ -316,8 +316,8 @@ func rowPATScope(t *testing.T, mp *MultiPool) {
 	if _, err := mp.AuthenticatePAT(mp.Context(mp.Y), appPAT.Raw); !errors.Is(err, pat.ErrNotFound) {
 		t.Errorf("an application PAT at Y = %v, want pat.ErrNotFound", err)
 	}
-	if _, err := mp.Tenancy.UpdatePoolSettings(ctxP, mp.P.ID, testGrantedBy, tenancy.PoolSettings{
-		SessionScope: tenancy.ScopePool, PATScopeMax: tenancy.ScopeApplication,
+	if _, err := mp.Org.UpdatePoolSettings(ctxP, mp.P.ID, testGrantedBy, org.PoolSettings{
+		SessionScope: org.ScopePool, PATScopeMax: org.ScopeApplication,
 	}); err != nil {
 		t.Fatalf("close the PAT scope: %v", err)
 	}
@@ -487,13 +487,13 @@ func rowPolicyRevocation(t *testing.T, mp *MultiPool) {
 	t.Helper()
 
 	ctxP := mp.PoolContext(mp.P)
-	if err := mp.Tenancy.SetPoolAllowShared(ctxP, mp.P.ID, true); err != nil {
+	if err := mp.Org.SetPoolAllowShared(ctxP, mp.P.ID, true); err != nil {
 		t.Fatalf("allow sharing: %v", err)
 	}
 	open := func() {
 		t.Helper()
-		if _, err := mp.Tenancy.UpdatePoolSettings(ctxP, mp.P.ID, testGrantedBy, tenancy.PoolSettings{
-			SessionScope: tenancy.ScopePool, PATScopeMax: tenancy.ScopePool,
+		if _, err := mp.Org.UpdatePoolSettings(ctxP, mp.P.ID, testGrantedBy, org.PoolSettings{
+			SessionScope: org.ScopePool, PATScopeMax: org.ScopePool,
 		}); err != nil {
 			t.Fatalf("open the pool: %v", err)
 		}
@@ -507,8 +507,8 @@ func rowPolicyRevocation(t *testing.T, mp *MultiPool) {
 	}
 	// Narrowing the session scope revokes every shared credential of the pool,
 	// including the PAT created under the wider ceiling.
-	if _, err = mp.Tenancy.UpdatePoolSettings(ctxP, mp.P.ID, testGrantedBy, tenancy.PoolSettings{
-		SessionScope: tenancy.ScopeApplication, PATScopeMax: tenancy.ScopePool,
+	if _, err = mp.Org.UpdatePoolSettings(ctxP, mp.P.ID, testGrantedBy, org.PoolSettings{
+		SessionScope: org.ScopeApplication, PATScopeMax: org.ScopePool,
 	}); err != nil {
 		t.Fatalf("narrow the session scope: %v", err)
 	}
@@ -529,7 +529,7 @@ func rowPolicyRevocation(t *testing.T, mp *MultiPool) {
 	if err != nil {
 		t.Fatalf("create a second pool PAT: %v", err)
 	}
-	if _, err = mp.Tenancy.SetApplicationIsolated(mp.Context(mp.X), mp.X.ID, testGrantedBy, true); err != nil {
+	if _, err = mp.Org.SetApplicationIsolated(mp.Context(mp.X), mp.X.ID, testGrantedBy, true); err != nil {
 		t.Fatalf("isolate X: %v", err)
 	}
 	if _, err = mp.Driver.Refresh(mp.Context(mp.X), second.Refresh); !errors.Is(
@@ -540,7 +540,7 @@ func rowPolicyRevocation(t *testing.T, mp *MultiPool) {
 	if _, err = mp.AuthenticatePAT(mp.Context(mp.X), secondPAT.Raw); !errors.Is(err, pat.ErrRevoked) {
 		t.Errorf("the pool PAT after X was isolated = %v, want pat.ErrRevoked", err)
 	}
-	if _, err = mp.Tenancy.SetApplicationIsolated(mp.Context(mp.X), mp.X.ID, testGrantedBy, false); err != nil {
+	if _, err = mp.Org.SetApplicationIsolated(mp.Context(mp.X), mp.X.ID, testGrantedBy, false); err != nil {
 		t.Fatalf("clear X's isolation: %v", err)
 	}
 }

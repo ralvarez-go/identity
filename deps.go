@@ -28,7 +28,7 @@ type poolRequirer interface {
 }
 
 // PATScopePolicy decides whether a personal access token may be created with
-// the scope the caller asks for. It is satisfied by tenancy.Service.
+// the scope the caller asks for. It is satisfied by org.Service.
 type PATScopePolicy interface {
 	PATScopeAllowed(ctx context.Context, poolID, appID, scope string) (bool, error)
 }
@@ -78,10 +78,10 @@ type Deps struct {
 	WebAuthn  auth.WebAuthnPort
 	Mailer    email.Mailer
 	// Entry is the optional membership gate (L0-4). When set, every sign-in and
-	// every refresh asks it before issuing a credential; tenancy.Service.CanEnter
+	// every refresh asks it before issuing a credential; org.Service.CanEnter
 	// satisfies it. Leave it nil in a deployment whose applications are all open.
 	Entry auth.EntryChecker
-	// SessionScope is the optional pool session policy (tenancy.Service).
+	// SessionScope is the optional pool session policy (org.Service).
 	// Leave it nil to keep every credential application-scoped.
 	SessionScope auth.SessionScope
 	// PATScope is the optional personal-access-token scope policy. Leave it nil

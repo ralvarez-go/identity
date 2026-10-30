@@ -7,9 +7,9 @@ import (
 
 	"github.com/ralvarezdev/identity/v2"
 	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/org"
 	"github.com/ralvarezdev/identity/v2/pat"
 	"github.com/ralvarezdev/identity/v2/scope"
-	"github.com/ralvarezdev/identity/v2/tenancy"
 	"github.com/ralvarezdev/identity/v2/user"
 )
 
@@ -36,13 +36,13 @@ func TestClassify(t *testing.T) {
 		{"token revoked", fmt.Errorf("wrap: %w", auth.ErrTokenRevoked), identity.KindUnauthenticated},
 		{"not a member", auth.ErrNotMember, identity.KindForbidden},
 		{"shared scope denied", auth.ErrSharedScopeDenied, identity.KindForbidden},
-		{"not permitted", tenancy.ErrNotPermitted, identity.KindForbidden},
-		{"repoint", tenancy.ErrRepointNotAllowed, identity.KindForbidden},
+		{"not permitted", org.ErrNotPermitted, identity.KindForbidden},
+		{"repoint", org.ErrRepointNotAllowed, identity.KindForbidden},
 		{"user inactive", auth.ErrUserInactive, identity.KindForbidden},
 		{"not found", auth.ErrNotFound, identity.KindNotFound},
 		{"user not found", user.ErrNotFound, identity.KindNotFound},
 		{"pat not found", pat.ErrNotFound, identity.KindNotFound},
-		{"tenancy app not found", tenancy.ErrApplicationNotFound, identity.KindNotFound},
+		{"org app not found", org.ErrApplicationNotFound, identity.KindNotFound},
 		{"email taken", user.ErrEmailTaken, identity.KindConflict},
 		{"pat revoked", pat.ErrRevoked, identity.KindConflict},
 		{"invalid transition", user.ErrInvalidTransition, identity.KindConflict},

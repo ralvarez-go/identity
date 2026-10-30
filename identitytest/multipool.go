@@ -8,10 +8,10 @@ import (
 	"github.com/ralvarezdev/identity/v2"
 	"github.com/ralvarezdev/identity/v2/auth"
 	authmemory "github.com/ralvarezdev/identity/v2/auth/memory"
+	"github.com/ralvarezdev/identity/v2/org"
+	orgmemory "github.com/ralvarezdev/identity/v2/org/memory"
 	patmemory "github.com/ralvarezdev/identity/v2/pat/memory"
 	"github.com/ralvarezdev/identity/v2/scope"
-	"github.com/ralvarezdev/identity/v2/tenancy"
-	tenancymemory "github.com/ralvarezdev/identity/v2/tenancy/memory"
 	"github.com/ralvarezdev/identity/v2/user"
 )
 
@@ -92,13 +92,13 @@ type MultiPool struct {
 	users  userCreator
 	hasher auth.PasswordHasher
 	*identity.Service
-	// Tenancy is the tenancy use cases over the harness's store.
-	Tenancy *tenancy.Service
-	P       Pool
-	Q       Pool
-	Alice   Person
-	Carol   Person
-	Bob     Person
+	// Org is the org use cases over the harness's store.
+	Org   *org.Service
+	P     Pool
+	Q     Pool
+	Alice Person
+	Carol Person
+	Bob   Person
 	// Password is the password of every seeded account.
 	Password string
 	// Mailer records the mail the magic-link and email-code rows send.
@@ -122,31 +122,31 @@ type MultiPool struct {
 func NewMultiPool(tb testing.TB, opts ...Option) *MultiPool {
 	tb.Helper()
 
-	tenancyStore := tenancymemory.NewStore(tenancymemory.WithRequiredPool())
+	orgStore := orgmemory.NewStore(orgmemory.WithRequiredPool())
 	authStore := authmemory.NewStore(authmemory.WithRequiredPool())
 	patStore := patmemory.NewStore(patmemory.WithRequiredPool())
 	trusted := authmemory.NewTrustedDevices()
 	ceremonies := authmemory.NewCeremonies()
 	revoker := identity.NewCredentialRevoker(authStore, trusted, patStore)
-	tenancyService := tenancy.NewService(
-		tenancyStore,
-		tenancy.WithMultiPool(),
-		tenancy.WithCredentialRevoker(revoker),
+	orgService := org.NewService(
+		orgStore,
+		org.WithMultiPool(),
+		org.WithCredentialRevoker(revoker),
 	)
 	provider := NewOAuthProvider(testOAuthProvider, auth.OAuthIdentity{
 		Subject: "subject-multipool", Email: "oauth@example.test", EmailVerified: true, Name: "OAuth User",
 	})
 	base := NewTestService(tb, append([]Option{
 		WithRequiredPool(),
-		WithTenancyStore(tenancyStore),
+		WithOrgStore(orgStore),
 		WithAuthStore(authStore),
 		WithPATStore(patStore),
 		WithTrustedDevices(trusted),
 		WithCeremonies(ceremonies),
 		WithAccounts(),
-		WithEntry(tenancyService),
-		WithSessionScope(tenancyService),
-		WithPATScope(tenancyService),
+		WithEntry(orgService),
+		WithSessionScope(orgService),
+		WithPATScope(orgService),
 		WithOptions(
 			identity.WithMultiPool(),
 			identity.WithOAuth(identity.OAuthConfig{
@@ -157,7 +157,7 @@ func NewMultiPool(tb testing.TB, opts ...Option) *MultiPool {
 		),
 	}, opts...)...)
 
-	mp := seedMultiPool(tb, base.Service, tenancyService, base.users, base.Hasher, base.Password, "")
+	mp := seedMultiPool(tb, base.Service, orgService, base.users, base.Hasher, base.Password, "")
 	mp.Mailer = base.Mailer
 	mp.OAuth = provider
 	mp.Roles, mp.Permissions, mp.Credentials = base.Store, base.Store, base.Store
@@ -171,22 +171,22 @@ func NewMultiPool(tb testing.TB, opts ...Option) *MultiPool {
 func seedMultiPool(
 	tb testing.TB,
 	svc *identity.Service,
-	tenancyService *tenancy.Service,
+	orgService *org.Service,
 	users userCreator,
 	hasher auth.PasswordHasher,
 	password, suffix string,
 ) *MultiPool {
 	tb.Helper()
 
-	poolP := mustPool(tb, tenancyService, "p"+suffix, "Pool P")
-	poolQ := mustPool(tb, tenancyService, "q"+suffix, "Pool Q")
-	appX := mustApp(tb, tenancyService, poolP, "app-x"+suffix, "Application X", true)
-	appY := mustApp(tb, tenancyService, poolP, "app-y"+suffix, "Application Y", false)
-	appZ := mustApp(tb, tenancyService, poolQ, "app-z"+suffix, "Application Z", false)
+	poolP := mustPool(tb, orgService, "p"+suffix, "Pool P")
+	poolQ := mustPool(tb, orgService, "q"+suffix, "Pool Q")
+	appX := mustApp(tb, orgService, poolP, "app-x"+suffix, "Application X", true)
+	appY := mustApp(tb, orgService, poolP, "app-y"+suffix, "Application Y", false)
+	appZ := mustApp(tb, orgService, poolQ, "app-z"+suffix, "Application Z", false)
 
 	mp := &MultiPool{
 		Service:  svc,
-		Tenancy:  tenancyService,
+		Org:      orgService,
 		Driver:   ServiceDriver{Service: svc},
 		P:        poolP,
 		Q:        poolQ,
@@ -201,7 +201,7 @@ func seedMultiPool(
 	mp.Alice = mp.createPerson(tb, poolP, "alice@example.test")
 	mp.Carol = mp.createPerson(tb, poolP, "carol@example.test")
 	mp.Bob = mp.createPerson(tb, poolQ, "bob@example.test")
-	if _, err := tenancyService.GrantMembership(
+	if _, err := orgService.GrantMembership(
 		mp.PoolContext(poolP),
 		mp.Alice.ID,
 		appX.ID,
@@ -269,7 +269,7 @@ func (m *MultiPool) CreateApp(
 ) App {
 	tb.Helper()
 
-	created, err := m.Tenancy.CreateApplication(m.PoolContext(pool), tenancy.Application{
+	created, err := m.Org.CreateApplication(m.PoolContext(pool), org.Application{
 		PoolID: pool.ID, Code: code, Name: name, RequireMembership: requireMembership,
 	})
 	if err != nil {
@@ -286,7 +286,7 @@ func (m *MultiPool) CreateApp(
 func (m *MultiPool) AppByCode(ctx context.Context, tb testing.TB, code string) App {
 	tb.Helper()
 
-	app, err := m.Tenancy.GetApplicationByCode(ctx, code)
+	app, err := m.Org.GetApplicationByCode(ctx, code)
 	if err != nil {
 		tb.Fatalf("identitytest: get application %q: %v", code, err)
 	}
@@ -353,14 +353,14 @@ func (m *MultiPool) NewMember(tb testing.TB, pool Pool, app App, emailAddr strin
 	tb.Helper()
 
 	person := m.createPerson(tb, pool, emailAddr)
-	if _, err := m.Tenancy.GrantMembership(m.PoolContext(pool), person.ID, app.ID, testGrantedBy); err != nil {
+	if _, err := m.Org.GrantMembership(m.PoolContext(pool), person.ID, app.ID, testGrantedBy); err != nil {
 		tb.Fatalf("identitytest: grant %s membership of %s: %v", emailAddr, app.Code, err)
 	}
 
 	return person
 }
 
-func mustPool(tb testing.TB, svc *tenancy.Service, code, name string) Pool {
+func mustPool(tb testing.TB, svc *org.Service, code, name string) Pool {
 	tb.Helper()
 
 	p, err := svc.CreatePool(context.Background(), code, name)
@@ -371,10 +371,10 @@ func mustPool(tb testing.TB, svc *tenancy.Service, code, name string) Pool {
 	return Pool{ID: p.ID, Code: p.Code, Name: p.Name}
 }
 
-func mustApp(tb testing.TB, svc *tenancy.Service, pool Pool, code, name string, require bool) App {
+func mustApp(tb testing.TB, svc *org.Service, pool Pool, code, name string, require bool) App {
 	tb.Helper()
 
-	app, err := svc.CreateApplication(context.Background(), tenancy.Application{
+	app, err := svc.CreateApplication(context.Background(), org.Application{
 		PoolID: pool.ID, Code: code, Name: name, RequireMembership: require,
 	})
 	if err != nil {

@@ -26,7 +26,7 @@ const (
 
 // slices are the bounded contexts. Each owns its model, ports and use cases in
 // its root package; adapters are subpackages named for their technology.
-var slices = []string{"user", "auth", "pat", "tenancy", "serviceaccount"}
+var slices = []string{"user", "auth", "pat", "org", "serviceaccount"}
 
 // driverPrefixes are imports a slice root or tokenhash must never take: a
 // driver, a cache client, a crypto library or a transport.

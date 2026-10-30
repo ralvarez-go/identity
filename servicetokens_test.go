@@ -14,11 +14,11 @@ import (
 	"github.com/ralvarezdev/identity/v2"
 	"github.com/ralvarezdev/identity/v2/auth"
 	"github.com/ralvarezdev/identity/v2/auth/jwt"
+	"github.com/ralvarezdev/identity/v2/org"
+	orgmemory "github.com/ralvarezdev/identity/v2/org/memory"
 	"github.com/ralvarezdev/identity/v2/scope"
 	"github.com/ralvarezdev/identity/v2/serviceaccount"
 	samemory "github.com/ralvarezdev/identity/v2/serviceaccount/memory"
-	"github.com/ralvarezdev/identity/v2/tenancy"
-	tenancymemory "github.com/ralvarezdev/identity/v2/tenancy/memory"
 )
 
 const (
@@ -41,8 +41,8 @@ type stRig struct {
 	tokens   *identity.ServiceTokens
 	accounts *serviceaccount.Service
 	svcStore *samemory.Store
-	tenancy  *tenancy.Service
-	tstore   *tenancymemory.Store
+	orgs     *org.Service
+	tstore   *orgmemory.Store
 	issuer   *jwt.KeyedIssuer
 	audit    *auditSink
 }
@@ -72,11 +72,11 @@ func (a *auditSink) last() auth.AuditEvent {
 func newSTRig(t *testing.T, mutate func(*identity.ServiceTokensConfig)) *stRig {
 	t.Helper()
 	ctx := context.Background()
-	tstore := tenancymemory.NewStore(tenancymemory.WithRequiredPool())
+	tstore := orgmemory.NewStore(orgmemory.WithRequiredPool())
 	for pool, app := range map[string]string{stPoolA: stAppA, stPoolB: stAppB} {
-		_, err := tstore.CreatePool(ctx, tenancy.Pool{ID: pool, Code: "p-" + pool[len(pool)-2:], Name: "P"})
+		_, err := tstore.CreatePool(ctx, org.Pool{ID: pool, Code: "p-" + pool[len(pool)-2:], Name: "P"})
 		require.NoError(t, err)
-		_, err = tstore.CreateApplication(ctx, tenancy.Application{
+		_, err = tstore.CreateApplication(ctx, org.Application{
 			ID: app, Code: "app-" + app[len(app)-2:], Name: "A", PoolID: pool,
 		})
 		require.NoError(t, err)
@@ -90,11 +90,11 @@ func newSTRig(t *testing.T, mutate func(*identity.ServiceTokensConfig)) *stRig {
 
 	r := &stRig{
 		accounts: nil, svcStore: samemory.NewStore(samemory.WithRequiredPool()),
-		tenancy: tenancy.NewService(tstore), tstore: tstore, issuer: issuer, audit: &auditSink{},
+		orgs: org.NewService(tstore), tstore: tstore, issuer: issuer, audit: &auditSink{},
 	}
 	r.accounts = serviceaccount.NewService(r.svcStore)
 	cfg := identity.ServiceTokensConfig{
-		Accounts: r.accounts, Applications: r.tenancy, Issuer: issuer, Verifier: verifier, Audit: r.audit,
+		Accounts: r.accounts, Applications: r.orgs, Issuer: issuer, Verifier: verifier, Audit: r.audit,
 	}
 	if mutate != nil {
 		mutate(&cfg)

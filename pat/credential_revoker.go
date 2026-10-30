@@ -3,7 +3,7 @@ package pat
 import "context"
 
 // CredentialRevoker is the OPTIONAL bulk-revocation capability of a PAT store:
-// the operations tenancy.CredentialRevoker needs to cut the tokens an
+// the operations org.CredentialRevoker needs to cut the tokens an
 // application or a pool issued. pat/postgres and pat/memory implement it.
 //
 // Both calls are idempotent and take the pool and application explicitly, so a

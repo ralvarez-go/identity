@@ -4,9 +4,9 @@ import (
 	"errors"
 
 	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/org"
 	"github.com/ralvarezdev/identity/v2/pat"
 	"github.com/ralvarezdev/identity/v2/scope"
-	"github.com/ralvarezdev/identity/v2/tenancy"
 	"github.com/ralvarezdev/identity/v2/user"
 )
 
@@ -87,8 +87,8 @@ func Classify(err error) Kind {
 		errors.Is(err, auth.ErrImpersonationDenied),
 		errors.Is(err, auth.ErrNotMember),
 		errors.Is(err, auth.ErrSharedScopeDenied),
-		errors.Is(err, tenancy.ErrNotPermitted),
-		errors.Is(err, tenancy.ErrRepointNotAllowed):
+		errors.Is(err, org.ErrNotPermitted),
+		errors.Is(err, org.ErrRepointNotAllowed):
 		return KindForbidden
 
 	case errors.Is(err, auth.ErrNotFound),
@@ -99,9 +99,9 @@ func Classify(err error) Kind {
 		errors.Is(err, auth.ErrOAuthProviderUnknown),
 		errors.Is(err, user.ErrNotFound),
 		errors.Is(err, pat.ErrNotFound),
-		errors.Is(err, tenancy.ErrPoolNotFound),
-		errors.Is(err, tenancy.ErrApplicationNotFound),
-		errors.Is(err, tenancy.ErrMembershipNotFound):
+		errors.Is(err, org.ErrPoolNotFound),
+		errors.Is(err, org.ErrApplicationNotFound),
+		errors.Is(err, org.ErrMembershipNotFound):
 		return KindNotFound
 
 	case errors.Is(err, auth.ErrNotImpersonating):
@@ -121,10 +121,10 @@ func Classify(err error) Kind {
 		errors.Is(err, user.ErrStateConflict),
 		errors.Is(err, pat.ErrRevoked),
 		errors.Is(err, pat.ErrExpired),
-		errors.Is(err, tenancy.ErrPoolCodeTaken),
-		errors.Is(err, tenancy.ErrApplicationCodeTaken),
-		errors.Is(err, tenancy.ErrPoolInUse),
-		errors.Is(err, tenancy.ErrApplicationProtected):
+		errors.Is(err, org.ErrPoolCodeTaken),
+		errors.Is(err, org.ErrApplicationCodeTaken),
+		errors.Is(err, org.ErrPoolInUse),
+		errors.Is(err, org.ErrApplicationProtected):
 		return KindConflict
 
 	case errors.Is(err, user.ErrInvalidEmail),

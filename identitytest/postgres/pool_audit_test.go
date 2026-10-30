@@ -8,9 +8,9 @@ import (
 	"github.com/ralvarezdev/identity/v2/auth"
 	authpg "github.com/ralvarezdev/identity/v2/auth/postgres"
 	"github.com/ralvarezdev/identity/v2/internal/testhelper"
+	"github.com/ralvarezdev/identity/v2/org"
+	orgpg "github.com/ralvarezdev/identity/v2/org/postgres"
 	"github.com/ralvarezdev/identity/v2/scope"
-	"github.com/ralvarezdev/identity/v2/tenancy"
-	tenancypg "github.com/ralvarezdev/identity/v2/tenancy/postgres"
 )
 
 // TestIntegrationPoolSuspensionIsAudited: suspending and resuming a pool leaves two events in that
@@ -19,9 +19,9 @@ func TestIntegrationPoolSuspensionIsAudited(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	authStore := authpg.NewStore(testPool)
-	svc := tenancy.NewService(
-		tenancypg.NewStore(testPool),
-		tenancy.WithAuditor(identity.NewPoolAuditor(authStore, identity.WithPoolAuditActor(
+	svc := org.NewService(
+		orgpg.NewStore(testPool),
+		org.WithAuditor(identity.NewPoolAuditor(authStore, identity.WithPoolAuditActor(
 			func(context.Context) string { return "00000000-0000-7000-8000-0000000000aa" },
 		))),
 	)

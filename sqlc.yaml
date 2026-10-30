@@ -108,11 +108,11 @@ sql:
       - migrations/042_application_hosts.sql
       - migrations/044_rename_application_is_system_to_is_root.sql
       - migrations/045_pool_suspension.sql
-    queries: "tenancy/postgres/queries/"
+    queries: "org/postgres/queries/"
     gen:
       go:
         package: "db"
-        out: "tenancy/postgres/db"
+        out: "org/postgres/db"
         sql_package: "pgx/v5"
         overrides:
           - db_type: "uuid"

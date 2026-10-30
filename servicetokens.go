@@ -10,9 +10,9 @@ import (
 	"github.com/ralvarezdev/ratelimit"
 
 	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/org"
 	"github.com/ralvarezdev/identity/v2/scope"
 	"github.com/ralvarezdev/identity/v2/serviceaccount"
-	"github.com/ralvarezdev/identity/v2/tenancy"
 )
 
 const (
@@ -29,9 +29,9 @@ const (
 )
 
 // ApplicationReader reads an application inside the pool on the context.
-// tenancy.Service satisfies it.
+// org.Service satisfies it.
 type ApplicationReader interface {
-	GetApplication(ctx context.Context, id string) (tenancy.Application, error)
+	GetApplication(ctx context.Context, id string) (org.Application, error)
 }
 
 // ServiceTokenIssuer signs the token of the service-account exchange: subject
@@ -79,7 +79,7 @@ type ServiceTokensConfig struct {
 type ServiceTokenResult struct {
 	Token       auth.AccessToken
 	Account     serviceaccount.Account
-	Application tenancy.Application
+	Application org.Application
 }
 
 // ServiceTokens is the service-account half of the library: the client-credentials
@@ -159,7 +159,7 @@ func (s *ServiceTokens) ServiceToken(ctx context.Context, clientID, secret strin
 			authn.Account.ID,
 			map[string]any{detailReason: "application"},
 		)
-		if errors.Is(err, tenancy.ErrApplicationNotFound) {
+		if errors.Is(err, org.ErrApplicationNotFound) {
 			return ServiceTokenResult{}, serviceaccount.ErrInvalidCredentials
 		}
 

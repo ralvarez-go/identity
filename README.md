@@ -17,7 +17,7 @@ A reusable Go module owning a single bounded context: who a user is and how they
 
 - **`user/`** — user entity, email value object, account lifecycle (`pending -> active -> suspended -> deleted`).
 - **`auth/`** — token lifecycle, session management, TOTP/2FA, RBAC, all driven ports. `auth/jwt` holds the HS256 `Issuer`, the EdDSA `KeyedIssuer` with its JWKS, and the verify-only `Verifier` and `JWKSClient`.
-- **`tenancy/`** — user pools, applications (the OIDC clients and token audiences) and invite-only memberships.
+- **`org/`** — user pools, applications (the OIDC clients and token audiences) and invite-only memberships.
 - **`serviceaccount/`** — an application backend's machine credentials (client id and secret, rotation, revocation).
 - **`scope/`** — the pool and application a call acts in, carried on the context.
 - **`pat/`** — Personal Access Tokens: long-lived Bearer credentials that resolve to the same `auth.Claims` as a cookie session.
@@ -132,14 +132,14 @@ flowchart TD
         user["user<br/>User, Email, Accounts, Store"]
         auth["auth<br/>Service, TokenIssuer, AuthStore ports,<br/>PermCachePort, PreAuthStore, CeremonyStore,<br/>AttemptLimiter, PasswordHasher, TOTPPort, WebAuthnPort"]
         pat["pat<br/>PersonalAccessToken, Repository"]
-        tenancy["tenancy<br/>Pool, Application, Membership, Repository"]
+        org["org<br/>Pool, Application, Membership, Repository"]
         serviceaccount["serviceaccount<br/>Account, Repository"]
         scope["scope<br/>pool / application in context"]
         tokenhash["tokenhash<br/>Sum"]
     end
 
     subgraph adapters["Adapters"]
-        pg["Postgres stores<br/>user/postgres, auth/postgres, pat/postgres,<br/>tenancy/postgres, serviceaccount/postgres"]
+        pg["Postgres stores<br/>user/postgres, auth/postgres, pat/postgres,<br/>org/postgres, serviceaccount/postgres"]
         pgthrottle["auth/postgres Throttle"]
         valkey["auth/valkey<br/>PermCache, PreAuth, Ceremonies,<br/>TOTPReplay, Throttle"]
         mem["auth/memory<br/>PermCache, PreAuth, Ceremonies"]
@@ -163,7 +163,7 @@ flowchart TD
     pg -->|implements| user
     pg -->|implements| auth
     pg -->|implements| pat
-    pg -->|implements| tenancy
+    pg -->|implements| org
     pg -->|implements| serviceaccount
     pg --> scope
     pgthrottle -->|implements| auth
@@ -177,7 +177,7 @@ flowchart TD
 
 ### Domain model
 
-The entities and value objects of the user, auth, tenancy, serviceaccount and pat packages.
+The entities and value objects of the user, auth, org, serviceaccount and pat packages.
 
 ```mermaid
 classDiagram
@@ -304,7 +304,7 @@ classDiagram
     }
     class TenancyRepository {
         <<interface>>
-        tenancy.Repository
+        org.Repository
     }
     class SARepository {
         <<interface>>
@@ -351,7 +351,7 @@ classDiagram
     class authpg_Store["auth/postgres.Store"]
     class userpg_Store["user/postgres.Store"]
     class patpg_Store["pat/postgres.Store"]
-    class tenancypg_Store["tenancy/postgres.Store"]
+    class tenancypg_Store["org/postgres.Store"]
     class sapg_Store["serviceaccount/postgres.Store"]
     class jwt_Issuer["jwt.Issuer"]
     class jwt_KeyedIssuer["jwt.KeyedIssuer"]
@@ -423,7 +423,7 @@ classDiagram
         +WithExtensions()
     }
     class UserService["user.Service"]
-    class TenancyService["tenancy.Service"] {
+    class TenancyService["org.Service"] {
         +CreatePool()
         +CreateApplication()
         +GrantMembership()

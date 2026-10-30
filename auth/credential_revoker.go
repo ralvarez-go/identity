@@ -3,14 +3,14 @@ package auth
 import "context"
 
 // CredentialRevoker is the OPTIONAL bulk-revocation capability of an auth
-// store: the operations tenancy.CredentialRevoker needs to cut every
+// store: the operations org.CredentialRevoker needs to cut every
 // credential an application or a pool issued. A store that holds the access,
 // refresh, one-time-token and trusted-device rows implements it in one place;
 // a deployment that splits the stores wires each half to the root adapter
 // (identity.NewCredentialRevoker).
 //
 // Both calls are idempotent and scoped by the pool and application arguments,
-// never by the context alone: the tenancy use case knows the pool and the
+// never by the context alone: the org use case knows the pool and the
 // application, and a revocation that runs in the wrong tenant is either a
 // no-op or a cross-tenant write.
 type CredentialRevoker interface {

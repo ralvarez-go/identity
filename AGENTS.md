@@ -21,12 +21,12 @@ public API and the use-case layer.
 
 - `.` (`package identity`) — the use cases that sequence across slices (`identity.New`,
   `*identity.Service`, `identity.Config`); `doc.go` is the package overview
-- `user/`, `auth/`, `pat/`, `tenancy/`, `serviceaccount/` — vertical slices: model, ports and use
+- `user/`, `auth/`, `pat/`, `org/`, `serviceaccount/` — vertical slices: model, ports and use
   cases in the root package, adapters as sibling packages named for the technology (`auth/{postgres,
   memory,valkey,jwt,password,totp,webauthn,argon2id,hibp,denylist}`, `user/{postgres,memory}`, `pat/{postgres,memory}`,
-  `tenancy/{postgres,memory}`, `serviceaccount/postgres`; generated sqlc code under `db/`). A slice
+  `org/{postgres,memory}`, `serviceaccount/postgres`; generated sqlc code under `db/`). A slice
   whose stores have a second adapter also ships a `storetest` conformance suite (`user/storetest`,
-  `auth/storetest`, `pat/storetest`, `tenancy/storetest`) that the Postgres and in-memory adapters
+  `auth/storetest`, `pat/storetest`, `org/storetest`) that the Postgres and in-memory adapters
   both run.
 - `scope/` — the pool and application a call acts in, carried on the context; not a slice
 - `tokenhash/` — the stored digest of a bearer secret, imported by `auth`, `pat` and consumers

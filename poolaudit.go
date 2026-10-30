@@ -6,14 +6,14 @@ import (
 	"maps"
 
 	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/org"
 	"github.com/ralvarezdev/identity/v2/scope"
-	"github.com/ralvarezdev/identity/v2/tenancy"
 )
 
-// Compile-time check: the adapter is what tenancy.WithAuditor takes.
-var _ tenancy.Auditor = (*PoolAuditor)(nil)
+// Compile-time check: the adapter is what org.WithAuditor takes.
+var _ org.Auditor = (*PoolAuditor)(nil)
 
-// PoolAuditor adapts an audit recorder to tenancy.Auditor: the pool lifecycle events
+// PoolAuditor adapts an audit recorder to org.Auditor: the pool lifecycle events
 // (pool.suspend, pool.resume) become audit events written in the affected pool's own trail,
 // whatever pool the platform call carries. It is best-effort, like every audit write in the
 // library: a failing store is logged and never fails the suspension.
@@ -43,7 +43,7 @@ func NewPoolAuditor(recorder auth.AuditRecorder, opts ...PoolAuditorOption) *Poo
 	return a
 }
 
-// AuditPool implements tenancy.Auditor.
+// AuditPool implements org.Auditor.
 func (a *PoolAuditor) AuditPool(ctx context.Context, action, poolID string, detail map[string]any) {
 	if a.recorder == nil {
 		return

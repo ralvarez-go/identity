@@ -7,7 +7,7 @@ import (
 	"github.com/ralvarezdev/identity/v2/auth"
 )
 
-// Store implements the bulk revocation tenancy.CredentialRevoker calls when a
+// Store implements the bulk revocation org.CredentialRevoker calls when a
 // pool setting narrows or a membership ends. It holds access, refresh and
 // one-time tokens; the trusted devices are a separate store and implement the
 // same interface.

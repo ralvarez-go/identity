@@ -36,7 +36,7 @@ can adopt and what it must change when it moves.
 | `WithAfterLogin` now fires for passkey sign-ins | no action, but a hook that assumed otherwise changes |
 | User reads and writes **by id are scoped to the pool** on the context | an id from another pool is `user.ErrNotFound`; a caller that acts on a user across pools must put that user's pool on the context with `scope.WithPool` first. Every flow resolves the user through that lookup, so in a multi-pool deployment the pool must be on the context **before** the call — including login, refresh, magic link, passkey and PAT (see [secret lookups and the pool](../designs/2026-10-29-secret-lookups-and-the-pool.md)) |
 | Every tenant row carries `pool_id` (migrations 035–039) and a composite foreign key pins it to its parent | a row can no longer name another pool's user, application, role or permission; the schema refuses it with or without the policies |
-| `pat`, `serviceaccount` and `tenancy` **filter by the pool on the context** | a token, account or membership of another pool is "not found" and a write against it does nothing; pass `scope.WithPool`, or `WithRequiredPool()` on the store to fail with `scope.ErrNoPool` instead of acting in the default one. `tenancy` keeps pools, `CreateApplication`, `RepointApplication` and `GetApplicationByCode` unscoped (platform work); a membership that names a user of another pool is `tenancy.ErrUserNotFound` |
+| `pat`, `serviceaccount` and `org` **filter by the pool on the context** | a token, account or membership of another pool is "not found" and a write against it does nothing; pass `scope.WithPool`, or `WithRequiredPool()` on the store to fail with `scope.ErrNoPool` instead of acting in the default one. `org` keeps pools, `CreateApplication`, `RepointApplication` and `GetApplicationByCode` unscoped (platform work); a membership that names a user of another pool is `org.ErrUserNotFound` |
 | `ListAudit` returns only the context's pool | an operator reading every pool's audit must call it per pool with `scope.WithPool` (a platform-wide reader is not offered yet) |
 
 ## New features a consumer can adopt (opt-in)
@@ -86,7 +86,7 @@ can adopt and what it must change when it moves.
 - **ralvagym** and **ralvagym-bus**: the same `DisableTOTP` change.
 - **repuestos-edge-insiders**: the same `DisableTOTP` change.
 - **identity-service**: `NewFromDeps` → `New`; `RequestEmailChange`,
-  `DeleteAccount`, `DisableTOTP` → `…Fresh`; its tenancy calls stay. It is also
+  `DeleteAccount`, `DisableTOTP` → `…Fresh`; its org calls stay. It is also
   the place to fill `actor` for `identityclient` (the owner's work).
 - **notifier-service**: none of the removed symbols; only the path/import
   migration.

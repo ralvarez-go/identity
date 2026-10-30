@@ -27,8 +27,8 @@ import (
 	"github.com/ralvarezdev/identity/v2/auth/password"
 	"github.com/ralvarezdev/identity/v2/auth/totp"
 	"github.com/ralvarezdev/identity/v2/auth/webauthn"
+	orgmemory "github.com/ralvarezdev/identity/v2/org/memory"
 	patmemory "github.com/ralvarezdev/identity/v2/pat/memory"
-	tenancymemory "github.com/ralvarezdev/identity/v2/tenancy/memory"
 	"github.com/ralvarezdev/identity/v2/user"
 	usermemory "github.com/ralvarezdev/identity/v2/user/memory"
 )
@@ -65,7 +65,7 @@ type options struct {
 	trusted      *authmemory.TrustedDevices
 	ceremonies   *authmemory.Ceremonies
 	cfg          *identity.Config
-	tenancyStore *tenancymemory.Store
+	orgStore     *orgmemory.Store
 	password     string
 	idOpts       []identity.Option
 	noAccounts   bool
@@ -84,8 +84,8 @@ type Service struct {
 	Store *authmemory.Store
 	// PATs is the personal-access-token store.
 	PATs *patmemory.Store
-	// Tenancy is the pool and application store.
-	Tenancy *tenancymemory.Store
+	// Org is the pool and application store.
+	Org *orgmemory.Store
 	// Mailer records outbound mail instead of sending it.
 	Mailer *Mailer
 	// Hasher is the password hasher the service uses.
@@ -152,7 +152,7 @@ func WithRequiredPool() Option {
 }
 
 // WithEntry wires the membership gate (auth.EntryChecker), as a deployment
-// does with tenancy.Service.CanEnter.
+// does with org.Service.CanEnter.
 func WithEntry(entry auth.EntryChecker) Option {
 	return func(o *options) {
 		o.entry = entry
@@ -160,7 +160,7 @@ func WithEntry(entry auth.EntryChecker) Option {
 }
 
 // WithSessionScope wires the pool session policy (auth.SessionScope), as a
-// deployment does with tenancy.Service.
+// deployment does with org.Service.
 func WithSessionScope(scope auth.SessionScope) Option {
 	return func(o *options) {
 		o.sessionScope = scope
@@ -168,19 +168,19 @@ func WithSessionScope(scope auth.SessionScope) Option {
 }
 
 // WithPATScope wires the PAT scope policy (identity.PATScopePolicy), as a
-// deployment does with tenancy.Service.
+// deployment does with org.Service.
 func WithPATScope(policy identity.PATScopePolicy) Option {
 	return func(o *options) {
 		o.patScope = policy
 	}
 }
 
-// WithTenancyStore makes the service use store instead of a fresh in-memory
-// one, so a test can build the tenancy use cases (and the membership gate over
+// WithOrgStore makes the service use store instead of a fresh in-memory
+// one, so a test can build the org use cases (and the membership gate over
 // them) before it wires identity.New.
-func WithTenancyStore(store *tenancymemory.Store) Option {
+func WithOrgStore(store *orgmemory.Store) Option {
 	return func(o *options) {
-		o.tenancyStore = store
+		o.orgStore = store
 	}
 }
 
@@ -238,12 +238,12 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 	userStore := usermemory.NewStore()
 	authStore := authmemory.NewStore()
 	patStore := patmemory.NewStore()
-	tenancyStore := tenancymemory.NewStore()
+	orgStore := orgmemory.NewStore()
 	if o.requiredPool {
 		userStore = usermemory.NewStore(usermemory.WithRequiredPool())
 		authStore = authmemory.NewStore(authmemory.WithRequiredPool())
 		patStore = patmemory.NewStore(patmemory.WithRequiredPool())
-		tenancyStore = tenancymemory.NewStore(tenancymemory.WithRequiredPool())
+		orgStore = orgmemory.NewStore(orgmemory.WithRequiredPool())
 	}
 	if o.authStore != nil {
 		authStore = o.authStore
@@ -251,8 +251,8 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 	if o.patStore != nil {
 		patStore = o.patStore
 	}
-	if o.tenancyStore != nil {
-		tenancyStore = o.tenancyStore
+	if o.orgStore != nil {
+		orgStore = o.orgStore
 	}
 	userService := user.NewService(userStore)
 	mailer := &Mailer{}
@@ -328,7 +328,7 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 		Users:    userStore,
 		Store:    authStore,
 		PATs:     patStore,
-		Tenancy:  tenancyStore,
+		Org:      orgStore,
 		Mailer:   mailer,
 		Hasher:   hasher,
 		Password: o.password,

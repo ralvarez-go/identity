@@ -7,7 +7,7 @@ import (
 	"github.com/ralvarezdev/identity/v2/pat"
 )
 
-// Store implements the bulk revocation tenancy.CredentialRevoker calls.
+// Store implements the bulk revocation org.CredentialRevoker calls.
 var _ pat.CredentialRevoker = (*Store)(nil)
 var _ pat.PoolCredentialRevoker = (*Store)(nil)
 

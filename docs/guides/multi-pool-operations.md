@@ -38,7 +38,7 @@ issuer.RequireApplication()
 
 svc, err := identity.New(identity.Deps{
     Users: users, Store: authStore, Issuer: issuer, /* ... */
-    Entry: tenancyService, // tenancy.Service.CanEnter; omit if every application is open
+    Entry: tenancyService, // org.Service.CanEnter; omit if every application is open
 }, identity.WithMultiPool())
 ```
 
@@ -76,21 +76,21 @@ users sign in once. There is no compatibility window.
 `identity.CreatePATWithScope(..., pat.ScopePool)` is refused with `pat.ErrScopeDenied` when the pool
 does not allow it.
 
-`tenancy.UpdatePoolSettings(ctx, poolID, actorID, settings)` narrows immediately. Widening is a
-pending approval when the platform sets `tenancy.WithRequiredApprovals(n)` above one: the request
+`org.UpdatePoolSettings(ctx, poolID, actorID, settings)` narrows immediately. Widening is a
+pending approval when the platform sets `org.WithRequiredApprovals(n)` above one: the request
 carries a `required_approvals` snapshot, the requester cannot approve their own request, one rejection
 or an expiry applies nothing, and the change applies once when the votes reach the snapshot.
 `SetApplicationIsolated` follows the same rule when clearing the flag; `SetPoolAllowShared` is
 platform work. `ApproveSetting`, `RejectSetting` and `ListPendingApprovals` run the flow.
 
-`tenancy.WithCredentialRevoker` is the port the library calls when a policy narrows
+`org.WithCredentialRevoker` is the port the library calls when a policy narrows
 (`RevokeShared`) or a membership is suspended or removed (`RevokeUserApplication`). Wire it over your
 auth and PAT stores; without it the policy is enforced for new credentials, but the old ones wait for
 their TTL.
 
 ## 5. Membership
 
-`Deps.Entry` is an `auth.EntryChecker`; `tenancy.Service.CanEnter` satisfies it. When it is wired,
+`Deps.Entry` is an `auth.EntryChecker`; `org.Service.CanEnter` satisfies it. When it is wired,
 every sign-in and every refresh asks it before issuing anything: an invite-only application refuses
 a non-member with `auth.ErrNotMember`, and a membership suspended after a session started cuts the
 session at its next refresh without revoking it. `require_membership = false` means every user of
@@ -101,7 +101,7 @@ instance.
 
 ## 6. Application lifecycle
 
-- `tenancy.WithMultiPool()` refuses `RepointApplication` with `ErrRepointNotAllowed`: moving an
+- `org.WithMultiPool()` refuses `RepointApplication` with `ErrRepointNotAllowed`: moving an
   application would carry its audience and its credentials to another pool's users. Create a new
   application and migrate the users.
 - `DeleteApplication` tombstones the code (`code:id`), so a code can be reused by a new application.

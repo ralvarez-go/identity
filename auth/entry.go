@@ -8,13 +8,13 @@ import (
 )
 
 // EntryChecker decides whether a user may enter an application. It is the
-// membership gate of L0-4, satisfied by tenancy.Service.CanEnter: the auth
-// domain depends on this narrow port, never on tenancy.
+// membership gate of L0-4, satisfied by org.Service.CanEnter: the auth
+// domain depends on this narrow port, never on org.
 //
 // Implementations return nil to allow entry and any error to deny it, and deny
 // on a failure they cannot classify: the gate fails closed. A denial is
 // reported to the caller as ErrNotMember with the checker's error joined, so a
-// consumer that maps tenancy.ErrNotPermitted keeps working.
+// consumer that maps org.ErrNotPermitted keeps working.
 type EntryChecker interface {
 	// CanEnter reports whether userID, a user of poolID, may use appID.
 	CanEnter(ctx context.Context, userID, poolID, appID string) error

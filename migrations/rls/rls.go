@@ -35,7 +35,7 @@ var coreEnableSQL string
 var coreDisableSQL string
 
 // Core is the area of the numbered migrations: the pool-scoped tables of the
-// users, credentials, tenancy, RBAC and audit slices.
+// users, credentials, org, RBAC and audit slices.
 var Core = Area{
 	Name: CoreName,
 	Tables: []string{

@@ -50,10 +50,10 @@ operator connect through it (`SET ROLE`, a separate pool, or a bastion).
 | Operation | API | Why |
 |---|---|---|
 | Apply migrations and the policies | `migrate.Up`, `rls.Enable()` | The owner creates policies and backfills |
-| Create, rename or delete a pool | `tenancy.CreatePool`, `RenamePool`, `DeletePool` | `user_pools` policy: a tenant sees only its own row; a trigger (migrations 046-047) also refuses a rename or a delete from a role that is neither a superuser nor `BYPASSRLS` (`ErrPlatformRoleRequired`) |
-| Suspend or resume a pool | `tenancy.SuspendPool`, `ResumePool` | Platform work: a trigger (migration 046) refuses the change from a role that is neither a superuser nor `BYPASSRLS`, and the store answers `ErrPlatformRoleRequired` ([pool suspension](../changes/2026-10-30-pool-suspension.md)). The same trigger guards the `allow_shared` ceiling |
-| List or look up pools | `tenancy.ListPools`, `GetPool`, `GetPoolByCode` | Same policy |
-| Create an application in any pool, or move one | `tenancy.CreateApplication`, `RepointApplication` | The application's `pool_id` must match the setting |
+| Create, rename or delete a pool | `org.CreatePool`, `RenamePool`, `DeletePool` | `user_pools` policy: a tenant sees only its own row; a trigger (migrations 046-047) also refuses a rename or a delete from a role that is neither a superuser nor `BYPASSRLS` (`ErrPlatformRoleRequired`) |
+| Suspend or resume a pool | `org.SuspendPool`, `ResumePool` | Platform work: a trigger (migration 046) refuses the change from a role that is neither a superuser nor `BYPASSRLS`, and the store answers `ErrPlatformRoleRequired` ([pool suspension](../changes/2026-10-30-pool-suspension.md)). The same trigger guards the `allow_shared` ceiling |
+| List or look up pools | `org.ListPools`, `GetPool`, `GetPoolByCode` | Same policy |
+| Create an application in any pool, or move one | `org.CreateApplication`, `RepointApplication` | The application's `pool_id` must match the setting |
 | Prune tokens and audit | `auth.TokenPruner.PruneTokens`, `PruneAudit` | The rows of every pool are invisible to a tenant |
 | Read the whole audit trail | `ListAudit` per pool, or raw SQL as the platform role | `ListAudit` filters by the pool on the context |
 
@@ -67,7 +67,7 @@ Two consequences worth stating because both fail quietly:
 
 Per-pool jobs are not in the table because they take the pool from the context and work under either role,
 one call per pool: `LegacyDataReport`, `ReactivateExpired` (one `UPDATE` for the pool), `PasswordHashReport`
-and the per-pool counts. A cross-pool report is a loop over `tenancy.ListPools` with the platform role.
+and the per-pool counts. A cross-pool report is a loop over `org.ListPools` with the platform role.
 
 `auth_attempts` has no policy: its key is a hash that already carries the pool. The lockout counters are
 therefore shared infrastructure, not tenant data.
@@ -85,7 +85,7 @@ therefore shared infrastructure, not tenant data.
    old ENABLE-only script, converges to the new state (enabled, forced, one policy per table) without an error.
    `rls.Disable()` reverses it, including `FORCE`, and is safe when it was never applied. Nothing is versioned:
    the state is the Postgres catalog.
-4. Build the five Postgres stores with `WithRowLevelSecurity()` (`user`, `auth`, `pat`, `tenancy`,
+4. Build the five Postgres stores with `WithRowLevelSecurity()` (`user`, `auth`, `pat`, `org`,
    `serviceaccount`) and connect them with the application role.
 5. Put the pool on every request context (`scope.WithPool`) before the first store call, and consider
    `WithRequiredPool()` on the user stores so a call without one fails instead of acting in the default pool.
@@ -188,7 +188,7 @@ prefix search, which was already CPU-bound at ~1,200 calls/s either way: a polic
   before the lookup, or a narrow `SECURITY DEFINER` function has to resolve it. The recommendation is the
   former; see [secret lookups and the pool](../designs/2026-10-29-secret-lookups-and-the-pool.md) and the
   [rollout plan](../plans/2026-10-28-tenant-isolation-rollout.md), phase C2.
-- **The code-level filters in `pat`, `serviceaccount` and `tenancy` are there** (migrations 034–037 and
+- **The code-level filters in `pat`, `serviceaccount` and `org` are there** (migrations 034–037 and
   [the change note](../changes/2026-10-29-child-rows-carry-their-pool.md)): those stores filter by the pool on
   the context whether or not the policies are on, so the policies are their backstop. `auth` is the exception:
   its isolation lives in the use case (`userInScope`, the pooled sessions and audit) and its store ports do not

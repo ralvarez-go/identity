@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/ralvarezdev/identity/v2/tenancy"
+	"github.com/ralvarezdev/identity/v2/org"
 )
 
 // Errors of the mapping file and check.
@@ -39,9 +39,9 @@ type Mapping struct {
 }
 
 // ApplicationLookup reads an application row with the platform role.
-// *tenancy.Service satisfies it.
+// *org.Service satisfies it.
 type ApplicationLookup interface {
-	GetApplicationPlatform(ctx context.Context, id string) (tenancy.Application, error)
+	GetApplicationPlatform(ctx context.Context, id string) (org.Application, error)
 }
 
 // ParseMapping reads the mapping file. It is strict: an unknown field, trailing
@@ -79,10 +79,10 @@ func ParseMapping(r io.Reader) (Mapping, error) {
 	return m, nil
 }
 
-// normalizeHost applies the host map's normalization (tenancy.NormalizeHost, the same
+// normalizeHost applies the host map's normalization (org.NormalizeHost, the same
 // one the host store uses) and reports a failure as ErrMappingHost.
 func normalizeHost(host string) (string, error) {
-	h, err := tenancy.NormalizeHost(host)
+	h, err := org.NormalizeHost(host)
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrMappingHost, err)
 	}
@@ -99,9 +99,9 @@ func CheckMapping(ctx context.Context, lookup ApplicationLookup, m Mapping) erro
 	}
 	var failures []error
 	for _, h := range m.Hosts {
-		ref := tenancy.ApplicationRef{ID: h.AppID, Code: h.Code, PoolID: h.PoolID}
+		ref := org.ApplicationRef{ID: h.AppID, Code: h.Code, PoolID: h.PoolID}
 		if ref.ID == "" || ref.Code == "" || ref.PoolID == "" {
-			failures = append(failures, fmt.Errorf("host %s: %w", h.Host, tenancy.ErrApplicationRefIncomplete))
+			failures = append(failures, fmt.Errorf("host %s: %w", h.Host, org.ErrApplicationRefIncomplete))
 			continue
 		}
 		app, err := lookup.GetApplicationPlatform(ctx, h.AppID)

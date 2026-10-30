@@ -8,7 +8,7 @@ import (
 	adb "github.com/ralvarezdev/identity/v2/auth/postgres/db"
 )
 
-// Store implements the bulk revocation tenancy.CredentialRevoker calls. It
+// Store implements the bulk revocation org.CredentialRevoker calls. It
 // covers the access, refresh, one-time-token and trusted-device tables; the
 // personal access tokens live in pat/postgres and implement the same two
 // methods there.

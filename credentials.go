@@ -5,18 +5,18 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/ralvarezdev/identity/v2/org"
 	"github.com/ralvarezdev/identity/v2/scope"
-	"github.com/ralvarezdev/identity/v2/tenancy"
 )
 
-// Compile-time check: the adapter is what tenancy.WithCredentialRevoker takes.
+// Compile-time check: the adapter is what org.WithCredentialRevoker takes.
 var (
-	_ tenancy.CredentialRevoker = (*CredentialRevoker)(nil)
-	_ tenancy.PoolRevoker       = (*CredentialRevoker)(nil)
+	_ org.CredentialRevoker = (*CredentialRevoker)(nil)
+	_ org.PoolRevoker       = (*CredentialRevoker)(nil)
 )
 
 // CredentialRevocationStore is one store's half of the bulk revocation
-// tenancy.CredentialRevoker calls when a pool setting narrows or a membership
+// org.CredentialRevoker calls when a pool setting narrows or a membership
 // ends. auth/postgres, auth/memory, pat/postgres and pat/memory implement it;
 // a deployment that splits the stores wires every half to
 // NewCredentialRevoker.
@@ -36,7 +36,7 @@ type poolRevocationStore interface {
 }
 
 // CredentialRevoker composes the stores that hold a deployment's credentials
-// and implements tenancy.CredentialRevoker (L0-8). A store that fails does not
+// and implements org.CredentialRevoker (L0-8). A store that fails does not
 // stop the others: the calls are idempotent, and the joined error tells the
 // caller to run the sweep again.
 type CredentialRevoker struct {
@@ -57,7 +57,7 @@ func NewCredentialRevoker(stores ...CredentialRevocationStore) *CredentialRevoke
 	return &CredentialRevoker{parts: parts}
 }
 
-// RevokeShared implements tenancy.CredentialRevoker: every shared credential of
+// RevokeShared implements org.CredentialRevoker: every shared credential of
 // the pool is revoked.
 func (r *CredentialRevoker) RevokeShared(ctx context.Context, poolID string) error {
 	// The pool argument is authoritative (it comes from the application row),
@@ -77,7 +77,7 @@ func (r *CredentialRevoker) RevokeShared(ctx context.Context, poolID string) err
 	return fmt.Errorf("identity: revoke shared credentials: %w", errors.Join(errs...))
 }
 
-// RevokeUserApplication implements tenancy.CredentialRevoker: userID's
+// RevokeUserApplication implements org.CredentialRevoker: userID's
 // credentials that appID accepts are revoked.
 func (r *CredentialRevoker) RevokeUserApplication(ctx context.Context, poolID, userID, appID string) error {
 	ctx = scope.WithPool(ctx, poolID)
@@ -94,7 +94,7 @@ func (r *CredentialRevoker) RevokeUserApplication(ctx context.Context, poolID, u
 	return fmt.Errorf("identity: revoke user application credentials: %w", errors.Join(errs...))
 }
 
-// RevokePool implements tenancy.PoolRevoker: every credential of the pool, shared or not, is
+// RevokePool implements org.PoolRevoker: every credential of the pool, shared or not, is
 // revoked in each store that can (the others are skipped). It is what suspending a pool calls.
 func (r *CredentialRevoker) RevokePool(ctx context.Context, poolID string) error {
 	ctx = scope.WithPool(ctx, poolID)

@@ -64,11 +64,11 @@ type Extensions struct {
 	TrustedDevices TrustedDeviceStore
 	// Entry decides whether a user may enter the application the call acts for.
 	// When set, every sign-in and every refresh asks it first; nil keeps the
-	// pre-membership behavior. tenancy.Service.CanEnter satisfies it.
+	// pre-membership behavior. org.Service.CanEnter satisfies it.
 	Entry EntryChecker
 	// SessionScope decides whether a credential is shared with the other
 	// applications of the pool. Nil keeps every credential application-scoped.
-	// tenancy.Service satisfies it.
+	// org.Service satisfies it.
 	SessionScope SessionScope
 }
 

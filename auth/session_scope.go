@@ -10,7 +10,7 @@ import (
 // SessionScope decides whether a credential minted for an application is
 // shared with the other applications of its pool. It is the pool's
 // session_scope narrowed by the application's isolated flag, satisfied by
-// tenancy.Service; auth depends on this one-method port, never on tenancy.
+// org.Service; auth depends on this one-method port, never on org.
 //
 // A deployment without it keeps the application scope: every credential is
 // accepted only by the application that issued it.

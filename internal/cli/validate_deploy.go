@@ -12,8 +12,8 @@ import (
 
 	"github.com/ralvarezdev/identity/v2/internal/deploycheck"
 	"github.com/ralvarezdev/identity/v2/migrations/rls"
-	"github.com/ralvarezdev/identity/v2/tenancy"
-	tenancypg "github.com/ralvarezdev/identity/v2/tenancy/postgres"
+	"github.com/ralvarezdev/identity/v2/org"
+	orgpg "github.com/ralvarezdev/identity/v2/org/postgres"
 )
 
 // mappingCheck is the name of the mapping line in the report.
@@ -63,7 +63,7 @@ func checkMapping(ctx context.Context, v *validateOptions) validationCheck {
 		return mappingFailure(fmt.Errorf("connect with the platform role: %w", err))
 	}
 
-	if err = deploycheck.CheckMapping(ctx, tenancy.NewService(tenancypg.NewStore(pool)), mapping); err != nil {
+	if err = deploycheck.CheckMapping(ctx, org.NewService(orgpg.NewStore(pool)), mapping); err != nil {
 		return mappingFailure(err)
 	}
 

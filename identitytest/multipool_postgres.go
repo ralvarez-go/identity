@@ -15,9 +15,9 @@ import (
 	authpostgres "github.com/ralvarezdev/identity/v2/auth/postgres"
 	"github.com/ralvarezdev/identity/v2/auth/totp"
 	"github.com/ralvarezdev/identity/v2/auth/webauthn"
+	"github.com/ralvarezdev/identity/v2/org"
+	tenancypostgres "github.com/ralvarezdev/identity/v2/org/postgres"
 	patpostgres "github.com/ralvarezdev/identity/v2/pat/postgres"
-	"github.com/ralvarezdev/identity/v2/tenancy"
-	tenancypostgres "github.com/ralvarezdev/identity/v2/tenancy/postgres"
 	"github.com/ralvarezdev/identity/v2/user"
 	userpostgres "github.com/ralvarezdev/identity/v2/user/postgres"
 )
@@ -37,24 +37,24 @@ func NewMultiPoolPostgres(tb testing.TB, pool *pgxpool.Pool, rls bool) *MultiPoo
 	userStore := userpostgres.NewStore(pool, userpostgres.WithRequiredPool())
 	authStore := authpostgres.NewStore(pool, authpostgres.WithRequiredPool())
 	patStore := patpostgres.NewStore(pool, patpostgres.WithRequiredPool())
-	tenancyStore := tenancypostgres.NewStore(pool, tenancypostgres.WithRequiredPool())
+	orgStore := tenancypostgres.NewStore(pool, tenancypostgres.WithRequiredPool())
 	if rls {
 		userStore = userpostgres.NewStore(pool, userpostgres.WithRequiredPool(), userpostgres.WithRowLevelSecurity())
 		authStore = authpostgres.NewStore(
 			pool, authpostgres.WithRequiredPool(), authpostgres.WithRowLevelSecurity(),
 		)
 		patStore = patpostgres.NewStore(pool, patpostgres.WithRequiredPool(), patpostgres.WithRowLevelSecurity())
-		tenancyStore = tenancypostgres.NewStore(
+		orgStore = tenancypostgres.NewStore(
 			pool, tenancypostgres.WithRequiredPool(), tenancypostgres.WithRowLevelSecurity(),
 		)
 	}
 
 	userService := user.NewService(userStore)
 	revoker := identity.NewCredentialRevoker(authStore, patStore)
-	tenancyService := tenancy.NewService(
-		tenancyStore,
-		tenancy.WithMultiPool(),
-		tenancy.WithCredentialRevoker(revoker),
+	orgService := org.NewService(
+		orgStore,
+		org.WithMultiPool(),
+		org.WithCredentialRevoker(revoker),
 	)
 	hasher := password.New(bcrypt.DefaultCost)
 
@@ -98,9 +98,9 @@ func NewMultiPoolPostgres(tb testing.TB, pool *pgxpool.Pool, rls bool) *MultiPoo
 		TOTP:         totp.New(),
 		WebAuthn:     webauthnPort,
 		Mailer:       mailer,
-		Entry:        tenancyService,
-		SessionScope: tenancyService,
-		PATScope:     tenancyService,
+		Entry:        orgService,
+		SessionScope: orgService,
+		PATScope:     orgService,
 		Config:       cfg,
 	}, identity.WithMultiPool(),
 		identity.WithOAuth(identity.OAuthConfig{
@@ -113,7 +113,7 @@ func NewMultiPoolPostgres(tb testing.TB, pool *pgxpool.Pool, rls bool) *MultiPoo
 		tb.Fatalf("identitytest: wire the Postgres service: %v", err)
 	}
 
-	mp := seedMultiPool(tb, svc, tenancyService, userService, hasher, DefaultPassword, suffix)
+	mp := seedMultiPool(tb, svc, orgService, userService, hasher, DefaultPassword, suffix)
 	mp.Mailer = mailer
 	mp.OAuth = provider
 	mp.Roles, mp.Permissions, mp.Credentials = authStore, authStore, authStore

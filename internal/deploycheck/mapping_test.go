@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/ralvarezdev/identity/v2/internal/deploycheck"
-	"github.com/ralvarezdev/identity/v2/tenancy"
+	"github.com/ralvarezdev/identity/v2/org"
 )
 
 const (
@@ -29,29 +29,29 @@ var (
 
 // fakeLookup answers the platform lookup from a map; a nil entry is deleted.
 type fakeLookup struct {
-	rows    map[string]*tenancy.Application
+	rows    map[string]*org.Application
 	err     error
 	lookups int
 }
 
-func (f *fakeLookup) GetApplicationPlatform(_ context.Context, id string) (tenancy.Application, error) {
+func (f *fakeLookup) GetApplicationPlatform(_ context.Context, id string) (org.Application, error) {
 	f.lookups++
 	if f.err != nil {
-		return tenancy.Application{}, f.err
+		return org.Application{}, f.err
 	}
 	row, known := f.rows[id]
 	switch {
 	case !known:
-		return tenancy.Application{}, tenancy.ErrApplicationNotFound
+		return org.Application{}, org.ErrApplicationNotFound
 	case row == nil:
-		return tenancy.Application{}, tenancy.ErrApplicationDeleted
+		return org.Application{}, org.ErrApplicationDeleted
 	}
 
 	return *row, nil
 }
 
 func liveRows() *fakeLookup {
-	return &fakeLookup{rows: map[string]*tenancy.Application{
+	return &fakeLookup{rows: map[string]*org.Application{
 		appOne: {ID: appOne, Code: "shop", PoolID: poolOne},
 		appTwo: {ID: appTwo, Code: "admin", PoolID: poolTwo},
 	}}
@@ -87,10 +87,10 @@ func TestCheckMapping_failures(t *testing.T) {
 		lookup *fakeLookup
 		m      deploycheck.Mapping
 	}{
-		"unknown application": {lookup: liveRows(), m: mapping(ghost), want: tenancy.ErrApplicationNotFound},
-		"deleted application": {lookup: deleted, m: mapping(shop), want: tenancy.ErrApplicationDeleted},
-		"different code":      {lookup: liveRows(), m: mapping(wrongCode), want: tenancy.ErrApplicationCodeMismatch},
-		"different pool":      {lookup: liveRows(), m: mapping(wrongPool), want: tenancy.ErrApplicationPoolMismatch},
+		"unknown application": {lookup: liveRows(), m: mapping(ghost), want: org.ErrApplicationNotFound},
+		"deleted application": {lookup: deleted, m: mapping(shop), want: org.ErrApplicationDeleted},
+		"different code":      {lookup: liveRows(), m: mapping(wrongCode), want: org.ErrApplicationCodeMismatch},
+		"different pool":      {lookup: liveRows(), m: mapping(wrongPool), want: org.ErrApplicationPoolMismatch},
 	} {
 		err := deploycheck.CheckMapping(t.Context(), tc.lookup, tc.m)
 		if !errors.Is(err, tc.want) {
@@ -116,7 +116,7 @@ func TestCheckMapping_aggregatesEveryFailure(t *testing.T) {
 
 	err := deploycheck.CheckMapping(t.Context(), liveRows(), mapping(wrongCode, wrongPool, ghost, shop))
 	for _, want := range []error{
-		tenancy.ErrApplicationCodeMismatch, tenancy.ErrApplicationPoolMismatch, tenancy.ErrApplicationNotFound,
+		org.ErrApplicationCodeMismatch, org.ErrApplicationPoolMismatch, org.ErrApplicationNotFound,
 	} {
 		if !errors.Is(err, want) {
 			t.Errorf("err = %v, want it to include %v", err, want)
@@ -142,8 +142,8 @@ func TestCheckMapping_anEmptyMappingFails(t *testing.T) {
 
 func TestCheckMapping_aStoreWithoutTheCapabilityFails(t *testing.T) {
 	t.Parallel()
-	look := &fakeLookup{err: tenancy.ErrNotSupported}
-	if err := deploycheck.CheckMapping(t.Context(), look, mapping(shop)); !errors.Is(err, tenancy.ErrNotSupported) {
+	look := &fakeLookup{err: org.ErrNotSupported}
+	if err := deploycheck.CheckMapping(t.Context(), look, mapping(shop)); !errors.Is(err, org.ErrNotSupported) {
 		t.Errorf("err = %v, want ErrNotSupported", err)
 	}
 }
@@ -162,7 +162,7 @@ func TestCheckMapping_anIncompleteDeclarationFails(t *testing.T) {
 	blank := shop
 	blank.Code = ""
 	err := deploycheck.CheckMapping(t.Context(), liveRows(), mapping(blank))
-	if !errors.Is(err, tenancy.ErrApplicationRefIncomplete) {
+	if !errors.Is(err, org.ErrApplicationRefIncomplete) {
 		t.Errorf("err = %v, want ErrApplicationRefIncomplete", err)
 	}
 }

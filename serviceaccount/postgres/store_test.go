@@ -10,10 +10,10 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ralvarezdev/identity/v2/internal/testhelper"
+	"github.com/ralvarezdev/identity/v2/org"
 	"github.com/ralvarezdev/identity/v2/serviceaccount"
 	sdb "github.com/ralvarezdev/identity/v2/serviceaccount/postgres/db"
 	"github.com/ralvarezdev/identity/v2/serviceaccount/storetest"
-	"github.com/ralvarezdev/identity/v2/tenancy"
 )
 
 // newTestStore returns a Store bound to a per-test transaction that is rolled
@@ -31,7 +31,7 @@ func record(clientID string) serviceaccount.Record {
 		ID:         uuid.New().String(),
 		ClientID:   clientID,
 		Name:       "svc",
-		AppID:      tenancy.DefaultApplicationID,
+		AppID:      org.DefaultApplicationID,
 	}
 }
 
@@ -77,7 +77,7 @@ func TestInsertGetRotateRevoke(t *testing.T) {
 		t.Fatalf("a revoked account cannot be rotated: got %v", err)
 	}
 
-	list, err := s.List(ctx, tenancy.DefaultApplicationID, serviceaccount.Page{Limit: 10})
+	list, err := s.List(ctx, org.DefaultApplicationID, serviceaccount.Page{Limit: 10})
 	if err != nil || len(list) != 0 {
 		t.Fatalf("a revoked account is not listed: %+v, %v", list, err)
 	}

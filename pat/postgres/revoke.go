@@ -8,7 +8,7 @@ import (
 	patdb "github.com/ralvarezdev/identity/v2/pat/postgres/db"
 )
 
-// Store implements the bulk revocation tenancy.CredentialRevoker calls for
+// Store implements the bulk revocation org.CredentialRevoker calls for
 // personal access tokens.
 var _ pat.CredentialRevoker = (*Store)(nil)
 var _ pat.PoolCredentialRevoker = (*Store)(nil)
