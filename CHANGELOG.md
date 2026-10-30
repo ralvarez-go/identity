@@ -9,6 +9,9 @@ to [Semantic Versioning](https://semver.org/).
 ### Decided
 - Stored tenant counters (`pool_count`/`application_count`) are rejected; the quota keeps counting under the tenant row lock. No migration 053 for it. See [the change note](docs/changes/2026-10-30-reject-stored-counters.md).
 
+### Removed
+- The unused `github.com/Masterminds/squirrel` tool pin (`tools.go`, `go.mod`): the SQL lives in `queries/*.sql` and sqlc.
+
 ### Changed
 - `SuspendTenant` refuses the root tenant with `ErrRootTenantProtected`, whose message now reads "cannot be deleted or suspended"; `ResumeTenant` stays allowed. See [the change note](docs/changes/2026-10-30-root-tenant-not-suspendable.md).
 

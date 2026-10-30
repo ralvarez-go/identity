@@ -3,6 +3,5 @@
 package tools
 
 import (
-	_ "github.com/Masterminds/squirrel"
 	_ "github.com/pressly/goose/v3/cmd/goose"
 )
