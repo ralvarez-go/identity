@@ -2,7 +2,8 @@ package serviceaccount
 
 import "time"
 
-// ClientIDPrefix prefixes every generated client id.
+// ClientIDPrefix prefixed every client id before the pool prefix existed. Accounts
+// created now carry "<pool id>.<random>" (FormatClientID); this is the legacy form.
 const ClientIDPrefix = "sa_"
 
 // Account is one service account. It never carries the secret or its digest.

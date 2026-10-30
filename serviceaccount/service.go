@@ -12,6 +12,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/ralvarezdev/identity/v2/scope"
 	"github.com/ralvarezdev/identity/v2/tokenhash"
 )
 
@@ -30,15 +31,35 @@ const (
 type Service struct {
 	repo Repository
 	now  func() time.Time
+	// refuseLegacy makes Authenticate refuse a client id with no pool prefix.
+	refuseLegacy bool
+}
+
+// Option configures a Service.
+type Option func(*Service)
+
+// WithLegacyClientIDs says whether Authenticate accepts the client ids accounts had
+// before the pool prefix (no dot). It is true by default, so a single-pool instance
+// keeps working; a multi-pool instance turns it off, or keeps it on only while it
+// migrates its accounts to prefixed ids.
+func WithLegacyClientIDs(allow bool) Option {
+	return func(s *Service) { s.refuseLegacy = !allow }
 }
 
 // NewService returns a Service over repo.
-func NewService(repo Repository) *Service {
-	return &Service{repo: repo, now: time.Now}
+func NewService(repo Repository, opts ...Option) *Service {
+	s := &Service{repo: repo, now: time.Now}
+	for _, opt := range opts {
+		opt(s)
+	}
+
+	return s
 }
 
-// Create makes a service account for appID and returns it with its secret. The
-// secret is returned once and cannot be recovered; only a digest is stored.
+// Create makes a service account for appID in the pool on the context (the default
+// pool when there is none) and returns it with its secret. Its client id is
+// "<pool id>.<random>". The secret is returned once and cannot be recovered; only a
+// digest is stored.
 func (s *Service) Create(ctx context.Context, appID, name string) (account Account, secret string, err error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -56,7 +77,7 @@ func (s *Service) Create(ctx context.Context, appID, name string) (account Accou
 
 	account, err = s.repo.Insert(ctx, Record{
 		ID:         uuid.NewV7().String(),
-		ClientID:   ClientIDPrefix + clientID,
+		ClientID:   FormatClientID(scope.Pool(ctx), clientID),
 		Name:       name,
 		AppID:      appID,
 		SecretHash: tokenhash.Sum(secret),
@@ -72,12 +93,17 @@ func (s *Service) Create(ctx context.Context, appID, name string) (account Accou
 // failure (unknown id, wrong secret, revoked account) is ErrInvalidCredentials,
 // and the digest comparison is constant time.
 func (s *Service) Authenticate(ctx context.Context, clientID, secret string) (Account, error) {
+	if !s.routable(ctx, clientID) {
+		burn(secret)
+
+		return Account{}, ErrInvalidCredentials
+	}
 	rec, err := s.repo.GetByClientID(ctx, clientID)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			// Burn a comparison so a missing id costs about what a wrong
 			// secret does.
-			_ = subtle.ConstantTimeCompare([]byte(tokenhash.Sum(secret)), []byte(tokenhash.Sum("")))
+			burn(secret)
 
 			return Account{}, ErrInvalidCredentials
 		}
@@ -94,6 +120,23 @@ func (s *Service) Authenticate(ctx context.Context, clientID, secret string) (Ac
 	_ = s.repo.TouchLastUsed(ctx, rec.ID, s.now())
 
 	return rec.Account, nil
+}
+
+// routable reports whether clientID may be looked up in the pool on the context: a
+// prefixed id must name that pool, and a legacy id is allowed only while the service
+// accepts them. A malformed id never is.
+func (s *Service) routable(ctx context.Context, clientID string) bool {
+	if pool, ok := ParseClientID(clientID); ok {
+		return pool == scope.Pool(ctx)
+	}
+
+	return IsLegacyClientID(clientID) && !s.refuseLegacy
+}
+
+// burn spends a constant-time comparison, so a refused id costs about what a wrong
+// secret does.
+func burn(secret string) {
+	_ = subtle.ConstantTimeCompare([]byte(tokenhash.Sum(secret)), []byte(tokenhash.Sum("")))
 }
 
 // RotateSecret replaces the account's secret and returns the new one. The old

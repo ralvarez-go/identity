@@ -104,7 +104,8 @@ func TestCreateReturnsTheSecretOnceAndStoresOnlyItsDigest(t *testing.T) {
 	account, secret, err := svc.Create(context.Background(), "app-1", "  ci  ")
 	require.NoError(t, err)
 	require.Equal(t, "ci", account.Name)
-	require.Contains(t, account.ClientID, serviceaccount.ClientIDPrefix)
+	_, prefixed := serviceaccount.ParseClientID(account.ClientID)
+	require.True(t, prefixed, "the generated id %q must carry the pool prefix", account.ClientID)
 	require.NotEmpty(t, secret)
 
 	stored := repo.byClient[account.ClientID]
