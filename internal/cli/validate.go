@@ -28,7 +28,7 @@ const (
 	checkSkipped  = "skipped"
 	databaseCheck = "database"
 	schemaCheck   = "schema"
-	checksCap     = 6
+	checksCap     = 16
 	// maxPendingShown is how many pending migration names the report lists
 	// before it switches to a count, so the table stays readable on a fresh
 	// database.
@@ -42,7 +42,10 @@ type validateOptions struct {
 	secretbox   string
 	pepper      string
 	ceremonyKey string
+	mapping     string
+	platformDSN string
 	keysOnly    bool
+	multiPool   bool
 }
 
 // validationCheck is one line of the validate report.
@@ -80,6 +83,13 @@ func newValidateCommand(opts *options) *cobra.Command {
 		"base64 backup-code pepper, at least 32 bytes")
 	flags.StringVar(&v.ceremonyKey, "ceremony-key", "",
 		"base64 WebAuthn ceremony signing key, at least 32 bytes")
+	flags.BoolVar(&v.multiPool, "multi-pool", false,
+		"check the multi-pool gate through --dsn, which must be the application role: "+
+			"row-level security enabled and forced, the role neither owner nor BYPASSRLS")
+	flags.StringVar(&v.mapping, "mapping", "",
+		"path to the host mapping JSON; each host's application is read with --platform-dsn")
+	flags.StringVar(&v.platformDSN, "platform-dsn", os.Getenv("IDENTITY_PLATFORM_DSN"),
+		"Postgres DSN of the platform role that reads the application rows (default $IDENTITY_PLATFORM_DSN)")
 
 	return cmd
 }
@@ -88,8 +98,13 @@ func newValidateCommand(opts *options) *cobra.Command {
 // of them failed.
 func runValidate(cmd *cobra.Command, opts *options, v *validateOptions) error {
 	ctx := cmd.Context()
-	if !v.keysOnly && opts.dsn == "" {
+	// A run that only checks a mapping reads through the platform DSN and needs no --dsn.
+	useDB := !v.keysOnly && (opts.dsn != "" || v.mapping == "")
+	if useDB && opts.dsn == "" {
 		return errors.New("a Postgres DSN is required (--dsn or IDENTITY_DSN); use --keys-only to skip it")
+	}
+	if v.multiPool && !useDB {
+		return errors.New("--multi-pool reads the database as the application role: pass --dsn and not --keys-only")
 	}
 
 	checks := make([]validationCheck, 0, checksCap)
@@ -113,15 +128,23 @@ func runValidate(cmd *cobra.Command, opts *options, v *validateOptions) error {
 	if v.ceremonyKey != "" {
 		add(checkSecretKey("ceremony-key", v.ceremonyKey))
 	}
-	if !v.keysOnly {
+	if useDB {
 		if db, err := openValidateDB(ctx, opts.dsn, add); err == nil {
 			defer func() { _ = db.Close() }()
 			add(checkMigrations(ctx, db, opts))
+			if v.multiPool {
+				for _, c := range checkMultiPool(ctx, db) {
+					add(c)
+				}
+			}
 		}
+	}
+	if v.mapping != "" {
+		add(checkMapping(ctx, v))
 	}
 	if len(checks) == 0 {
 		return errors.New(
-			"nothing to validate: pass --jwt-key, --secretbox-key, --pepper or --ceremony-key",
+			"nothing to validate: pass --jwt-key, --secretbox-key, --pepper, --ceremony-key, --multi-pool or --mapping",
 		)
 	}
 	if err := printChecks(cmd, checks); err != nil {

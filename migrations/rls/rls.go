@@ -24,6 +24,10 @@ const PolicyName = "pool_isolation"
 // CoreName is the name of the core area.
 const CoreName = "core"
 
+// DefaultPoolColumn is the column a policy compares to the pool setting unless
+// Area.PoolColumns says otherwise.
+const DefaultPoolColumn = "pool_id"
+
 //go:embed enable.sql
 var coreEnableSQL string
 
@@ -40,14 +44,19 @@ var Core = Area{
 		"personal_access_tokens", "trusted_devices", "user_roles", "roles", "permissions",
 		"service_accounts", "app_memberships", "role_permissions",
 	},
-	EnableSQL:  coreEnableSQL,
-	DisableSQL: coreDisableSQL,
+	EnableSQL:   coreEnableSQL,
+	DisableSQL:  coreDisableSQL,
+	PoolColumns: map[string]string{"user_pools": "id"},
 }
 
 // Area is a set of tables that share one row-level-security script: the core
 // schema, or an opt-in slice. Tables lists every table EnableSQL puts a policy
 // on, so a deployment check knows what to expect without parsing the script.
 type Area struct {
+	// PoolColumns names, for a table whose policy compares a column other than
+	// pool_id, that column (user_pools compares its own id). A deployment check
+	// reads it to know what the policy should say.
+	PoolColumns map[string]string
 	// Name is the area's name: "core", or the slice name the version table
 	// identity_<name>_schema_version is derived from.
 	Name string
@@ -58,6 +67,15 @@ type Area struct {
 	DisableSQL string
 	// Tables are the tables EnableSQL protects.
 	Tables []string
+}
+
+// PoolColumn returns the column the policy of table compares to the pool.
+func (a Area) PoolColumn(table string) string {
+	if col, ok := a.PoolColumns[table]; ok {
+		return col
+	}
+
+	return DefaultPoolColumn
 }
 
 // Enable returns the SQL that enables and forces row-level security on the
