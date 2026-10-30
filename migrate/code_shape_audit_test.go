@@ -3,7 +3,6 @@ package migrate_test
 import (
 	"context"
 	"database/sql"
-	"os"
 	"testing"
 
 	"github.com/ralvarezdev/identity/v2/internal/testhelper"
@@ -28,9 +27,9 @@ func TestCodeShapeAudit_listsOnlyTheCodesThatBreakTheShape(t *testing.T) {
 	if err := migrate.Up(ctx, db); err != nil {
 		t.Fatalf("Up: %v", err)
 	}
-	query, err := os.ReadFile("audit/code_shape.sql")
+	query, err := migrate.AuditQuery(migrate.AuditCodeShape)
 	if err != nil {
-		t.Fatalf("read the audit: %v", err)
+		t.Fatalf("audit query: %v", err)
 	}
 
 	exec(ctx, t, db, insertPool, auditPoolID, "Bad_Pool")
@@ -39,7 +38,7 @@ func TestCodeShapeAudit_listsOnlyTheCodesThatBreakTheShape(t *testing.T) {
 	exec(ctx, t, db, insertCodedApp, goneApp, "good-app:"+goneApp, defaultPoolForApp, true)
 	exec(ctx, t, db, insertCodedApp, goneBadApp, "Bad:"+goneBadApp, defaultPoolForApp, true)
 
-	got := auditRows(ctx, t, db, string(query))
+	got := auditRows(ctx, t, db, query)
 	want := []string{
 		"application Bad:" + goneBadApp + " true", // ordered by id
 		"application Bad App false",

@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"os"
 	"strconv"
 	"testing"
 
@@ -44,9 +43,9 @@ func TestTenantQuotaAudit_listsOnlyTheTenantsPastTheirCeiling(t *testing.T) {
 	if err := migrate.Up(ctx, db); err != nil {
 		t.Fatalf("Up: %v", err)
 	}
-	query, err := os.ReadFile("audit/tenant_quota.sql")
+	query, err := migrate.AuditQuery(migrate.AuditTenantQuota)
 	if err != nil {
-		t.Fatalf("read the audit: %v", err)
+		t.Fatalf("audit query: %v", err)
 	}
 
 	// Over on pools: three live pools over a ceiling of two, lowered once the rows exist (the
@@ -87,7 +86,7 @@ func TestTenantQuotaAudit_listsOnlyTheTenantsPastTheirCeiling(t *testing.T) {
 	}
 	exec(ctx, t, db, setCeilings, rootTenantID, 2, 1)
 
-	got := quotaAuditRows(ctx, t, db, string(query))
+	got := quotaAuditRows(ctx, t, db, query)
 	want := []string{
 		"applications over-apps 2 1",
 		"pools over-pools 3 2",

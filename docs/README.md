@@ -133,6 +133,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-30 | [The tenants schema (migration 048)](changes/2026-10-30-tenants-schema.md) | done |
 | 2026-10-30 | [The operator bootstrap belongs to the deployment, not to the CLI](changes/2026-10-30-bootstrap-in-the-consumer.md) | done |
 | 2026-10-30 | [An audit of the tenants that already pass their quota ceiling](changes/2026-10-30-tenant-quota-audit.md) | done |
+| 2026-10-30 | [`identity audit`: the two read-only audits, run from the CLI](changes/2026-10-30-cli-audit.md) | done |
 
 ## designs/
 

@@ -1,7 +1,6 @@
-// Package cli implements the identity command: migrate, keys, validate and
-// service-accounts. ensure-admin is not one of them: it needs a full service,
-// so each deployment runs identity.Service.EnsureRootAdmin at start-up instead
-// (ADR 0010).
+// Package cli implements the identity command: migrate, keys, validate, service-accounts and
+// audit. ensure-admin is not one of them: it needs a full service, so each deployment runs
+// identity.Service.EnsureRootAdmin at start-up instead (ADR 0010).
 package cli
 
 import (
@@ -43,7 +42,7 @@ func NewRootCommand() *cobra.Command {
 	opts := &options{}
 	cmd := &cobra.Command{
 		Use:           "identity",
-		Short:         "Migrate the identity schema, check a deployment and generate its keys",
+		Short:         "Migrate the identity schema, check a deployment, generate its keys and run its audits",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
@@ -51,7 +50,10 @@ func NewRootCommand() *cobra.Command {
 		"Postgres DSN (default $IDENTITY_DSN)")
 	cmd.PersistentFlags().StringArrayVar(&opts.slices, "slice", nil,
 		"optional schema slice as name=dir (repeatable; the dir holds the goose files)")
-	cmd.AddCommand(newMigrateCommand(opts), newKeysCommand(), newValidateCommand(opts), newServiceAccountsCommand(opts))
+	cmd.AddCommand(
+		newMigrateCommand(opts), newKeysCommand(), newValidateCommand(opts), newServiceAccountsCommand(opts),
+		newAuditCommand(opts),
+	)
 
 	return cmd
 }
