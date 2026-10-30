@@ -175,10 +175,14 @@ func (s *Service) SetTenantQuotas(ctx context.Context, id string, maxPools, maxA
 // SuspendTenant suspends every pool of a tenant: its users cannot sign in or refresh, and the
 // credentials of each pool are revoked. When the repository can close them in one statement the
 // suspension is all or nothing; otherwise it is written pool by pool and a failure leaves the pools
-// it reached closed, for the caller to run it again. It is platform work.
+// it reached closed, for the caller to run it again. It is platform work, and the root tenant,
+// which holds the operators who would lift the suspension, is ErrRootTenantProtected.
 func (s *Service) SuspendTenant(ctx context.Context, id, reason string) error {
 	if err := requirePlatform(ctx); err != nil {
 		return err
+	}
+	if id == RootTenantID {
+		return ErrRootTenantProtected
 	}
 	reason = strings.TrimSpace(reason)
 	if reason == "" {

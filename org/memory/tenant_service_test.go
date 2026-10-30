@@ -266,3 +266,19 @@ func TestGetPool_refusesAnotherTenantsPool(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, mine.ID, pool.TenantID)
 }
+
+// The root tenant holds the operators: suspending it would lock out whoever could lift the
+// suspension. Resuming stays allowed, so a root pool closed some other way can be reopened.
+func TestSuspendTenant_refusesTheRootTenant(t *testing.T) {
+	t.Parallel()
+
+	svc, _ := newTenantService()
+	ctx := context.Background()
+
+	require.ErrorIs(t, svc.SuspendTenant(ctx, org.RootTenantID, "audit"), org.ErrRootTenantProtected)
+
+	_, err := svc.EnsureRoot(ctx)
+	require.NoError(t, err)
+	require.ErrorIs(t, svc.SuspendTenant(ctx, org.RootTenantID, "audit"), org.ErrRootTenantProtected)
+	require.NoError(t, svc.ResumeTenant(ctx, org.RootTenantID))
+}

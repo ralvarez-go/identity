@@ -9,6 +9,9 @@ to [Semantic Versioning](https://semver.org/).
 ### Decided
 - Stored tenant counters (`pool_count`/`application_count`) are rejected; the quota keeps counting under the tenant row lock. No migration 053 for it. See [the change note](docs/changes/2026-10-30-reject-stored-counters.md).
 
+### Changed
+- `SuspendTenant` refuses the root tenant with `ErrRootTenantProtected`, whose message now reads "cannot be deleted or suspended"; `ResumeTenant` stays allowed. See [the change note](docs/changes/2026-10-30-root-tenant-not-suspendable.md).
+
 ### Added
 - `org.Service.EnsureRoot` seeds the root tenant's pool and protected application (adopting what the root tenant already holds, the race loser adopts the winner's row, `org.ErrRootCodeConflict` for a squatted code), with `org.TenantPoolNamer` (`NameTenantPools`, Postgres and memory, with a conformance row) and `identity.Service.EnsureRootAdmin`, the shared bootstrap that then makes the first administrator in the root pool. No migration. See [the change note](docs/changes/2026-10-30-ensure-root.md).
 - Migration 052: three integrity guards. A deleted pool, tenant or application cannot be restored (`deleted_at` going

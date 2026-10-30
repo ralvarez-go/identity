@@ -16,7 +16,7 @@ migration with a trigger.
 
 | Word | What it is | Where it lives | What it guarantees | What it does not |
 |---|---|---|---|---|
-| **root** | A seeded, protected tenant: `RootTenantID`, `RootPool`, `RootApp` (`applications.is_root`) | Rows in `tenants`, `user_pools`, `applications` | It cannot be deleted (`ErrRootTenantProtected`), it is exempt from quotas, and its admin pool (`RootPool`, once `EnsureRoot` seeds it) is where operators sign in | Nothing at the database: it is not a role, a connection or a DSN |
+| **root** | A seeded, protected tenant: `RootTenantID`, `RootPool`, `RootApp` (`applications.is_root`) | Rows in `tenants`, `user_pools`, `applications` | It cannot be deleted or suspended (`ErrRootTenantProtected`), it is exempt from quotas, and its admin pool (`RootPool`, once `EnsureRoot` seeds it) is where operators sign in | Nothing at the database: it is not a role, a connection or a DSN |
 | **system** | A permission prefix: `system:tenant:create\|delete\|suspend\|list\|quota` | The `org.Permission` catalog (`org/permission.go`) and the consumer's RBAC rows | What a root-tenant administrator **may do** | It does not survive a wrong connection: the same call on the application role is refused |
 | **platform** | A Postgres role with `BYPASSRLS` — or a superuser — and its DSN | `pg_roles` and the deployment's configuration | Skipping every policy: cross-tenant reads and writes, retention, backfills | No identity, no tenant, no pool, no permissions of its own |
 | **owner** | The role that owns the tables | `pg_class.relowner` | DDL (`ALTER TABLE`, `CREATE INDEX`) and `rls.Enable()` | Not even reads of other rows: `FORCE ROW LEVEL SECURITY` binds it too |

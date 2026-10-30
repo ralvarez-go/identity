@@ -30,9 +30,9 @@ var (
 	// ErrTenantInUse is returned when deleting a tenant that owns pools other than its admin and
 	// default pools, or whose two pools still hold users or applications beyond its console.
 	ErrTenantInUse = errors.New("org: tenant still has pools, users or applications")
-	// ErrRootTenantProtected is returned when deleting the root tenant, which is seeded and
-	// cannot be deleted (ADR 0009).
-	ErrRootTenantProtected = errors.New("org: the root tenant cannot be deleted")
+	// ErrRootTenantProtected is returned when deleting or suspending the root tenant, which is
+	// seeded and holds the operators (ADR 0009).
+	ErrRootTenantProtected = errors.New("org: the root tenant cannot be deleted or suspended")
 	// ErrTenantQuotaExceeded is returned when creating a pool or an application would pass the
 	// tenant's ceiling. The root tenant is exempt.
 	ErrTenantQuotaExceeded = errors.New("org: tenant quota reached")
