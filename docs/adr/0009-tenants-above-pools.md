@@ -30,11 +30,11 @@ a person does not cross tenants. Only identity-service, which the owner maintain
 ## Decision
 
 1. **A person does not cross tenants.** No single login across tenants; each tenant is isolated from the others.
-2. **A tenant always exists, and so do its two pools.** A deployment with one customer has one tenant. Every tenant has a **`DefaultPool`** (where its end users sign up and
-   in unless a call names another pool) and an **`AdminPool`** (where its administrators sign in). The `DefaultTenant` adopts what exists before the migration: the pool that
-   is `scope.DefaultPoolID` today becomes its `DefaultPool` and every other pre-existing pool joins it (`DefaultTenantID`). Because that pool already holds the customer's
-   administrators too, the migration points `DefaultTenant`'s `AdminPool` at the same pool rather than move accounts; a tenant created afterwards gets two separate pools. The
-   `RootTenant` has no end users, so its `DefaultPool` is `RootPool`.
+2. **A tenant always exists, and so do its two pools.** A deployment with one customer has one tenant. Every tenant has a **`TenantDefaultPool`** (where its end users sign up and
+   in unless a call names another pool) and an **`TenantAdminPool`** (where its administrators sign in). The `DefaultTenant` adopts what exists before the migration: the pool that
+   is `scope.DefaultPoolID` today becomes its `TenantDefaultPool` and every other pre-existing pool joins it (`DefaultTenantID`). Because that pool already holds the customer's
+   administrators too, the migration points `DefaultTenant`'s `TenantAdminPool` at the same pool rather than move accounts; a tenant created afterwards gets two separate pools. The
+   `RootTenant` has no end users, so its `TenantDefaultPool` is `RootPool`.
 3. **Tenants create and administer their own pools and applications.** Each tenant's **admin pool** is created with it and holds its administrators and a console
    application, so no account crosses tenants. Its **default pool** is created with it too. When no pool is named and the instance is not strict, a call acts in the default
    pool of the tenant on its context; in a strict (multi-pool) instance nothing defaults.
@@ -42,7 +42,7 @@ a person does not cross tenants. Only identity-service, which the owner maintain
    application) that cannot be deleted and is exempt from quotas. It is a distinct row from the default tenant, so a later expansion needs no migration.
    identity-service's `EnsureSystem` moves into the library, renamed `EnsureRoot`, as the seed of the root tenant. The operator console stays in the service.
 5. **Names.** The concept is *tenant* and the Go package is `org`, with `Tenant` as its root entity (`tenancy` becomes `org`); nothing is reserved for end-user
-   organizations. `root` names what is seeded and protected (`RootTenant`, `RootPool`, `RootApp`, `EnsureRoot`); the pool where a tenant's administrators sign in is its `AdminPool`, and `RootPool` is the root tenant's; `system` names what may be done (permission codes `system:tenant:create`, in the `resource:action`
+   organizations. `root` names what is seeded and protected (`RootTenant`, `RootPool`, `RootApp`, `EnsureRoot`); the pool where a tenant's administrators sign in is its `TenantAdminPool` and the one for its end users is its `TenantDefaultPool` (the prefix keeps them apart from `RootPool` and from the `DefaultTenant`; inside `tenants` and `org.Tenant` the fields are the short `admin_pool_id`/`AdminPoolID` and `default_pool_id`/`DefaultPoolID`), and `RootPool` is the root tenant's; `system` names what may be done (permission codes `system:tenant:create`, in the `resource:action`
    form of `auth/rbac.go`). `Membership` keeps its name. `platform` is not a third word for the same thing: it names only the database role with `BYPASSRLS` and its DSN, an infrastructure credential that is neither a person nor a tenant, and it keeps that name. The seeded application flag `applications.is_system` is renamed `is_root` (migration 044, done 2026-10-29), because it marks something seeded and protected.
 6. **Rules.** A pool belongs to exactly one tenant and `tenant_id` never changes (the migration backfill is the one exception). The tenant is derived from the pool
    row, never from a token claim or a client value. Credentials stay bound to `(pool, application)`. `auth.Config` stays per instance. Isolation of the consumer's own data
