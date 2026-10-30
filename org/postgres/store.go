@@ -98,6 +98,8 @@ func (s *Store) CreatePool(ctx context.Context, p org.Pool) (org.Pool, error) {
 				return org.ErrPoolCodeTaken
 			case pgerr.IsForeignKeyViolation(err):
 				return org.ErrTenantNotFound
+			case pgerr.HasCode(err, sqlstateTenantQuota):
+				return org.ErrTenantQuotaExceeded
 			default:
 				return fmt.Errorf("postgres: insert pool: %w", err)
 			}
@@ -221,6 +223,8 @@ func (s *Store) CreateApplication(ctx context.Context, app org.Application) (org
 				return org.ErrApplicationCodeTaken
 			case pgerr.IsForeignKeyViolation(err):
 				return org.ErrPoolNotFound
+			case pgerr.HasCode(err, sqlstateTenantQuota):
+				return org.ErrTenantQuotaExceeded
 			default:
 				return fmt.Errorf("postgres: insert application: %w", err)
 			}
