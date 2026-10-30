@@ -2,6 +2,7 @@ package memory_test
 
 import (
 	"context"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -10,6 +11,18 @@ import (
 	"github.com/ralvarezdev/identity/v2/org/memory"
 	"github.com/ralvarezdev/identity/v2/scope"
 )
+
+// poolRecorder records the audit events of the pool and tenant lifecycle.
+type poolRecorder struct {
+	events []auditRecord
+	mu     sync.Mutex
+}
+
+// auditRecord is one recorded event.
+type auditRecord struct {
+	action string
+	poolID string
+}
 
 // newTenantService returns the org use cases over a fresh in-memory store.
 func newTenantService() (*org.Service, *memory.Store) {
@@ -149,4 +162,43 @@ func TestCreatePool_refusesBeyondTheCeiling(t *testing.T) {
 
 	_, err = svc.CreatePool(scope.WithTenant(ctx, tenant.ID), "acme-one-too-many", "One too many")
 	require.ErrorIs(t, err, org.ErrTenantQuotaExceeded)
+}
+
+func (r *poolRecorder) AuditPool(_ context.Context, action, poolID string, _ map[string]any) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.events = append(r.events, auditRecord{action: action, poolID: poolID})
+}
+
+func (r *poolRecorder) poolsFor(action string) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var pools []string
+	for _, event := range r.events {
+		if event.action == action {
+			pools = append(pools, event.poolID)
+		}
+	}
+
+	return pools
+}
+
+// A tenant suspension leaves the per-pool events the pool suspension already emits and one
+// tenant.suspend in the tenant's admin pool (the root pool joins once EnsureRoot seeds it).
+func TestSuspendTenant_auditsTheTenantAndItsPools(t *testing.T) {
+	t.Parallel()
+
+	recorder := &poolRecorder{}
+	store := memory.NewStore()
+	svc := org.NewService(store, org.WithAuditor(recorder))
+	ctx := context.Background()
+	tenant, err := svc.CreateTenant(ctx, org.Tenant{Code: "acme", Name: "Acme"})
+	require.NoError(t, err)
+
+	require.NoError(t, svc.SuspendTenant(ctx, tenant.ID, "unpaid invoice"))
+	require.Equal(t, []string{tenant.AdminPoolID}, recorder.poolsFor("tenant.suspend"))
+	require.ElementsMatch(t, []string{tenant.AdminPoolID, tenant.DefaultPoolID}, recorder.poolsFor("pool.suspend"))
+
+	require.NoError(t, svc.ResumeTenant(ctx, tenant.ID))
+	require.Equal(t, []string{tenant.AdminPoolID}, recorder.poolsFor("tenant.resume"))
 }

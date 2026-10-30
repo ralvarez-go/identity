@@ -107,6 +107,7 @@ func (s *Service) CreateTenant(ctx context.Context, tenant Tenant) (Tenant, erro
 	if err != nil {
 		return Tenant{}, fmt.Errorf("org: create tenant: %w", err)
 	}
+	s.auditTenant(ctx, auditTenantCreate, created.ID, created.AdminPoolID, map[string]any{"code": created.Code})
 
 	return created, nil
 }
@@ -120,9 +121,16 @@ func (s *Service) DeleteTenant(ctx context.Context, id, deletedBy string) error 
 	if err != nil {
 		return err
 	}
+	// Read the admin pool first: the row is gone once the deletion commits.
+	tenant, readErr := s.GetTenant(ctx, id)
 	if err = writer.DeleteTenant(ctx, id, deletedBy); err != nil {
 		return fmt.Errorf("org: delete tenant: %w", err)
 	}
+	adminPool := ""
+	if readErr == nil {
+		adminPool = tenant.AdminPoolID
+	}
+	s.auditTenant(ctx, auditTenantDelete, id, adminPool, nil)
 
 	return nil
 }
@@ -139,9 +147,16 @@ func (s *Service) SetTenantQuotas(ctx context.Context, id string, maxPools, maxA
 	if maxPools < minPoolsPerTenant || maxApplications < minApplicationsPerTenant {
 		return ErrInvalidQuota
 	}
+	adminPool := ""
+	if tenant, readErr := s.GetTenant(ctx, id); readErr == nil {
+		adminPool = tenant.AdminPoolID
+	}
 	if err = writer.SetTenantQuotas(ctx, id, maxPools, maxApplications); err != nil {
 		return fmt.Errorf("org: set tenant quotas: %w", err)
 	}
+	s.auditTenant(ctx, auditTenantQuota, id, adminPool, map[string]any{
+		detailMaxPools: maxPools, detailMaxApplications: maxApplications,
+	})
 
 	return nil
 }
@@ -154,7 +169,8 @@ func (s *Service) SuspendTenant(ctx context.Context, id, reason string) error {
 	if reason == "" {
 		return ErrSuspensionReason
 	}
-	if _, err := s.GetTenant(ctx, id); err != nil {
+	tenant, err := s.GetTenant(ctx, id)
+	if err != nil {
 		return err
 	}
 	pools, err := s.allTenantPools(ctx, id)
@@ -166,6 +182,7 @@ func (s *Service) SuspendTenant(ctx context.Context, id, reason string) error {
 			return fmt.Errorf("org: suspend tenant: %w", err)
 		}
 	}
+	s.auditTenant(ctx, auditTenantSuspend, id, tenant.AdminPoolID, map[string]any{detailReason: reason})
 
 	return nil
 }
@@ -173,7 +190,8 @@ func (s *Service) SuspendTenant(ctx context.Context, id, reason string) error {
 // ResumeTenant lifts the suspension of every pool of a tenant. Credentials revoked by the
 // suspension stay revoked: users sign in again. It is platform work.
 func (s *Service) ResumeTenant(ctx context.Context, id string) error {
-	if _, err := s.GetTenant(ctx, id); err != nil {
+	tenant, err := s.GetTenant(ctx, id)
+	if err != nil {
 		return err
 	}
 	pools, err := s.allTenantPools(ctx, id)
@@ -185,6 +203,7 @@ func (s *Service) ResumeTenant(ctx context.Context, id string) error {
 			return fmt.Errorf("org: resume tenant: %w", err)
 		}
 	}
+	s.auditTenant(ctx, auditTenantResume, id, tenant.AdminPoolID, nil)
 
 	return nil
 }
