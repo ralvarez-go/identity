@@ -59,6 +59,9 @@ func RunAttackMatrix(t *testing.T, mp *MultiPool) {
 	t.Run("narrowing a policy revokes the shared credentials", func(t *testing.T) {
 		rowPolicyRevocation(t, mp)
 	})
+	t.Run("a suspended pool is closed and another is not", func(t *testing.T) {
+		rowPoolSuspension(t, mp)
+	})
 	t.Run("the auth store isolates pools without RLS", func(t *testing.T) {
 		rowAuthStorePoolIsolation(t, mp)
 	})
@@ -165,6 +168,49 @@ func rowMembershipGate(t *testing.T, mp *MultiPool) {
 	}
 	if _, err := mp.Driver.Login(mp.Context(mp.X), mp.Alice.Email, mp.Password); err != nil {
 		t.Errorf("a fresh login after re-granting: %v", err)
+	}
+}
+
+// rowPoolSuspension: suspending pool P stops its users from signing in or refreshing and cuts
+// the credentials they hold, leaves pool Q alone, and resuming reopens sign-in without reviving
+// the revoked session.
+func rowPoolSuspension(t *testing.T, mp *MultiPool) {
+	t.Helper()
+
+	ctxP := mp.PoolContext(mp.P)
+	pair := mp.Login(t, mp.Y, mp.Carol)
+	otherPool := mp.Login(t, mp.Z, mp.Bob)
+
+	if err := mp.Tenancy.SuspendPool(ctxP, mp.P.ID, "matrix"); err != nil {
+		t.Fatalf("suspend pool: %v", err)
+	}
+	if _, err := mp.Driver.Login(mp.Context(mp.Y), mp.Carol.Email, mp.Password); !errors.Is(
+		err, tenancy.ErrPoolSuspended,
+	) {
+		t.Errorf("login into a suspended pool = %v, want tenancy.ErrPoolSuspended", err)
+	}
+	if _, err := mp.Driver.Refresh(mp.Context(mp.Y), pair.Refresh); !errors.Is(err, auth.ErrTokenRevoked) {
+		t.Errorf("refresh of a suspended pool's session = %v, want auth.ErrTokenRevoked", err)
+	}
+	if _, err := mp.Driver.ValidateAccess(mp.Context(mp.Y), pair.Access); err == nil {
+		t.Error("an access token of a suspended pool still validates")
+	}
+	// Another pool is untouched.
+	if _, err := mp.Driver.Refresh(mp.Context(mp.Z), otherPool.Refresh); err != nil {
+		t.Errorf("refresh in an unrelated pool: %v", err)
+	}
+	if _, err := mp.Driver.Login(mp.Context(mp.Z), mp.Bob.Email, mp.Password); err != nil {
+		t.Errorf("login in an unrelated pool: %v", err)
+	}
+
+	if err := mp.Tenancy.ResumePool(ctxP, mp.P.ID); err != nil {
+		t.Fatalf("resume pool: %v", err)
+	}
+	if _, err := mp.Driver.Login(mp.Context(mp.Y), mp.Carol.Email, mp.Password); err != nil {
+		t.Errorf("login after resuming: %v", err)
+	}
+	if _, err := mp.Driver.Refresh(mp.Context(mp.Y), pair.Refresh); !errors.Is(err, auth.ErrTokenRevoked) {
+		t.Errorf("refresh after resuming = %v, want the revoked session to stay dead", err)
 	}
 }
 

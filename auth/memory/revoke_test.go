@@ -173,3 +173,37 @@ func TestStore_RevokeSharedIsIdempotent(t *testing.T) {
 		}
 	}
 }
+
+// TestStore_RevokeAllByPool: a suspended pool loses every credential it holds, shared or not,
+// and another pool loses none.
+func TestStore_RevokeAllByPool(t *testing.T) {
+	t.Parallel()
+
+	const (
+		poolA = "00000000-0000-7000-8000-0000000000a1"
+		poolB = "00000000-0000-7000-8000-0000000000b1"
+	)
+	appA, appB := uuid.New().String(), uuid.New().String()
+	user := uuid.New().String()
+	store := memory.NewStore(memory.WithRequiredPool())
+	trusted := memory.NewTrustedDevices()
+
+	sharedA := seedRevocableRows(t, store, trusted, poolA, appA, user, true)
+	privateA := seedRevocableRows(t, store, trusted, poolA, appA, user, false)
+	privateB := seedRevocableRows(t, store, trusted, poolB, appB, user, false)
+
+	if err := store.RevokeAllByPool(revokeCtx(poolA, appA), poolA); err != nil {
+		t.Fatalf("RevokeAllByPool: %v", err)
+	}
+	if err := trusted.RevokeAllByPool(revokeCtx(poolA, appA), poolA); err != nil {
+		t.Fatalf("TrustedDevices.RevokeAllByPool: %v", err)
+	}
+	for name, rows := range map[string][3]string{"shared": sharedA, "application": privateA} {
+		if a, r, o := active(revokeCtx(poolA, appA), t, store, rows[0], rows[1], rows[2]); a || r || o {
+			t.Errorf("%s credentials of pool A still active: access=%v refresh=%v ott=%v", name, a, r, o)
+		}
+	}
+	if a, r, o := active(revokeCtx(poolB, appB), t, store, privateB[0], privateB[1], privateB[2]); !a || !r || !o {
+		t.Errorf("another pool's credentials were revoked: access=%v refresh=%v ott=%v", a, r, o)
+	}
+}

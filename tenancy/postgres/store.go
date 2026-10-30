@@ -88,7 +88,7 @@ func (s *Store) CreatePool(ctx context.Context, p tenancy.Pool) (tenancy.Pool, e
 		return tenancy.Pool{}, fmt.Errorf("postgres: insert pool: %w", err)
 	}
 
-	return toPool(row.ID, row.Code, row.Name, row.CreatedAt), nil
+	return toPool(row.ID, row.Code, row.Name, row.CreatedAt, row.SuspendedAt, row.SuspendedReason), nil
 }
 
 // GetPool implements tenancy.PoolStore.
@@ -98,7 +98,7 @@ func (s *Store) GetPool(ctx context.Context, id string) (tenancy.Pool, error) {
 		return tenancy.Pool{}, mapMissing(err, tenancy.ErrPoolNotFound, "postgres: get pool")
 	}
 
-	return toPool(row.ID, row.Code, row.Name, row.CreatedAt), nil
+	return toPool(row.ID, row.Code, row.Name, row.CreatedAt, row.SuspendedAt, row.SuspendedReason), nil
 }
 
 // GetPoolByCode implements tenancy.PoolStore.
@@ -108,7 +108,7 @@ func (s *Store) GetPoolByCode(ctx context.Context, code string) (tenancy.Pool, e
 		return tenancy.Pool{}, mapMissing(err, tenancy.ErrPoolNotFound, "postgres: get pool by code")
 	}
 
-	return toPool(row.ID, row.Code, row.Name, row.CreatedAt), nil
+	return toPool(row.ID, row.Code, row.Name, row.CreatedAt, row.SuspendedAt, row.SuspendedReason), nil
 }
 
 // ListPools implements tenancy.PoolStore.
@@ -123,7 +123,7 @@ func (s *Store) ListPools(ctx context.Context, page tenancy.Page) ([]tenancy.Poo
 
 	pools := make([]tenancy.Pool, 0, len(rows))
 	for _, row := range rows {
-		pools = append(pools, toPool(row.ID, row.Code, row.Name, row.CreatedAt))
+		pools = append(pools, toPool(row.ID, row.Code, row.Name, row.CreatedAt, row.SuspendedAt, row.SuspendedReason))
 	}
 
 	return pools, nil
@@ -536,8 +536,13 @@ func pgUUID(s string) pgtype.UUID {
 }
 
 // toPool maps the generated columns onto the domain model.
-func toPool(id, code, name string, created pgtype.Timestamptz) tenancy.Pool {
-	return tenancy.Pool{ID: id, Code: code, Name: name, CreatedAt: timeOf(created)}
+func toPool(
+	id, code, name string, created, suspendedAt pgtype.Timestamptz, suspendedReason pgtype.Text,
+) tenancy.Pool {
+	return tenancy.Pool{
+		ID: id, Code: code, Name: name, CreatedAt: timeOf(created),
+		SuspendedAt: pgkit.TimePtr(suspendedAt), SuspendedReason: suspendedReason.String,
+	}
 }
 
 // toApplication maps the generated columns onto the domain model.

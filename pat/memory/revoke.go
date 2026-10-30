@@ -9,6 +9,7 @@ import (
 
 // Store implements the bulk revocation tenancy.CredentialRevoker calls.
 var _ pat.CredentialRevoker = (*Store)(nil)
+var _ pat.PoolCredentialRevoker = (*Store)(nil)
 
 // RevokeSharedByPool implements pat.CredentialRevoker: every pool-scoped token
 // of poolID is revoked.
@@ -46,6 +47,26 @@ func (s *Store) RevokeUserApplication(ctx context.Context, poolID, userID, appID
 	for id, rec := range s.tokens {
 		if s.pools[id] != poolID || rec.UserID != userID || rec.RevokedAt != nil ||
 			(rec.AppID != appID && !rec.Shared) {
+			continue
+		}
+		rec.RevokedAt = &now
+		s.tokens[id] = rec
+	}
+
+	return nil
+}
+
+// RevokeAllByPool implements pat.PoolCredentialRevoker.
+func (s *Store) RevokeAllByPool(ctx context.Context, poolID string) error {
+	if _, err := s.pool(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	now := time.Now()
+	for id, rec := range s.tokens {
+		if s.pools[id] != poolID || rec.RevokedAt != nil {
 			continue
 		}
 		rec.RevokedAt = &now

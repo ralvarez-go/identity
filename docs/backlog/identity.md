@@ -32,6 +32,9 @@ On 2026-10-29 the [multi-pool hardening design](../designs/2026-10-29-multi-pool
 - [x] Multi-pool hardening, **L0-10, the service-account lifecycle** (done 2026-10-29, migration 043): pool-prefixed client ids, rotation overlap, `RevokeAllForApplication`, the legacy id migration (`PrefixAccounts`, `identity service-accounts prefix`), `identity.ServiceTokens` (`ServiceToken`, `AuthenticateCaller`), `serviceaccount/memory` and `serviceaccount/storetest`  #identity  P1
   plan: [multi-pool hardening](../plans/2026-10-29-multi-pool-hardening.md)
   change: [client ids](../changes/2026-10-29-service-account-client-ids.md), [lifecycle](../changes/2026-10-29-service-account-lifecycle.md)
+- [x] Pool-level suspension (first step of ADR 0009, done 2026-10-30, migration 045): `SuspendPool`/`ResumePool`, `CanEnter` refuses a suspended pool, `RevokeAllByPool` cuts every credential it holds, matrix row in memory and Postgres. Left for later: an `Auditor` adapter to the audit store (with L0-13) and a database wall that keeps the application role from writing its own pool row  #identity  P2
+  adr: [ADR 0009](../adr/0009-tenants-above-pools.md)
+  change: [pool suspension](../changes/2026-10-30-pool-suspension.md)
 
 ## Next
 
@@ -59,9 +62,6 @@ newer APIs, so it builds only inside the temporary `libraries/go/go.work` (delet
   plan: [publish the ecosystem](../plans/2026-10-27-publish-the-ecosystem.md)
 - [ ] Migrate the module path to `go.ralvarez.dev/<module>` in dependency order (corekit; email, pgkit, ratelimit, restkit; ginkit, mcpkit, identity; identitygin, identityclient; then the applications), updating `go.work`, Taskfiles and docs, with `GOWORK=off` builds as the check  #identity  P1
   adr: [ADR 0005](../adr/0005-vanity-import-path-and-publication.md)
-
-- [ ] Pool-level suspension (first step of ADR 0009, additive and independent of tenants): a suspension timestamp and reason on `user_pools` (a numbered migration), checked in `tenancy.CanEnter` at issue and refresh, with the pool's credentials revoked in the same transaction through the existing revokers; platform role only, audited, in memory and Postgres, with matrix rows (a suspended pool's user cannot sign in or refresh; another pool is unaffected)  #identity  P2
-  adr: [ADR 0009](../adr/0009-tenants-above-pools.md)
 
 ## Later
 

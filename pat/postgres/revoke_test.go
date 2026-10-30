@@ -126,3 +126,29 @@ func TestStore_RevokeUserApplication(t *testing.T) {
 		t.Error("another user's PAT of X was revoked")
 	}
 }
+
+func TestStore_RevokeAllByPool(t *testing.T) {
+	t.Parallel()
+
+	store, tx := newTestStore(t)
+	poolA, poolB := insertTestPool(t, tx), insertTestPool(t, tx)
+	userA, userB := insertTestUser(t, tx, poolA), insertTestUser(t, tx, poolB)
+	appA, appB := insertApp(t, tx, poolA, "all-a"), insertApp(t, tx, poolB, "all-b")
+
+	setRevokeScope(t, tx, poolA, false)
+	private := insertScopedPAT(t, store, poolA, appA, userA, pat.ScopeApplication)
+	setRevokeScope(t, tx, poolA, true)
+	setRevokeScope(t, tx, poolB, false)
+	shared := insertScopedPAT(t, store, poolA, appA, userA, pat.ScopePool)
+	foreign := insertScopedPAT(t, store, poolB, appB, userB, pat.ScopeApplication)
+
+	if err := store.RevokeAllByPool(scope.WithPool(context.Background(), poolA), poolA); err != nil {
+		t.Fatalf("RevokeAllByPool: %v", err)
+	}
+	if patUsable(t, store, poolA, appA, private) || patUsable(t, store, poolA, appA, shared) {
+		t.Error("a PAT of the suspended pool still authenticates")
+	}
+	if !patUsable(t, store, poolB, appB, foreign) {
+		t.Error("another pool's PAT was revoked")
+	}
+}

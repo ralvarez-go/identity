@@ -211,3 +211,28 @@ type HostStore interface {
 	HostWriter
 	HostReader
 }
+
+// PoolSuspender is an optional capability of a repository: suspending and resuming a pool.
+// The Service reports ErrNotSupported over a repository that does not implement it, and
+// CanEnter then skips the suspension check.
+type PoolSuspender interface {
+	// SuspendPool marks the live pool suspended with reason, or returns ErrPoolNotFound.
+	// Suspending again replaces the reason and keeps the first time.
+	SuspendPool(ctx context.Context, id, reason string) error
+	// ResumePool clears the suspension; resuming a live pool is not an error. An unknown
+	// pool is ErrPoolNotFound.
+	ResumePool(ctx context.Context, id string) error
+}
+
+// PoolRevoker is the optional bulk capability of a CredentialRevoker: cutting every
+// credential a pool holds, shared or not, when the pool is suspended.
+type PoolRevoker interface {
+	// RevokePool revokes every credential of poolID.
+	RevokePool(ctx context.Context, poolID string) error
+}
+
+// Auditor receives the pool lifecycle events (pool.suspend, pool.resume). It is best-effort:
+// nothing it does can fail a call. Adapt it to the audit store of the deployment.
+type Auditor interface {
+	AuditPool(ctx context.Context, action, poolID string, detail map[string]any)
+}

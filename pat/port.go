@@ -58,3 +58,10 @@ type Repository interface {
 	Reader
 	LastUsedRecorder
 }
+
+// PoolCredentialRevoker is the optional capability of a PAT store to revoke every token a
+// pool holds, shared or not, when the pool is suspended.
+type PoolCredentialRevoker interface {
+	// RevokeAllByPool revokes every personal access token of poolID.
+	RevokeAllByPool(ctx context.Context, poolID string) error
+}

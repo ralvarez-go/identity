@@ -268,16 +268,18 @@ type User struct {
 }
 
 type UserPool struct {
-	ID           string
-	Code         string
-	Name         string
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
-	DeletedAt    pgtype.Timestamptz
-	DeletedBy    pgtype.UUID
-	SessionScope string
-	PatScopeMax  string
-	AllowShared  bool
+	ID              string
+	Code            string
+	Name            string
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+	DeletedAt       pgtype.Timestamptz
+	DeletedBy       pgtype.UUID
+	SessionScope    string
+	PatScopeMax     string
+	AllowShared     bool
+	SuspendedAt     pgtype.Timestamptz
+	SuspendedReason pgtype.Text
 }
 
 type UserRole struct {

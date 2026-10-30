@@ -51,6 +51,7 @@ operator connect through it (`SET ROLE`, a separate pool, or a bastion).
 |---|---|---|
 | Apply migrations and the policies | `migrate.Up`, `rls.Enable()` | The owner creates policies and backfills |
 | Create, rename or delete a pool | `tenancy.CreatePool`, `RenamePool`, `DeletePool` | `user_pools` policy: a tenant sees only its own row |
+| Suspend or resume a pool | `tenancy.SuspendPool`, `ResumePool` | Platform work: the policy would let a role write its own pool's row, so keep these off the application's request path ([pool suspension](../changes/2026-10-30-pool-suspension.md)) |
 | List or look up pools | `tenancy.ListPools`, `GetPool`, `GetPoolByCode` | Same policy |
 | Create an application in any pool, or move one | `tenancy.CreateApplication`, `RepointApplication` | The application's `pool_id` must match the setting |
 | Prune tokens and audit | `auth.TokenPruner.PruneTokens`, `PruneAudit` | The rows of every pool are invisible to a tenant |

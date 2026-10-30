@@ -12,6 +12,7 @@ import (
 // one-time tokens; the trusted devices are a separate store and implement the
 // same interface.
 var _ auth.CredentialRevoker = (*Store)(nil)
+var _ auth.PoolCredentialRevoker = (*Store)(nil)
 
 // RevokeSharedByPool implements auth.CredentialRevoker for the token tables.
 func (s *Store) RevokeSharedByPool(ctx context.Context, poolID string) error {
@@ -79,6 +80,40 @@ func (s *Store) RevokeUserApplication(ctx context.Context, poolID, userID, appID
 	for hash, t := range s.otts {
 		if t.PoolID != poolID || t.UserID != userID || t.UsedAt != nil ||
 			(t.AppID != appID && !t.Shared) {
+			continue
+		}
+		t.UsedAt = &now
+		s.otts[hash] = t
+	}
+
+	return nil
+}
+
+// RevokeAllByPool implements auth.PoolCredentialRevoker for the token tables.
+func (s *Store) RevokeAllByPool(ctx context.Context, poolID string) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	now := time.Now()
+	for id, rec := range s.access {
+		if rec.pool != poolID || rec.revokedAt != nil {
+			continue
+		}
+		rec.revokedAt = &now
+		s.access[id] = rec
+	}
+	for hash, t := range s.refresh {
+		if t.PoolID != poolID || t.RevokedAt != nil {
+			continue
+		}
+		t.RevokedAt = &now
+		s.refresh[hash] = t
+	}
+	for hash, t := range s.otts {
+		if t.PoolID != poolID || t.UsedAt != nil {
 			continue
 		}
 		t.UsedAt = &now

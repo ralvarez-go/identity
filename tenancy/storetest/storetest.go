@@ -62,6 +62,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{otherPoolIsolation, "OtherPoolIsolation"},
 		{applicationPlatform, "ApplicationPlatform"},
 		{applicationHosts, "ApplicationHosts"},
+		{poolSuspension, "PoolSuspension"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -117,6 +118,25 @@ func newApplication(t *testing.T, h Harness, prefix, poolID string) tenancy.Appl
 	return app
 }
 
+// listAllPools pages through every live pool: a shared database can hold more than one page of
+// pools other tests left behind, and their ids order at random.
+func listAllPools(t *testing.T, h Harness) []tenancy.Pool {
+	t.Helper()
+
+	var all []tenancy.Pool
+	for after := ""; ; {
+		page, err := h.Store.ListPools(context.Background(), tenancy.Page{After: after, Limit: pageBudget})
+		if err != nil {
+			t.Fatalf("ListPools: %v", err)
+		}
+		all = append(all, page...)
+		if len(page) < pageBudget {
+			return all
+		}
+		after = page[len(page)-1].ID
+	}
+}
+
 func pools(t *testing.T, h Harness) {
 	t.Helper()
 
@@ -134,9 +154,8 @@ func pools(t *testing.T, h Harness) {
 	if err != nil || got.ID != pool.ID {
 		t.Fatalf("GetPoolByCode = %+v, %v", got, err)
 	}
-	page, err := h.Store.ListPools(ctx, tenancy.Page{Limit: pageBudget})
-	if err != nil || !slices.ContainsFunc(page, func(p tenancy.Pool) bool { return p.ID == pool.ID }) {
-		t.Fatalf("ListPools = %+v, %v; want %s", page, err, pool.ID)
+	if all := listAllPools(t, h); !slices.ContainsFunc(all, func(p tenancy.Pool) bool { return p.ID == pool.ID }) {
+		t.Fatalf("ListPools = %+v; want %s", all, pool.ID)
 	}
 
 	if err = h.Store.DeletePool(ctx, pool.ID, ""); err != nil {
@@ -704,4 +723,62 @@ func applicationHosts(t *testing.T, h Harness) {
 	// A host that is already taken is the last step: a violation aborts a Postgres transaction.
 	_, err = hosts.AddHost(inB, appB.ID, hostB)
 	wantErr(t, "AddHost of a taken host", err, tenancy.ErrHostTaken)
+}
+
+// poolSuspension proves the optional suspension of a pool: it records when and why, reads back
+// through GetPool and ListPools, keeps the first time when suspended again, clears on resume,
+// and touches no other pool.
+func poolSuspension(t *testing.T, h Harness) {
+	t.Helper()
+
+	suspender, ok := h.Store.(tenancy.PoolSuspender)
+	if !ok {
+		t.Skip("repository does not implement tenancy.PoolSuspender")
+	}
+
+	ctx := context.Background()
+	pool, other := newPool(t, h, "susp"), newPool(t, h, "susp-other")
+	inPool, inOther := scope.WithPool(ctx, pool.ID), scope.WithPool(ctx, other.ID)
+
+	if got, _ := h.Store.GetPool(inPool, pool.ID); got.SuspendedAt != nil || got.Suspended() {
+		t.Fatalf("a new pool is suspended: %+v", got)
+	}
+	if err := suspender.SuspendPool(ctx, pool.ID, "unpaid invoice"); err != nil {
+		t.Fatalf("SuspendPool: %v", err)
+	}
+	got, err := h.Store.GetPool(inPool, pool.ID)
+	if err != nil || !got.Suspended() || got.SuspendedAt == nil || got.SuspendedReason != "unpaid invoice" {
+		t.Fatalf("GetPool after suspend = %+v, %v; want suspended with the reason", got, err)
+	}
+	first := *got.SuspendedAt
+
+	// Suspending again replaces the reason and keeps the original time.
+	if err = suspender.SuspendPool(ctx, pool.ID, "chargeback"); err != nil {
+		t.Fatalf("SuspendPool twice: %v", err)
+	}
+	got, _ = h.Store.GetPool(inPool, pool.ID)
+	if got.SuspendedReason != "chargeback" || got.SuspendedAt == nil || !got.SuspendedAt.Equal(first) {
+		t.Errorf("after a second suspend = %+v, want reason chargeback and time %s", got, first)
+	}
+	if otherPool, _ := h.Store.GetPool(inOther, other.ID); otherPool.Suspended() {
+		t.Errorf("suspending one pool suspended another: %+v", otherPool)
+	}
+	for _, p := range listAllPools(t, h) {
+		if p.ID == pool.ID && !p.Suspended() {
+			t.Error("ListPools does not report the suspension")
+		}
+	}
+
+	if err = suspender.ResumePool(ctx, pool.ID); err != nil {
+		t.Fatalf("ResumePool: %v", err)
+	}
+	if got, _ = h.Store.GetPool(inPool, pool.ID); got.Suspended() || got.SuspendedReason != "" {
+		t.Errorf("after resume = %+v, want a live pool", got)
+	}
+	if err = suspender.ResumePool(ctx, pool.ID); err != nil {
+		t.Errorf("resuming a live pool = %v, want nil", err)
+	}
+	unknown := uuid.New().String()
+	wantErr(t, "SuspendPool of an unknown pool", suspender.SuspendPool(ctx, unknown, "x"), tenancy.ErrPoolNotFound)
+	wantErr(t, "ResumePool of an unknown pool", suspender.ResumePool(ctx, unknown), tenancy.ErrPoolNotFound)
 }

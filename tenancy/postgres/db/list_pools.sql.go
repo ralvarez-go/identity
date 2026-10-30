@@ -12,7 +12,7 @@ import (
 )
 
 const listPools = `-- name: ListPools :many
-SELECT id, code, name, created_at
+SELECT id, code, name, created_at, suspended_at, suspended_reason
   FROM user_pools
  WHERE deleted_at IS NULL
    AND ($1::text = '' OR id > $1::uuid)
@@ -26,10 +26,12 @@ type ListPoolsParams struct {
 }
 
 type ListPoolsRow struct {
-	ID        string
-	Code      string
-	Name      string
-	CreatedAt pgtype.Timestamptz
+	ID              string
+	Code            string
+	Name            string
+	CreatedAt       pgtype.Timestamptz
+	SuspendedAt     pgtype.Timestamptz
+	SuspendedReason pgtype.Text
 }
 
 // Keyset page ordered by id; an empty after_id starts from the beginning.
@@ -47,6 +49,8 @@ func (q *Queries) ListPools(ctx context.Context, arg ListPoolsParams) ([]ListPoo
 			&i.Code,
 			&i.Name,
 			&i.CreatedAt,
+			&i.SuspendedAt,
+			&i.SuspendedReason,
 		); err != nil {
 			return nil, err
 		}

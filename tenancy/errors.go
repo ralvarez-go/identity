@@ -5,6 +5,11 @@ import "errors"
 var (
 	// ErrPoolNotFound is returned when no live pool matches.
 	ErrPoolNotFound = errors.New("tenancy: pool not found")
+	// ErrPoolSuspended is returned (joined with ErrNotPermitted) when a user of a suspended
+	// pool tries to enter.
+	ErrPoolSuspended = errors.New("tenancy: pool is suspended")
+	// ErrSuspensionReason is returned when a pool is suspended without a reason.
+	ErrSuspensionReason = errors.New("tenancy: a suspension needs a reason")
 	// ErrPoolCodeTaken is returned when a live pool already uses the code.
 	ErrPoolCodeTaken = errors.New("tenancy: pool code already in use")
 	// ErrPoolInUse is returned when deleting a pool that live users or

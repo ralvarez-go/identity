@@ -160,3 +160,33 @@ func TestStore_RevokeUserApplication(t *testing.T) {
 		t.Errorf("another user's credentials of X were revoked: access=%v refresh=%v ott=%v device=%v", a, r, o, d)
 	}
 }
+
+// TestStore_RevokeAllByPool: a suspended pool loses every credential it holds, shared or not,
+// and another pool loses none.
+func TestStore_RevokeAllByPool(t *testing.T) {
+	t.Parallel()
+
+	store, tx := newTestStore(t)
+	poolA, poolB := insertTestPool(t, tx), insertTestPool(t, tx)
+	user, other := insertTestUserInPool(t, tx, poolA), insertTestUserInPool(t, tx, poolB)
+	appA, appB := newAppInPool(t, tx, poolA, "all-a"), newAppInPool(t, tx, poolB, "all-b")
+
+	setPoolScope(t, tx, poolA, "application", false)
+	setPoolScope(t, tx, poolB, "application", false)
+	private := saveRows(scoped(poolA, appA), t, store, user)
+	setPoolScope(t, tx, poolA, "pool", true)
+	shared := saveRows(scoped(poolA, appA), t, store, user)
+	foreign := saveRows(scoped(poolB, appB), t, store, other)
+
+	if err := store.RevokeAllByPool(scoped(poolA, appA), poolA); err != nil {
+		t.Fatalf("RevokeAllByPool: %v", err)
+	}
+	for name, rows := range map[string]revocableRows{"shared": shared, "application": private} {
+		if a, r, o, d := revoked(scoped(poolA, appA), t, store, rows); !a || !r || !o || !d {
+			t.Errorf("%s credentials still live: access=%v refresh=%v ott=%v device=%v", name, !a, !r, !o, !d)
+		}
+	}
+	if a, r, o, d := revoked(scoped(poolB, appB), t, store, foreign); a || r || o || d {
+		t.Errorf("another pool's credentials were revoked: access=%v refresh=%v ott=%v device=%v", a, r, o, d)
+	}
+}

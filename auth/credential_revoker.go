@@ -24,3 +24,13 @@ type CredentialRevoker interface {
 	// pool still allows sharing and appID is not isolated.
 	RevokeUserApplication(ctx context.Context, poolID, userID, appID string) error
 }
+
+// PoolCredentialRevoker is the OPTIONAL capability of a credential store to cut every
+// credential a pool holds, shared or not. It is what suspending a pool calls; a store that
+// cannot do it leaves the suspension to the entry gate, which already refuses sign-in and
+// refresh.
+type PoolCredentialRevoker interface {
+	// RevokeAllByPool revokes every credential of poolID: access and refresh tokens are
+	// revoked, one-time tokens are stamped used, and remembered devices expire now.
+	RevokeAllByPool(ctx context.Context, poolID string) error
+}

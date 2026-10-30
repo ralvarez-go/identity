@@ -113,9 +113,12 @@ type MembershipStatus string
 // Pool is a set of users that share credentials and an email namespace.
 type Pool struct {
 	CreatedAt time.Time
-	ID        string
-	Code      string
-	Name      string
+	// SuspendedAt is when the pool was suspended; nil for a live pool.
+	SuspendedAt     *time.Time
+	ID              string
+	Code            string
+	Name            string
+	SuspendedReason string
 }
 
 // Application is an OIDC client. Its Code is the token audience.
@@ -163,3 +166,6 @@ type Page struct {
 	// Limit is the maximum number of rows. The service clamps it.
 	Limit int
 }
+
+// Suspended reports whether the pool is suspended.
+func (p Pool) Suspended() bool { return p.SuspendedAt != nil }

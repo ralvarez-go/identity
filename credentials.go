@@ -10,7 +10,10 @@ import (
 )
 
 // Compile-time check: the adapter is what tenancy.WithCredentialRevoker takes.
-var _ tenancy.CredentialRevoker = (*CredentialRevoker)(nil)
+var (
+	_ tenancy.CredentialRevoker = (*CredentialRevoker)(nil)
+	_ tenancy.PoolRevoker       = (*CredentialRevoker)(nil)
+)
 
 // CredentialRevocationStore is one store's half of the bulk revocation
 // tenancy.CredentialRevoker calls when a pool setting narrows or a membership
@@ -24,6 +27,12 @@ type CredentialRevocationStore interface {
 	// RevokeUserApplication revokes userID's credentials of poolID that appID
 	// accepts.
 	RevokeUserApplication(ctx context.Context, poolID, userID, appID string) error
+}
+
+// poolRevocationStore is the optional second half of a CredentialRevocationStore: cutting every
+// credential of a pool. auth/postgres, auth/memory, pat/postgres and pat/memory implement it.
+type poolRevocationStore interface {
+	RevokeAllByPool(ctx context.Context, poolID string) error
 }
 
 // CredentialRevoker composes the stores that hold a deployment's credentials
@@ -83,4 +92,25 @@ func (r *CredentialRevoker) RevokeUserApplication(ctx context.Context, poolID, u
 	}
 
 	return fmt.Errorf("identity: revoke user application credentials: %w", errors.Join(errs...))
+}
+
+// RevokePool implements tenancy.PoolRevoker: every credential of the pool, shared or not, is
+// revoked in each store that can (the others are skipped). It is what suspending a pool calls.
+func (r *CredentialRevoker) RevokePool(ctx context.Context, poolID string) error {
+	ctx = scope.WithPool(ctx, poolID)
+	var errs []error
+	for _, part := range r.parts {
+		store, ok := part.(poolRevocationStore)
+		if !ok {
+			continue
+		}
+		if err := store.RevokeAllByPool(ctx, poolID); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if len(errs) == 0 {
+		return nil
+	}
+
+	return fmt.Errorf("identity: revoke pool credentials: %w", errors.Join(errs...))
 }

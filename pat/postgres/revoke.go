@@ -11,6 +11,7 @@ import (
 // Store implements the bulk revocation tenancy.CredentialRevoker calls for
 // personal access tokens.
 var _ pat.CredentialRevoker = (*Store)(nil)
+var _ pat.PoolCredentialRevoker = (*Store)(nil)
 
 // RevokeSharedByPool implements pat.CredentialRevoker.
 func (s *Store) RevokeSharedByPool(ctx context.Context, poolID string) error {
@@ -28,6 +29,15 @@ func (s *Store) RevokeUserApplication(ctx context.Context, poolID, userID, appID
 		UserID: userID, PoolID: poolID, AppID: appID,
 	}); err != nil {
 		return fmt.Errorf("postgres: revoke user pats for application: %w", err)
+	}
+
+	return nil
+}
+
+// RevokeAllByPool implements pat.PoolCredentialRevoker.
+func (s *Store) RevokeAllByPool(ctx context.Context, poolID string) error {
+	if err := s.q.RevokeAllPATsByPool(ctx, poolID); err != nil {
+		return fmt.Errorf("postgres: revoke pool pats: %w", err)
 	}
 
 	return nil

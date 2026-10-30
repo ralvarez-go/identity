@@ -17,6 +17,11 @@ const (
 	defaultPageLimit = 50
 	// maxPageLimit caps a page.
 	maxPageLimit = 200
+	// auditPoolSuspend and auditPoolResume are the actions of the pool lifecycle events.
+	auditPoolSuspend = "pool.suspend"
+	auditPoolResume  = "pool.resume"
+	// detailReason is the key of the suspension reason in an event's detail.
+	detailReason = "reason"
 )
 
 // ErrNotPermitted is returned by CanEnter when the user may not use the
@@ -33,6 +38,8 @@ type Service struct {
 	repo Repository
 	// revoker cuts credentials when a policy narrows or a membership leaves.
 	revoker CredentialRevoker
+	// auditor receives the pool lifecycle events, nil when none is wired.
+	auditor Auditor
 	// multiPool refuses RepointApplication: moving an application to another
 	// pool would carry its audience and the credentials minted for it to
 	// another set of users.
@@ -46,6 +53,11 @@ type Service struct {
 
 // Option configures a Service.
 type Option func(*Service)
+
+// WithAuditor wires the receiver of the pool lifecycle events (SuspendPool and ResumePool).
+func WithAuditor(auditor Auditor) Option {
+	return func(s *Service) { s.auditor = auditor }
+}
 
 // WithMultiPool declares that the instance serves several pools. It forbids
 // RepointApplication with ErrRepointNotAllowed: create a new application and
@@ -438,6 +450,9 @@ func (s *Service) CanEnter(ctx context.Context, userID, userPoolID, appID string
 	// The reads are scoped to the user's pool: it is the tenant the caller names,
 	// and it must be on the context for the store to see the application.
 	ctx = scope.WithPool(ctx, userPoolID)
+	if err := s.checkPoolLive(ctx, userPoolID); err != nil {
+		return err
+	}
 	app, err := s.repo.GetApplication(ctx, appID)
 	if err != nil {
 		return fmt.Errorf("tenancy: can enter: %w", err)
@@ -893,4 +908,74 @@ func (s *Service) ListHosts(ctx context.Context, page Page) (hosts []Application
 	}
 
 	return rows, next, nil
+}
+
+// checkPoolLive refuses entry to a suspended or missing pool. It reads the pool only when the
+// repository can suspend one, so a repository without the capability costs nothing.
+func (s *Service) checkPoolLive(ctx context.Context, poolID string) error {
+	if _, ok := s.repo.(PoolSuspender); !ok {
+		return nil
+	}
+	pool, err := s.repo.GetPool(ctx, poolID)
+	if err != nil {
+		if errors.Is(err, ErrPoolNotFound) {
+			return ErrNotPermitted
+		}
+
+		return fmt.Errorf("tenancy: can enter: %w", err)
+	}
+	if pool.Suspended() {
+		return fmt.Errorf("%w: %w", ErrNotPermitted, ErrPoolSuspended)
+	}
+
+	return nil
+}
+
+// SuspendPool suspends a pool: its users cannot sign in or refresh, and, when the
+// credential revoker can cut a whole pool (PoolRevoker), the credentials it holds are
+// revoked. The suspension is written first, so a failed sweep leaves the pool closed, and the
+// revoker's error is returned so the caller runs it again. Platform role only.
+func (s *Service) SuspendPool(ctx context.Context, poolID, reason string) error {
+	suspender, ok := s.repo.(PoolSuspender)
+	if !ok {
+		return ErrNotSupported
+	}
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		return ErrSuspensionReason
+	}
+	if err := suspender.SuspendPool(ctx, poolID, reason); err != nil {
+		return fmt.Errorf("tenancy: suspend pool: %w", err)
+	}
+	s.audit(ctx, auditPoolSuspend, poolID, reason)
+
+	if revoker, ok := s.revoker.(PoolRevoker); ok {
+		if err := revoker.RevokePool(ctx, poolID); err != nil {
+			return fmt.Errorf("tenancy: pool %s is suspended but its credentials were not all revoked: %w", poolID, err)
+		}
+	}
+
+	return nil
+}
+
+// ResumePool lifts a pool's suspension. Credentials revoked by the suspension stay revoked:
+// users sign in again.
+func (s *Service) ResumePool(ctx context.Context, poolID string) error {
+	suspender, ok := s.repo.(PoolSuspender)
+	if !ok {
+		return ErrNotSupported
+	}
+	if err := suspender.ResumePool(ctx, poolID); err != nil {
+		return fmt.Errorf("tenancy: resume pool: %w", err)
+	}
+	s.audit(ctx, auditPoolResume, poolID, "")
+
+	return nil
+}
+
+// audit forwards a pool lifecycle event to the wired auditor, if any.
+func (s *Service) audit(ctx context.Context, action, poolID, reason string) {
+	if s.auditor != nil {
+		s.auditor.AuditPool(ctx, action, poolID, map[string]any{detailReason: reason})
+	}
 }

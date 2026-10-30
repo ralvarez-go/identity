@@ -114,3 +114,30 @@ func TestStore_RevokeSharedIsIdempotent(t *testing.T) {
 		}
 	}
 }
+
+// TestStore_RevokeAllByPool: every token of the pool is revoked, shared or not, and no other pool's.
+func TestStore_RevokeAllByPool(t *testing.T) {
+	t.Parallel()
+
+	const (
+		poolA = "00000000-0000-7000-8000-0000000000a2"
+		poolB = "00000000-0000-7000-8000-0000000000b2"
+	)
+	appA, appB := uuid.New().String(), uuid.New().String()
+	user := uuid.New().String()
+	store := memory.NewStore(memory.WithRequiredPool())
+
+	private := insertPAT(t, store, poolA, appA, user, pat.ScopeApplication)
+	shared := insertPAT(t, store, poolA, appA, user, pat.ScopePool)
+	foreign := insertPAT(t, store, poolB, appB, user, pat.ScopeApplication)
+
+	if err := store.RevokeAllByPool(patCtx(poolA, appA), poolA); err != nil {
+		t.Fatalf("RevokeAllByPool: %v", err)
+	}
+	if patFound(patCtx(poolA, appA), t, store, private) || patFound(patCtx(poolA, appA), t, store, shared) {
+		t.Error("a PAT of the suspended pool still authenticates")
+	}
+	if !patFound(patCtx(poolB, appB), t, store, foreign) {
+		t.Error("another pool's PAT was revoked")
+	}
+}

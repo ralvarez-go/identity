@@ -14,7 +14,7 @@ import (
 const insertPool = `-- name: InsertPool :one
 INSERT INTO user_pools (id, code, name)
 VALUES ($1, $2, $3)
-RETURNING id, code, name, created_at
+RETURNING id, code, name, created_at, suspended_at, suspended_reason
 `
 
 type InsertPoolParams struct {
@@ -24,10 +24,12 @@ type InsertPoolParams struct {
 }
 
 type InsertPoolRow struct {
-	ID        string
-	Code      string
-	Name      string
-	CreatedAt pgtype.Timestamptz
+	ID              string
+	Code            string
+	Name            string
+	CreatedAt       pgtype.Timestamptz
+	SuspendedAt     pgtype.Timestamptz
+	SuspendedReason pgtype.Text
 }
 
 func (q *Queries) InsertPool(ctx context.Context, arg InsertPoolParams) (InsertPoolRow, error) {
@@ -38,6 +40,8 @@ func (q *Queries) InsertPool(ctx context.Context, arg InsertPoolParams) (InsertP
 		&i.Code,
 		&i.Name,
 		&i.CreatedAt,
+		&i.SuspendedAt,
+		&i.SuspendedReason,
 	)
 	return i, err
 }
