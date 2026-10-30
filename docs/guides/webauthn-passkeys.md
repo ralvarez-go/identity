@@ -41,7 +41,7 @@ Practical browser/OS support, including installed PWAs:
 
 ## 2. High-level flow
 
-<!-- diagram: diagrams/webauthn-ceremonies.mmd -->
+<!-- diagram: docs/diagrams/webauthn-ceremonies.mmd -->
 ```mermaid
 flowchart LR
     subgraph reg["Registration"]

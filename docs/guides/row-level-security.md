@@ -105,7 +105,7 @@ equal to it, which also means a row can never name another tenant's user, applic
 
 The tenant tables follow the same shape, with `tenant_id` on the pool and the pool copied onto every child:
 
-<!-- diagram: diagrams/tenant-er.mmd -->
+<!-- diagram: docs/diagrams/tenant-er.mmd -->
 ```mermaid
 erDiagram
     TENANTS {
@@ -152,7 +152,7 @@ another tenant's parent fails on the foreign key, not on the policy.
 
 With the tenant layer ([ADR 0009](../adr/0009-tenants-above-pools.md)) the stores also set `app.tenant_id` when the context carries a tenant (`scope.WithTenant`). `tenants` is reached only through it. `user_pools` is reached through the pool setting (its own row) or the tenant setting (every pool of that tenant): `pool_isolation` is `id = pool OR tenant_id = tenant`, the only policy that is not a single equality. There is no default tenant on the context, so a call with only a pool reads its own pool and no tenant. Re-apply `rls.Enable()` after upgrading; `validate --multi-pool` reports a database that still has the older policies.
 
-<!-- diagram: diagrams/suspension-state.mmd -->
+<!-- diagram: docs/diagrams/suspension-state.mmd -->
 ```mermaid
 stateDiagram-v2
     [*] --> live

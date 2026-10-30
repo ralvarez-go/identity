@@ -154,7 +154,7 @@ tasks:
       - task: scan
 
   diagrams:
-    desc: Write the diagrams/ Mermaid sources into the markdown blocks that reference them
+    desc: Write the docs/diagrams/ Mermaid sources into the markdown blocks that reference them
     cmds:
       - go run ./cmd/diagrams
 

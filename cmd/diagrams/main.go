@@ -1,7 +1,7 @@
-// Command diagrams writes the Mermaid sources in diagrams/ into the markdown blocks that reference
+// Command diagrams writes the Mermaid sources in docs/diagrams/ into the markdown blocks that reference
 // them, so a diagram lives once and the README and the guides show the same content. A block is:
 //
-//	<!-- diagram: diagrams/<name>.mmd -->
+//	<!-- diagram: docs/diagrams/<name>.mmd -->
 //	```mermaid
 //	...
 //	```
@@ -28,14 +28,14 @@ const (
 	// docsDir is the tree scanned for more blocks.
 	docsDir = "docs"
 	// diagramsDir is where the sources live.
-	diagramsDir = "diagrams"
+	diagramsDir = "docs/diagrams"
 	// fileMode is the permission of a markdown file the command writes.
 	fileMode = 0o644
 )
 
 var (
 	// blockRe matches one block, from its opening comment to the closing one, across lines.
-	blockRe = regexp.MustCompile(`(?ms)^<!-- diagram: (diagrams/[a-z0-9-]+\.mmd) -->\n.*?<!-- /diagram -->\n`)
+	blockRe = regexp.MustCompile(`(?ms)^<!-- diagram: (docs/diagrams/[a-z0-9-]+\.mmd) -->\n.*?<!-- /diagram -->\n`)
 	// diagramRe matches the name of a source file.
 	diagramRe = regexp.MustCompile(`^[a-z0-9-]+\.mmd$`)
 )

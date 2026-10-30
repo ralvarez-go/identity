@@ -23,6 +23,21 @@ Nothing here is built. This design fixes the model so the changes it implies can
 
 ## Approach
 
+<!-- diagram: docs/diagrams/tenant-hierarchy.mmd -->
+```mermaid
+flowchart TD
+    subgraph root["Root tenant (seeded, protected)"]
+        rootpool["RootPool"] --> rootapp["RootApp<br/>is_root"]
+    end
+    subgraph customer["A tenant"]
+        admin["TenantAdminPool<br/>code-admin"] --> console["console application<br/>code-console"]
+        def["TenantDefaultPool<br/>code-default"] --> users["end users"]
+    end
+    tenant["Tenant<br/>max_pools, max_applications"] --> admin
+    tenant --> def
+```
+<!-- /diagram -->
+
 ```
 tenant        the customer: isolation and administration boundary
   └── pool          an identity directory: users, credentials, sessions (unchanged)

@@ -36,7 +36,7 @@ Two rules follow and are easy to get wrong:
 | Identity | An account in `users`, with roles and permissions | A credential; the actor is not in the connection |
 | Failure | `ErrPlatformOnly`, `ErrNotPermitted`, a hook refusal | `ErrPlatformRoleRequired`, a policy that matches no row, `insufficient_privilege` |
 
-<!-- diagram: diagrams/two-planes.mmd -->
+<!-- diagram: docs/diagrams/two-planes.mmd -->
 ```mermaid
 flowchart LR
     subgraph go["Application plane: who authorizes"]
@@ -127,7 +127,7 @@ Two details that bite:
 A tenant administrator creating a pool is the case where the two planes meet: Go checks the permission, the database
 bounds the rows, and both check the ceiling.
 
-<!-- diagram: diagrams/create-pool.mmd -->
+<!-- diagram: docs/diagrams/create-pool.mmd -->
 ```mermaid
 sequenceDiagram
     autonumber
@@ -162,7 +162,7 @@ The service's count is the fast path; the trigger is the backstop for a writer t
 platform role skips both policies and the guard's role check, which is why the same call works for an operator and why
 `validate` refuses an application DSN that could bypass them.
 
-<!-- diagram: diagrams/create-tenant.mmd -->
+<!-- diagram: docs/diagrams/create-tenant.mmd -->
 ```mermaid
 sequenceDiagram
     autonumber
@@ -187,7 +187,7 @@ sequenceDiagram
 ```
 <!-- /diagram -->
 
-<!-- diagram: diagrams/audit-routing.mmd -->
+<!-- diagram: docs/diagrams/audit-routing.mmd -->
 ```mermaid
 flowchart TD
     tenant["Platform action on a tenant"] --> root["RootPool trail<br/>the operator's own history"]

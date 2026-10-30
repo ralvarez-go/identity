@@ -52,7 +52,7 @@ users sign in once. There is no compatibility window.
 
 ## 3. What a token is bound to (phase 0)
 
-<!-- diagram: diagrams/service-account.mmd -->
+<!-- diagram: docs/diagrams/service-account.mmd -->
 ```mermaid
 flowchart LR
     create["serviceaccount.Create(ctx)<br/>client id = &lt;pool id&gt;.&lt;random&gt;"] --> secret["secret shown once,<br/>stored as a hash"]
@@ -63,7 +63,7 @@ flowchart LR
 ```
 <!-- /diagram -->
 
-<!-- diagram: diagrams/pat.mmd -->
+<!-- diagram: docs/diagrams/pat.mmd -->
 ```mermaid
 flowchart LR
     user["Signed-in user"] --> create["CreatePAT / CreatePATWithScope<br/>raw token shown once"]
@@ -91,7 +91,7 @@ flowchart LR
 
 ## 4. Pool settings and widening
 
-<!-- diagram: diagrams/approvals.mmd -->
+<!-- diagram: docs/diagrams/approvals.mmd -->
 ```mermaid
 sequenceDiagram
     autonumber

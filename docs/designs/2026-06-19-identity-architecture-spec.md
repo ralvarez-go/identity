@@ -455,6 +455,25 @@ type (
 ## 5. The domains in detail
 
 ### `user`
+
+<!-- diagram: docs/diagrams/user-lifecycle.mmd -->
+```mermaid
+stateDiagram-v2
+    [*] --> pending: Register / CreateUser
+    pending --> active: verify the email / EnsureAdmin
+    active --> suspended: SuspendAccount (reason, optional end)
+    suspended --> active: Reactivate / ReactivateExpired
+    active --> deleted: DeleteAccount (PII erased)
+    suspended --> deleted: DeleteAccount
+    pending --> deleted: DeleteAccount
+    deleted --> [*]
+    note right of suspended
+        A suspension with an end lifts at the account's
+        next sign-in or refresh; ReactivateExpired is the
+        sweep for the accounts nobody signs in to.
+    end note
+```
+<!-- /diagram -->
 - `User` entity; `Email` value object that validates itself (never pass raw
   strings around as emails).
 - `UserStore` port — persistence; `postgres/` implements it.
@@ -479,6 +498,22 @@ type (
   the resulting hash and never imports a crypto library.
 
 ### `auth`
+
+<!-- diagram: docs/diagrams/refresh-token-state.mmd -->
+```mermaid
+stateDiagram-v2
+    [*] --> active: IssueTokenPair
+    active --> rotated: Refresh (a new pair is issued)
+    rotated --> rotated: presented again inside RefreshReuseGrace
+    note right of rotated
+        Inside the grace window the answer is ErrTokenRotated,
+        the usual cause being two tabs refreshing at once.
+    end note
+    rotated --> revoked: presented again after the grace
+    revoked --> [*]: ErrTokenReuse, every session of the user revoked
+    active --> revoked: sign-out, suspension, membership or scope change
+```
+<!-- /diagram -->
 Owns authentication, session lifecycle, TOTP/2FA, and RBAC. Holds all driven
 ports listed in §4: `AccessTokenStore`, `RefreshTokenStore`, `OTTStore`,
 `BackupCodeStore`, `PreAuthStore`, `RoleStore`, `UserRoleStore`, `PermissionStore`,

@@ -22,7 +22,7 @@ guarantee, and how it evolves when an application can authenticate for its own r
 
 ## Where this runs
 
-<!-- diagram: diagrams/host-resolution.mmd -->
+<!-- diagram: docs/diagrams/host-resolution.mmd -->
 ```mermaid
 sequenceDiagram
     autonumber
