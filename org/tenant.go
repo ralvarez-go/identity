@@ -110,7 +110,9 @@ func (s *Service) CreateTenant(ctx context.Context, tenant Tenant) (Tenant, erro
 	if err != nil {
 		return Tenant{}, fmt.Errorf("org: create tenant: %w", err)
 	}
-	s.auditTenant(ctx, auditTenantCreate, created.ID, created.AdminPoolID, map[string]any{"code": created.Code})
+	s.auditTenant(
+		ctx, auditTenantCreate, created.ID, created.AdminPoolID, map[string]any{detailTenantCode: created.Code},
+	)
 
 	return created, nil
 }

@@ -27,11 +27,11 @@ const (
 	PermissionSystemTenantList Permission = "system:tenant:list"
 	// PermissionSystemTenantQuota lets a platform operator set a tenant's ceilings.
 	PermissionSystemTenantQuota Permission = "system:tenant:quota"
-)
 
-const (
-	// systemPrefix marks a permission that only the root tenant's administrators hold.
-	systemPrefix = "system:"
+	// systemScope is the first segment of a platform permission, which only the root tenant's
+	// administrators hold, and systemPrefix is that segment with its separator.
+	systemScope  = "system"
+	systemPrefix = systemScope + ":"
 	// tenantPermissionSegments and systemPermissionSegments are the shapes of a resource:action
 	// code and of a system:resource:action one.
 	tenantPermissionSegments = 2
@@ -113,13 +113,13 @@ func validatePermission(code string) error {
 	segments := strings.Split(code, ":")
 	switch len(segments) {
 	case tenantPermissionSegments:
-		if segments[0] == strings.TrimSuffix(systemPrefix, ":") {
+		if segments[0] == systemScope {
 			return ErrInvalidPermission
 		}
 
 		return validateSegments(segments)
 	case systemPermissionSegments:
-		if segments[0] != strings.TrimSuffix(systemPrefix, ":") {
+		if segments[0] != systemScope {
 			return ErrInvalidPermission
 		}
 

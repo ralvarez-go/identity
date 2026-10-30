@@ -15,9 +15,10 @@ const (
 	auditTenantResume  = "tenant.resume"
 	auditTenantQuota   = "tenant.quota"
 
-	// detailTenantID, detailMaxPools and detailMaxApplications are the keys of a tenant event's
-	// detail.
+	// detailTenantID, detailTenantCode, detailMaxPools and detailMaxApplications are the keys of a
+	// tenant event's detail.
 	detailTenantID        = "tenant_id"
+	detailTenantCode      = "code"
 	detailMaxPools        = "max_pools"
 	detailMaxApplications = "max_applications"
 )

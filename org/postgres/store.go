@@ -31,7 +31,6 @@ var (
 
 // Store implements org.Repository.
 type Store struct {
-	pool       *pgxpool.Pool
 	q          *tdb.Queries
 	transactor *pgkit.Transactor
 	settings   []pgkit.Setting
@@ -67,7 +66,7 @@ func (s *Store) poolOf(ctx context.Context) (string, error) {
 
 // NewStore constructs a Store over pool.
 func NewStore(pool *pgxpool.Pool, opts ...Option) *Store {
-	s := &Store{pool: pool}
+	s := &Store{}
 	for _, opt := range opts {
 		opt(s)
 	}
@@ -375,14 +374,9 @@ func (s *Store) SetRequireMembership(ctx context.Context, id string, require boo
 // caller's transaction (as the conformance harness builds it) has no pool of its
 // own, so both statements run in that transaction instead of opening a second one.
 func (s *Store) RepointApplication(ctx context.Context, id, poolID string) error {
-	var err error
-	if s.pool == nil {
-		err = s.repoint(ctx, s.q, id, poolID)
-	} else {
-		err = pgkit.NewTransactor(s.pool, s.settings...).WithinTx(ctx, func(ctx context.Context) error {
-			return s.repoint(ctx, s.q, id, poolID)
-		})
-	}
+	err := s.withinTx(ctx, func(ctx context.Context) error {
+		return s.repoint(ctx, s.q, id, poolID)
+	})
 	if err != nil {
 		if errors.Is(err, org.ErrPoolNotFound) || errors.Is(err, org.ErrApplicationNotFound) {
 			return err

@@ -262,13 +262,13 @@ func (s *Store) SetTenantQuotas(ctx context.Context, id string, maxPools, maxApp
 }
 
 // withinTx runs fn in a transaction of its own, or in the caller's when the store was built over
-// one (the conformance harness), as RepointApplication does.
+// one (the conformance harness, which has no transactor).
 func (s *Store) withinTx(ctx context.Context, fn func(context.Context) error) error {
-	if s.pool == nil {
+	if s.transactor == nil {
 		return fn(ctx)
 	}
 
-	return pgkit.NewTransactor(s.pool, s.settings...).WithinTx(ctx, fn)
+	return s.transactor.WithinTx(ctx, fn)
 }
 
 // orNilUUID returns id, or the nil UUID when it is empty.

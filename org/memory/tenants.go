@@ -142,18 +142,23 @@ func (s *Store) DeleteTenant(_ context.Context, id, _ string) error {
 		}
 	}
 	consoleCode := org.TenantConsoleCode(tenant.Code)
-	for _, app := range s.apps {
-		if !app.deleted && app.app.Code != consoleCode &&
-			(app.app.PoolID == tenant.AdminPoolID || app.app.PoolID == tenant.DefaultPoolID) {
-			return org.ErrTenantInUse
+	consoleKey := ""
+	for key, app := range s.apps {
+		if app.deleted || (app.app.PoolID != tenant.AdminPoolID && app.app.PoolID != tenant.DefaultPoolID) {
+			continue
 		}
+		if app.app.Code == consoleCode && app.app.PoolID == tenant.AdminPoolID {
+			consoleKey = key
+			continue
+		}
+
+		return org.ErrTenantInUse
 	}
 
-	for key, app := range s.apps {
-		if !app.deleted && app.app.Code == consoleCode && app.app.PoolID == tenant.AdminPoolID {
-			app.deleted = true
-			s.apps[key] = app
-		}
+	if consoleKey != "" {
+		console := s.apps[consoleKey]
+		console.deleted = true
+		s.apps[consoleKey] = console
 	}
 	for _, poolID := range []string{tenant.AdminPoolID, tenant.DefaultPoolID} {
 		if pool, exists := s.pools[poolID]; exists && !pool.deleted {
