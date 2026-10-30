@@ -25,6 +25,9 @@ const (
 	setPoolSQL      = `SELECT set_config('app.pool_id', $1, true)`
 	poolsOfTenant   = `SELECT coalesce(admin_pool_id::text, ''), coalesce(default_pool_id::text, '') FROM tenants WHERE id = $1::text::uuid`
 	tenantExistsSQL = `SELECT count(*) FROM tenants WHERE id = $1::text::uuid`
+	// concurrentPrefix keeps a code of this test within the 63 characters the code shape allows
+	// (migration 053) while staying unique per run.
+	concurrentPrefix = "conc-"
 )
 
 func TestTenants_theMigrationSeedsTheRootAndDefaultTenants(t *testing.T) {
@@ -172,7 +175,7 @@ func TestTenants_concurrentCreationsStopAtTheCeiling(t *testing.T) {
 
 	ctx := context.Background()
 	store := NewStore(testPool)
-	id, tenantCode := uuid.New().String(), "conc-"+uuid.New().String()
+	id, tenantCode := uuid.New().String(), concurrentPrefix+uuid.New().String()
 	if _, err := store.CreateTenant(ctx, org.Tenant{
 		ID: id, Code: tenantCode, Name: "Concurrent", MaxPools: ceiling,
 		MaxApplications: org.DefaultMaxApplications,
@@ -190,7 +193,7 @@ func TestTenants_concurrentCreationsStopAtTheCeiling(t *testing.T) {
 	for range attempts {
 		wg.Go(func() {
 			_, err := store.CreatePool(ctx, org.Pool{
-				ID: uuid.New().String(), Code: "conc-" + uuid.New().String(),
+				ID: uuid.New().String(), Code: concurrentPrefix + uuid.New().String(),
 				Name: "Concurrent pool", TenantID: id,
 			})
 			mu.Lock()

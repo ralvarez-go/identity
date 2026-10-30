@@ -10,8 +10,10 @@ import (
 
 const (
 	auditPoolID       = "00000000-0000-7000-8000-0000000000d1"
+	shapeGoodApp      = "00000000-0000-7000-8000-0000000000e0"
 	goneApp           = "00000000-0000-7000-8000-0000000000e1"
 	goneBadApp        = "00000000-0000-7000-8000-0000000000e2"
+	shapeBadApp       = "00000000-0000-7000-8000-0000000000e3"
 	insertCodedApp    = `INSERT INTO applications (id, code, name, pool_id, deleted_at) VALUES ($1::text::uuid, $2, 'A', $3::text::uuid, CASE WHEN $4 THEN now() END)`
 	defaultPoolForApp = "00000000-0000-7000-8000-000000000001"
 )
@@ -29,8 +31,8 @@ func TestCodeShapeAudit_listsOnlyTheCodesThatBreakTheShape(t *testing.T) {
 	}
 
 	exec(ctx, t, db, insertPool, auditPoolID, "Bad_Pool")
-	exec(ctx, t, db, insertCodedApp, "00000000-0000-7000-8000-0000000000e0", "good-app", defaultPoolForApp, false)
-	exec(ctx, t, db, insertCodedApp, "00000000-0000-7000-8000-0000000000e3", "Bad App", defaultPoolForApp, false)
+	exec(ctx, t, db, insertCodedApp, shapeGoodApp, "good-app", defaultPoolForApp, false)
+	exec(ctx, t, db, insertCodedApp, shapeBadApp, "Bad App", defaultPoolForApp, false)
 	exec(ctx, t, db, insertCodedApp, goneApp, "good-app:"+goneApp, defaultPoolForApp, true)
 	exec(ctx, t, db, insertCodedApp, goneBadApp, "Bad:"+goneBadApp, defaultPoolForApp, true)
 

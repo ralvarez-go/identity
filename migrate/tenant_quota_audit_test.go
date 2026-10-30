@@ -17,7 +17,18 @@ const (
 	tenantOverApps  = "00000000-0000-7000-8000-0000000000f3"
 	tenantGoneOver  = "00000000-0000-7000-8000-0000000000f4"
 
-	appsPoolID = "00000000-0000-7000-8000-0000000000f5"
+	atCeilingPoolA = "00000000-0000-7000-8000-0000000000f6"
+	atCeilingPoolB = "00000000-0000-7000-8000-0000000000f7"
+	atCeilingGone  = "00000000-0000-7000-8000-0000000000f8"
+	appsPoolID     = "00000000-0000-7000-8000-0000000000f5"
+
+	// roomyCeiling leaves room for every fixture row; the tests lower the ceiling once the rows
+	// exist, because the quota triggers of migration 050 guard the insert and not the UPDATE.
+	roomyCeiling = 1000
+	// lowPoolsCeiling and lowAppsCeiling are the ceilings the fixtures are lowered to: under the
+	// live count for the over-ceiling cases, equal to it for the at-ceiling one.
+	lowPoolsCeiling = 2
+	lowAppsCeiling  = 1
 
 	insertTenant = `INSERT INTO tenants (id, code, name, max_pools, max_applications)
 	   VALUES ($1::text::uuid, $2, $2, $3, $4)`
@@ -50,41 +61,41 @@ func TestTenantQuotaAudit_listsOnlyTheTenantsPastTheirCeiling(t *testing.T) {
 
 	// Over on pools: three live pools over a ceiling of two, lowered once the rows exist (the
 	// quota trigger of migration 050 would refuse the third insert under a ceiling of two).
-	exec(ctx, t, db, insertTenant, tenantOverPools, "over-pools", 5, 1000)
+	exec(ctx, t, db, insertTenant, tenantOverPools, "over-pools", roomyCeiling, roomyCeiling)
 	for i := range 3 {
 		exec(ctx, t, db, insertPoolOf, fmt.Sprintf("over-pools-%d", i), tenantOverPools)
 	}
-	exec(ctx, t, db, setCeilings, tenantOverPools, 2, 1000)
+	exec(ctx, t, db, setCeilings, tenantOverPools, lowPoolsCeiling, roomyCeiling)
 
 	// At the ceiling, with a third pool deleted so the live count is what the ceiling allows and
 	// the deleted row is not counted.
-	exec(ctx, t, db, insertTenant, tenantAtCeiling, "at-ceiling", 5, 1000)
-	exec(ctx, t, db, insertPoolOfID, "00000000-0000-7000-8000-0000000000f6", "at-ceiling-0", tenantAtCeiling)
-	exec(ctx, t, db, insertPoolOfID, "00000000-0000-7000-8000-0000000000f7", "at-ceiling-1", tenantAtCeiling)
-	exec(ctx, t, db, insertPoolOfID, "00000000-0000-7000-8000-0000000000f8", "at-ceiling-2", tenantAtCeiling)
-	exec(ctx, t, db, softDelete, "00000000-0000-7000-8000-0000000000f8")
-	exec(ctx, t, db, setCeilings, tenantAtCeiling, 2, 1000)
+	exec(ctx, t, db, insertTenant, tenantAtCeiling, "at-ceiling", roomyCeiling, roomyCeiling)
+	exec(ctx, t, db, insertPoolOfID, atCeilingPoolA, "at-ceiling-0", tenantAtCeiling)
+	exec(ctx, t, db, insertPoolOfID, atCeilingPoolB, "at-ceiling-1", tenantAtCeiling)
+	exec(ctx, t, db, insertPoolOfID, atCeilingGone, "at-ceiling-2", tenantAtCeiling)
+	exec(ctx, t, db, softDelete, atCeilingGone)
+	exec(ctx, t, db, setCeilings, tenantAtCeiling, lowPoolsCeiling, roomyCeiling)
 
 	// Over on applications: two live applications in one pool over a ceiling of one, with a third
 	// one deleted so the counted number proves it is left out.
-	exec(ctx, t, db, insertTenant, tenantOverApps, "over-apps", 5, 1000)
+	exec(ctx, t, db, insertTenant, tenantOverApps, "over-apps", roomyCeiling, roomyCeiling)
 	exec(ctx, t, db, insertPoolOfID, appsPoolID, "over-apps", tenantOverApps)
 	exec(ctx, t, db, insertAppOf, "over-apps-a", appsPoolID, false)
 	exec(ctx, t, db, insertAppOf, "over-apps-b", appsPoolID, false)
 	exec(ctx, t, db, insertAppOf, "over-apps-gone", appsPoolID, true)
-	exec(ctx, t, db, setCeilings, tenantOverApps, 5, 1)
+	exec(ctx, t, db, setCeilings, tenantOverApps, roomyCeiling, lowAppsCeiling)
 
 	// A deleted tenant and the root tenant are both over and both left out.
-	exec(ctx, t, db, insertTenant, tenantGoneOver, "gone-over", 5, 1000)
+	exec(ctx, t, db, insertTenant, tenantGoneOver, "gone-over", roomyCeiling, roomyCeiling)
 	for i := range 3 {
 		exec(ctx, t, db, insertPoolOf, fmt.Sprintf("gone-over-%d", i), tenantGoneOver)
 	}
-	exec(ctx, t, db, setCeilings, tenantGoneOver, 2, 1)
+	exec(ctx, t, db, setCeilings, tenantGoneOver, lowPoolsCeiling, lowAppsCeiling)
 	exec(ctx, t, db, goneTenant, tenantGoneOver)
 	for i := range 3 {
 		exec(ctx, t, db, insertPoolOf, fmt.Sprintf("root-over-%d", i), rootTenantID)
 	}
-	exec(ctx, t, db, setCeilings, rootTenantID, 2, 1)
+	exec(ctx, t, db, setCeilings, rootTenantID, lowPoolsCeiling, lowAppsCeiling)
 
 	got := quotaAuditRows(ctx, t, db, query)
 	want := []string{

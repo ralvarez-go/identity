@@ -1,6 +1,7 @@
 package cli_test
 
 import (
+	"fmt"
 	"net/url"
 	"regexp"
 	"strings"
@@ -9,7 +10,27 @@ import (
 	"github.com/ralvarezdev/identity/v2/internal/testhelper"
 )
 
-const insertBadPool = `INSERT INTO user_pools (id, code, name) VALUES (gen_random_uuid(), $1, $1)`
+const (
+	insertBadPool = `INSERT INTO user_pools (id, code, name) VALUES (gen_random_uuid(), $1, $1)`
+
+	// auditBadPool and the extra pools give the default tenant five live pools: the seeded one, the
+	// bad code and the extras, over the ceiling the test lowers to two.
+	auditBadPool      = "Bad_Pool"
+	extraPoolPrefix   = "clean-"
+	extraPools        = 3
+	livePools         = 2 + extraPools
+	loweredCeiling    = 2
+	defaultTenantCode = "default"
+
+	// auditedAppRole is a role the policies apply to: it has neither BYPASSRLS nor superuser.
+	auditedAppRole     = "audit_app"
+	auditedAppPassword = "audit_app_pw"
+)
+
+// wantQuotaRow is the default tenant's line of the tenant-quota audit.
+var wantQuotaRow = regexp.MustCompile(fmt.Sprintf(
+	`(?m)^pools\s+\S+\s+%s\s+%d\s+%d$`, defaultTenantCode, livePools, loweredCeiling,
+))
 
 func TestAudit_requiresADSNAndAKnownQuery(t *testing.T) {
 	t.Parallel()
@@ -41,27 +62,30 @@ func TestAudit_printsTheRowsOfAMigratedDeployment(t *testing.T) {
 	if _, err = pool.Exec(ctx, `ALTER TABLE user_pools DROP CONSTRAINT user_pools_code_shape`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = pool.Exec(ctx, insertBadPool, "Bad_Pool"); err != nil {
+	if _, err = pool.Exec(ctx, insertBadPool, auditBadPool); err != nil {
 		t.Fatal(err)
 	}
 	out, err = run(t, "audit", "code-shape", "--dsn", dsn)
-	if err != nil || !strings.Contains(out, "Bad_Pool") || !strings.Contains(out, "1 row(s)") {
+	if err != nil || !strings.Contains(out, auditBadPool) || !strings.Contains(out, "1 row(s)") {
 		t.Fatalf("code-shape with a bad code: err = %v, out:\n%s", err, out)
 	}
 
-	for _, code := range []string{"clean-1", "clean-2", "clean-3"} {
+	for i := range extraPools {
+		code := fmt.Sprintf("%s%d", extraPoolPrefix, i)
 		if _, err = pool.Exec(ctx, insertBadPool, code); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// The ceiling is lowered once the rows exist: the quota triggers guard the insert, and this is
 	// the case the audit exists for.
-	if _, err = pool.Exec(ctx, `UPDATE tenants SET max_pools = 2 WHERE code = 'default'`); err != nil {
+	if _, err = pool.Exec(
+		ctx, `UPDATE tenants SET max_pools = $1 WHERE code = $2`, loweredCeiling, defaultTenantCode,
+	); err != nil {
 		t.Fatal(err)
 	}
 	out, err = run(t, "audit", "tenant-quota", "--dsn", dsn)
 	if err != nil || !strings.Contains(out, "CEILING") || !strings.Contains(out, "1 row(s)") ||
-		!regexp.MustCompile(`(?m)^pools\s+\S+\s+default\s+5\s+2$`).MatchString(out) {
+		!wantQuotaRow.MatchString(out) {
 		t.Fatalf("tenant-quota over the ceiling: err = %v, out:\n%s", err, out)
 	}
 }
@@ -77,14 +101,14 @@ func TestAudit_refusesARoleThePoliciesApplyTo(t *testing.T) {
 	}
 	defer cleanup()
 	ctx := t.Context()
-	if _, err = pool.Exec(ctx, `CREATE ROLE audit_app LOGIN PASSWORD 'audit_app_pw'`); err != nil {
+	if _, err = pool.Exec(ctx, "CREATE ROLE "+auditedAppRole+" LOGIN PASSWORD '"+auditedAppPassword+"'"); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := url.Parse(pool.Config().ConnString())
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.User = url.UserPassword("audit_app", "audit_app_pw")
+	cfg.User = url.UserPassword(auditedAppRole, auditedAppPassword)
 
 	if _, err = run(t, "audit", "tenant-quota", "--dsn", cfg.String()); err == nil ||
 		!strings.Contains(err.Error(), "BYPASSRLS") {

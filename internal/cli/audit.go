@@ -16,6 +16,9 @@ import (
 	"github.com/ralvarezdev/identity/v2/migrate"
 )
 
+// auditNull is how a NULL cell is rendered, so it is not mistaken for an empty string.
+const auditNull = "NULL"
+
 // errNotPlatform is returned by an audit whose DSN connects as a role the policies apply to: a
 // filtered read would report a clean result that only means the rows were hidden.
 var errNotPlatform = errors.New(
@@ -147,7 +150,7 @@ func printAuditRows(cmd *cobra.Command, rows *sql.Rows) error {
 func auditCell(value any) string {
 	switch typed := value.(type) {
 	case nil:
-		return "NULL"
+		return auditNull
 	case []byte:
 		return string(typed)
 	case bool:
