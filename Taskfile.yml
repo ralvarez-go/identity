@@ -10,7 +10,7 @@ tasks:
   dev:
     desc: Run the application in development mode
     cmds:
-      - go run ./cmd/...
+      - go run ./cmd/identity
     watch: true
     sources:
       - '**/*.go'
@@ -162,6 +162,16 @@ tasks:
     desc: Fail when a diagram block is out of date or a diagram is not referenced
     cmds:
       - go run ./cmd/diagrams -check
+
+  diagrams:render:
+    desc: Render every diagram with mermaid-cli (needs npx and a Chrome for puppeteer)
+    cmds:
+      - |
+        out=$(mktemp -d)
+        for f in docs/diagrams/*.mmd; do
+          npx -y @mermaid-js/mermaid-cli@12 -q -i "$f" -o "$out/$(basename "$f" .mmd).svg" || exit 1
+        done
+        echo "rendered to $out"
 
   staticcheck:
     desc: Run staticcheck (Go static analysis tool)

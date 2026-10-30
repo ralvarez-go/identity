@@ -13,7 +13,7 @@ modules of finance and ralvagym.
 - `task lint`, `task lint:all`, `task lint:strict`, `task fmt`, `task vet`, `task staticcheck`,
   `task deps:check`, `task deps:graph`, `task deps:unused`
 - `task sqlc:generate`, `task generate`, `task migrate:up|status|down`, `task tag VERSION=x.y.z`
-- `task diagrams` (writes `docs/diagrams/*.mmd` into the markdown blocks that reference them), `task diagrams:check`
+- `task diagrams` (writes `docs/diagrams/*.mmd` into the markdown blocks that reference them), `task diagrams:check`, `task diagrams:render` (mermaid-cli; needs `npx` and Chrome)
 
 ## Layout
 
