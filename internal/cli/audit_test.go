@@ -36,6 +36,11 @@ func TestAudit_printsTheRowsOfAMigratedDeployment(t *testing.T) {
 		t.Fatalf("code-shape on a clean deployment: err = %v, out:\n%s", err, out)
 	}
 
+	// The code shapes (migration 053) are on, and the audit exists for the deployment that has not
+	// applied them yet: drop the constraint to have a row to list.
+	if _, err = pool.Exec(ctx, `ALTER TABLE user_pools DROP CONSTRAINT user_pools_code_shape`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = pool.Exec(ctx, insertBadPool, "Bad_Pool"); err != nil {
 		t.Fatal(err)
 	}

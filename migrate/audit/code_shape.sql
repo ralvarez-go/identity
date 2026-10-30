@@ -9,7 +9,8 @@
 -- stays unique (DeleteApplication); that suffix is stripped before the shape is checked.
 -- A deleted pool keeps its code unchanged.
 --
--- An empty result means the shape could be enforced with a CHECK.
+-- An empty result means the shape can be enforced with a CHECK: migration 053 added it on both tables, so this is now the
+-- check to run before upgrading a deployment that has not applied 053 yet.
 SELECT 'pool' AS kind, id::text AS id, code, deleted_at IS NOT NULL AS deleted
   FROM user_pools
  WHERE code !~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'

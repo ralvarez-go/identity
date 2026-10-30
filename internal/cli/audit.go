@@ -38,8 +38,8 @@ func newAuditCommand(opts *options) *cobra.Command {
 			"List the pools and applications whose code breaks the shape the Go side requires",
 			"List the pools and applications whose code is not 1-63 characters of a-z, 0-9 and '-',\n"+
 				"without a leading or trailing '-'. A deleted application keeps its code with ':<id>'\n"+
-				"appended, which is stripped before the check. An empty result means a CHECK could be\n"+
-				"added; a listed row is renamed first."),
+				"appended, which is stripped before the check. It is the check to run before applying\n"+
+				"migration 053, which adds the CHECK: after it, the database refuses those rows."),
 		newAuditRunnable(opts, migrate.AuditTenantQuota,
 			"List the tenants that already hold more live rows than their ceilings allow",
 			"List every live tenant whose live pools or applications pass the ceiling its own row\n"+

@@ -18,13 +18,15 @@ without looking could fail a migration on real data. The owner approved the audi
 - **`migrate/audit/code_shape.sql`**, a read-only query for the platform role: it lists every pool and application whose
   code is not 1-63 characters of `a-z`, `0-9` and `-` without a leading or trailing `-`, with its id and whether it is
   deleted. A deleted application's `:<id>` suffix is stripped before the check; a deleted pool keeps its code unchanged.
-  An empty result means the `CHECK` could be added.
+  Migration 053 later added the `CHECK` ([change](2026-10-30-code-shape-guards.md)); the query stays as the pre-upgrade
+  check.
 - A test runs it over a fully migrated database with good codes, bad codes and both kinds of tombstone.
 
 ## Not done
 
-The `CHECK` itself: it needs a migration and the owner's approval, and the audit has to come back empty on every real deployment. It
-stays in the backlog.
+Nothing: migration 053 added the `CHECK` on `user_pools.code` and `applications.code` once the audit came back empty (owner's
+approval, 2026-10-30, [change](2026-10-30-code-shape-guards.md)). This query is now the pre-upgrade check, and its test stops
+at 052 so it has rows to find.
 
 ## Measured
 

@@ -119,8 +119,6 @@ Phase E, when a consumer asks (listed here while it is wanted but unscheduled).
   plan: [adoption plan, E](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Session device metadata and last-active display; record the last login method  #identity  P3
   plan: [adoption plan, E](../plans/2026-10-26-better-auth-adoption.md)
-- [ ] Add the `CHECK` on `user_pools.code` and `applications.code` (a migration, excluding a deleted application's `code:id` tombstone): `identity audit code-shape` came back empty on the four deployments that have the pools model on 2026-10-30 — `identity-postgres` (6 pools), `identity-dev` (2), `finance-postgres` (1) and `finance-dev` (1), all at identity version 26 ([measurement](../changes/2026-10-30-code-shape-audit.md)). Waits for the owner's approval of the migration; re-run the audit right before writing it  #identity  P3
-- [ ] `DefaultTenant` ceiling (`GREATEST(max_pools, live pools)`) — **not measurable yet**: no deployment carries migration 048 (all four with the identity schema are at version 26, and `ralvagym` at 20 has no pools), so `identity audit tenant-quota` stops at `relation "tenants" does not exist` ([measurement](../changes/2026-10-30-tenant-quota-audit.md)). The backfill looks unnecessary anyway: 048 seeds `max_pools = 100` and the live pools are 6, 6, 1 and 1. Re-open if a deployment ever holds more than 100 live pools  #identity  P3
 - [ ] identity-service: replace its `EnsureSystem` with `identity.Service.EnsureRootAdmin` at start-up ([change](../changes/2026-10-30-ensure-root.md)); the library side is done and its own backlog is not updated. Not library work  #identity  P2
 
 ## Someday

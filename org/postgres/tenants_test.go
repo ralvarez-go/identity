@@ -190,7 +190,7 @@ func TestTenants_concurrentCreationsStopAtTheCeiling(t *testing.T) {
 	for range attempts {
 		wg.Go(func() {
 			_, err := store.CreatePool(ctx, org.Pool{
-				ID: uuid.New().String(), Code: tenantCode + "-" + uuid.New().String(),
+				ID: uuid.New().String(), Code: "conc-" + uuid.New().String(),
 				Name: "Concurrent pool", TenantID: id,
 			})
 			mu.Lock()

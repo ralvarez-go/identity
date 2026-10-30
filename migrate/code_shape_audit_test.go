@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"testing"
 
-	"github.com/ralvarezdev/identity/v2/internal/testhelper"
 	"github.com/ralvarezdev/identity/v2/migrate"
 )
 
@@ -18,15 +17,12 @@ const (
 )
 
 // The audit lists the pools and applications whose code is not of the shape the Go side requires,
-// and leaves a deleted application's ':<id>' tombstone alone.
+// and leaves a deleted application's ':<id>' tombstone alone. It is a pre-053 audit: once the code
+// shapes are in place the database refuses those rows, so the test stops at the migration before
+// them to have something to list.
 func TestCodeShapeAudit_listsOnlyTheCodesThatBreakTheShape(t *testing.T) {
 	t.Parallel()
-	db := setupRawDB(t)
-	ctx, cancel := context.WithTimeout(context.Background(), testhelper.DBOperationTimeout)
-	t.Cleanup(cancel)
-	if err := migrate.Up(ctx, db); err != nil {
-		t.Fatalf("Up: %v", err)
-	}
+	db, ctx := at052(t)
 	query, err := migrate.AuditQuery(migrate.AuditCodeShape)
 	if err != nil {
 		t.Fatalf("audit query: %v", err)
