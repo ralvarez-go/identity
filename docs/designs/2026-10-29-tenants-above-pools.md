@@ -110,7 +110,7 @@ A tenant holds one pool or several. One pool shared by several applications give
 | Package, root entity, table, id | `org`, `org.Tenant`, `tenants`, `TenantID` |
 | Context | `scope.WithTenant`, `scope.RequireTenant`, setting `app.tenant_id`, `DefaultTenantID` |
 | Administrators' pool | `StaffPool`, column `tenants.staff_pool_id` |
-| Seeded, protected rows | **`root`**: `RootTenant`, `RootPool`, the root application. The column `applications.is_system` was renamed `is_root` (migration 044) |
+| Seeded, protected rows | **`root`**: `RootTenant`, `RootPool`, `RootApp` (the root application). Every other tenant's administrators sign in in its `StaffPool`; the root tenant's staff pool is `RootPool`. The column `applications.is_system` was renamed `is_root` (migration 044) |
 | Privileges | **`system`**: permission codes such as `system:tenant:create`. The database platform role keeps its name until the rename window |
 | Tenant permission codes | `pool:create`, `pool:delete`, `application:create`, `tenant:update`, in the `resource:action` form of `auth/rbac.go` |
 | Application membership | `Membership` keeps its name; nothing is renamed |
@@ -177,7 +177,7 @@ Closed on 2026-10-29: where administrators sign in (a staff pool per tenant), wh
 
 Answered by the owner on 2026-10-29:
 
-1. **Names.** `StaffPool` stays. `root` for the seeded rows (`RootTenant`, `RootPool`), `system` for privileges, `Membership` unchanged. See *Names*.
+1. **Names.** `StaffPool` stays. `root` for the seeded rows (`RootTenant`, `RootPool`, `RootApp`), `system` for privileges, `Membership` unchanged. See *Names*.
 2. **The `org` name.** Option (a): `org` with `Tenant` as its root entity; nothing is reserved for end-user organizations.
 4. **Audit of platform actions.** Option B: recorded in the system's own pool **and** in the target tenant's staff pool.
 5. **Default and root tenant.** Option (a): two distinct tenants, so a later expansion needs no migration.
