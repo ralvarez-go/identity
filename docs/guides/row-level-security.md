@@ -25,9 +25,21 @@ A deployment needs two database roles. They are names you choose; nothing here c
 | Stores | Built with `WithRowLevelSecurity()` | Built without it |
 | Runs | every request | administration, retention, cross-pool jobs |
 
-The application role must not be the table owner: `rls.Enable()` uses `ENABLE ROW LEVEL SECURITY`, not
-`FORCE`, so an owner — and a superuser — is exempt. That is deliberate (migrations and backfills run as the
-owner) and the reason the application must connect as somebody else.
+The application role must not be the table owner and must not have `BYPASSRLS`. `rls.Enable()` runs both
+`ENABLE` and `FORCE ROW LEVEL SECURITY`, so the policies bind the owner too: a role that owns the tables and has
+no `BYPASSRLS` is held to the same policy as the application (proved by `TestForce_bindsTheTableOwner`). A
+superuser and a `BYPASSRLS` role still skip them, always. The SQL does not check roles; `identity validate
+--multi-pool` does (see below).
+
+### What FORCE changes for the owner
+
+Before FORCE the owner read every row, which is what let migrations and backfills run as the owner. After it, an
+owner with no `BYPASSRLS` that runs `UPDATE` or `DELETE` with no pool set matches zero rows and reports success.
+DDL (`ALTER TABLE`, `CREATE INDEX`) is unaffected, so a schema migration still works; a **data** migration, a
+backfill, `pg_dump` and a restore of the rows need a role that bypasses: run them as the platform role (or any
+`BYPASSRLS` role), or run `rls.Disable()` around them and `rls.Enable()` after. A deployment that applied the old
+ENABLE-only script and runs data migrations as a plain owner must switch that job to the platform role before it
+applies the new script.
 
 The platform role is the one documented bypass. A superuser works too, but a `BYPASSRLS` role with only the
 grants it needs is a smaller exception; create it `NOLOGIN`, grant it what the jobs below touch, and let the
@@ -67,14 +79,18 @@ therefore shared infrastructure, not tenant data.
    `BYPASSRLS` on the ones the jobs touch. `migrations/roles` renders the audit hardening:
    `roles.AuditAppendOnly(appRole, platformRole)` leaves the application able to insert and read audit events
    and not to change or remove them.
-3. Apply `rls.Enable()` once, as the table owner, after the schema is migrated. `rls.Disable()` reverses it
-   and is safe when it was never applied.
+3. Apply `rls.Enable()` as the table owner after the schema is migrated. It is repeatable: each `CREATE POLICY` is
+   preceded by `DROP POLICY IF EXISTS pool_isolation`, so running it again, or over a deployment that applied the
+   old ENABLE-only script, converges to the new state (enabled, forced, one policy per table) without an error.
+   `rls.Disable()` reverses it, including `FORCE`, and is safe when it was never applied. Nothing is versioned:
+   the state is the Postgres catalog.
 4. Build the five Postgres stores with `WithRowLevelSecurity()` (`user`, `auth`, `pat`, `tenancy`,
    `serviceaccount`) and connect them with the application role.
 5. Put the pool on every request context (`scope.WithPool`) before the first store call, and consider
    `WithRequiredPool()` on the user stores so a call without one fails instead of acting in the default pool.
-6. Check the deployment: a query on `users` through the application role with `app.pool_id` unset must return
-   no rows, and every pool must see its own.
+6. Check the deployment: `identity validate --multi-pool --dsn <application role DSN>` (see below), and a query
+   on `users` through the application role with `app.pool_id` unset must return no rows while every pool sees
+   its own.
 
 The stores set `app.pool_id` with `set_config(..., true)` — transaction-local, so a pooled connection carries
 nothing to the next request. Outside a transaction the `set_config` and the statement travel in one batch and
@@ -83,6 +99,46 @@ one round trip (`pgkit.ContextDB`, `pgkit` v0.11.0).
 Every tenant table compares a column of its own — `pool_id`, or `id` on `user_pools` — so no policy runs a
 subquery. The child rows copy their parent's pool (migrations 035–039) and a composite foreign key keeps the copy
 equal to it, which also means a row can never name another tenant's user, application, role or permission.
+
+## Checking a deployment: `identity validate`
+
+`identity validate --multi-pool` reads the Postgres catalog through the connecting role (pass the **application
+role's** DSN) and fails closed. It reports, per table, what `pg_class.relrowsecurity` and `relforcerowsecurity`
+say, what `pg_policies` holds, and what the role is:
+
+| Check | Fails when |
+|---|---|
+| `rls-enabled`, `rls-forced` | a protected table does not exist, is not enabled, or is enabled but not forced |
+| `rls-policy` | a table has no `pool_isolation` policy, has one that is not the expected shape (a policy of that name that is not the pool equality), or has any other policy (a permissive one would widen it) |
+| `role-owner` | the connecting role owns, or inherits the privileges of the owner of, a protected table (`pg_has_role`) |
+| `role-bypassrls` | the role is a superuser or has `BYPASSRLS` |
+| `role-privilege` | the role has no `SELECT` on a protected table (`has_table_privilege`), so the other results mean nothing |
+| `wiring` | the service graph reports a store that does not require the pool or an issuer that does not require the application |
+
+The protected tables come from the installed schema **areas**, not a fixed number: the core, plus every opt-in
+slice whose version table `identity_<name>_schema_version` exists. An area whose version table is absent is not
+checked. The checks that need the service graph (the last row) cannot be read from outside the process; see the
+change note.
+
+A single-pool instance is not flagged when its wiring is inspected: a `WiringInspector` that reports
+`MultiPool` off makes the command print `skipped: single-pool instance` and pass. The stock command inspects
+nothing, so its database checks always run; pass `--multi-pool` only for a multi-pool instance.
+
+### The policy name is shared
+
+`enable.sql` drops `pool_isolation` on each table before it creates it. A hand-written policy that carries that
+name on a protected table is therefore **replaced**, not kept. `validate` reports a policy of that name that
+differs from the expected one, so run it before the first `Enable` over a database whose policies someone wrote
+by hand; give a policy of your own a different name. Keep in mind that policies are permissive and combine with
+`OR`: a second policy on the same table can open what `pool_isolation` closes, which is why `rls-policy` also
+flags extra policies.
+
+## Declaring the host map: `identity validate --mapping`
+
+The S1 host map is static, so a mistake in it is a wrong application in a pool. `--mapping` checks the file
+against the `applications` rows using the **platform role** (`--platform-dsn`): each host's application must
+exist, be live, and have the declared id, code and pool. Format and examples are in the
+[change note](../changes/2026-10-29-deploy-gates.md).
 
 ## What it costs
 
