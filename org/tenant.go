@@ -256,6 +256,35 @@ func TenantDefaultPoolCode(tenantCode string) string { return tenantCode + defau
 // with.
 func TenantConsoleCode(tenantCode string) string { return tenantCode + consoleAppSuffix }
 
+// RenameTenant changes a tenant's name. A tenant may rename itself (the catalog grants
+// tenant:update); the platform and the root tenant's operators may rename any tenant. A blank name
+// is ErrInvalidName, an unknown tenant ErrTenantNotFound, and a context scoped to another tenant
+// ErrTenantMismatch.
+func (s *Service) RenameTenant(ctx context.Context, id, name string) error {
+	if err := requireTenantAccess(ctx, id); err != nil {
+		return err
+	}
+	renamer, ok := s.repo.(TenantRenamer)
+	if !ok {
+		return ErrNotSupported
+	}
+	normalized, err := normalizeName(name)
+	if err != nil {
+		return err
+	}
+	// The admin pool is where the audit event goes; read it before the rename.
+	adminPool := ""
+	if tenant, readErr := s.GetTenant(ctx, id); readErr == nil {
+		adminPool = tenant.AdminPoolID
+	}
+	if err = renamer.RenameTenant(ctx, id, normalized); err != nil {
+		return fmt.Errorf("org: rename tenant: %w", err)
+	}
+	s.auditTenantRename(ctx, id, adminPool, normalized)
+
+	return nil
+}
+
 // requirePlatform refuses a call made in a tenant other than the root one: the tenant lifecycle and
 // the ceilings are the platform's, and a tenant never changes its own (ADR 0009). A context with no
 // tenant is the platform role's, and the root tenant is where the operators act.
@@ -265,6 +294,18 @@ func requirePlatform(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+// requireTenantAccess refuses a call that names a tenant other than the one on the context. A
+// context with no tenant is the platform's, the root tenant is the operators', and a tenant may act
+// on itself, which is what the catalog's tenant:update is for.
+func requireTenantAccess(ctx context.Context, id string) error {
+	tenant := scope.Tenant(ctx)
+	if tenant == "" || tenant == RootTenantID || tenant == id {
+		return nil
+	}
+
+	return ErrTenantMismatch
 }
 
 // ValidateTenantCode checks a tenant code: it must match the pool code shape and leave room for

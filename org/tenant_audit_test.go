@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ralvarezdev/identity/v2/org"
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 // auditRepo is a tenant repository whose writer assigns derived pool ids, so a lifecycle call can
@@ -119,6 +120,17 @@ func (r *auditRepo) SetTenantQuotas(_ context.Context, id string, maxPools, maxA
 	return nil
 }
 
+func (r *auditRepo) RenameTenant(_ context.Context, id, name string) error {
+	tenant, ok := r.tenants[id]
+	if !ok {
+		return org.ErrTenantNotFound
+	}
+	tenant.Name = name
+	r.tenants[id] = tenant
+
+	return nil
+}
+
 // auditService wires the tenant use cases over auditRepo with a recording auditor.
 func auditService() (*org.Service, *recordingAuditor) {
 	auditor := &recordingAuditor{}
@@ -190,4 +202,21 @@ func TestTenantAudit_withoutAnAuditor(t *testing.T) {
 	tenant, err := svc.CreateTenant(t.Context(), org.Tenant{Code: "acme", Name: "Acme"})
 	require.NoError(t, err)
 	require.NoError(t, svc.DeleteTenant(t.Context(), tenant.ID, ""))
+}
+
+// A tenant renaming itself writes only in its own admin pool; the platform's rename lands in both,
+// like the rest of the tenant lifecycle (ADR 0009, decision 10).
+func TestTenantAudit_aSelfRenameStaysInTheTenantsPool(t *testing.T) {
+	t.Parallel()
+
+	svc, auditor := auditService()
+	ctx := context.Background()
+	tenant, err := svc.CreateTenant(ctx, org.Tenant{Code: "acme", Name: "Acme"})
+	require.NoError(t, err)
+
+	require.NoError(t, svc.RenameTenant(scope.WithTenant(ctx, tenant.ID), tenant.ID, "Acme Inc"))
+	require.Equal(t, []string{"admin-acme"}, auditor.poolsFor("tenant.update"))
+
+	require.NoError(t, svc.RenameTenant(ctx, tenant.ID, "Acme SA"))
+	require.Equal(t, []string{"admin-acme", "root-pool", "admin-acme"}, auditor.poolsFor("tenant.update"))
 }

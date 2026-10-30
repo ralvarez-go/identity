@@ -187,6 +187,21 @@ func (s *Store) SetTenantQuotas(_ context.Context, id string, maxPools, maxAppli
 	return nil
 }
 
+// RenameTenant implements org.TenantRenamer.
+func (s *Store) RenameTenant(_ context.Context, id, name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	cur, ok := s.tenants[id]
+	if !ok || cur.deleted {
+		return org.ErrTenantNotFound
+	}
+	cur.tenant.Name = name
+	s.tenants[id] = cur
+
+	return nil
+}
+
 // defaultPoolSettings is the credential policy of a new pool: application-scoped, nothing shared.
 func defaultPoolSettings() org.PoolSettings {
 	return org.PoolSettings{SessionScope: org.ScopeApplication, PATScopeMax: org.ScopeApplication}

@@ -150,8 +150,8 @@ type TenantPoolReader interface {
 }
 
 // TenantWriter is the mutating half of the tenant persistence port (ADR 0009). It is platform
-// work: a tenant is created, renamed or deleted through the service's application role, never
-// through a connection of the tenant.
+// work: a tenant is created, renamed or deleted through the platform role, never through a
+// connection of the tenant.
 type TenantWriter interface {
 	// CreateTenant stores the tenant, its admin pool, its default pool and the console
 	// application of the admin pool in one transaction, and names both pools on the row. It
@@ -162,6 +162,14 @@ type TenantWriter interface {
 	DeleteTenant(ctx context.Context, id, deletedBy string) error
 	// SetTenantQuotas writes the tenant's ceilings. Only the platform calls it.
 	SetTenantQuotas(ctx context.Context, id string, maxPools, maxApplications int) error
+}
+
+// TenantRenamer is the optional capability of a repository that renames a tenant. The name is the
+// one column of the row a tenant-scoped connection may change (migration 049); the service decides
+// whether the caller may.
+type TenantRenamer interface {
+	// RenameTenant changes a live tenant's name, or returns ErrTenantNotFound.
+	RenameTenant(ctx context.Context, id, name string) error
 }
 
 // Repository is the full org persistence port. The Postgres adapter in

@@ -74,6 +74,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{poolTenant, "PoolTenant"},
 		{tenants, "Tenants"},
 		{tenantLifecycle, "TenantLifecycle"},
+		{tenantRename, "TenantRename"},
 		{tenantInUse, "TenantInUse"},
 		{tenantCodeUnique, "TenantCodeUnique"},
 		{rootTenantProtected, "RootTenantProtected"},
@@ -916,6 +917,44 @@ func getTenantByCodeErr(reader org.TenantReader, code string) error {
 	_, err := reader.GetTenantByCode(context.Background(), code)
 
 	return err //nolint:wrapcheck // the test matches the sentinel with errors.Is
+}
+
+// tenantRename proves a live tenant's name changes and that an unknown tenant is refused.
+func tenantRename(t *testing.T, h Harness) {
+	t.Helper()
+
+	renamer, ok := h.Store.(org.TenantRenamer)
+	if !ok {
+		t.Skip("repository does not implement org.TenantRenamer")
+	}
+	writer, ok := h.Store.(org.TenantWriter)
+	if !ok {
+		t.Skip("repository does not implement org.TenantWriter")
+	}
+	reader, ok := h.Store.(org.TenantReader)
+	if !ok {
+		t.Skip("repository does not implement org.TenantReader")
+	}
+
+	ctx := context.Background()
+	created, err := writer.CreateTenant(ctx, org.Tenant{
+		ID: uuid.New().String(), Code: code("rename"), Name: "Before",
+		MaxPools: org.DefaultMaxPools, MaxApplications: org.DefaultMaxApplications,
+	})
+	if err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+	if err = renamer.RenameTenant(ctx, created.ID, "After"); err != nil {
+		t.Fatalf("RenameTenant: %v", err)
+	}
+	if got, readErr := reader.GetTenant(ctx, created.ID); readErr != nil || got.Name != "After" {
+		t.Errorf("GetTenant after rename = %+v, %v; want the new name", got, readErr)
+	}
+	if got, readErr := reader.GetTenantByCode(ctx, created.Code); readErr != nil || got.Name != "After" {
+		t.Errorf("GetTenantByCode after rename = %+v, %v; want the new name", got, readErr)
+	}
+	wantErr(t, "RenameTenant of an unknown tenant", renamer.RenameTenant(ctx, uuid.New().String(), "x"),
+		org.ErrTenantNotFound)
 }
 
 // tenantLifecycle creates a tenant and proves the transaction built its two pools and its console

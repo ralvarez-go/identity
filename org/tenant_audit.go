@@ -4,23 +4,27 @@ import (
 	"context"
 	"maps"
 	"slices"
+
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 const (
-	// auditTenantCreate, auditTenantDelete, auditTenantSuspend, auditTenantResume and
-	// auditTenantQuota are the platform actions ADR 0009 records.
+	// auditTenantCreate, auditTenantDelete, auditTenantSuspend, auditTenantResume,
+	// auditTenantQuota and auditTenantUpdate are the tenant actions ADR 0009 records.
 	auditTenantCreate  = "tenant.create"
 	auditTenantDelete  = "tenant.delete"
 	auditTenantSuspend = "tenant.suspend"
 	auditTenantResume  = "tenant.resume"
 	auditTenantQuota   = "tenant.quota"
+	auditTenantUpdate  = "tenant.update"
 
-	// detailTenantID, detailTenantCode, detailMaxPools and detailMaxApplications are the keys of a
-	// tenant event's detail.
+	// detailTenantID, detailTenantCode, detailMaxPools, detailMaxApplications and detailName are
+	// the keys of a tenant event's detail.
 	detailTenantID        = "tenant_id"
 	detailTenantCode      = "code"
 	detailMaxPools        = "max_pools"
 	detailMaxApplications = "max_applications"
+	detailName            = "name"
 )
 
 // auditTenant records a platform action in two places (ADR 0009, decision 10): the root tenant's
@@ -54,6 +58,24 @@ func tenantAuditPools(rootPool, adminPoolID string) []string {
 	}
 
 	return pools
+}
+
+// auditTenantRename records a rename. A platform action goes to both pools, like the rest of the
+// tenant lifecycle (ADR 0009, decision 10); a tenant renaming itself writes only in its own admin
+// pool, because the operator is not the one who changed it.
+func (s *Service) auditTenantRename(ctx context.Context, id, adminPoolID, name string) {
+	if s.auditor == nil {
+		return
+	}
+	detail := map[string]any{detailName: name}
+	if scope.Tenant(ctx) == id {
+		for _, poolID := range tenantAuditPools("", adminPoolID) {
+			s.auditor.AuditPool(ctx, auditTenantUpdate, poolID, tenantAuditDetail(id, detail))
+		}
+
+		return
+	}
+	s.auditTenant(ctx, auditTenantUpdate, id, adminPoolID, detail)
 }
 
 // tenantAuditDetail copies detail and adds the tenant it is about, so the two AuditPool calls do

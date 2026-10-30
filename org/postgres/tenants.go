@@ -262,6 +262,20 @@ func (s *Store) SetTenantQuotas(ctx context.Context, id string, maxPools, maxApp
 	return nil
 }
 
+// RenameTenant implements org.TenantRenamer. The tenants guard (migration 049) leaves the name
+// writable for the tenant's own row; who may call this is the service's decision.
+func (s *Store) RenameTenant(ctx context.Context, id, name string) error {
+	n, err := s.q.RenameTenant(ctx, tdb.RenameTenantParams{ID: id, Name: name})
+	if err != nil {
+		return fmt.Errorf("postgres: rename tenant: %w", err)
+	}
+	if n == 0 {
+		return org.ErrTenantNotFound
+	}
+
+	return nil
+}
+
 // withinTx runs fn in a transaction of its own, or in the caller's when the store was built over
 // one (the conformance harness, which has no transactor).
 func (s *Store) withinTx(ctx context.Context, fn func(context.Context) error) error {

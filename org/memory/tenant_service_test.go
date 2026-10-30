@@ -164,6 +164,32 @@ func TestCreatePool_refusesBeyondTheCeiling(t *testing.T) {
 	require.ErrorIs(t, err, org.ErrTenantQuotaExceeded)
 }
 
+// RenameTenant: a tenant renames itself, the platform and the root tenant rename any, and a
+// context scoped to another tenant is refused.
+func TestRenameTenant_holdsTheCallToItsOwnTenantOrThePlatform(t *testing.T) {
+	t.Parallel()
+
+	svc, _ := newTenantService()
+	ctx := context.Background()
+	first, err := svc.CreateTenant(ctx, org.Tenant{Code: "acme", Name: "Acme"})
+	require.NoError(t, err)
+	second, err := svc.CreateTenant(ctx, org.Tenant{Code: "globex", Name: "Globex"})
+	require.NoError(t, err)
+
+	require.NoError(t, svc.RenameTenant(scope.WithTenant(ctx, first.ID), first.ID, "  Acme Inc  "))
+	renamed, err := svc.GetTenant(ctx, first.ID)
+	require.NoError(t, err)
+	require.Equal(t, "Acme Inc", renamed.Name)
+	require.NoError(t, svc.RenameTenant(ctx, second.ID, "Globex Inc"))
+	require.NoError(t, svc.RenameTenant(scope.WithTenant(ctx, org.RootTenantID), second.ID, "Globex SA"))
+
+	require.ErrorIs(t, svc.RenameTenant(scope.WithTenant(ctx, first.ID), second.ID, "Stolen"),
+		org.ErrTenantMismatch)
+	require.ErrorIs(t, svc.RenameTenant(ctx, first.ID, "   "), org.ErrInvalidName)
+	require.ErrorIs(t, svc.RenameTenant(ctx, "00000000-0000-7000-8000-00000000dead", "x"),
+		org.ErrTenantNotFound)
+}
+
 func (r *poolRecorder) AuditPool(_ context.Context, action, poolID string, _ map[string]any) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
