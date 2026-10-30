@@ -7,6 +7,8 @@ import (
 	"uuid"
 
 	"github.com/ralvarezdev/identity/v2/auth"
+	"github.com/ralvarezdev/identity/v2/org"
+	"github.com/ralvarezdev/identity/v2/scope"
 	"github.com/ralvarezdev/identity/v2/user"
 )
 
@@ -23,6 +25,12 @@ var ErrAdminPasswordMismatch = errors.New("app: ensure admin: existing account d
 // ErrAdminAccountInactive is returned by EnsureAdmin when the account with the
 // admin address is suspended. EnsureAdmin never reactivates or promotes it.
 var ErrAdminAccountInactive = errors.New("app: ensure admin: existing account is not usable")
+
+// RootSeeder seeds the root tenant: its pool and its protected administration application. It is
+// satisfied by org.Service.
+type RootSeeder interface {
+	EnsureRoot(ctx context.Context) (org.Root, error)
+}
 
 // EnsureAdmin is an idempotent bootstrap operation: it creates an admin user
 // with emailAddr + password and assigns the admin role (cfg.AdminRole) on
@@ -180,4 +188,25 @@ func (a *Service) ensureRole(ctx context.Context, code, name string, description
 		return auth.Role{}, fmt.Errorf("app: ensure role: create: %w", err)
 	}
 	return role, nil
+}
+
+// EnsureRootAdmin is the shared bootstrap of a deployment (ADR 0009): it seeds the root tenant
+// through seeder, then runs EnsureAdmin in the root pool and the root application, so the first
+// operator is born where the operators live and not in whatever pool the caller's context names.
+// It is idempotent, and EnsureAdmin's rules for an existing account apply unchanged.
+func (a *Service) EnsureRootAdmin(
+	ctx context.Context, seeder RootSeeder, emailAddr, password string,
+) (org.Root, error) {
+	root, err := seeder.EnsureRoot(ctx)
+	if err != nil {
+		return org.Root{}, fmt.Errorf("app: ensure root admin: %w", err)
+	}
+	rootCtx := scope.WithApplication(
+		scope.WithPool(scope.WithTenant(ctx, org.RootTenantID), root.Pool.ID), root.App.ID, root.App.Code,
+	)
+	if err := a.EnsureAdmin(rootCtx, emailAddr, password); err != nil {
+		return org.Root{}, err
+	}
+
+	return root, nil
 }

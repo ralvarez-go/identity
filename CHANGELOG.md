@@ -10,6 +10,7 @@ to [Semantic Versioning](https://semver.org/).
 - Stored tenant counters (`pool_count`/`application_count`) are rejected; the quota keeps counting under the tenant row lock. No migration 053 for it. See [the change note](docs/changes/2026-10-30-reject-stored-counters.md).
 
 ### Added
+- `org.Service.EnsureRoot` seeds the root tenant's pool and protected application (adopting what the root tenant already holds, the race loser adopts the winner's row, `org.ErrRootCodeConflict` for a squatted code), with `org.TenantPoolNamer` (`NameTenantPools`, Postgres and memory, with a conformance row) and `identity.Service.EnsureRootAdmin`, the shared bootstrap that then makes the first administrator in the root pool. No migration. See [the change note](docs/changes/2026-10-30-ensure-root.md).
 - Migration 052: three integrity guards. A deleted pool, tenant or application cannot be restored (`deleted_at` going
   back to `NULL` is refused with `23514` to **every** role); `tenants.code` carries the 1-55 character shape the derived
   codes need (`tenants_code_shape`); and an application's `pool_id` moves only inside its tenant (SQLSTATE `IDT01`,

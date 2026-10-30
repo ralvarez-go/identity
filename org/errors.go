@@ -76,6 +76,10 @@ var (
 	// ErrRootApplicationPool is returned when a root application names a pool that is not the root
 	// tenant's (migration 051): the flag is seeded with the root pool, never somewhere else.
 	ErrRootApplicationPool = errors.New("org: a root application must live in a pool of the root tenant")
+	// ErrRootCodeConflict is returned by EnsureRoot when the code it seeds (the root pool's or
+	// the root application's) is held by a row that is not the root tenant's: it adopts only
+	// what already belongs to the root tenant.
+	ErrRootCodeConflict = errors.New("org: a root code is held by a row outside the root tenant")
 	// ErrCrossTenantRepoint is returned by RepointApplication when the target pool belongs to
 	// another tenant (migration 052): an application's tenant is its pool's, so the move would
 	// carry its audience and every credential minted for it across the tenant boundary. A move

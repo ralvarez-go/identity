@@ -113,6 +113,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-30 | [`tenancy` becomes `org`](changes/2026-10-30-rename-tenancy-to-org.md) | done |
 | 2026-10-30 | [A platform action on a tenant leaves a trail in both pools](changes/2026-10-30-tenant-audit.md) | done |
 | 2026-10-30 | [The ceilings of a tenant are the platform's: migration 049 guards the `tenants` row](changes/2026-10-30-tenant-ceiling-guard.md) | done |
+| 2026-10-30 | [`EnsureRoot` seeds the root tenant, and `EnsureRootAdmin` is the shared bootstrap](changes/2026-10-30-ensure-root.md) | done |
 | 2026-10-30 | [The tenant is an entity with a store of its own](changes/2026-10-30-tenant-entity.md) | done |
 | 2026-10-30 | [Migration 052: a deletion is final, the tenant code has a shape, an application stays in its tenant](changes/2026-10-30-tenant-integrity-guards.md) | done |
 | 2026-10-30 | [The tenant lifecycle: one transaction to create, one rule to delete](changes/2026-10-30-tenant-lifecycle.md) | done |

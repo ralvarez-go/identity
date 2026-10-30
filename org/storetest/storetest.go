@@ -78,6 +78,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{tenants, "Tenants"},
 		{tenantLifecycle, "TenantLifecycle"},
 		{tenantRename, "TenantRename"},
+		{tenantPoolNaming, "TenantPoolNaming"},
 		{tenantInUse, "TenantInUse"},
 		{tenantCodeUnique, "TenantCodeUnique"},
 		{rootTenantProtected, "RootTenantProtected"},
@@ -1060,6 +1061,44 @@ func tenantRename(t *testing.T, h Harness) {
 		t.Errorf("GetTenantByCode after rename = %+v, %v; want the new name", got, readErr)
 	}
 	wantErr(t, "RenameTenant of an unknown tenant", renamer.RenameTenant(ctx, uuid.New().String(), "x"),
+		org.ErrTenantNotFound)
+}
+
+// tenantPoolNaming proves NameTenantPools leaves a tenant that has its pools alone and reports an
+// unknown tenant.
+func tenantPoolNaming(t *testing.T, h Harness) {
+	t.Helper()
+
+	namer, ok := h.Store.(org.TenantPoolNamer)
+	if !ok {
+		t.Skip("repository does not implement org.TenantPoolNamer")
+	}
+	writer, ok := h.Store.(org.TenantWriter)
+	if !ok {
+		t.Skip("repository does not implement org.TenantWriter")
+	}
+	reader, ok := h.Store.(org.TenantReader)
+	if !ok {
+		t.Skip("repository does not implement org.TenantReader")
+	}
+
+	ctx := context.Background()
+	created, err := writer.CreateTenant(ctx, org.Tenant{
+		ID: uuid.New().String(), Code: code("naming"), Name: "Naming",
+		MaxPools: org.DefaultMaxPools, MaxApplications: org.DefaultMaxApplications,
+	})
+	if err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+	if err = namer.NameTenantPools(ctx, created.ID, created.DefaultPoolID, created.DefaultPoolID); err != nil {
+		t.Fatalf("NameTenantPools on a named tenant: %v", err)
+	}
+	got, err := reader.GetTenant(ctx, created.ID)
+	if err != nil || got.AdminPoolID != created.AdminPoolID || got.DefaultPoolID != created.DefaultPoolID {
+		t.Errorf("GetTenant after naming = %+v, %v; want the pools it was created with", got, err)
+	}
+	wantErr(t, "NameTenantPools of an unknown tenant",
+		namer.NameTenantPools(ctx, uuid.New().String(), created.AdminPoolID, created.AdminPoolID),
 		org.ErrTenantNotFound)
 }
 

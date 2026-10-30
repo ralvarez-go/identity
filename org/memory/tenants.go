@@ -13,6 +13,7 @@ var (
 	_ org.TenantReader     = (*Store)(nil)
 	_ org.TenantPoolReader = (*Store)(nil)
 	_ org.TenantWriter     = (*Store)(nil)
+	_ org.TenantPoolNamer  = (*Store)(nil)
 )
 
 // GetTenant implements org.TenantReader.
@@ -197,6 +198,31 @@ func (s *Store) RenameTenant(_ context.Context, id, name string) error {
 		return org.ErrTenantNotFound
 	}
 	cur.tenant.Name = name
+	s.tenants[id] = cur
+
+	return nil
+}
+
+// NameTenantPools implements org.TenantPoolNamer: it names the pools of a tenant that has none and
+// leaves a tenant that has them alone.
+func (s *Store) NameTenantPools(_ context.Context, id, adminPoolID, defaultPoolID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	cur, ok := s.tenants[id]
+	if !ok || cur.deleted {
+		return org.ErrTenantNotFound
+	}
+	if cur.tenant.AdminPoolID != "" || cur.tenant.DefaultPoolID != "" {
+		return nil
+	}
+	for _, poolID := range []string{adminPoolID, defaultPoolID} {
+		pool, found := s.pools[poolID]
+		if !found || pool.deleted || pool.pool.TenantID != id {
+			return org.ErrPoolNotFound
+		}
+	}
+	cur.tenant.AdminPoolID, cur.tenant.DefaultPoolID = adminPoolID, defaultPoolID
 	s.tenants[id] = cur
 
 	return nil

@@ -11,6 +11,9 @@ const (
 	// RootTenantID is the seeded tenant of the operators. It cannot be deleted and is exempt
 	// from quotas.
 	RootTenantID = "00000000-0000-7000-8000-000000000004"
+	// RootCode is the code of the root tenant. EnsureRoot derives the root pool's and the root
+	// application's codes from it, as every tenant's are (TenantAdminPoolCode, TenantConsoleCode).
+	RootCode = "root"
 
 	// DefaultMaxPools is the pool ceiling a tenant created without one gets. It is the column
 	// default of migration 048.
@@ -181,6 +184,14 @@ type Tenant struct {
 	DefaultPoolID   string
 	MaxPools        int
 	MaxApplications int
+}
+
+// Root is what EnsureRoot seeds and returns: the root tenant, its single pool (both its admin pool
+// and its default pool) and the protected administration application that lives in it.
+type Root struct {
+	Pool   Pool
+	App    Application
+	Tenant Tenant
 }
 
 // Page is a keyset-paginated request: ids after After, at most Limit rows.

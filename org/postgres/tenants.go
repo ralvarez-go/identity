@@ -19,6 +19,7 @@ var (
 	_ org.TenantReader     = (*Store)(nil)
 	_ org.TenantPoolReader = (*Store)(nil)
 	_ org.TenantWriter     = (*Store)(nil)
+	_ org.TenantPoolNamer  = (*Store)(nil)
 )
 
 // GetTenant implements org.TenantReader.
@@ -277,6 +278,29 @@ func (s *Store) RenameTenant(ctx context.Context, id, name string) error {
 	}
 
 	return nil
+}
+
+// NameTenantPools implements org.TenantPoolNamer: it names the pools of a tenant that has none and
+// leaves a tenant that has them alone.
+func (s *Store) NameTenantPools(ctx context.Context, id, adminPoolID, defaultPoolID string) error {
+	n, err := s.q.NameTenantPools(ctx, tdb.NameTenantPoolsParams{
+		ID: id, AdminPoolID: pgkit.UUID(adminPoolID), DefaultPoolID: pgkit.UUID(defaultPoolID),
+	})
+	if err != nil {
+		if pgerr.IsForeignKeyViolation(err) {
+			return org.ErrPoolNotFound
+		}
+
+		return fmt.Errorf("postgres: name tenant pools: %w", err)
+	}
+	if n > 0 {
+		return nil
+	}
+	if _, err = s.GetTenant(ctx, id); err != nil {
+		return err
+	}
+
+	return nil // the tenant already has its pools
 }
 
 // orNilUUID returns id, or the nil UUID when it is empty.

@@ -172,6 +172,16 @@ type TenantRenamer interface {
 	RenameTenant(ctx context.Context, id, name string) error
 }
 
+// TenantPoolNamer is the optional capability of a repository that names the pools of a tenant that
+// has none yet. EnsureRoot needs it: the root tenant is seeded without pools (migration 048) and
+// gets them afterwards, while CreateTenant names the pools in its own transaction.
+type TenantPoolNamer interface {
+	// NameTenantPools sets the admin and default pool of a live tenant that has none yet, and
+	// changes nothing when it already has them. Both pools must belong to the tenant. It returns
+	// ErrTenantNotFound or ErrPoolNotFound.
+	NameTenantPools(ctx context.Context, id, adminPoolID, defaultPoolID string) error
+}
+
 // TenantPoolSuspender is the optional capability of a repository that suspends every live pool of
 // a tenant in one store call, so a tenant suspension is all or nothing instead of one transaction
 // per pool. A repository without it still works through the per-pool path.
