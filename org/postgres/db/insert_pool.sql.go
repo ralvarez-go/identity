@@ -12,15 +12,17 @@ import (
 )
 
 const insertPool = `-- name: InsertPool :one
-INSERT INTO user_pools (id, code, name)
-VALUES ($1, $2, $3)
-RETURNING id, code, name, created_at, suspended_at, suspended_reason
+INSERT INTO user_pools (id, code, name, tenant_id)
+VALUES ($1, $2, $3,
+        COALESCE(NULLIF($4::text, '')::uuid, '00000000-0000-7000-8000-000000000003'))
+RETURNING id, code, name, created_at, suspended_at, suspended_reason, tenant_id
 `
 
 type InsertPoolParams struct {
-	ID   string
-	Code string
-	Name string
+	ID       string
+	Code     string
+	Name     string
+	TenantID string
 }
 
 type InsertPoolRow struct {
@@ -30,10 +32,18 @@ type InsertPoolRow struct {
 	CreatedAt       pgtype.Timestamptz
 	SuspendedAt     pgtype.Timestamptz
 	SuspendedReason pgtype.Text
+	TenantID        string
 }
 
+// An empty tenant joins the default tenant (the column default), so a pool created by code that
+// predates tenants keeps working.
 func (q *Queries) InsertPool(ctx context.Context, arg InsertPoolParams) (InsertPoolRow, error) {
-	row := q.db.QueryRow(ctx, insertPool, arg.ID, arg.Code, arg.Name)
+	row := q.db.QueryRow(ctx, insertPool,
+		arg.ID,
+		arg.Code,
+		arg.Name,
+		arg.TenantID,
+	)
 	var i InsertPoolRow
 	err := row.Scan(
 		&i.ID,
@@ -42,6 +52,7 @@ func (q *Queries) InsertPool(ctx context.Context, arg InsertPoolParams) (InsertP
 		&i.CreatedAt,
 		&i.SuspendedAt,
 		&i.SuspendedReason,
+		&i.TenantID,
 	)
 	return i, err
 }

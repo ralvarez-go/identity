@@ -65,6 +65,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{applicationPlatform, "ApplicationPlatform"},
 		{applicationHosts, "ApplicationHosts"},
 		{poolSuspension, "PoolSuspension"},
+		{poolTenant, "PoolTenant"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -785,4 +786,39 @@ func poolSuspension(t *testing.T, h Harness) {
 	unknown := uuid.New().String()
 	wantErr(t, "SuspendPool of an unknown pool", suspender.SuspendPool(ctx, unknown, "x"), org.ErrPoolNotFound)
 	wantErr(t, "ResumePool of an unknown pool", suspender.ResumePool(ctx, unknown), org.ErrPoolNotFound)
+}
+
+// poolTenant proves a pool carries its tenant: a pool created without naming one joins the default
+// tenant, one created in the root tenant keeps it, and every read returns it.
+func poolTenant(t *testing.T, h Harness) {
+	t.Helper()
+
+	ctx := context.Background()
+	plain := newPool(t, h, "tenant-plain")
+	if plain.TenantID != org.DefaultTenantID {
+		t.Errorf("a pool created without a tenant belongs to %q, want the default tenant", plain.TenantID)
+	}
+	rooted, err := h.Store.CreatePool(ctx, org.Pool{
+		ID: uuid.New().String(), Code: code("tenant-root"), Name: "Rooted", TenantID: org.RootTenantID,
+	})
+	if err != nil || rooted.TenantID != org.RootTenantID {
+		t.Fatalf("CreatePool in the root tenant = %+v, %v", rooted, err)
+	}
+
+	got, err := h.Store.GetPool(scope.WithPool(ctx, rooted.ID), rooted.ID)
+	if err != nil || got.TenantID != org.RootTenantID {
+		t.Errorf("GetPool = %+v, %v; want the root tenant", got, err)
+	}
+	byCode, err := h.Store.GetPoolByCode(ctx, rooted.Code)
+	if err != nil || byCode.TenantID != org.RootTenantID {
+		t.Errorf("GetPoolByCode = %+v, %v; want the root tenant", byCode, err)
+	}
+	for _, p := range listAllPools(t, h) {
+		if p.ID == plain.ID && p.TenantID != org.DefaultTenantID {
+			t.Errorf("ListPools reports tenant %q for a default-tenant pool", p.TenantID)
+		}
+		if p.ID == rooted.ID && p.TenantID != org.RootTenantID {
+			t.Errorf("ListPools reports tenant %q for a root-tenant pool", p.TenantID)
+		}
+	}
 }

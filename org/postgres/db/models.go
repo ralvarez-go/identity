@@ -238,6 +238,20 @@ type RolePermission struct {
 	PermissionID string
 }
 
+type Tenant struct {
+	ID              string
+	Code            string
+	Name            string
+	AdminPoolID     pgtype.UUID
+	DefaultPoolID   pgtype.UUID
+	MaxPools        int32
+	MaxApplications int32
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+	DeletedAt       pgtype.Timestamptz
+	DeletedBy       pgtype.UUID
+}
+
 type TrustedDevice struct {
 	ID         string
 	UserID     string
@@ -280,6 +294,7 @@ type UserPool struct {
 	AllowShared     bool
 	SuspendedAt     pgtype.Timestamptz
 	SuspendedReason pgtype.Text
+	TenantID        string
 }
 
 type UserRole struct {

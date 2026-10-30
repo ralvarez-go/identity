@@ -125,6 +125,9 @@ type Pool struct {
 	Code            string
 	Name            string
 	SuspendedReason string
+	// TenantID is the tenant that owns the pool (ADR 0009). It never changes. A pool created
+	// without one joins DefaultTenantID.
+	TenantID string
 }
 
 // Application is an OIDC client. Its Code is the token audience.

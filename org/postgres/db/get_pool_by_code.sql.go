@@ -12,7 +12,7 @@ import (
 )
 
 const getPoolByCode = `-- name: GetPoolByCode :one
-SELECT id, code, name, created_at, suspended_at, suspended_reason
+SELECT id, code, name, created_at, suspended_at, suspended_reason, tenant_id
   FROM user_pools
  WHERE code = $1 AND deleted_at IS NULL
 `
@@ -24,6 +24,7 @@ type GetPoolByCodeRow struct {
 	CreatedAt       pgtype.Timestamptz
 	SuspendedAt     pgtype.Timestamptz
 	SuspendedReason pgtype.Text
+	TenantID        string
 }
 
 func (q *Queries) GetPoolByCode(ctx context.Context, code string) (GetPoolByCodeRow, error) {
@@ -36,6 +37,7 @@ func (q *Queries) GetPoolByCode(ctx context.Context, code string) (GetPoolByCode
 		&i.CreatedAt,
 		&i.SuspendedAt,
 		&i.SuspendedReason,
+		&i.TenantID,
 	)
 	return i, err
 }

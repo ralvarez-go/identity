@@ -79,7 +79,7 @@ func NewStore(pool *pgxpool.Pool, opts ...Option) *Store {
 
 // CreatePool implements org.PoolStore.
 func (s *Store) CreatePool(ctx context.Context, p org.Pool) (org.Pool, error) {
-	row, err := s.q.InsertPool(ctx, tdb.InsertPoolParams{ID: p.ID, Code: p.Code, Name: p.Name})
+	row, err := s.q.InsertPool(ctx, tdb.InsertPoolParams{ID: p.ID, Code: p.Code, Name: p.Name, TenantID: p.TenantID})
 	if err != nil {
 		if pgerr.IsUniqueViolation(err) {
 			return org.Pool{}, org.ErrPoolCodeTaken
@@ -88,7 +88,7 @@ func (s *Store) CreatePool(ctx context.Context, p org.Pool) (org.Pool, error) {
 		return org.Pool{}, fmt.Errorf("postgres: insert pool: %w", err)
 	}
 
-	return toPool(row.ID, row.Code, row.Name, row.CreatedAt, row.SuspendedAt, row.SuspendedReason), nil
+	return toPool(row.ID, row.Code, row.Name, row.TenantID, row.CreatedAt, row.SuspendedAt, row.SuspendedReason), nil
 }
 
 // GetPool implements org.PoolStore.
@@ -98,7 +98,7 @@ func (s *Store) GetPool(ctx context.Context, id string) (org.Pool, error) {
 		return org.Pool{}, mapMissing(err, org.ErrPoolNotFound, "postgres: get pool")
 	}
 
-	return toPool(row.ID, row.Code, row.Name, row.CreatedAt, row.SuspendedAt, row.SuspendedReason), nil
+	return toPool(row.ID, row.Code, row.Name, row.TenantID, row.CreatedAt, row.SuspendedAt, row.SuspendedReason), nil
 }
 
 // GetPoolByCode implements org.PoolStore.
@@ -108,7 +108,7 @@ func (s *Store) GetPoolByCode(ctx context.Context, code string) (org.Pool, error
 		return org.Pool{}, mapMissing(err, org.ErrPoolNotFound, "postgres: get pool by code")
 	}
 
-	return toPool(row.ID, row.Code, row.Name, row.CreatedAt, row.SuspendedAt, row.SuspendedReason), nil
+	return toPool(row.ID, row.Code, row.Name, row.TenantID, row.CreatedAt, row.SuspendedAt, row.SuspendedReason), nil
 }
 
 // ListPools implements org.PoolStore.
@@ -123,7 +123,10 @@ func (s *Store) ListPools(ctx context.Context, page org.Page) ([]org.Pool, error
 
 	pools := make([]org.Pool, 0, len(rows))
 	for _, row := range rows {
-		pools = append(pools, toPool(row.ID, row.Code, row.Name, row.CreatedAt, row.SuspendedAt, row.SuspendedReason))
+		pools = append(
+			pools,
+			toPool(row.ID, row.Code, row.Name, row.TenantID, row.CreatedAt, row.SuspendedAt, row.SuspendedReason),
+		)
 	}
 
 	return pools, nil
@@ -537,10 +540,10 @@ func pgUUID(s string) pgtype.UUID {
 
 // toPool maps the generated columns onto the domain model.
 func toPool(
-	id, code, name string, created, suspendedAt pgtype.Timestamptz, suspendedReason pgtype.Text,
+	id, code, name, tenantID string, created, suspendedAt pgtype.Timestamptz, suspendedReason pgtype.Text,
 ) org.Pool {
 	return org.Pool{
-		ID: id, Code: code, Name: name, CreatedAt: timeOf(created),
+		ID: id, Code: code, Name: name, TenantID: tenantID, CreatedAt: timeOf(created),
 		SuspendedAt: pgkit.TimePtr(suspendedAt), SuspendedReason: suspendedReason.String,
 	}
 }

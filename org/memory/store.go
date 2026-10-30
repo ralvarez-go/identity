@@ -117,6 +117,9 @@ func (s *Store) CreatePool(_ context.Context, p org.Pool) (org.Pool, error) {
 		}
 	}
 	p.CreatedAt = s.now()
+	if p.TenantID == "" {
+		p.TenantID = org.DefaultTenantID
+	}
 	s.pools[p.ID] = poolRecord{pool: p}
 	if _, ok := s.settings[p.ID]; !ok {
 		s.settings[p.ID] = org.PoolSettings{

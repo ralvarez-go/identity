@@ -979,3 +979,22 @@ func (s *Service) audit(ctx context.Context, action, poolID, reason string) {
 		s.auditor.AuditPool(ctx, action, poolID, map[string]any{detailReason: reason})
 	}
 }
+
+// ScopePool returns ctx scoped to the pool and to the tenant that owns it, read from the pool
+// row (ADR 0007, ADR 0009): the tenant is never a token claim or a value the client supplies. A
+// context that already carries a tenant other than the pool's is refused with ErrTenantMismatch,
+// so a wrong tenant fails closed; one that agrees is left as it is. An unknown pool is
+// ErrPoolNotFound. On an error the returned context is nil. The edge calls it once it has resolved the pool, before any
+// other store call.
+func (s *Service) ScopePool(ctx context.Context, poolID string) (context.Context, error) {
+	ctx = scope.WithPool(ctx, poolID)
+	pool, err := s.repo.GetPool(ctx, poolID)
+	if err != nil {
+		return nil, fmt.Errorf("org: scope pool: %w", err)
+	}
+	if scope.HasTenant(ctx) && scope.Tenant(ctx) != pool.TenantID {
+		return nil, ErrTenantMismatch
+	}
+
+	return scope.WithTenant(ctx, pool.TenantID), nil
+}

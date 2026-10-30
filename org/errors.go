@@ -5,6 +5,9 @@ import "errors"
 var (
 	// ErrPoolNotFound is returned when no live pool matches.
 	ErrPoolNotFound = errors.New("org: pool not found")
+	// ErrTenantMismatch is returned by ScopePool when the context already carries a tenant that is
+	// not the pool's. The tenant comes from the pool row, never from the request.
+	ErrTenantMismatch = errors.New("org: the tenant on the context is not the pool's tenant")
 	// ErrPoolSuspended is returned (joined with ErrNotPermitted) when a user of a suspended
 	// pool tries to enter.
 	ErrPoolSuspended = errors.New("org: pool is suspended")

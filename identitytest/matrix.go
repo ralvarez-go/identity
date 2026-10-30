@@ -62,6 +62,9 @@ func RunAttackMatrix(t *testing.T, mp *MultiPool) {
 	t.Run("a suspended pool is closed and another is not", func(t *testing.T) {
 		rowPoolSuspension(t, mp)
 	})
+	t.Run("the tenant comes from the pool row and a wrong one is refused", func(t *testing.T) {
+		rowTenantFollowsThePool(t, mp)
+	})
 	t.Run("the auth store isolates pools without RLS", func(t *testing.T) {
 		rowAuthStorePoolIsolation(t, mp)
 	})
@@ -211,6 +214,26 @@ func rowPoolSuspension(t *testing.T, mp *MultiPool) {
 	}
 	if _, err := mp.Driver.Refresh(mp.Context(mp.Y), pair.Refresh); !errors.Is(err, auth.ErrTokenRevoked) {
 		t.Errorf("refresh after resuming = %v, want the revoked session to stay dead", err)
+	}
+}
+
+// rowTenantFollowsThePool: the tenant is derived from the pool row (ADR 0009), never taken from the
+// request. A context that names a different tenant than the pool's is refused, fail closed.
+func rowTenantFollowsThePool(t *testing.T, mp *MultiPool) {
+	t.Helper()
+
+	for _, pool := range []Pool{mp.P, mp.Q} {
+		ctx, err := mp.Org.ScopePool(context.Background(), pool.ID)
+		if err != nil {
+			t.Fatalf("ScopePool(%s): %v", pool.ID, err)
+		}
+		if got := scope.Tenant(ctx); got != org.DefaultTenantID {
+			t.Errorf("the tenant of %s = %q, want the default tenant of a pool created without one", pool.ID, got)
+		}
+		wrong := scope.WithTenant(context.Background(), org.RootTenantID)
+		if _, err = mp.Org.ScopePool(wrong, pool.ID); !errors.Is(err, org.ErrTenantMismatch) {
+			t.Errorf("ScopePool with another tenant on the context = %v, want org.ErrTenantMismatch", err)
+		}
 	}
 }
 

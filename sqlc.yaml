@@ -108,6 +108,7 @@ sql:
       - migrations/042_application_hosts.sql
       - migrations/044_rename_application_is_system_to_is_root.sql
       - migrations/045_pool_suspension.sql
+      - migrations/048_tenants.sql
     queries: "org/postgres/queries/"
     gen:
       go:
