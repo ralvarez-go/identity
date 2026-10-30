@@ -18,7 +18,7 @@ Nothing here is built. This design fixes the model so the changes it implies can
 5. **The concept is *tenant*; the Go package is `org`.** `tenancy` and the new layer are one module. This reuses a name that [ADR 0001](../adr/0001-feature-modules-own-slice-ports-and-migrations.md) and the [Better Auth review](../reviews/2026-10-26-better-auth-comparison.md) reserved for end-user organizations (open question 2).
 6. **The only consumer that needs it is identity-service**, which the owner maintains. It is the named consumer that the adoption plan's "on demand" tier asks for. Breaking changes are acceptable and ride on the v3 import-path change (backlog: ADR 0005, "the path change already breaks imports").
 7. **Each tenant has a staff pool**, created with the tenant, with an application (its console) where its administrators sign in. Administrators do not live in a shared pool, so no account crosses tenants.
-8. **The operator is part of the model.** The operator is a person who holds platform permissions in the **system tenant**, a seeded tenant that cannot be deleted. What identity-service builds today (a system pool that holds operators only, a protected administration application and `EnsureSystem`) moves into the library as the seed of the system tenant. The operator console stays in the service.
+8. **The operator is part of the model.** The operator is a person who holds platform permissions in the **system tenant**, a seeded tenant that cannot be deleted. What identity-service builds today (a system pool that holds operators only, a protected administration application and `EnsureRoot`) moves into the library as the seed of the system tenant. The operator console stays in the service.
 9. **Quotas are per tenant**, owned by the platform (see *Quotas*).
 
 ## Approach
@@ -94,7 +94,7 @@ A tenant holds one pool or several. One pool shared by several applications give
 ### Module
 
 - `tenancy` becomes **`org`**. The root entity is `Tenant`; `Pool` and `Application` keep their meaning inside it. The adapters (`org/postgres`, `org/memory`) and the `storetest` suite follow. `internal/archtest` swaps the slice name.
-- `EnsureSystem` moves from identity-service into `org`: it seeds the system tenant, its staff pool and its protected administration application, and keeps the race protection it has today (the loser of two concurrent processes adopts what the winner made). The `is_system` flag on `applications` already exists in the library.
+- identity-service's `EnsureSystem` moves into `org`, renamed `EnsureRoot` (owner, 2026-10-29): it seeds the system tenant, its staff pool and its protected administration application, and keeps the race protection it has today (the loser of two concurrent processes adopts what the winner made). The `is_system` flag on `applications` already exists in the library.
 - `CanEnter` (`tenancy/service.go`, the gate called at issue and refresh) is where a tenant's state would be checked, if open question 3 adds suspension.
 
 ### Quotas
@@ -130,7 +130,7 @@ Counted in the repository on 2026-10-29.
 | Permissions | tenant and platform permission codes, guardrails, approvals reuse | no | medium |
 | Quotas | `max_pools` and `max_applications`, row lock in the create use case | no | small |
 | Lifecycle | create tenant (atomic with staff pool and console), delete, and suspend if adopted | no | medium |
-| `EnsureSystem` | moves from identity-service into `org`; the service keeps the operator console | **yes** (service) | small |
+| `EnsureSystem` → `EnsureRoot` | moves from identity-service into `org`, renamed; the service keeps the operator console | **yes** (service) | small |
 | `identitygin` | none for the map; `validate --mapping` and docs | no | small |
 | `identity-service` | tenant-scoped admin API and console; 35 files mention `pool_id` | **yes** (its own contracts) | large, owner-maintained |
 | Docs | a new ADR amending the terms in ADR 0001, 0007 and 0008; "business tenant" wording in the deployment and hardening designs; the guides | no | medium (49 docs mention "pool") |
@@ -157,7 +157,7 @@ Each runs in memory and on Postgres, with row-level security on and off, like th
 - **Same-instance isolation is against bugs.** — State it in the ADR; add the rows above; recommend an instance per tenant for customers who require more.
 - **A second RLS setting adds a failure mode** (one set, the other forgotten). — Fail closed on each; the edge checks they agree; conformance rows under both RLS modes.
 - **Privilege escalation through delegation.** A tenant administrator can create pools and applications. — Ceilings set by the platform, narrow-only for settings the tenant owns, N-approver widening, quotas, and no tenant permission reaching another tenant's rows.
-- **First-administrator bootstrap.** The system tenant must exist before anyone can create anything. — `identity ensure-admin` seeds it through the relocated `EnsureSystem`; an operator creates each tenant, its staff pool and its first administrator.
+- **First-administrator bootstrap.** The system tenant must exist before anyone can create anything. — `identity ensure-admin` seeds it through the relocated `EnsureRoot`; an operator creates each tenant, its staff pool and its first administrator.
 - **Platform actions on a tenant leave no trail in that tenant.** Audit is per pool, so an operator's quota change would sit in the system pool. — Open question 4.
 - **Rename churn.** — Do it in the v3 window, mechanically, in its own commit before any behavior change.
 
@@ -169,7 +169,7 @@ A new ADR (0009) would record decisions 1 to 9 and these amendments, since an ac
 
 1. **Now, additive:** L0-15 (`validate --multi-pool` and `--mapping`, `FORCE`, repeatable `enable.sql`, the table list by installed schema area). It does not depend on tenants.
 2. **ADR 0009 accepted.**
-3. **v3 window:** the mechanical rename (`tenancy` → `org`, `AppMembership`) in its own commit; then the migration, `scope`, the RLS setting and the registry; then the tenant use cases (lifecycle, permissions, quotas, audit); then `EnsureSystem` and `ensure-admin`; then the matrix rows; then identity-service.
+3. **v3 window:** the mechanical rename (`tenancy` → `org`, `AppMembership`) in its own commit; then the migration, `scope`, the RLS setting and the registry; then the tenant use cases (lifecycle, permissions, quotas, audit); then `EnsureRoot` and `ensure-admin`; then the matrix rows; then identity-service.
 
 ## Open questions
 

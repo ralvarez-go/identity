@@ -36,7 +36,7 @@ a person does not cross tenants. Only identity-service, which the owner maintain
    application, so no account crosses tenants.
 4. **The operator is part of the model.** Operators hold **system** permissions in the **root tenant**: a seeded tenant (`RootTenant`, with `RootPool` and a root
    application) that cannot be deleted and is exempt from quotas. It is a distinct row from the default tenant, so a later expansion needs no migration.
-   `EnsureSystem` moves from identity-service into the library as the seed of the root tenant. The operator console stays in the service.
+   identity-service's `EnsureSystem` moves into the library, renamed `EnsureRoot`, as the seed of the root tenant. The operator console stays in the service.
 5. **Names.** The concept is *tenant* and the Go package is `org`, with `Tenant` as its root entity (`tenancy` becomes `org`); nothing is reserved for end-user
    organizations. `root` names what is seeded and protected; `system` names what may be done (permission codes `system:tenant:create`, in the `resource:action`
    form of `auth/rbac.go`). `Membership` keeps its name. The `applications.is_system` column and the database platform role keep theirs until the rename window.
@@ -64,7 +64,7 @@ organizations are shelved), [ADR 0007](0007-resolve-the-tenant-at-the-edge.md) (
   a set of pools that is now a row; quotas and suspension have a home.
 - **Harder:** a core migration (`tenants`, `user_pools.tenant_id`, the backfill that puts a pool holding an `is_system` application in the root tenant); a second RLS
   setting and the first policy that is not a single equality (`user_pools`: tenant or own pool); a breaking rename of the `tenancy` package for every importer;
-  `EnsureSystem` leaving identity-service; the `table list` of `validate` and `rls.Enable` growing by `tenants`.
+  `EnsureRoot` leaving identity-service; the `table list` of `validate` and `rls.Enable` growing by `tenants`.
 - **Sequence:** the pool suspension first (additive, no tenant needed); then this ADR accepted; then, in the v3 window, the mechanical rename in its own commit, the
-  migration, `scope`, the RLS setting, the tenant use cases, `EnsureSystem` and `ensure-admin`, the matrix rows and identity-service.
+  migration, `scope`, the RLS setting, the tenant use cases, `EnsureRoot` and `ensure-admin`, the matrix rows and identity-service.
 - **Revisit:** whether a person ever must cross tenants (the shelved membership layer returns); a per-tenant `auth.Config`; whether platform audit needs a filtered read.
