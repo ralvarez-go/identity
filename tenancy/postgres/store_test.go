@@ -286,7 +286,7 @@ func TestDefaultApplicationIsNotProtectedButSystemOnesAre(t *testing.T) {
 	pool := mustPool(t, s, "sys")
 
 	sys, err := s.CreateApplication(ctx, tenancy.Application{
-		ID: uuid.New().String(), Code: "system", Name: "System", PoolID: pool.ID, IsSystem: true,
+		ID: uuid.New().String(), Code: "system", Name: "System", PoolID: pool.ID, IsRoot: true,
 	})
 	if err != nil {
 		t.Fatalf("create system app: %v", err)

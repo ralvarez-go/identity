@@ -1,6 +1,6 @@
 -- name: ListApplications :many
 -- Keyset page ordered by id; an empty after_id starts from the beginning.
-SELECT id, code, name, description, pool_id, require_membership, is_system, created_at
+SELECT id, code, name, description, pool_id, require_membership, is_root, created_at
   FROM applications
  WHERE deleted_at IS NULL
    AND pool_id = sqlc.arg(pool_id)::uuid

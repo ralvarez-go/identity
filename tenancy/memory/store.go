@@ -326,7 +326,7 @@ func (s *Store) RepointApplication(_ context.Context, id, poolID string) error {
 	return nil
 }
 
-// DeleteApplication implements tenancy.ApplicationWriter. A system application
+// DeleteApplication implements tenancy.ApplicationWriter. A root application
 // cannot be deleted.
 func (s *Store) DeleteApplication(ctx context.Context, id, _ string) error {
 	pool, err := s.pool(ctx)
@@ -340,7 +340,7 @@ func (s *Store) DeleteApplication(ctx context.Context, id, _ string) error {
 	if !ok || cur.deleted || cur.app.PoolID != pool {
 		return tenancy.ErrApplicationNotFound
 	}
-	if cur.app.IsSystem {
+	if cur.app.IsRoot {
 		return tenancy.ErrApplicationProtected
 	}
 	// Tombstone the code, as the Postgres store does: a code is unique only

@@ -70,7 +70,7 @@ A tenant holds one pool or several. One pool shared by several applications give
 ### Schema (core, numbered, forward-only)
 
 - `tenants` (id, code unique among live rows, name, `staff_pool_id`, `max_pools`, `max_applications`, timestamps, soft delete) and `user_pools.tenant_id NOT NULL` with a foreign key. The two foreign keys form a cycle, so `staff_pool_id` is nullable and set in the transaction that creates the pool.
-- **Backfill.** The migration inserts the default tenant and the system tenant. Every existing pool goes to the default tenant, except a pool that holds an `is_system` application (identity-service's system pool), which goes to the system tenant. This is the only time a pool's tenant is assigned by anything but its creation.
+- **Backfill.** The migration inserts the default tenant and the system tenant. Every existing pool goes to the default tenant, except a pool that holds an `is_root` application (identity-service's system pool), which goes to the system tenant. This is the only time a pool's tenant is assigned by anything but its creation.
 - This is a **core** change, not an opt-in slice: the tenant is mandatory (decision 2), and an opt-in slice cannot add a column to a core table (ADR 0001).
 - Nothing changes in the credential tables. A pool belongs to one tenant, so a credential's tenant is derived through its pool.
 
@@ -94,7 +94,7 @@ A tenant holds one pool or several. One pool shared by several applications give
 ### Module
 
 - `tenancy` becomes **`org`**. The root entity is `Tenant`; `Pool` and `Application` keep their meaning inside it. The adapters (`org/postgres`, `org/memory`) and the `storetest` suite follow. `internal/archtest` swaps the slice name.
-- identity-service's `EnsureSystem` moves into `org`, renamed `EnsureRoot` (owner, 2026-10-29): it seeds the system tenant, its staff pool and its protected administration application, and keeps the race protection it has today (the loser of two concurrent processes adopts what the winner made). The `is_system` flag on `applications` already exists in the library.
+- identity-service's `EnsureSystem` moves into `org`, renamed `EnsureRoot` (owner, 2026-10-29): it seeds the system tenant, its staff pool and its protected administration application, and keeps the race protection it has today (the loser of two concurrent processes adopts what the winner made). The `is_root` flag on `applications` already exists in the library.
 - `CanEnter` (`tenancy/service.go`, the gate called at issue and refresh) is where a tenant's state would be checked, if open question 3 adds suspension.
 
 ### Quotas
@@ -110,7 +110,7 @@ A tenant holds one pool or several. One pool shared by several applications give
 | Package, root entity, table, id | `org`, `org.Tenant`, `tenants`, `TenantID` |
 | Context | `scope.WithTenant`, `scope.RequireTenant`, setting `app.tenant_id`, `DefaultTenantID` |
 | Administrators' pool | `StaffPool`, column `tenants.staff_pool_id` |
-| Seeded, protected rows | **`root`**: `RootTenant`, `RootPool`, the root application. The column `applications.is_system` already exists and is kept as is |
+| Seeded, protected rows | **`root`**: `RootTenant`, `RootPool`, the root application. The column `applications.is_system` was renamed `is_root` (migration 044) |
 | Privileges | **`system`**: permission codes such as `system:tenant:create`. The database platform role keeps its name until the rename window |
 | Tenant permission codes | `pool:create`, `pool:delete`, `application:create`, `tenant:update`, in the `resource:action` form of `auth/rbac.go` |
 | Application membership | `Membership` keeps its name; nothing is renamed |

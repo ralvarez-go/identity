@@ -12,7 +12,7 @@ import (
 )
 
 const getApplicationByCode = `-- name: GetApplicationByCode :one
-SELECT id, code, name, description, pool_id, require_membership, is_system, created_at
+SELECT id, code, name, description, pool_id, require_membership, is_root, created_at
   FROM applications
  WHERE code = $1 AND deleted_at IS NULL
 `
@@ -24,7 +24,7 @@ type GetApplicationByCodeRow struct {
 	Description       pgtype.Text
 	PoolID            string
 	RequireMembership bool
-	IsSystem          bool
+	IsRoot            bool
 	CreatedAt         pgtype.Timestamptz
 }
 
@@ -38,7 +38,7 @@ func (q *Queries) GetApplicationByCode(ctx context.Context, code string) (GetApp
 		&i.Description,
 		&i.PoolID,
 		&i.RequireMembership,
-		&i.IsSystem,
+		&i.IsRoot,
 		&i.CreatedAt,
 	)
 	return i, err

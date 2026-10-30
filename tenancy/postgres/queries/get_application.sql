@@ -1,5 +1,5 @@
 -- name: GetApplication :one
-SELECT id, code, name, description, pool_id, require_membership, is_system, created_at
+SELECT id, code, name, description, pool_id, require_membership, is_root, created_at
   FROM applications
  WHERE id      = sqlc.arg(id)
    AND pool_id = sqlc.arg(pool_id)::uuid

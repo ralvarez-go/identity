@@ -39,7 +39,7 @@ a person does not cross tenants. Only identity-service, which the owner maintain
    identity-service's `EnsureSystem` moves into the library, renamed `EnsureRoot`, as the seed of the root tenant. The operator console stays in the service.
 5. **Names.** The concept is *tenant* and the Go package is `org`, with `Tenant` as its root entity (`tenancy` becomes `org`); nothing is reserved for end-user
    organizations. `root` names what is seeded and protected; `system` names what may be done (permission codes `system:tenant:create`, in the `resource:action`
-   form of `auth/rbac.go`). `Membership` keeps its name. The `applications.is_system` column and the database platform role keep theirs until the rename window.
+   form of `auth/rbac.go`). `Membership` keeps its name. `platform` is not a third word for the same thing: it names only the database role with `BYPASSRLS` and its DSN, an infrastructure credential that is neither a person nor a tenant, and it keeps that name. The seeded application flag `applications.is_system` is renamed `is_root` (migration 044, done 2026-10-29), because it marks something seeded and protected.
 6. **Rules.** A pool belongs to exactly one tenant and `tenant_id` never changes (the migration backfill is the one exception). The tenant is derived from the pool
    row, never from a token claim or a client value. Credentials stay bound to `(pool, application)`. `auth.Config` stays per instance. Isolation of the consumer's own data
    stays the consumer's.
@@ -62,7 +62,7 @@ organizations are shelved), [ADR 0007](0007-resolve-the-tenant-at-the-edge.md) (
 
 - **Easier:** operators and customers share one mechanism (permissions in a tenant); a customer can administer its own pools; a customer moving to its own instance is
   a set of pools that is now a row; quotas and suspension have a home.
-- **Harder:** a core migration (`tenants`, `user_pools.tenant_id`, the backfill that puts a pool holding an `is_system` application in the root tenant); a second RLS
+- **Harder:** a core migration (`tenants`, `user_pools.tenant_id`, the backfill that puts a pool holding an `is_root` application in the root tenant); a second RLS
   setting and the first policy that is not a single equality (`user_pools`: tenant or own pool); a breaking rename of the `tenancy` package for every importer;
   `EnsureRoot` leaving identity-service; the `table list` of `validate` and `rls.Enable` growing by `tenants`.
 - **Sequence:** the pool suspension first (additive, no tenant needed); then this ADR accepted; then, in the v3 window, the mechanical rename in its own commit, the

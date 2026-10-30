@@ -23,7 +23,7 @@ UPDATE applications
  WHERE id      = $2
    AND pool_id = $3::uuid
    AND deleted_at IS NULL
-   AND is_system = false
+   AND is_root = false
 `
 
 type DeleteApplicationParams struct {

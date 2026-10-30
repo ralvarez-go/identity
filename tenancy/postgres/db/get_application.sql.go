@@ -12,7 +12,7 @@ import (
 )
 
 const getApplication = `-- name: GetApplication :one
-SELECT id, code, name, description, pool_id, require_membership, is_system, created_at
+SELECT id, code, name, description, pool_id, require_membership, is_root, created_at
   FROM applications
  WHERE id      = $1
    AND pool_id = $2::uuid
@@ -31,7 +31,7 @@ type GetApplicationRow struct {
 	Description       pgtype.Text
 	PoolID            string
 	RequireMembership bool
-	IsSystem          bool
+	IsRoot            bool
 	CreatedAt         pgtype.Timestamptz
 }
 
@@ -45,7 +45,7 @@ func (q *Queries) GetApplication(ctx context.Context, arg GetApplicationParams) 
 		&i.Description,
 		&i.PoolID,
 		&i.RequireMembership,
-		&i.IsSystem,
+		&i.IsRoot,
 		&i.CreatedAt,
 	)
 	return i, err

@@ -12,10 +12,10 @@ import (
 )
 
 const insertApplication = `-- name: InsertApplication :one
-INSERT INTO applications (id, code, name, description, pool_id, require_membership, is_system)
+INSERT INTO applications (id, code, name, description, pool_id, require_membership, is_root)
 VALUES ($1, $2, $3, $4, $5,
         $6, $7)
-RETURNING id, code, name, description, pool_id, require_membership, is_system, created_at
+RETURNING id, code, name, description, pool_id, require_membership, is_root, created_at
 `
 
 type InsertApplicationParams struct {
@@ -25,7 +25,7 @@ type InsertApplicationParams struct {
 	Description       pgtype.Text
 	PoolID            string
 	RequireMembership bool
-	IsSystem          bool
+	IsRoot            bool
 }
 
 type InsertApplicationRow struct {
@@ -35,7 +35,7 @@ type InsertApplicationRow struct {
 	Description       pgtype.Text
 	PoolID            string
 	RequireMembership bool
-	IsSystem          bool
+	IsRoot            bool
 	CreatedAt         pgtype.Timestamptz
 }
 
@@ -47,7 +47,7 @@ func (q *Queries) InsertApplication(ctx context.Context, arg InsertApplicationPa
 		arg.Description,
 		arg.PoolID,
 		arg.RequireMembership,
-		arg.IsSystem,
+		arg.IsRoot,
 	)
 	var i InsertApplicationRow
 	err := row.Scan(
@@ -57,7 +57,7 @@ func (q *Queries) InsertApplication(ctx context.Context, arg InsertApplicationPa
 		&i.Description,
 		&i.PoolID,
 		&i.RequireMembership,
-		&i.IsSystem,
+		&i.IsRoot,
 		&i.CreatedAt,
 	)
 	return i, err

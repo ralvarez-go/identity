@@ -324,8 +324,8 @@ func (s *Service) RepointApplication(ctx context.Context, id, poolID string) err
 	return nil
 }
 
-// DeleteApplication soft-deletes a non-system application, recording deletedBy.
-// A system application cannot be deleted.
+// DeleteApplication soft-deletes a non-root application, recording deletedBy.
+// A root application cannot be deleted.
 func (s *Service) DeleteApplication(ctx context.Context, id, deletedBy string) error {
 	if err := s.repo.DeleteApplication(ctx, id, deletedBy); err != nil {
 		return fmt.Errorf("tenancy: delete application: %w", err)

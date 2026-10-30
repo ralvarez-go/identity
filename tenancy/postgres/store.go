@@ -162,7 +162,7 @@ func (s *Store) CreateApplication(ctx context.Context, app tenancy.Application) 
 		Description:       pgkit.Text(app.Description),
 		PoolID:            app.PoolID,
 		RequireMembership: app.RequireMembership,
-		IsSystem:          app.IsSystem,
+		IsRoot:            app.IsRoot,
 	})
 	if err != nil {
 		switch {
@@ -177,7 +177,7 @@ func (s *Store) CreateApplication(ctx context.Context, app tenancy.Application) 
 
 	return toApplication(
 		row.ID, row.Code, row.Name, row.Description, row.PoolID,
-		row.RequireMembership, row.IsSystem, row.CreatedAt,
+		row.RequireMembership, row.IsRoot, row.CreatedAt,
 	), nil
 }
 
@@ -196,7 +196,7 @@ func (s *Store) GetApplication(ctx context.Context, id string) (tenancy.Applicat
 
 	return toApplication(
 		row.ID, row.Code, row.Name, row.Description, row.PoolID,
-		row.RequireMembership, row.IsSystem, row.CreatedAt,
+		row.RequireMembership, row.IsRoot, row.CreatedAt,
 	), nil
 }
 
@@ -216,7 +216,7 @@ func (s *Store) GetApplicationPlatform(ctx context.Context, id string) (tenancy.
 
 	return toApplication(
 		row.ID, row.Code, row.Name, row.Description, row.PoolID,
-		row.RequireMembership, row.IsSystem, row.CreatedAt,
+		row.RequireMembership, row.IsRoot, row.CreatedAt,
 	), nil
 }
 
@@ -235,7 +235,7 @@ func (s *Store) GetApplicationByCode(ctx context.Context, code string) (tenancy.
 
 	return toApplication(
 		row.ID, row.Code, row.Name, row.Description, row.PoolID,
-		row.RequireMembership, row.IsSystem, row.CreatedAt,
+		row.RequireMembership, row.IsRoot, row.CreatedAt,
 	), nil
 }
 
@@ -258,7 +258,7 @@ func (s *Store) ListApplications(ctx context.Context, page tenancy.Page) ([]tena
 	for _, row := range rows {
 		apps = append(apps, toApplication(
 			row.ID, row.Code, row.Name, row.Description, row.PoolID,
-			row.RequireMembership, row.IsSystem, row.CreatedAt,
+			row.RequireMembership, row.IsRoot, row.CreatedAt,
 		))
 	}
 
@@ -334,7 +334,7 @@ func (*Store) repoint(ctx context.Context, q *tdb.Queries, id, poolID string) er
 }
 
 // DeleteApplication implements tenancy.ApplicationStore. The query refuses
-// system applications, so a zero row count is disambiguated by a lookup.
+// root applications, so a zero row count is disambiguated by a lookup.
 func (s *Store) DeleteApplication(ctx context.Context, id, deletedBy string) error {
 	pool, err := s.poolOf(ctx)
 	if err != nil {
@@ -363,7 +363,7 @@ func (s *Store) DeleteApplication(ctx context.Context, id, deletedBy string) err
 	if err != nil {
 		return err
 	}
-	if app.IsSystem {
+	if app.IsRoot {
 		return tenancy.ErrApplicationProtected
 	}
 
@@ -552,7 +552,7 @@ func toApplication(
 		Description:       description.String,
 		PoolID:            poolID,
 		RequireMembership: requireMembership,
-		IsSystem:          isSystem,
+		IsRoot:            isSystem,
 		CreatedAt:         timeOf(created),
 	}
 }

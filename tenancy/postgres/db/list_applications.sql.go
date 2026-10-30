@@ -12,7 +12,7 @@ import (
 )
 
 const listApplications = `-- name: ListApplications :many
-SELECT id, code, name, description, pool_id, require_membership, is_system, created_at
+SELECT id, code, name, description, pool_id, require_membership, is_root, created_at
   FROM applications
  WHERE deleted_at IS NULL
    AND pool_id = $1::uuid
@@ -34,7 +34,7 @@ type ListApplicationsRow struct {
 	Description       pgtype.Text
 	PoolID            string
 	RequireMembership bool
-	IsSystem          bool
+	IsRoot            bool
 	CreatedAt         pgtype.Timestamptz
 }
 
@@ -55,7 +55,7 @@ func (q *Queries) ListApplications(ctx context.Context, arg ListApplicationsPara
 			&i.Description,
 			&i.PoolID,
 			&i.RequireMembership,
-			&i.IsSystem,
+			&i.IsRoot,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err

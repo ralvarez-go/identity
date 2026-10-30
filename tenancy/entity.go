@@ -129,9 +129,9 @@ type Application struct {
 	// RequireMembership makes the application invite-only: a user of PoolID
 	// also needs an active Membership to enter.
 	RequireMembership bool
-	// IsSystem marks the platform's own administration application, which
+	// IsRoot marks the root (seeded, protected) administration application, which
 	// cannot be deleted.
-	IsSystem bool
+	IsRoot bool
 	// Isolated only closes: an isolated application issues and accepts only
 	// application-scoped credentials, whatever the pool says.
 	Isolated bool

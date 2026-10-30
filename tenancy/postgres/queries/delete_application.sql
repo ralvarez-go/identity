@@ -10,4 +10,4 @@ UPDATE applications
  WHERE id      = sqlc.arg(id)
    AND pool_id = sqlc.arg(pool_id)::uuid
    AND deleted_at IS NULL
-   AND is_system = false;
+   AND is_root = false;

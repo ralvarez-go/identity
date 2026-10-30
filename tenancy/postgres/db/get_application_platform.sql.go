@@ -12,7 +12,7 @@ import (
 )
 
 const getApplicationPlatform = `-- name: GetApplicationPlatform :one
-SELECT id, code, name, description, pool_id, require_membership, is_system, created_at,
+SELECT id, code, name, description, pool_id, require_membership, is_root, created_at,
        (deleted_at IS NOT NULL)::boolean AS deleted
   FROM applications
  WHERE id = $1
@@ -25,7 +25,7 @@ type GetApplicationPlatformRow struct {
 	Description       pgtype.Text
 	PoolID            string
 	RequireMembership bool
-	IsSystem          bool
+	IsRoot            bool
 	CreatedAt         pgtype.Timestamptz
 	Deleted           bool
 }
@@ -44,7 +44,7 @@ func (q *Queries) GetApplicationPlatform(ctx context.Context, id string) (GetApp
 		&i.Description,
 		&i.PoolID,
 		&i.RequireMembership,
-		&i.IsSystem,
+		&i.IsRoot,
 		&i.CreatedAt,
 		&i.Deleted,
 	)

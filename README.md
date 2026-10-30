@@ -193,7 +193,7 @@ classDiagram
         +string Code
         +string PoolID
         +bool RequireMembership
-        +bool IsSystem
+        +bool IsRoot
     }
     class Membership {
         +string UserID

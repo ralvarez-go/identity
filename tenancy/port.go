@@ -41,7 +41,7 @@ type ApplicationWriter interface {
 	// ErrApplicationCodeTaken / ErrPoolNotFound.
 	CreateApplication(ctx context.Context, app Application) (Application, error)
 	// DeleteApplication soft-deletes an application, or returns
-	// ErrApplicationProtected for a system application.
+	// ErrApplicationProtected for a root application.
 	DeleteApplication(ctx context.Context, id, deletedBy string) error
 }
 

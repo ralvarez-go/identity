@@ -314,7 +314,7 @@ func systemApplicationIsProtected(t *testing.T, h Harness) {
 	ctx := context.Background()
 	pool := newPool(t, h, "sys")
 	app, err := h.Store.CreateApplication(ctx, tenancy.Application{
-		ID: uuid.New().String(), Code: code("sys"), Name: "Admin", PoolID: pool.ID, IsSystem: true,
+		ID: uuid.New().String(), Code: code("sys"), Name: "Admin", PoolID: pool.ID, IsRoot: true,
 	})
 	if err != nil {
 		t.Fatalf("CreateApplication: %v", err)

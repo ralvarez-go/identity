@@ -38,8 +38,8 @@ var (
 	// ErrApplicationCodeTaken is returned when a live application already
 	// uses the code.
 	ErrApplicationCodeTaken = errors.New("tenancy: application code already in use")
-	// ErrApplicationProtected is returned when deleting a system application.
-	ErrApplicationProtected = errors.New("tenancy: system application cannot be deleted")
+	// ErrApplicationProtected is returned when deleting a root application.
+	ErrApplicationProtected = errors.New("tenancy: root application cannot be deleted")
 	// ErrRepointNotAllowed is returned by RepointApplication in multi-pool mode:
 	// moving an application to another pool would bring its audience, and every
 	// credential minted for it, to a different set of users. Create a new
