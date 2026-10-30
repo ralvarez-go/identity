@@ -92,7 +92,8 @@ Checked on 2026-10-29 against the Better Auth docs for the [organization](https:
 
 - **Ahead:** a data-level boundary (pools, composite foreign keys, forced row-level security with a deploy gate), credentials bound to the application, ceilings that only narrow with approvals for widening, and a root tenant for operators inside the same model.
 - **Behind, by design:** one account in several organizations, invitations, teams, runtime roles and an active organization in the session. All sit in the shelved membership idea.
-- **Worth borrowing:** a separate `impersonate-admins` permission, so impersonating an administrator is not implied by impersonating a user (check our impersonation policy against it); and a stored `memberCount`, which suggests keeping per-tenant counters next to `max_pools` and `max_applications` instead of counting rows under the lock.
+- **Impersonation, checked:** Better Auth gates impersonating an administrator behind its own permission (`impersonate-admins`). Here `Impersonate` already refuses an administrator as the target as a built-in rule (`impersonation.go`), before `WithImpersonationPolicy` runs, so nothing is implied and nothing needs borrowing; the only gap is that there is no way to allow it, which is the safer side.
+- **Worth borrowing:** a stored `memberCount`, which suggests keeping per-tenant counters next to `max_pools` and `max_applications` instead of counting rows under the lock (added to the tenant-layer item of the backlog).
 - **Naming risk, unchanged:** their "organization" is an end-user structure; our `tenant` is an operator-managed customer. If a membership layer returns inside a tenant it needs a different name.
 
 Not re-checked here: the SSO, OIDC provider and MCP plugins, and the per-version differences of the schema (the pages describe the current release).

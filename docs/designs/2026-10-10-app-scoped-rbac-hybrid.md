@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 project: identity
 date: 2026-10-10
 related: [reviews/2026-10-10-contract-first-vs-in-process.md, designs/2026-10-10-identity-proto-module-sketch.md]

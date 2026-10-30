@@ -143,14 +143,14 @@ Phase E, when a consumer asks (listed here while it is wanted but unscheduled).
   plan: [adoption plan, E](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] Session device metadata and last-active display; record the last login method  #identity  P3
   plan: [adoption plan, E](../plans/2026-10-26-better-auth-adoption.md)
-- [ ] Tenant layer: [ADR 0009](../adr/0009-tenants-above-pools.md) is `proposed` (2026-10-29, every question answered; `applications.is_system` is already `is_root`, migration 044; vocabulary: `root` seeded, `system` permissions, `platform` only the `BYPASSRLS` role). Accept it, then do it in the v3 window in this order: the mechanical rename `tenancy` to `org` in its own commit, the core migration (`tenants` with `admin_pool_id` and `default_pool_id`, `user_pools.tenant_id`, default and root tenants, backfill), `scope` and the second RLS setting, the tenant use cases (lifecycle, permissions, quotas, audit in both pools), `EnsureRoot` and `ensure-admin`, the matrix rows, then identity-service  #identity  P2
+- [ ] Tenant layer: [ADR 0009](../adr/0009-tenants-above-pools.md) is `proposed` (2026-10-29, every question answered; `applications.is_system` is already `is_root`, migration 044; vocabulary: `root` seeded, `system` permissions, `platform` only the `BYPASSRLS` role). Accept it, then do it in the v3 window in this order: the mechanical rename `tenancy` to `org` in its own commit, the core migration (`tenants` with `admin_pool_id` and `default_pool_id`, `user_pools.tenant_id`, default and root tenants, backfill), `scope` and the second RLS setting, the tenant use cases (lifecycle, permissions, quotas with stored per-tenant counters next to `max_pools` and `max_applications` rather than counting rows under the lock, audit in both pools), `EnsureRoot` and `ensure-admin`, the matrix rows, then identity-service  #identity  P2
   adr: [ADR 0009](../adr/0009-tenants-above-pools.md)
   design: [tenants above pools](../designs/2026-10-29-tenants-above-pools.md)
   idea: [organization memberships (shelved)](../ideas/2026-10-29-org-memberships.md)
 
 ## Someday
 
-- [ ] OIDC provider through `fosite` or `zitadel/oidc` (P4 of the app-scoped RBAC design)  #identity  P3
+- [ ] OIDC provider through `fosite` or `zitadel/oidc` (P4 of the app-scoped RBAC design); before starting, re-check the Better Auth SSO, OIDC provider and MCP plugins, which the [2026-10-29 update](../reviews/2026-10-26-better-auth-comparison.md) did not cover  #identity  P3
   plan: [adoption plan, E](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] OAuth 2.1 provider for MCP clients (client ID metadata document registration), token exchange and agent delegation with an `act` claim; builds on the OIDC provider item  #identity  P3
   plan: [adoption plan, E](../plans/2026-10-26-better-auth-adoption.md)
