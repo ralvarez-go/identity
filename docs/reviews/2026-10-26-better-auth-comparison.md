@@ -57,3 +57,42 @@ give them two meanings, so organizations get a sibling `org/` slice in the same 
   doc is still `status: draft`.
 - `go.mod` carries a long indirect list from `goose` and the test helpers (ClickHouse, YDB,
   Vertica and others). How much of it consumers actually pay for was not measured.
+
+## Update 2026-10-29: the tenant model against Better Auth
+
+Checked on 2026-10-29 against the Better Auth docs for the [organization](https://www.better-auth.com/docs/plugins/organization),
+[admin](https://www.better-auth.com/docs/plugins/admin) and [API key](https://www.better-auth.com/docs/plugins/api-key) plugins, to compare
+[ADR 0009](../adr/0009-tenants-above-pools.md) (tenant → pool → application) with their schema. What the pages state, in short:
+
+- **Organization plugin tables.** `organization` (`id`, `name`, `slug` unique, `logo`, `metadata`, `createdAt`); `member` (`userId`, `organizationId`, `role` as one string, `createdAt`);
+  `invitation` (`email`, `inviterId`, `organizationId`, `role`, `status`, `createdAt`, `expiresAt`, optional `teamId`); with teams, `team` (`name`, `memberCount` described as a durable count
+  that enforces team capacity, `organizationId`) and `teamMember`; with dynamic access control, an `organizationRole` table. The `session` table gains `activeOrganizationId` and `activeTeamId`.
+- **Limits and policy.** `allowUserToCreateOrganization` (default true, can be a function of the user), `organizationLimit` (default unlimited), `membershipLimit` (default 100), `invitationExpiresIn`
+  (default 48 hours), `creatorRole` (default `owner`).
+- **Admin plugin.** `user` gains `role`, `banned`, `banReason`, `banExpires`; `session` gains `impersonatedBy`. The default permissions are `user`: create, list, set-role, ban, impersonate,
+  **impersonate-admins**, delete, set-password, set-email, get, update; `session`: list, revoke, delete.
+- **API keys.** Rate limits, a remaining count with refill, expiry, metadata, permissions, custom prefix, multiple configurations, secondary storage, and keys **owned by an organization** as well as by a user.
+
+### Mapping
+
+| Better Auth | Here | Difference that matters |
+|---|---|---|
+| `user` (global) | `users` per pool; email unique per pool | Their user is one identity for every organization; ours never crosses a tenant |
+| `organization` | `tenant` (ADR 0009) | Theirs is created by end users at runtime and has a `slug`; ours is created by an operator or the platform and has a `code` |
+| `member` (`role` string) | `app_memberships` (user, application, status) and per-application roles | Ours answers "may this user enter this application"; theirs answers "what is this user in this organization" |
+| `invitation`, `team`, `teamMember` | none; shelved in the [membership idea](../ideas/2026-10-29-org-memberships.md) | A gap on purpose until a consumer needs structure inside a tenant |
+| `organizationRole` (dynamic) | application role catalog | No roles created by a tenant at runtime |
+| `session.activeOrganizationId` | session bound to `(pool, application)`; the pool is resolved at the edge and never a claim | Theirs lives in the session row; ours is derived from the host so a client cannot choose it |
+| `user.banned`, `banReason`, `banExpires` | account suspension with reason and end; pool suspension planned (ADR 0009) | Ours also plans suspension of a pool and, through it, of a tenant |
+| `session.impersonatedBy` | impersonation with an `act` claim and an impersonation policy | Equivalent in intent |
+| org-owned API keys | service accounts per application with a pool-prefixed client id, rotation overlap and revoke by application | Ours are bound to an application and a pool |
+| `organizationLimit`, `membershipLimit` | `max_pools`, `max_applications` per tenant, set only by the platform | Theirs are options of the code; ours are rows the tenant cannot raise |
+
+### What it suggests
+
+- **Ahead:** a data-level boundary (pools, composite foreign keys, forced row-level security with a deploy gate), credentials bound to the application, ceilings that only narrow with approvals for widening, and a root tenant for operators inside the same model.
+- **Behind, by design:** one account in several organizations, invitations, teams, runtime roles and an active organization in the session. All sit in the shelved membership idea.
+- **Worth borrowing:** a separate `impersonate-admins` permission, so impersonating an administrator is not implied by impersonating a user (check our impersonation policy against it); and a stored `memberCount`, which suggests keeping per-tenant counters next to `max_pools` and `max_applications` instead of counting rows under the lock.
+- **Naming risk, unchanged:** their "organization" is an end-user structure; our `tenant` is an operator-managed customer. If a membership layer returns inside a tenant it needs a different name.
+
+Not re-checked here: the SSO, OIDC provider and MCP plugins, and the per-version differences of the schema (the pages describe the current release).
