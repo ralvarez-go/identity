@@ -384,13 +384,11 @@ func requireTenantAccess(ctx context.Context, id string) error {
 }
 
 // ValidateTenantCode checks a tenant code: it must match the pool code shape and leave room for
-// the suffixes of its derived codes.
+// the suffixes of its derived codes. A bad code is ErrInvalidTenantCode, which is also an
+// ErrInvalidCode.
 func ValidateTenantCode(code string) error {
-	if err := validateCode(code); err != nil {
-		return err
-	}
-	if len(code) > maxTenantCodeLength {
-		return ErrInvalidCode
+	if validateCode(code) != nil || len(code) > maxTenantCodeLength {
+		return ErrInvalidTenantCode
 	}
 
 	return nil

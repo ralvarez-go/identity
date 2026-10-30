@@ -13,6 +13,7 @@ to [Semantic Versioning](https://semver.org/).
 - The unused `github.com/Masterminds/squirrel` tool pin (`tools.go`, `go.mod`): the SQL lives in `queries/*.sql` and sqlc.
 
 ### Changed
+- `ValidateTenantCode` (and so `CreateTenant`) returns the new `org.ErrInvalidTenantCode`, whose message says 1-55 characters; it wraps `ErrInvalidCode`, so `errors.Is(err, ErrInvalidCode)` still matches.
 - `SuspendTenant` refuses the root tenant with `ErrRootTenantProtected`, whose message now reads "cannot be deleted or suspended"; `ResumeTenant` stays allowed. See [the change note](docs/changes/2026-10-30-root-tenant-not-suspendable.md).
 
 ### Added

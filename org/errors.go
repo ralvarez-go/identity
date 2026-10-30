@@ -1,6 +1,9 @@
 package org
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 var (
 	// ErrPoolNotFound is returned when no live pool matches.
@@ -101,6 +104,12 @@ var (
 	// ErrInvalidCode is returned for a code that is not lower-case
 	// letters, digits and hyphens.
 	ErrInvalidCode = errors.New("org: code must be 1-63 chars of a-z, 0-9 and '-'")
+	// ErrInvalidTenantCode is returned for a tenant code that is not 1-55 characters of lower-case
+	// letters, digits and hyphens: the room left under 63 is what the suffixes of its derived pool
+	// and application codes need. It wraps ErrInvalidCode, so a caller testing for that keeps working.
+	ErrInvalidTenantCode = fmt.Errorf(
+		"%w: a tenant code is 1-55 chars of a-z, 0-9 and '-', without a leading or trailing '-'", ErrInvalidCode,
+	)
 	// ErrInvalidName is returned for a blank name.
 	ErrInvalidName = errors.New("org: name is required")
 	// ErrApprovalNotFound is returned when no pending approval matches.

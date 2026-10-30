@@ -134,6 +134,19 @@ func TestValidateTenantCode(t *testing.T) {
 	require.ErrorIs(t, org.ValidateTenantCode(""), org.ErrInvalidCode)
 }
 
+// A tenant code has its own message (1-55, not the 1-63 of a pool code) and still matches
+// ErrInvalidCode, so a caller that tests for the general sentinel keeps working.
+func TestValidateTenantCode_hasItsOwnSentinel(t *testing.T) {
+	t.Parallel()
+
+	for _, code := range []string{strings.Repeat("a", 56), "Acme", "", "-acme", "acme-"} {
+		err := org.ValidateTenantCode(code)
+		require.ErrorIs(t, err, org.ErrInvalidTenantCode, "code %q", code)
+		require.ErrorIs(t, err, org.ErrInvalidCode, "code %q", code)
+	}
+	require.Contains(t, org.ErrInvalidTenantCode.Error(), "1-55")
+}
+
 // CreatePool takes the tenant from the context, so a tenant administrator cannot name one.
 func TestCreatePoolUsesTheTenantOnTheContext(t *testing.T) {
 	t.Parallel()
