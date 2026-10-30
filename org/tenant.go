@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"uuid"
+
+	"github.com/ralvarezdev/identity/v2/scope"
 )
 
 const (
@@ -15,6 +18,10 @@ const (
 	// maxTenantCodeLength leaves room for the longest derived suffix, so a tenant code always
 	// produces a valid pool and application code (codePattern allows 63 characters).
 	maxTenantCodeLength = 63 - len(defaultPoolSuffix)
+	// minPoolsPerTenant and minApplicationsPerTenant are the room a ceiling must leave for the
+	// pools and the console application every tenant is born with.
+	minPoolsPerTenant        = 2
+	minApplicationsPerTenant = 1
 )
 
 // GetTenant returns a tenant by id, or ErrTenantNotFound.
@@ -68,6 +75,132 @@ func (s *Service) ListTenants(
 	return rows, next, nil
 }
 
+// CreateTenant creates a tenant, its admin pool, its default pool and the console application of
+// the admin pool in one transaction (ADR 0009). Code and name are validated, a zero ceiling takes
+// the default, and a ceiling without room for the two pools and the console is ErrInvalidQuota.
+// It is platform work.
+func (s *Service) CreateTenant(ctx context.Context, tenant Tenant) (Tenant, error) {
+	writer, err := s.tenantWriter()
+	if err != nil {
+		return Tenant{}, err
+	}
+	if err := ValidateTenantCode(tenant.Code); err != nil {
+		return Tenant{}, err
+	}
+	name, err := normalizeName(tenant.Name)
+	if err != nil {
+		return Tenant{}, err
+	}
+	tenant.Name = name
+	if tenant.MaxPools == 0 {
+		tenant.MaxPools = DefaultMaxPools
+	}
+	if tenant.MaxApplications == 0 {
+		tenant.MaxApplications = DefaultMaxApplications
+	}
+	if tenant.MaxPools < minPoolsPerTenant || tenant.MaxApplications < minApplicationsPerTenant {
+		return Tenant{}, ErrInvalidQuota
+	}
+	tenant.ID = uuid.NewV7().String()
+
+	created, err := writer.CreateTenant(ctx, tenant)
+	if err != nil {
+		return Tenant{}, fmt.Errorf("org: create tenant: %w", err)
+	}
+
+	return created, nil
+}
+
+// DeleteTenant soft-deletes a tenant, its console application and its two pools. It reports
+// ErrTenantNotFound for an unknown tenant, ErrRootTenantProtected for the root tenant and
+// ErrTenantInUse while the tenant owns other pools or its two hold users or applications beyond
+// the console. It is platform work.
+func (s *Service) DeleteTenant(ctx context.Context, id, deletedBy string) error {
+	writer, err := s.tenantWriter()
+	if err != nil {
+		return err
+	}
+	if err = writer.DeleteTenant(ctx, id, deletedBy); err != nil {
+		return fmt.Errorf("org: delete tenant: %w", err)
+	}
+
+	return nil
+}
+
+// SuspendTenant suspends every pool of a tenant: its users cannot sign in or refresh, and the
+// credentials of each pool are revoked. The suspension is written pool by pool, so a failure
+// leaves the pools it reached closed and the caller runs it again. It is platform work.
+func (s *Service) SuspendTenant(ctx context.Context, id, reason string) error {
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		return ErrSuspensionReason
+	}
+	if _, err := s.GetTenant(ctx, id); err != nil {
+		return err
+	}
+	pools, err := s.allTenantPools(ctx, id)
+	if err != nil {
+		return err
+	}
+	for _, pool := range pools {
+		if err = s.SuspendPool(scope.WithPool(ctx, pool.ID), pool.ID, reason); err != nil {
+			return fmt.Errorf("org: suspend tenant: %w", err)
+		}
+	}
+
+	return nil
+}
+
+// ResumeTenant lifts the suspension of every pool of a tenant. Credentials revoked by the
+// suspension stay revoked: users sign in again. It is platform work.
+func (s *Service) ResumeTenant(ctx context.Context, id string) error {
+	if _, err := s.GetTenant(ctx, id); err != nil {
+		return err
+	}
+	pools, err := s.allTenantPools(ctx, id)
+	if err != nil {
+		return err
+	}
+	for _, pool := range pools {
+		if err = s.ResumePool(scope.WithPool(ctx, pool.ID), pool.ID); err != nil {
+			return fmt.Errorf("org: resume tenant: %w", err)
+		}
+	}
+
+	return nil
+}
+
+// allTenantPools walks every page of a tenant's live pools.
+func (s *Service) allTenantPools(ctx context.Context, tenantID string) ([]Pool, error) {
+	reader, ok := s.repo.(TenantPoolReader)
+	if !ok {
+		return nil, ErrNotSupported
+	}
+	ctx = scope.WithTenant(ctx, tenantID)
+	var all []Pool
+	for after := ""; ; {
+		page, pageErr := reader.ListPoolsByTenant(ctx, tenantID, Page{After: after, Limit: maxPageLimit})
+		if pageErr != nil {
+			return nil, fmt.Errorf("org: list tenant pools: %w", pageErr)
+		}
+		all = append(all, page...)
+		if len(page) < maxPageLimit {
+			return all, nil
+		}
+		after = page[len(page)-1].ID
+	}
+}
+
+// TenantAdminPoolCode returns the code of the admin pool a tenant is created with.
+func TenantAdminPoolCode(tenantCode string) string { return tenantCode + adminPoolSuffix }
+
+// TenantDefaultPoolCode returns the code of the default pool a tenant is created with.
+func TenantDefaultPoolCode(tenantCode string) string { return tenantCode + defaultPoolSuffix }
+
+// TenantConsoleCode returns the code of the console application a tenant's admin pool is created
+// with.
+func TenantConsoleCode(tenantCode string) string { return tenantCode + consoleAppSuffix }
+
 // ValidateTenantCode checks a tenant code: it must match the pool code shape and leave room for
 // the suffixes of its derived codes.
 func ValidateTenantCode(code string) error {
@@ -81,7 +214,7 @@ func ValidateTenantCode(code string) error {
 	return nil
 }
 
-// tenants returns the repository's tenant capability, or ErrNotSupported.
+// tenants returns the repository's tenant read capability, or ErrNotSupported.
 //
 //nolint:ireturn // the optional capability is an interface by design
 func (s *Service) tenants() (TenantReader, error) {
@@ -91,6 +224,18 @@ func (s *Service) tenants() (TenantReader, error) {
 	}
 
 	return tenants, nil
+}
+
+// tenantWriter returns the repository's tenant write capability, or ErrNotSupported.
+//
+//nolint:ireturn // the optional capability is an interface by design
+func (s *Service) tenantWriter() (TenantWriter, error) {
+	writer, ok := s.repo.(TenantWriter)
+	if !ok {
+		return nil, ErrNotSupported
+	}
+
+	return writer, nil
 }
 
 // validateCode checks the shape of a pool, application or tenant code.

@@ -142,6 +142,28 @@ type TenantReader interface {
 	ListTenants(ctx context.Context, page Page) ([]Tenant, error)
 }
 
+// TenantPoolReader is the optional capability of a repository that lists the pools of one tenant,
+// for a tenant-wide suspension.
+type TenantPoolReader interface {
+	// ListPoolsByTenant returns one keyset page of a tenant's live pools ordered by id.
+	ListPoolsByTenant(ctx context.Context, tenantID string, page Page) ([]Pool, error)
+}
+
+// TenantWriter is the mutating half of the tenant persistence port (ADR 0009). It is platform
+// work: a tenant is created, renamed or deleted through the service's application role, never
+// through a connection of the tenant.
+type TenantWriter interface {
+	// CreateTenant stores the tenant, its admin pool, its default pool and the console
+	// application of the admin pool in one transaction, and names both pools on the row. It
+	// returns ErrTenantCodeTaken, ErrPoolCodeTaken, ErrApplicationCodeTaken or ErrInvalidCode.
+	CreateTenant(ctx context.Context, tenant Tenant) (Tenant, error)
+	// DeleteTenant soft-deletes a tenant, its console application and both pools, or returns
+	// ErrTenantNotFound, ErrRootTenantProtected or ErrTenantInUse.
+	DeleteTenant(ctx context.Context, id, deletedBy string) error
+	// SetTenantQuotas writes the tenant's ceilings. Only the platform calls it.
+	SetTenantQuotas(ctx context.Context, id string, maxPools, maxApplications int) error
+}
+
 // Repository is the full org persistence port. The Postgres adapter in
 // org/postgres implements it.
 //

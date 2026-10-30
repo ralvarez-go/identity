@@ -3,16 +3,25 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"uuid"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/ralvarezdev/pgkit"
+	"github.com/ralvarezdev/pgkit/pgerr"
 
 	"github.com/ralvarezdev/identity/v2/org"
 	tdb "github.com/ralvarezdev/identity/v2/org/postgres/db"
 )
 
-var _ org.TenantReader = (*Store)(nil)
+// nilUUID stands in for an unset pool id in a query that compares uuids: no row has it.
+const nilUUID = "00000000-0000-0000-0000-000000000000"
+
+var (
+	_ org.TenantReader     = (*Store)(nil)
+	_ org.TenantPoolReader = (*Store)(nil)
+	_ org.TenantWriter     = (*Store)(nil)
+)
 
 // GetTenant implements org.TenantReader.
 func (s *Store) GetTenant(ctx context.Context, id string) (org.Tenant, error) {
@@ -59,6 +68,229 @@ func (s *Store) ListTenants(ctx context.Context, page org.Page) ([]org.Tenant, e
 	}
 
 	return tenants, nil
+}
+
+// ListPoolsByTenant implements org.TenantReader: one keyset page of a tenant's live pools.
+func (s *Store) ListPoolsByTenant(
+	ctx context.Context, tenantID string, page org.Page,
+) ([]org.Pool, error) {
+	rows, err := s.q.ListPoolsByTenant(ctx, tdb.ListPoolsByTenantParams{
+		TenantID: tenantID, AfterID: page.After, PageLimit: int32(page.Limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("postgres: list pools by tenant: %w", err)
+	}
+
+	pools := make([]org.Pool, 0, len(rows))
+	for _, row := range rows {
+		pools = append(pools, toPool(
+			row.ID, row.Code, row.Name, row.TenantID, row.CreatedAt, row.SuspendedAt, row.SuspendedReason,
+		))
+	}
+
+	return pools, nil
+}
+
+// CreateTenant implements org.TenantWriter: the tenant, its two pools and its console application
+// commit together.
+func (s *Store) CreateTenant(ctx context.Context, tenant org.Tenant) (org.Tenant, error) {
+	var created org.Tenant
+	err := s.withinTx(ctx, func(ctx context.Context) error {
+		var err error
+		created, err = s.createTenant(ctx, tenant)
+
+		return err
+	})
+	if err != nil {
+		return org.Tenant{}, err
+	}
+
+	return created, nil
+}
+
+// createTenant inserts the tenant, its pools and its console through q.
+func (s *Store) createTenant(ctx context.Context, tenant org.Tenant) (org.Tenant, error) {
+	if _, err := s.q.InsertTenant(ctx, tdb.InsertTenantParams{
+		ID: tenant.ID, Code: tenant.Code, Name: tenant.Name,
+		MaxPools: int32(tenant.MaxPools), MaxApplications: int32(tenant.MaxApplications),
+	}); err != nil {
+		if pgerr.IsUniqueViolation(err) {
+			return org.Tenant{}, org.ErrTenantCodeTaken
+		}
+
+		return org.Tenant{}, fmt.Errorf("postgres: insert tenant: %w", err)
+	}
+
+	adminID, defaultID := uuid.NewV7().String(), uuid.NewV7().String()
+	if err := s.insertTenantPool(
+		ctx, adminID, org.TenantAdminPoolCode(tenant.Code), "admin", tenant,
+	); err != nil {
+		return org.Tenant{}, err
+	}
+	if err := s.insertTenantPool(
+		ctx, defaultID, org.TenantDefaultPoolCode(tenant.Code), "default", tenant,
+	); err != nil {
+		return org.Tenant{}, err
+	}
+	if _, err := s.q.InsertApplication(ctx, tdb.InsertApplicationParams{
+		ID:                uuid.NewV7().String(),
+		Code:              org.TenantConsoleCode(tenant.Code),
+		Name:              tenant.Name + " console",
+		Description:       pgkit.Text(""),
+		PoolID:            adminID,
+		RequireMembership: false,
+		IsRoot:            false,
+	}); err != nil {
+		if pgerr.IsUniqueViolation(err) {
+			return org.Tenant{}, org.ErrApplicationCodeTaken
+		}
+
+		return org.Tenant{}, fmt.Errorf("postgres: insert tenant console: %w", err)
+	}
+
+	row, err := s.q.SetTenantPools(ctx, tdb.SetTenantPoolsParams{
+		ID: tenant.ID, AdminPoolID: pgkit.UUID(adminID), DefaultPoolID: pgkit.UUID(defaultID),
+	})
+	if err != nil {
+		return org.Tenant{}, fmt.Errorf("postgres: set tenant pools: %w", err)
+	}
+
+	return toTenant(
+		row.ID, row.Code, row.Name, row.AdminPoolID, row.DefaultPoolID,
+		row.MaxPools, row.MaxApplications, row.CreatedAt,
+	), nil
+}
+
+// insertTenantPool inserts one of the two pools a tenant is born with.
+func (s *Store) insertTenantPool(ctx context.Context, id, code, label string, tenant org.Tenant) error {
+	_, err := s.q.InsertPool(ctx, tdb.InsertPoolParams{
+		ID: id, Code: code, Name: tenant.Name + " (" + label + ")", TenantID: tenant.ID,
+	})
+	if err != nil {
+		if pgerr.IsUniqueViolation(err) {
+			return org.ErrPoolCodeTaken
+		}
+
+		return fmt.Errorf("postgres: insert tenant pool: %w", err)
+	}
+
+	return nil
+}
+
+// DeleteTenant implements org.TenantWriter: the checks and the three soft deletes commit together.
+func (s *Store) DeleteTenant(ctx context.Context, id, deletedBy string) error {
+	err := s.withinTx(ctx, func(ctx context.Context) error {
+		return s.deleteTenant(ctx, id, deletedBy)
+	})
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// deleteTenant locks the tenant row, refuses a tenant in use and soft-deletes the console, both
+// pools and the tenant.
+func (s *Store) deleteTenant(ctx context.Context, id, deletedBy string) error {
+	row, err := s.q.LockTenant(ctx, id)
+	if err != nil {
+		return mapMissing(err, org.ErrTenantNotFound, "postgres: lock tenant")
+	}
+	if id == org.RootTenantID {
+		return org.ErrRootTenantProtected
+	}
+	tenant := toTenant(
+		row.ID, row.Code, row.Name, row.AdminPoolID, row.DefaultPoolID,
+		row.MaxPools, row.MaxApplications, row.CreatedAt,
+	)
+	deps, err := s.q.CountTenantDependents(ctx, tdb.CountTenantDependentsParams{
+		TenantID:      id,
+		AdminPoolID:   orNilUUID(tenant.AdminPoolID),
+		DefaultPoolID: orNilUUID(tenant.DefaultPoolID),
+		ConsoleCode:   org.TenantConsoleCode(tenant.Code),
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: count tenant dependents: %w", err)
+	}
+	if deps.OtherPools > 0 || deps.Users > 0 || deps.Applications > 0 {
+		return org.ErrTenantInUse
+	}
+
+	if tenant.AdminPoolID != "" {
+		if _, err = s.q.DeleteTenantConsole(ctx, tdb.DeleteTenantConsoleParams{
+			PoolID:    tenant.AdminPoolID,
+			Code:      org.TenantConsoleCode(tenant.Code),
+			DeletedBy: pgUUID(deletedBy),
+		}); err != nil {
+			return platformOrWrap(err, "postgres: delete tenant console")
+		}
+	}
+	for _, poolID := range distinctPools(tenant.AdminPoolID, tenant.DefaultPoolID) {
+		n, err := s.q.DeletePool(ctx, tdb.DeletePoolParams{ID: poolID, DeletedBy: pgUUID(deletedBy)})
+		if err != nil {
+			return platformOrWrap(err, "postgres: delete tenant pool")
+		}
+		if n == 0 {
+			return org.ErrPoolNotFound
+		}
+	}
+	n, err := s.q.DeleteTenant(ctx, tdb.DeleteTenantParams{ID: id, DeletedBy: pgUUID(deletedBy)})
+	if err != nil {
+		return fmt.Errorf("postgres: delete tenant: %w", err)
+	}
+	if n == 0 {
+		return org.ErrTenantNotFound
+	}
+
+	return nil
+}
+
+// SetTenantQuotas implements org.TenantWriter. The store writes what it is given; the service and
+// the permission check keep the operation to the platform.
+func (s *Store) SetTenantQuotas(ctx context.Context, id string, maxPools, maxApplications int) error {
+	n, err := s.q.SetTenantQuotas(ctx, tdb.SetTenantQuotasParams{
+		ID: id, MaxPools: int32(maxPools), MaxApplications: int32(maxApplications),
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: set tenant quotas: %w", err)
+	}
+	if n == 0 {
+		return org.ErrTenantNotFound
+	}
+
+	return nil
+}
+
+// withinTx runs fn in a transaction of its own, or in the caller's when the store was built over
+// one (the conformance harness), as RepointApplication does.
+func (s *Store) withinTx(ctx context.Context, fn func(context.Context) error) error {
+	if s.pool == nil {
+		return fn(ctx)
+	}
+
+	return pgkit.NewTransactor(s.pool, s.settings...).WithinTx(ctx, fn)
+}
+
+// orNilUUID returns id, or the nil UUID when it is empty.
+func orNilUUID(id string) string {
+	if id == "" {
+		return nilUUID
+	}
+
+	return id
+}
+
+// distinctPools returns the two ids without repeating one (the default tenant names the same pool
+// twice).
+func distinctPools(admin, def string) []string {
+	switch {
+	case admin == "":
+		return []string{def}
+	case def == "" || def == admin:
+		return []string{admin}
+	default:
+		return []string{admin, def}
+	}
 }
 
 // toTenant maps the generated columns onto the domain model.

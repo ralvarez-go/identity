@@ -52,6 +52,17 @@ func (r *tenantRepo) GetTenantByCode(_ context.Context, code string) (org.Tenant
 	return org.Tenant{}, org.ErrTenantNotFound
 }
 
+func (r *tenantRepo) ListPoolsByTenant(_ context.Context, tenantID string, _ org.Page) ([]org.Pool, error) {
+	var out []org.Pool
+	for _, tenant := range r.tenants {
+		if tenant.ID == tenantID {
+			out = append(out, org.Pool{ID: tenant.AdminPoolID, TenantID: tenantID})
+		}
+	}
+
+	return out, nil
+}
+
 func (r *tenantRepo) ListTenants(_ context.Context, page org.Page) ([]org.Tenant, error) {
 	var out []org.Tenant
 	for _, tenant := range r.tenants {

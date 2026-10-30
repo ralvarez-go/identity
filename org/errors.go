@@ -36,6 +36,9 @@ var (
 	// ErrTenantQuotaExceeded is returned when creating a pool or an application would pass the
 	// tenant's ceiling. The root tenant is exempt.
 	ErrTenantQuotaExceeded = errors.New("org: tenant quota reached")
+	// ErrInvalidQuota is returned for a tenant ceiling below the two pools or the one console
+	// application every tenant is born with.
+	ErrInvalidQuota = errors.New("org: a tenant needs room for its two pools and its console")
 	// ErrApplicationNotFound is returned when no live application matches.
 	ErrApplicationNotFound = errors.New("org: application not found")
 	// ErrApplicationDeleted is returned by the platform lookup when the row

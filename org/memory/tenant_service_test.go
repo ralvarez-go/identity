@@ -1,0 +1,124 @@
+package memory_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/ralvarezdev/identity/v2/org"
+	"github.com/ralvarezdev/identity/v2/org/memory"
+	"github.com/ralvarezdev/identity/v2/scope"
+)
+
+// newTenantService returns the org use cases over a fresh in-memory store.
+func newTenantService() (*org.Service, *memory.Store) {
+	store := memory.NewStore()
+
+	return org.NewService(store), store
+}
+
+func TestCreateTenant_fillsTheDefaultsAndBuildsThePools(t *testing.T) {
+	t.Parallel()
+
+	svc, _ := newTenantService()
+	tenant, err := svc.CreateTenant(context.Background(), org.Tenant{Code: "acme", Name: "  Acme  "})
+	require.NoError(t, err)
+	require.Equal(t, "Acme", tenant.Name)
+	require.Equal(t, org.DefaultMaxPools, tenant.MaxPools)
+	require.Equal(t, org.DefaultMaxApplications, tenant.MaxApplications)
+	require.NotEmpty(t, tenant.ID)
+	require.NotEqual(t, tenant.AdminPoolID, tenant.DefaultPoolID)
+
+	admin, err := svc.GetPool(context.Background(), tenant.AdminPoolID)
+	require.NoError(t, err)
+	require.Equal(t, org.TenantAdminPoolCode(tenant.Code), admin.Code)
+	require.Equal(t, tenant.ID, admin.TenantID)
+
+	console, err := svc.GetApplicationByCode(context.Background(), org.TenantConsoleCode(tenant.Code))
+	require.NoError(t, err)
+	require.Equal(t, tenant.AdminPoolID, console.PoolID)
+}
+
+func TestCreateTenant_validatesTheInput(t *testing.T) {
+	t.Parallel()
+
+	svc, _ := newTenantService()
+	ctx := context.Background()
+
+	_, err := svc.CreateTenant(ctx, org.Tenant{Code: "Acme", Name: "Acme"})
+	require.ErrorIs(t, err, org.ErrInvalidCode)
+	_, err = svc.CreateTenant(ctx, org.Tenant{Code: "acme", Name: "  "})
+	require.ErrorIs(t, err, org.ErrInvalidName)
+	_, err = svc.CreateTenant(ctx, org.Tenant{Code: "acme", Name: "Acme", MaxPools: 1})
+	require.ErrorIs(t, err, org.ErrInvalidQuota)
+	_, err = svc.CreateTenant(ctx, org.Tenant{Code: "acme", Name: "Acme", MaxApplications: -1})
+	require.ErrorIs(t, err, org.ErrInvalidQuota)
+}
+
+func TestCreateTenant_refusesADuplicateCode(t *testing.T) {
+	t.Parallel()
+
+	svc, _ := newTenantService()
+	ctx := context.Background()
+	_, err := svc.CreateTenant(ctx, org.Tenant{Code: "acme", Name: "Acme"})
+	require.NoError(t, err)
+	_, err = svc.CreateTenant(ctx, org.Tenant{Code: "acme", Name: "Acme again"})
+	require.ErrorIs(t, err, org.ErrTenantCodeTaken)
+}
+
+func TestDeleteTenant_removesTheThreeRows(t *testing.T) {
+	t.Parallel()
+
+	svc, _ := newTenantService()
+	ctx := context.Background()
+	tenant, err := svc.CreateTenant(ctx, org.Tenant{Code: "acme", Name: "Acme"})
+	require.NoError(t, err)
+
+	require.NoError(t, svc.DeleteTenant(ctx, tenant.ID, ""))
+	_, err = svc.GetTenant(ctx, tenant.ID)
+	require.ErrorIs(t, err, org.ErrTenantNotFound)
+	_, err = svc.GetPool(ctx, tenant.AdminPoolID)
+	require.ErrorIs(t, err, org.ErrPoolNotFound)
+	_, err = svc.GetApplicationByCode(ctx, org.TenantConsoleCode(tenant.Code))
+	require.ErrorIs(t, err, org.ErrApplicationNotFound)
+}
+
+func TestSuspendAndResumeTenant_reachEveryPool(t *testing.T) {
+	t.Parallel()
+
+	svc, _ := newTenantService()
+	ctx := context.Background()
+	tenant, err := svc.CreateTenant(ctx, org.Tenant{Code: "acme", Name: "Acme"})
+	require.NoError(t, err)
+	extra, err := svc.CreatePool(scope.WithTenant(context.Background(), tenant.ID), "acme-extra", "Extra")
+	require.NoError(t, err)
+
+	require.NoError(t, svc.SuspendTenant(ctx, tenant.ID, "unpaid invoice"))
+	for _, id := range []string{tenant.AdminPoolID, tenant.DefaultPoolID, extra.ID} {
+		pool, getErr := svc.GetPool(ctx, id)
+		require.NoError(t, getErr)
+		require.True(t, pool.Suspended(), "pool %s is live after suspending its tenant", id)
+		require.Equal(t, "unpaid invoice", pool.SuspendedReason)
+	}
+	// Another tenant is untouched.
+	other, err := svc.CreateTenant(ctx, org.Tenant{Code: "other", Name: "Other"})
+	require.NoError(t, err)
+	require.NoError(t, svc.SuspendTenant(ctx, other.ID, "another"))
+	require.NoError(t, svc.ResumeTenant(ctx, tenant.ID))
+	pool, err := svc.GetPool(ctx, extra.ID)
+	require.NoError(t, err)
+	require.False(t, pool.Suspended())
+	pool, err = svc.GetPool(ctx, other.AdminPoolID)
+	require.NoError(t, err)
+	require.True(t, pool.Suspended(), "resuming one tenant resumed another")
+}
+
+func TestSuspendTenant_needsAReasonAndAKnownTenant(t *testing.T) {
+	t.Parallel()
+
+	svc, _ := newTenantService()
+	require.ErrorIs(t, svc.SuspendTenant(context.Background(), org.DefaultTenantID, "  "), org.ErrSuspensionReason)
+	require.ErrorIs(t, svc.SuspendTenant(context.Background(), "00000000-0000-7000-8000-00000000dead", "x"),
+		org.ErrTenantNotFound)
+}

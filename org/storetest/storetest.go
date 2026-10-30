@@ -22,6 +22,8 @@ const (
 	pageBudget = 10
 	// maxPoolPages bounds a walk through every pool of a shared database.
 	maxPoolPages = 5000
+	// cloneName is the name of the second row in a duplicate-code case.
+	cloneName = "Clone"
 )
 
 // Harness is one isolated repository for one test. A write that violates a
@@ -67,6 +69,10 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{poolSuspension, "PoolSuspension"},
 		{poolTenant, "PoolTenant"},
 		{tenants, "Tenants"},
+		{tenantLifecycle, "TenantLifecycle"},
+		{tenantInUse, "TenantInUse"},
+		{tenantCodeUnique, "TenantCodeUnique"},
+		{rootTenantProtected, "RootTenantProtected"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -209,7 +215,7 @@ func poolCodeUnique(t *testing.T, h Harness) {
 
 	// Last step: a unique violation aborts a Postgres transaction.
 	_, err := h.Store.CreatePool(context.Background(), org.Pool{
-		ID: uuid.New().String(), Code: existing.Code, Name: "Clone",
+		ID: uuid.New().String(), Code: existing.Code, Name: cloneName,
 	})
 	wantErr(t, "duplicate pool code", err, org.ErrPoolCodeTaken)
 }
@@ -326,7 +332,7 @@ func applicationCodeUnique(t *testing.T, h Harness) {
 
 	// Last step: a unique violation aborts a Postgres transaction.
 	_, err := h.Store.CreateApplication(context.Background(), org.Application{
-		ID: uuid.New().String(), Code: existing.Code, Name: "Clone", PoolID: pool.ID,
+		ID: uuid.New().String(), Code: existing.Code, Name: cloneName, PoolID: pool.ID,
 	})
 	wantErr(t, "duplicate application code", err, org.ErrApplicationCodeTaken)
 }
@@ -905,4 +911,151 @@ func getTenantByCodeErr(reader org.TenantReader, code string) error {
 	_, err := reader.GetTenantByCode(context.Background(), code)
 
 	return err //nolint:wrapcheck // the test matches the sentinel with errors.Is
+}
+
+// tenantLifecycle creates a tenant and proves the transaction built its two pools and its console
+// application, then deletes it and proves the three rows go with it.
+func tenantLifecycle(t *testing.T, h Harness) {
+	t.Helper()
+
+	writer, ok := h.Store.(org.TenantWriter)
+	if !ok {
+		t.Skip("repository does not implement org.TenantWriter")
+	}
+	reader, ok := h.Store.(org.TenantReader)
+	if !ok {
+		t.Skip("repository does not implement org.TenantReader")
+	}
+	poolReader, ok := h.Store.(org.TenantPoolReader)
+	if !ok {
+		t.Skip("repository does not implement org.TenantPoolReader")
+	}
+
+	ctx := context.Background()
+	created, err := writer.CreateTenant(ctx, org.Tenant{
+		ID: uuid.New().String(), Code: code("acme"), Name: "Acme",
+		MaxPools: org.DefaultMaxPools, MaxApplications: org.DefaultMaxApplications,
+	})
+	if err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+	if created.AdminPoolID == "" || created.DefaultPoolID == "" ||
+		created.AdminPoolID == created.DefaultPoolID {
+		t.Fatalf("created tenant names pools %q and %q, want two distinct pools",
+			created.AdminPoolID, created.DefaultPoolID)
+	}
+	if got, readErr := reader.GetTenant(ctx, created.ID); readErr != nil || got.AdminPoolID != created.AdminPoolID {
+		t.Fatalf("GetTenant after create = %+v, %v", got, readErr)
+	}
+	if got, readErr := reader.GetTenantByCode(ctx, created.Code); readErr != nil || got.ID != created.ID {
+		t.Errorf("GetTenantByCode after create = %+v, %v", got, readErr)
+	}
+
+	admin, err := h.Store.GetPool(ctx, created.AdminPoolID)
+	if err != nil {
+		t.Fatalf("admin pool: %v", err)
+	}
+	if admin.Code != org.TenantAdminPoolCode(created.Code) || admin.TenantID != created.ID {
+		t.Errorf("admin pool = %+v, want code %q in the tenant", admin, org.TenantAdminPoolCode(created.Code))
+	}
+	def, err := h.Store.GetPool(ctx, created.DefaultPoolID)
+	if err != nil {
+		t.Fatalf("default pool: %v", err)
+	}
+	if def.Code != org.TenantDefaultPoolCode(created.Code) || def.TenantID != created.ID {
+		t.Errorf("default pool = %+v, want code %q in the tenant", def, org.TenantDefaultPoolCode(created.Code))
+	}
+	console, err := h.Store.GetApplicationByCode(ctx, org.TenantConsoleCode(created.Code))
+	if err != nil || console.PoolID != admin.ID {
+		t.Errorf("console application = %+v, %v; want it in the admin pool", console, err)
+	}
+
+	// Every pool of the tenant is reachable through the tenant read.
+	pools, err := poolReader.ListPoolsByTenant(ctx, created.ID, org.Page{Limit: pageBudget})
+	if err != nil || len(pools) != 2 {
+		t.Fatalf("ListPoolsByTenant = %d pools, %v; want the two the tenant was born with", len(pools), err)
+	}
+
+	if err = writer.DeleteTenant(ctx, created.ID, ""); err != nil {
+		t.Fatalf("DeleteTenant: %v", err)
+	}
+	wantErr(t, "GetTenant after delete", getTenantErr(reader, created.ID), org.ErrTenantNotFound)
+	for _, id := range []string{admin.ID, def.ID} {
+		if _, poolErr := h.Store.GetPool(ctx, id); !errors.Is(poolErr, org.ErrPoolNotFound) {
+			t.Errorf("GetPool(%s) after delete = %v, want the pool gone", id, poolErr)
+		}
+	}
+	if _, appErr := h.Store.GetApplicationByCode(ctx, org.TenantConsoleCode(created.Code)); !errors.Is(
+		appErr, org.ErrApplicationNotFound,
+	) {
+		t.Errorf("console after delete = %v, want it gone", appErr)
+	}
+	wantErr(t, "DeleteTenant twice", writer.DeleteTenant(ctx, created.ID, ""), org.ErrTenantNotFound)
+	wantErr(t, "DeleteTenant of an unknown tenant", writer.DeleteTenant(ctx, uuid.New().String(), ""),
+		org.ErrTenantNotFound)
+}
+
+// tenantInUse refuses to delete a tenant that owns a pool beyond its two.
+func tenantInUse(t *testing.T, h Harness) {
+	t.Helper()
+
+	writer, ok := h.Store.(org.TenantWriter)
+	if !ok {
+		t.Skip("repository does not implement org.TenantWriter")
+	}
+
+	ctx := context.Background()
+	tenant, err := writer.CreateTenant(ctx, org.Tenant{
+		ID: uuid.New().String(), Code: code("busy"), Name: "Busy",
+		MaxPools: org.DefaultMaxPools, MaxApplications: org.DefaultMaxApplications,
+	})
+	if err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+	if _, err = h.Store.CreatePool(ctx, org.Pool{
+		ID: uuid.New().String(), Code: code("busy-extra"), Name: "Extra", TenantID: tenant.ID,
+	}); err != nil {
+		t.Fatalf("CreatePool in the tenant: %v", err)
+	}
+
+	wantErr(t, "DeleteTenant that owns another pool", writer.DeleteTenant(ctx, tenant.ID, ""), org.ErrTenantInUse)
+}
+
+// tenantCodeUnique refuses a live tenant with the same code.
+func tenantCodeUnique(t *testing.T, h Harness) {
+	t.Helper()
+
+	writer, ok := h.Store.(org.TenantWriter)
+	if !ok {
+		t.Skip("repository does not implement org.TenantWriter")
+	}
+
+	ctx := context.Background()
+	existing, err := writer.CreateTenant(ctx, org.Tenant{
+		ID: uuid.New().String(), Code: code("taken"), Name: "Taken",
+		MaxPools: org.DefaultMaxPools, MaxApplications: org.DefaultMaxApplications,
+	})
+	if err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+
+	// Last step: a unique violation aborts a Postgres transaction.
+	_, err = writer.CreateTenant(ctx, org.Tenant{
+		ID: uuid.New().String(), Code: existing.Code, Name: cloneName,
+		MaxPools: org.DefaultMaxPools, MaxApplications: org.DefaultMaxApplications,
+	})
+	wantErr(t, "duplicate tenant code", err, org.ErrTenantCodeTaken)
+}
+
+// rootTenantProtected proves the seeded root tenant is never deletable.
+func rootTenantProtected(t *testing.T, h Harness) {
+	t.Helper()
+
+	writer, ok := h.Store.(org.TenantWriter)
+	if !ok {
+		t.Skip("repository does not implement org.TenantWriter")
+	}
+
+	wantErr(t, "DeleteTenant(root)", writer.DeleteTenant(context.Background(), org.RootTenantID, ""),
+		org.ErrRootTenantProtected)
 }

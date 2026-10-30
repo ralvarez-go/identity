@@ -151,10 +151,7 @@ func (s *Store) CreatePool(_ context.Context, p org.Pool) (org.Pool, error) {
 	}
 	s.pools[p.ID] = poolRecord{pool: p}
 	if _, ok := s.settings[p.ID]; !ok {
-		s.settings[p.ID] = org.PoolSettings{
-			SessionScope: org.ScopeApplication,
-			PATScopeMax:  org.ScopeApplication,
-		}
+		s.settings[p.ID] = defaultPoolSettings()
 	}
 
 	return p, nil
