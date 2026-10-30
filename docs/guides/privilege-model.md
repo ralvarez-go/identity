@@ -103,7 +103,7 @@ The same operation can be tenant work or platform work depending on the target. 
 | **Suspend or resume** a pool, or change `allow_shared` | none in Go: platform work | **platform** | the 046 guard → `ErrPlatformRoleRequired` |
 | Create, delete or suspend a tenant; set its ceilings | `system:tenant:*` + `ErrPlatformOnly` | **platform** | policy + the 049 guard |
 | Create an application in its own tenant | `application:create` | application, with `app.tenant_id` | policy + quota |
-| Create an application in another tenant, or move one | none in Go: platform work (`RepointApplication` is refused in multi-pool mode) | **platform** | policy |
+| Create an application in another tenant, or move one | none in Go: platform work (`RepointApplication` is refused in multi-pool mode) | **platform** | policy + the 052 trigger (`ErrCrossTenantRepoint`) |
 | Retention, global audit reads | the job | **platform** | `BYPASSRLS` |
 | Backfill, `pg_dump`, restore | the job | **platform** (or `rls.Disable()`/`Enable()` around it) | `BYPASSRLS` |
 | DDL, `migrate up`, `rls.Enable()` | none | **owner** | `FORCE` binds the owner |
@@ -209,9 +209,12 @@ flowchart TD
    deletion and the two pool columns; `name` stays writable for the tenant's own row, because the catalog grants
    `tenant:update`), 050 (the quota: a `BEFORE INSERT` on `user_pools` and on `applications` locks the tenant, counts and
    refuses past `max_pools`/`max_applications`, root exempt), 051 (`is_root` only for the platform and only in a pool of
-   the root tenant; the audit trail append-only; a suspension reason that is not blank). Every one of 046-049 and 051
-   reads `pg_roles WHERE rolname = current_user AND (rolsuper OR rolbypassrls)`; the name is irrelevant, the property is
-   not.
+   the root tenant; the audit trail append-only; a suspension reason that is not blank), 052 (a deleted pool, tenant or
+   application never comes back, to **every** role; a tenant code has the 1-55 character shape its derived codes need;
+   an application's `pool_id` moves only inside its tenant, `IDT01` → `ErrCrossTenantRepoint`). The role check reads
+   `pg_roles WHERE rolname = current_user AND (rolsuper OR rolbypassrls)`; the name is irrelevant, the property is not.
+   052's guards do not read a role at all: no role resurrects a row, writes a tenant code out of shape, or moves an
+   application across tenants.
 3. **Error mapping** — the store turns SQLSTATE `42501` into `org.ErrPlatformRoleRequired` (`platformOrWrap`), so a
    caller can tell "you need the platform role" from "not found".
 4. **Append-only audit** — the 051 trigger refuses `UPDATE`, `DELETE` and `TRUNCATE` on `audit_events` to every role

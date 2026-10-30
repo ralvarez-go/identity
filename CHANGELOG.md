@@ -7,6 +7,11 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Migration 052: three integrity guards. A deleted pool, tenant or application cannot be restored (`deleted_at` going
+  back to `NULL` is refused with `23514` to **every** role); `tenants.code` carries the 1-55 character shape the derived
+  codes need (`tenants_code_shape`); and an application's `pool_id` moves only inside its tenant (SQLSTATE `IDT01`,
+  answered as the new `org.ErrCrossTenantRepoint` by the Postgres and in-memory stores, with a conformance row). See
+  [the change note](docs/changes/2026-10-30-tenant-integrity-guards.md).
 - `SuspendTenant` and `ResumeTenant` close and lift every pool of a tenant in one store call when the repository implements `org.TenantPoolSuspender`/`org.TenantPoolResumer` (`SuspendPoolsByTenant`/`ResumePoolsByTenant`, Postgres and memory), so a tenant suspension or resume is all or nothing instead of one transaction per pool; the per-pool audit and credential revocation stay, and the per-pool path remains for a repository without the capability. See [the change note](docs/changes/2026-10-30-tenant-suspension-atomic.md).
 - Migration 051: three guards. `applications.is_root` changes only for a superuser or a `BYPASSRLS` role, and a root application lives only in a pool of the root tenant (`org.ErrRootApplicationPool`); `audit_events` is append-only **by trigger** (`UPDATE`, `DELETE` and `TRUNCATE` refused to every other role), so the trail holds even when a deployment skips `roles.AuditAppendOnly`; and `user_pools.suspended_reason` cannot be blank. See [the change note](docs/changes/2026-10-30-platform-and-audit-guards.md).
 - `identity validate --multi-pool` now checks the platform credential too (`--platform-dsn`): `platform-role` (it must be a superuser or have `BYPASSRLS`, or retention deletes nothing), `platform-separation` (not the application role and not a role the application inherits, `pg_has_role`), and `platform-privilege` (it can read `tenants`, `user_pools` and `audit_events` and delete from the trail). Without `--platform-dsn` the three lines are skipped. `TableState.CanDelete` and `Catalog.IsMember` are the new reads. See [the change note](docs/changes/2026-10-30-platform-pair-checks.md).

@@ -661,7 +661,8 @@ flowchart LR
 
 The guard triggers refuse what the policy alone would allow: the suspension and `allow_shared` of a pool (046), its
 rename and delete (047), `user_pools.tenant_id` (048), the ceilings, code and deletion of a tenant (049), the quota on
-insert (050), and `is_root` plus the audit trail (051). `identity validate --multi-pool --dsn <app> --platform-dsn
+insert (050), `is_root` plus the audit trail (051), and a deletion that cannot be undone, the tenant code shape and an
+application that stays in its tenant (052). `identity validate --multi-pool --dsn <app> --platform-dsn
 <platform>` reads the catalog and fails closed when a protected table has no policy, when the application role owns a
 table or has `BYPASSRLS`, when the platform role does not bypass, or when the application role inherits the platform
 one.
