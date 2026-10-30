@@ -130,6 +130,18 @@ type CredentialRevoker interface {
 	RevokeUserApplication(ctx context.Context, poolID, userID, appID string) error
 }
 
+// TenantReader is the query half of the tenant persistence port (ADR 0009). The reads cross pools,
+// so they run on the platform role; on the application role the row-level-security policy scopes
+// them to the tenant on the context.
+type TenantReader interface {
+	// GetTenant returns the live tenant, or ErrTenantNotFound.
+	GetTenant(ctx context.Context, id string) (Tenant, error)
+	// GetTenantByCode returns the live tenant with the code, or ErrTenantNotFound.
+	GetTenantByCode(ctx context.Context, code string) (Tenant, error)
+	// ListTenants returns one keyset page of live tenants ordered by id.
+	ListTenants(ctx context.Context, page Page) ([]Tenant, error)
+}
+
 // Repository is the full org persistence port. The Postgres adapter in
 // org/postgres implements it.
 //

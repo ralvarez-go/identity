@@ -81,11 +81,14 @@ func NewStore(pool *pgxpool.Pool, opts ...Option) *Store {
 func (s *Store) CreatePool(ctx context.Context, p org.Pool) (org.Pool, error) {
 	row, err := s.q.InsertPool(ctx, tdb.InsertPoolParams{ID: p.ID, Code: p.Code, Name: p.Name, TenantID: p.TenantID})
 	if err != nil {
-		if pgerr.IsUniqueViolation(err) {
+		switch {
+		case pgerr.IsUniqueViolation(err):
 			return org.Pool{}, org.ErrPoolCodeTaken
+		case pgerr.IsForeignKeyViolation(err):
+			return org.Pool{}, org.ErrTenantNotFound
+		default:
+			return org.Pool{}, fmt.Errorf("postgres: insert pool: %w", err)
 		}
-
-		return org.Pool{}, fmt.Errorf("postgres: insert pool: %w", err)
 	}
 
 	return toPool(row.ID, row.Code, row.Name, row.TenantID, row.CreatedAt, row.SuspendedAt, row.SuspendedReason), nil

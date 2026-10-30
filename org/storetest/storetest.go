@@ -66,6 +66,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{applicationHosts, "ApplicationHosts"},
 		{poolSuspension, "PoolSuspension"},
 		{poolTenant, "PoolTenant"},
+		{tenants, "Tenants"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -821,4 +822,87 @@ func poolTenant(t *testing.T, h Harness) {
 			t.Errorf("ListPools reports tenant %q for a root-tenant pool", p.TenantID)
 		}
 	}
+
+	// A tenant that does not exist is named, not silently replaced by the column default.
+	_, err = h.Store.CreatePool(ctx, org.Pool{
+		ID: uuid.New().String(), Code: code("tenant-unknown"), Name: "Unknown", TenantID: uuid.New().String(),
+	})
+	wantErr(t, "CreatePool in an unknown tenant", err, org.ErrTenantNotFound)
+}
+
+// tenants proves the two seeded tenants are readable and paged, and that an unknown one is
+// ErrTenantNotFound.
+func tenants(t *testing.T, h Harness) {
+	t.Helper()
+
+	reader, ok := h.Store.(org.TenantReader)
+	if !ok {
+		t.Skip("repository does not implement org.TenantReader")
+	}
+
+	ctx := context.Background()
+	def, err := reader.GetTenant(ctx, org.DefaultTenantID)
+	if err != nil {
+		t.Fatalf("GetTenant(default): %v", err)
+	}
+	if def.Code != org.DefaultCode || def.AdminPoolID != org.DefaultPoolID ||
+		def.DefaultPoolID != org.DefaultPoolID {
+		t.Errorf("default tenant = %+v, want code %q and the historical default pool", def, org.DefaultCode)
+	}
+	if def.MaxPools != org.DefaultMaxPools || def.MaxApplications != org.DefaultMaxApplications {
+		t.Errorf("default tenant quotas = %d/%d, want %d/%d", def.MaxPools, def.MaxApplications,
+			org.DefaultMaxPools, org.DefaultMaxApplications)
+	}
+	root, err := reader.GetTenant(ctx, org.RootTenantID)
+	if err != nil || root.Code != "root" {
+		t.Fatalf("GetTenant(root) = %+v, %v; want the seeded root tenant", root, err)
+	}
+	byCode, err := reader.GetTenantByCode(ctx, org.DefaultCode)
+	if err != nil || byCode.ID != org.DefaultTenantID {
+		t.Errorf("GetTenantByCode(%q) = %+v, %v; want the default tenant", org.DefaultCode, byCode, err)
+	}
+	wantErr(t, "GetTenant of an unknown id", getTenantErr(reader, uuid.New().String()), org.ErrTenantNotFound)
+	wantErr(t, "GetTenantByCode of an unknown code", getTenantByCodeErr(reader, code("none")), org.ErrTenantNotFound)
+
+	// The shared database may hold tenants seeded before the test, so the walk is checked for
+	// order, for the two seeds and for no repeats, not for equality with a fixed list.
+	var seen []string
+	for after := ""; ; {
+		page, pageErr := reader.ListTenants(ctx, org.Page{After: after, Limit: pageSize})
+		if pageErr != nil {
+			t.Fatalf("ListTenants: %v", pageErr)
+		}
+		for _, tenant := range page {
+			seen = append(seen, tenant.ID)
+		}
+		if len(page) < pageSize {
+			break
+		}
+		after = page[len(page)-1].ID
+	}
+	if !slices.IsSorted(seen) {
+		t.Errorf("tenant paging is not ordered by id: %v", seen)
+	}
+	if len(slices.Compact(slices.Clone(seen))) != len(seen) {
+		t.Errorf("tenant paging repeated a row: %v", seen)
+	}
+	for _, id := range []string{org.DefaultTenantID, org.RootTenantID} {
+		if !slices.Contains(seen, id) {
+			t.Errorf("tenant paging did not report the seeded tenant %s: %v", id, seen)
+		}
+	}
+}
+
+// getTenantErr reads a tenant and returns only its error, so it can be handed to wantErr.
+func getTenantErr(reader org.TenantReader, id string) error {
+	_, err := reader.GetTenant(context.Background(), id)
+
+	return err //nolint:wrapcheck // the test matches the sentinel with errors.Is
+}
+
+// getTenantByCodeErr is getTenantErr for the by-code read.
+func getTenantByCodeErr(reader org.TenantReader, code string) error {
+	_, err := reader.GetTenantByCode(context.Background(), code)
+
+	return err //nolint:wrapcheck // the test matches the sentinel with errors.Is
 }

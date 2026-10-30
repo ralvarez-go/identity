@@ -40,9 +40,16 @@ type Store struct {
 	approvals  map[string]org.Approval
 	hosts      map[string]org.ApplicationHost
 	votes      map[string]map[string]org.ApprovalVote
+	tenants    map[string]tenantRecord
 	now        func() time.Time
 	mu         sync.Mutex
 	required   bool
+}
+
+// tenantRecord is a tenant and whether it was soft-deleted.
+type tenantRecord struct {
+	tenant  org.Tenant
+	deleted bool
 }
 
 // poolRecord is a pool and whether it was soft-deleted.
@@ -75,7 +82,9 @@ func WithRequiredPool() Option {
 	}
 }
 
-// NewStore returns an empty Store.
+// NewStore returns an empty Store. It seeds the two tenants every instance has (ADR 0009), as
+// migration 048 does: the default tenant adopts the historical default pool and the root tenant
+// has no pool until EnsureRoot creates it.
 func NewStore(opts ...Option) *Store {
 	s := &Store{
 		pools:      map[string]poolRecord{},
@@ -86,13 +95,30 @@ func NewStore(opts ...Option) *Store {
 		approvals:  map[string]org.Approval{},
 		hosts:      map[string]org.ApplicationHost{},
 		votes:      map[string]map[string]org.ApprovalVote{},
+		tenants:    map[string]tenantRecord{},
 		now:        time.Now,
 	}
+	s.seedTenants()
 	for _, opt := range opts {
 		opt(s)
 	}
 
 	return s
+}
+
+// seedTenants inserts the default and root tenants, the two rows migration 048 seeds.
+func (s *Store) seedTenants() {
+	s.tenants[org.DefaultTenantID] = tenantRecord{tenant: org.Tenant{
+		ID: org.DefaultTenantID, Code: org.DefaultCode, Name: "Default",
+		AdminPoolID: org.DefaultPoolID, DefaultPoolID: org.DefaultPoolID,
+		MaxPools: org.DefaultMaxPools, MaxApplications: org.DefaultMaxApplications,
+		CreatedAt: s.now(),
+	}}
+	s.tenants[org.RootTenantID] = tenantRecord{tenant: org.Tenant{
+		ID: org.RootTenantID, Code: "root", Name: "Root",
+		MaxPools: org.DefaultMaxPools, MaxApplications: org.DefaultMaxApplications,
+		CreatedAt: s.now(),
+	}}
 }
 
 // pool returns the pool a tenant-scoped call acts in: the one on its context, or
@@ -119,6 +145,9 @@ func (s *Store) CreatePool(_ context.Context, p org.Pool) (org.Pool, error) {
 	p.CreatedAt = s.now()
 	if p.TenantID == "" {
 		p.TenantID = org.DefaultTenantID
+	}
+	if cur, ok := s.tenants[p.TenantID]; !ok || cur.deleted {
+		return org.Pool{}, org.ErrTenantNotFound
 	}
 	s.pools[p.ID] = poolRecord{pool: p}
 	if _, ok := s.settings[p.ID]; !ok {

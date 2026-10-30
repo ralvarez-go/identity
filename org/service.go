@@ -106,13 +106,17 @@ func NewService(repo Repository, opts ...Option) *Service {
 	return s
 }
 
-// CreatePool creates a pool with the given code and name.
+// CreatePool creates a pool with the given code and name, in the tenant on the context when there
+// is one. Without a tenant the pool joins the default tenant (ADR 0009).
 func (s *Service) CreatePool(ctx context.Context, code, name string) (Pool, error) {
 	if err := validate(code, name); err != nil {
 		return Pool{}, err
 	}
 
-	pool, err := s.repo.CreatePool(ctx, Pool{ID: uuid.NewV7().String(), Code: code, Name: strings.TrimSpace(name)})
+	pool, err := s.repo.CreatePool(ctx, Pool{
+		ID: uuid.NewV7().String(), Code: code, Name: strings.TrimSpace(name),
+		TenantID: scope.Tenant(ctx),
+	})
 	if err != nil {
 		return Pool{}, fmt.Errorf("org: create pool: %w", err)
 	}
@@ -481,14 +485,12 @@ func (s *Service) CanEnter(ctx context.Context, userID, userPoolID, appID string
 
 // validate checks a code and a name.
 func validate(code, name string) error {
-	if !codePattern.MatchString(code) {
-		return ErrInvalidCode
+	if err := validateCode(code); err != nil {
+		return err
 	}
-	if strings.TrimSpace(name) == "" {
-		return ErrInvalidName
-	}
+	_, err := normalizeName(name)
 
-	return nil
+	return err
 }
 
 // clamp bounds a requested page size.

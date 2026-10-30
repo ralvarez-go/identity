@@ -5,6 +5,9 @@ import "errors"
 var (
 	// ErrPoolNotFound is returned when no live pool matches.
 	ErrPoolNotFound = errors.New("org: pool not found")
+	// ErrTenantNotFound is returned when no live tenant matches (ADR 0009), and by CreatePool
+	// when it names a tenant that does not exist.
+	ErrTenantNotFound = errors.New("org: tenant not found")
 	// ErrTenantMismatch is returned by ScopePool when the context already carries a tenant that is
 	// not the pool's. The tenant comes from the pool row, never from the request.
 	ErrTenantMismatch = errors.New("org: the tenant on the context is not the pool's tenant")
@@ -22,6 +25,17 @@ var (
 	// ErrPoolInUse is returned when deleting a pool that live users or
 	// applications still reference.
 	ErrPoolInUse = errors.New("org: pool still has users or applications")
+	// ErrTenantCodeTaken is returned when a live tenant already uses the code.
+	ErrTenantCodeTaken = errors.New("org: tenant code already in use")
+	// ErrTenantInUse is returned when deleting a tenant that owns pools other than its admin and
+	// default pools, or whose two pools still hold users or applications beyond its console.
+	ErrTenantInUse = errors.New("org: tenant still has pools, users or applications")
+	// ErrRootTenantProtected is returned when deleting the root tenant, which is seeded and
+	// cannot be deleted (ADR 0009).
+	ErrRootTenantProtected = errors.New("org: the root tenant cannot be deleted")
+	// ErrTenantQuotaExceeded is returned when creating a pool or an application would pass the
+	// tenant's ceiling. The root tenant is exempt.
+	ErrTenantQuotaExceeded = errors.New("org: tenant quota reached")
 	// ErrApplicationNotFound is returned when no live application matches.
 	ErrApplicationNotFound = errors.New("org: application not found")
 	// ErrApplicationDeleted is returned by the platform lookup when the row

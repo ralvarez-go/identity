@@ -18,6 +18,13 @@ const (
 	// from quotas.
 	RootTenantID = "00000000-0000-7000-8000-000000000004"
 
+	// DefaultMaxPools is the pool ceiling a tenant created without one gets. It is the column
+	// default of migration 048.
+	DefaultMaxPools = 100
+	// DefaultMaxApplications is the application ceiling a tenant created without one gets. It is
+	// the column default of migration 048.
+	DefaultMaxApplications = 1000
+
 	// ScopeApplication limits the credential to the application that issued it.
 	ScopeApplication Scope = "application"
 	// ScopePool lets every application of the pool accept the credential, when
@@ -165,6 +172,21 @@ type Membership struct {
 	AppID     string
 	Status    MembershipStatus
 	GrantedBy string
+}
+
+// Tenant is the customer above the pool (ADR 0009). It owns pools and applications and the people
+// who administer them. AdminPoolID is where its administrators sign in and DefaultPoolID is where
+// its end users go unless a call names another pool; both are empty only while the transaction
+// that creates the tenant runs.
+type Tenant struct {
+	CreatedAt       time.Time
+	ID              string
+	Code            string
+	Name            string
+	AdminPoolID     string
+	DefaultPoolID   string
+	MaxPools        int
+	MaxApplications int
 }
 
 // Page is a keyset-paginated request: ids after After, at most Limit rows.
