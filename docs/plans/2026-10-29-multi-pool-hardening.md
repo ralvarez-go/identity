@@ -113,10 +113,11 @@ data boundary; an organization (`org/`) or a deployment grouping is the business
 
 ### Phase 3: service accounts, transports, v3 (L0-10, 16, 17, 18 and the rest of 20)
 
-Prefixed client ids (generate, `ParseClientID`, the data migration for other pools, the legacy policy), `ServiceToken`,
-`AuthenticateCaller`, `RevokeAllForApplication`, rotation overlap; the caller side of `identitygin` and the reference layout under
-level 0; the new modules `identityconnect` and `identitygrpc`; `identityclient` checks `client_id`; `oauth.yaml` and the additive
-`identity.v1` changes in `contracts`; the strict mode as the v3 default.
+Status: L0-10 is done in this repo (2026-10-29, [lifecycle](../changes/2026-10-29-service-account-lifecycle.md)): prefixed client ids,
+rotation overlap, `RevokeAllForApplication`, the legacy migration and command, `ServiceTokens`. Remaining: the caller side and the token
+endpoint of `identitygin` with the reference layout under level 0; the new modules `identityconnect` and `identitygrpc` (interceptors, error
+mapper, metadata helpers, no message types); `identityclient` checks `client_id`; `oauth.yaml` and the additive `identity.v1` changes in
+`contracts`; the conformance suite through a `Driver` (L0-19); the strict mode as the v3 default.
 
 ## Cross-repo hand-offs
 
