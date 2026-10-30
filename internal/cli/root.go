@@ -1,5 +1,7 @@
-// Package cli implements the identity command: migrate, keys and validate
-// today, with ensure-admin waiting on the shared bootstrap.
+// Package cli implements the identity command: migrate, keys, validate and
+// service-accounts. ensure-admin is not one of them: it needs a full service,
+// so each deployment runs identity.Service.EnsureRootAdmin at start-up instead
+// (ADR 0010).
 package cli
 
 import (

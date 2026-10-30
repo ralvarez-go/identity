@@ -32,6 +32,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-29 | [Resolve the tenant at the edge, never from the token](adr/0007-resolve-the-tenant-at-the-edge.md) | accepted |
 | 2026-10-29 | [Bind every credential to the application, and make multi-pool a mode](adr/0008-bind-credentials-to-the-application.md) | accepted |
 | 2026-10-29 | [A tenant above the pool: the customer boundary and delegated administration](adr/0009-tenants-above-pools.md) | accepted |
+| 2026-10-30 | [Implementing the tenant layer: the root's identity, the bootstrap, and measuring before constraining](adr/0010-tenant-layer-implementation-decisions.md) | accepted |
 
 ## archive/
 
@@ -130,6 +131,8 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-30 | [The tenant on the context, and its row-level security](changes/2026-10-30-tenant-scope-and-rls.md) | done |
 | 2026-10-30 | [A tenant suspension and resume are one statement](changes/2026-10-30-tenant-suspension-atomic.md) | done |
 | 2026-10-30 | [The tenants schema (migration 048)](changes/2026-10-30-tenants-schema.md) | done |
+| 2026-10-30 | [The operator bootstrap belongs to the deployment, not to the CLI](changes/2026-10-30-bootstrap-in-the-consumer.md) | done |
+| 2026-10-30 | [An audit of the tenants that already pass their quota ceiling](changes/2026-10-30-tenant-quota-audit.md) | done |
 
 ## designs/
 

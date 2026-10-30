@@ -1,6 +1,7 @@
 // Command identity migrates the schema, checks a deployment's configuration
-// and generates the keys it needs. It wires no service: ensure-admin arrives
-// with the shared bootstrap, not with a second copy of it.
+// and generates the keys it needs. It wires no service: the bootstrap
+// (identity.Service.EnsureRootAdmin) belongs to the deployment's start-up, not
+// to a second copy of it here (ADR 0010).
 package main
 
 import (

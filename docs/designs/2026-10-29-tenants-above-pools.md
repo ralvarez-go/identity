@@ -173,7 +173,7 @@ Each runs in memory and on Postgres, with row-level security on and off, like th
 - **Same-instance isolation is against bugs.** — State it in the ADR; add the rows above; recommend an instance per tenant for customers who require more.
 - **A second RLS setting adds a failure mode** (one set, the other forgotten). — Fail closed on each; the edge checks they agree; conformance rows under both RLS modes.
 - **Privilege escalation through delegation.** A tenant administrator can create pools and applications. — Ceilings set by the platform, narrow-only for settings the tenant owns, N-approver widening, quotas, and no tenant permission reaching another tenant's rows.
-- **First-administrator bootstrap.** The system tenant must exist before anyone can create anything. — `identity ensure-admin` seeds it through the relocated `EnsureRoot`; an operator creates each tenant, its admin pool and its first administrator.
+- **First-administrator bootstrap.** The system tenant must exist before anyone can create anything. — The deployment runs the relocated `EnsureRoot` through `identity.Service.EnsureRootAdmin` at start-up; there is no `identity ensure-admin` command (ADR 0010). An operator creates each tenant, its admin pool and its first administrator.
 - **Platform actions on a tenant leave no trail in that tenant.** Audit is per pool, so an operator's quota change would sit in the system pool. — Open question 4.
 - **Rename churn.** — Do it in the v3 window, mechanically, in its own commit before any behavior change.
 
@@ -185,7 +185,7 @@ A new ADR (0009) would record decisions 1 to 9 and these amendments, since an ac
 
 1. **Now, additive:** L0-15 (`validate --multi-pool` and `--mapping`, `FORCE`, repeatable `enable.sql`, the table list by installed schema area). It does not depend on tenants.
 2. **ADR 0009 accepted.**
-3. **v3 window:** the mechanical rename (`tenancy` → `org`, `AppMembership`) in its own commit; then the migration, `scope`, the RLS setting and the registry; then the tenant use cases (lifecycle, permissions, quotas, audit); then `EnsureRoot` and `ensure-admin`; then the matrix rows; then identity-service.
+3. **v3 window:** the mechanical rename (`tenancy` → `org`, `AppMembership`) in its own commit; then the migration, `scope`, the RLS setting and the registry; then the tenant use cases (lifecycle, permissions, quotas, audit); then `EnsureRoot` and the bootstrap its consumers call (ADR 0010, no `ensure-admin` command); then the matrix rows; then identity-service.
 
 ## Open questions
 

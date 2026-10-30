@@ -12,8 +12,8 @@ import (
 	"github.com/ralvarezdev/identity/v2/scope"
 )
 
-// EnsureRootAdmin is the shared bootstrap ensure-admin runs: it seeds the root tenant, then makes
-// the first administrator in the root pool, so two runs leave one of each.
+// EnsureRootAdmin is the shared bootstrap a deployment runs at start-up: it seeds the root tenant,
+// then makes the first administrator in the root pool, so two runs leave one of each.
 func TestEnsureRootAdmin_seedsTheRootAndTheFirstAdministratorInItsPool(t *testing.T) {
 	t.Parallel()
 
