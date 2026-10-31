@@ -836,6 +836,10 @@ Tasks (test, lint, migrate, sqlc generate, diagrams) are defined in `Taskfile.ym
 - [`identitygin`](https://github.com/ralvarezdev/identitygin) — Gin adapter for identity.
 - [`connect-auth`](https://github.com/ralvarezdev/connect-auth) — Connect (RPC) implementation of the microservice.
 
+## Acknowledgements
+
+The design of the authentication flows was compared with [Better Auth](https://www.better-auth.com) 1.7.x; the comparison and what was adopted, extended or left out are in [the review](docs/reviews/2026-10-26-better-auth-comparison.md).
+
 ## License
 
 MIT.
