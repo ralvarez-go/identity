@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/ralvarezdev/pgkit"
+	"go.ralvarez.dev/pgkit"
 
 	"go.ralvarez.dev/identity/v3/auth"
 	adb "go.ralvarez.dev/identity/v3/auth/postgres/db"

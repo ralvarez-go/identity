@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ralvarezdev/pgkit"
+	"go.ralvarez.dev/pgkit"
 
 	"go.ralvarez.dev/identity/v3/migrations/rls"
 	"go.ralvarez.dev/identity/v3/scope"

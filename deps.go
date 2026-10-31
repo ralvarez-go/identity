@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/ralvarezdev/email"
+	"go.ralvarez.dev/email"
 
 	"go.ralvarez.dev/identity/v3/auth"
 	"go.ralvarez.dev/identity/v3/user"

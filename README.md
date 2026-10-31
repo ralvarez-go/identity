@@ -821,7 +821,7 @@ HTTP handlers and middleware stay in the consuming app. See [docs/designs/2026-0
 
 ## Development
 
-`email` (`github.com/ralvarezdev/email`) is a published module, so a plain `go build` resolves it like any other dependency; set `GOPRIVATE` for the `ralvarezdev` modules if they are not public. To develop against a local checkout of `email` (or another sibling module), use a `go.work`, which is never committed:
+`email` (`go.ralvarez.dev/email`) is a published module, so a plain `go build` resolves it like any other dependency; set `GOPRIVATE` for the `ralvarezdev` modules if they are not public. To develop against a local checkout of `email` (or another sibling module), use a `go.work`, which is never committed:
 
 ```bash
 cd ~/dev

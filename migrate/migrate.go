@@ -31,7 +31,7 @@ import (
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/database"
 
-	pgmigrate "github.com/ralvarezdev/pgkit/migrate"
+	pgmigrate "go.ralvarez.dev/pgkit/migrate"
 
 	"go.ralvarez.dev/identity/v3/migrations"
 )

@@ -7,7 +7,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ralvarezdev/pgkit"
+	"go.ralvarez.dev/pgkit"
 
 	"go.ralvarez.dev/identity/v3/auth"
 	"go.ralvarez.dev/identity/v3/scope"

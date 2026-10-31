@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/ralvarezdev/ratelimit"
+	"go.ralvarez.dev/ratelimit"
 
 	"go.ralvarez.dev/identity/v3/auth"
 	"go.ralvarez.dev/identity/v3/org"

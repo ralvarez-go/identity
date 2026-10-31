@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ralvarezdev/email"
+	"go.ralvarez.dev/email"
 
 	"go.ralvarez.dev/identity/v3/auth"
 )

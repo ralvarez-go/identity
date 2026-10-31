@@ -302,7 +302,7 @@ linters:
 
     wrapcheck:
       ignore-package-globs:
-        - github.com/ralvarezdev/pgkit*  # pgkit wraps every error with its operation context
+        - go.ralvarez.dev/pgkit*  # pgkit wraps every error with its operation context
       ignore-sigs:
         - .Errorf(
         - errors.New(

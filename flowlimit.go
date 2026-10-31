@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ralvarezdev/ratelimit"
+	"go.ralvarez.dev/ratelimit"
 
 	"go.ralvarez.dev/identity/v3/scope"
 )

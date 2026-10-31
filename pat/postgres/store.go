@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ralvarezdev/pgkit"
+	"go.ralvarez.dev/pgkit"
 
 	"go.ralvarez.dev/identity/v3/pat"
 	patdb "go.ralvarez.dev/identity/v3/pat/postgres/db"

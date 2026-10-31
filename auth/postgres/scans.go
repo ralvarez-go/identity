@@ -6,7 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/ralvarezdev/pgkit"
+	"go.ralvarez.dev/pgkit"
 
 	"go.ralvarez.dev/identity/v3/auth"
 )

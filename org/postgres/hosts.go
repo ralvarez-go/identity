@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/ralvarezdev/pgkit/pgerr"
+	"go.ralvarez.dev/pgkit/pgerr"
 
 	"go.ralvarez.dev/identity/v3/org"
 	tdb "go.ralvarez.dev/identity/v3/org/postgres/db"

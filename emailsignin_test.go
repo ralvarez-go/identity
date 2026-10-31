@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/pquerna/otp/totp"
-	"github.com/ralvarezdev/ratelimit"
-	"github.com/ralvarezdev/ratelimit/memory"
+	"go.ralvarez.dev/ratelimit"
+	"go.ralvarez.dev/ratelimit/memory"
 
 	"go.ralvarez.dev/identity/v3"
 	"go.ralvarez.dev/identity/v3/auth"

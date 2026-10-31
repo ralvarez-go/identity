@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"strings"
 
-	pgmigrate "github.com/ralvarezdev/pgkit/migrate"
+	pgmigrate "go.ralvarez.dev/pgkit/migrate"
 )
 
 const (

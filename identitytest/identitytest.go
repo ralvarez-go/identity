@@ -18,7 +18,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/ralvarezdev/email"
+	"go.ralvarez.dev/email"
 
 	"go.ralvarez.dev/identity/v3"
 	"go.ralvarez.dev/identity/v3/auth"

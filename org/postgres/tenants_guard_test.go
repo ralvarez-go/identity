@@ -6,7 +6,7 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/ralvarezdev/pgkit/pgerr"
+	"go.ralvarez.dev/pgkit/pgerr"
 
 	"go.ralvarez.dev/identity/v3/internal/testhelper"
 	"go.ralvarez.dev/identity/v3/org"

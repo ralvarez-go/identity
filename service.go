@@ -6,8 +6,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/ralvarezdev/email"
-	"github.com/ralvarezdev/ratelimit"
+	"go.ralvarez.dev/email"
+	"go.ralvarez.dev/ratelimit"
 
 	"go.ralvarez.dev/identity/v3/auth"
 	"go.ralvarez.dev/identity/v3/pat"

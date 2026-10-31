@@ -6,6 +6,12 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-10-31
+
+### Changed
+- The dependencies moved to the vanity path: `go.ralvarez.dev/corekit` v0.5.0, `email` v0.6.0, `pgkit` v0.12.0, `ratelimit` v0.7.0 and `repokit` v0.2.0.
+
+
 ### Decided
 - Stored tenant counters (`pool_count`/`application_count`) are rejected; the quota keeps counting under the tenant row lock. No migration 053 for it. See [the change note](docs/changes/2026-10-30-reject-stored-counters.md).
 - There is no `identity ensure-admin` command: `identity.Service.EnsureRootAdmin` is the deployment's start-up call, because the CLI cannot build an `identity.Service` without stubbing six of the ten ports `New` requires (the bootstrap uses only the user store, the auth store, the permission cache and the hasher). See [the change note](docs/changes/2026-10-30-bootstrap-in-the-consumer.md) and [ADR 0010](docs/adr/0010-tenant-layer-implementation-decisions.md), which also records the root's derived codes, the 1-55 character tenant code, the root tenant being unsuspendable and the audit-before-`CHECK` rule.
