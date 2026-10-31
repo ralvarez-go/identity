@@ -6,10 +6,12 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [3.0.0] - 2026-10-31
+## [3.0.1] - 2026-10-31
 
-### Changed
-- The dependencies moved to the vanity path: `go.ralvarez.dev/corekit` v0.5.0, `email` v0.6.0, `pgkit` v0.12.0, `ratelimit` v0.7.0 and `repokit` v0.2.0.
+### Security
+- `go-jose/go-jose/v4` upgraded from v4.1.4 to v4.1.7 (GHSA-mgcc-cww5-fp2q, high; GHSA-vvm8-gf78-28g4 and GHSA-4w3g-jfj2-cw2q, medium). The module is an indirect dependency.
+
+## [3.0.0] - 2026-10-31
 
 
 ### Decided
@@ -17,6 +19,7 @@ to [Semantic Versioning](https://semver.org/).
 - There is no `identity ensure-admin` command: `identity.Service.EnsureRootAdmin` is the deployment's start-up call, because the CLI cannot build an `identity.Service` without stubbing six of the ten ports `New` requires (the bootstrap uses only the user store, the auth store, the permission cache and the hasher). See [the change note](docs/changes/2026-10-30-bootstrap-in-the-consumer.md) and [ADR 0010](docs/adr/0010-tenant-layer-implementation-decisions.md), which also records the root's derived codes, the 1-55 character tenant code, the root tenant being unsuspendable and the audit-before-`CHECK` rule.
 
 ### Changed
+- The dependencies moved to the vanity path: `go.ralvarez.dev/corekit` v0.5.0, `email` v0.6.0, `pgkit` v0.12.0, `ratelimit` v0.7.0 and `repokit` v0.2.0.
 - **Breaking:** the module path is `go.ralvarez.dev/identity/v3` (was `github.com/ralvarezdev/identity/v2`), per ADR 0005; every import of the module changes. Nothing is tagged yet: the vanity domain does not resolve and the consumers are not migrated. See [the change note](docs/changes/2026-10-31-module-path-v3.md).
 
 ### Removed
