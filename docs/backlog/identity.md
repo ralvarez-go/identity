@@ -33,10 +33,7 @@ newer APIs, so it builds only inside the temporary `libraries/go/go.work` (delet
 `go.work.sum` when done) until identity is released. The `mcpkit` impersonation-actor item and the
 `identityclient` remote-actor item live in their own backlogs and are not identity work.
 
-- [ ] Decide the publication questions that remain for ADR 0005. The path `go.ralvarez.dev/<module>` and the major version are applied: identity v3.0.0 and v3.0.1 are published under it, and every library is migrated. The organizations exist (`ralvarez-go`, `ralvarez-apps`, `ralvarez-apis`, `ralvarez-infra`, `ralvarez-ai`, `ralvarez-studio`). Still open: whether `notifier` is a service or a library (`notifier-service` is a service, `notifierclient` a library), whether the README mentions AI assistance, and when each repository becomes public  #identity  P1
-  adr: [ADR 0005](../adr/0005-vanity-import-path-and-publication.md)
-  plan: [publish the ecosystem](../plans/2026-10-27-publish-the-ecosystem.md)
-- [ ] Finish the public-readiness work for identity. Drafted and pushed (`e06f926`): `SECURITY.md` and `CONTRIBUTING.md`, the Better Auth acknowledgement in the README. Still open: the reporting contact in `SECURITY.md` (a placeholder until you choose it); a generic threat model (the one in `docs/designs/` covers tenant isolation only); generalize the docs that name private projects (`finance`, `ralvagym`, the notifier); the full history scan found 6 generic-API-key matches, all in `_test.go` fixtures (`auth/backup_rotation_test.go`, `auth/jwt/keyed_test.go`, `pat/token_test.go`), to be confirmed against real deployments; an SBOM and signed tags if third parties will consume it  #identity  P1
+- [ ] Decide the publication questions that remain for ADR 0005. The path `go.ralvarez.dev/<module>` and the major version are applied: identity v3.0.0 and v3.0.1 are published under it, and every library is migrated. The organizations exist (`ralvarez-go`, `ralvarez-apps`, `ralvarez-apis`, `ralvarez-infra`, `ralvarez-ai`, `ralvarez-studio`). Still open: whether `notifier` is a service or a library (`notifier-service` is a service, `notifierclient` a library), whether the README mentions AI assistance, (visibility is deferred: every repository stays private for now)  #identity  P3
   adr: [ADR 0005](../adr/0005-vanity-import-path-and-publication.md)
   plan: [publish the ecosystem](../plans/2026-10-27-publish-the-ecosystem.md)
 - [ ] Migrate the consumers to `go.ralvarez.dev`. Done: `notifier-service` (`f3fb78d`), `finance-platform` (`3cf6ae8`), `repuestos-edge-insiders` (`4ac88a7`). Blocked by one decision, the session freshness of the removed methods: `ralvagym`, `finance-platform-bus` (`feat/bus-consumers`) and `ralvagym-bus` (`feat/bus-audit`) call `DisableTOTP`, which is now `DisableTOTPFresh`. Their work is in a stash in each repository. `identity-service` stays on `identity/v2` v2.15.0 until the same decision is made  #identity  P1
@@ -45,6 +42,10 @@ newer APIs, so it builds only inside the temporary `libraries/go/go.work` (delet
 - [ ] Dependabot alerts of `identity`: three open (one high, two moderate, `go-jose`), fixed in `v3.0.1`; GitHub has not rescanned the default branch yet. `govulncheck ./...` reports no vulnerability reachable from the code, so the alerts are about the dependency version, not an exploitable path  #identity  P2
 
 ## Later
+
+- [ ] (Parked: identity stays private for now) Finish the public-readiness work for identity. Drafted and pushed (`e06f926`): `SECURITY.md` and `CONTRIBUTING.md`, the Better Auth acknowledgement in the README. Still open: the reporting contact in `SECURITY.md` (a placeholder until you choose it); a generic threat model (the one in `docs/designs/` covers tenant isolation only); generalize the docs that name private projects (`finance`, `ralvagym`, the notifier); the full history scan found 6 generic-API-key matches, all in `_test.go` fixtures (`auth/backup_rotation_test.go`, `auth/jwt/keyed_test.go`, `pat/token_test.go`), to be confirmed against real deployments; an SBOM and signed tags if third parties will consume it  #identity  P1
+  adr: [ADR 0005](../adr/0005-vanity-import-path-and-publication.md)
+  plan: [publish the ecosystem](../plans/2026-10-27-publish-the-ecosystem.md)
 
 Multi-pool hardening, what remains after phase 2 (all P1; phase 3 follows the closed phase 2, see the [plan](../plans/2026-10-29-multi-pool-hardening.md)).
 
