@@ -36,12 +36,13 @@ newer APIs, so it builds only inside the temporary `libraries/go/go.work` (delet
 - [ ] Decide the publication questions that remain for ADR 0005. The path `go.ralvarez.dev/<module>` and the major version are applied: identity v3.0.0 and v3.0.1 are published under it, and every library is migrated. The organizations exist (`ralvarez-go`, `ralvarez-apps`, `ralvarez-apis`, `ralvarez-infra`, `ralvarez-ai`, `ralvarez-studio`). Still open: whether `notifier` is a service or a library (`notifier-service` is a service, `notifierclient` a library), whether the README mentions AI assistance, and when each repository becomes public  #identity  P1
   adr: [ADR 0005](../adr/0005-vanity-import-path-and-publication.md)
   plan: [publish the ecosystem](../plans/2026-10-27-publish-the-ecosystem.md)
-- [ ] Prepare the ecosystem for public: scan the full git history of every repository for secrets, generalize the docs that name private projects (`finance`, `ralvagym`, the notifier), add `SECURITY.md`, `CONTRIBUTING`, a code of conduct and a threat model, state that the code is single-maintainer and unaudited, add the README attribution to Better Auth linking the [comparison review](../reviews/2026-10-26-better-auth-comparison.md), and, if third parties are to consume it, publish an SBOM with signed tags and artifacts (provenance)  #identity  P1
+- [ ] Finish the public-readiness work for identity. Drafted and pushed (`e06f926`): `SECURITY.md` and `CONTRIBUTING.md`, the Better Auth acknowledgement in the README. Still open: the reporting contact in `SECURITY.md` (a placeholder until you choose it); a generic threat model (the one in `docs/designs/` covers tenant isolation only); generalize the docs that name private projects (`finance`, `ralvagym`, the notifier); the full history scan found 6 generic-API-key matches, all in `_test.go` fixtures (`auth/backup_rotation_test.go`, `auth/jwt/keyed_test.go`, `pat/token_test.go`), to be confirmed against real deployments; an SBOM and signed tags if third parties will consume it  #identity  P1
+  adr: [ADR 0005](../adr/0005-vanity-import-path-and-publication.md)
   plan: [publish the ecosystem](../plans/2026-10-27-publish-the-ecosystem.md)
 - [ ] Migrate the consumers to `go.ralvarez.dev`. Done: `notifier-service` (`f3fb78d`), `finance-platform` (`3cf6ae8`), `repuestos-edge-insiders` (`4ac88a7`). Blocked by one decision, the session freshness of the removed methods: `ralvagym`, `finance-platform-bus` (`feat/bus-consumers`) and `ralvagym-bus` (`feat/bus-audit`) call `DisableTOTP`, which is now `DisableTOTPFresh`. Their work is in a stash in each repository. `identity-service` stays on `identity/v2` v2.15.0 until the same decision is made  #identity  P1
   change: [module path v3](../changes/2026-10-31-module-path-v3.md)
 - [ ] Decide the maximum session age for `DisableTOTPFresh`, `RequestEmailChangeFresh` and `DeleteAccountFresh` (they need `auth_time` in the claims of the caller), and how the handlers of the consumers pass the claims. One decision unblocks four projects  #identity  P1
-- [ ] Check the Dependabot alerts of `identity` after GitHub rescans the default branch: three open (one high, two moderate, all in `go-jose`), fixed by `v3.0.1`  #identity  P2
+- [ ] Dependabot alerts of `identity`: three open (one high, two moderate, `go-jose`), fixed in `v3.0.1`; GitHub has not rescanned the default branch yet. `govulncheck ./...` reports no vulnerability reachable from the code, so the alerts are about the dependency version, not an exploitable path  #identity  P2
 
 ## Later
 
@@ -118,7 +119,6 @@ Phase E, when a consumer asks (listed here while it is wanted but unscheduled).
 - [ ] Session device metadata and last-active display; record the last login method  #identity  P3
   plan: [adoption plan, E](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] identity-service: replace its `EnsureSystem` with `identity.Service.EnsureRootAdmin` at start-up ([change](../changes/2026-10-30-ensure-root.md)); the library side is done and its own backlog is not updated. Not library work  #identity  P2
-- [ ] Unify the three `### Changed` headings of the `3.0.0` section of the CHANGELOG; two were there before the migration, and the dependency line was added under the first  #identity  P3
 
 ## Someday
 
