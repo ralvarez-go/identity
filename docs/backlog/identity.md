@@ -33,19 +33,15 @@ newer APIs, so it builds only inside the temporary `libraries/go/go.work` (delet
 `go.work.sum` when done) until identity is released. The `mcpkit` impersonation-actor item and the
 `identityclient` remote-actor item live in their own backlogs and are not identity work.
 
-- [ ] Decide the publication questions that block the release and accept ADR 0005: the path and the version are applied in the repo (`go.ralvarez.dev/identity/v3`, v3.0.0; see `changes/2026-10-31-module-path-v3.md`), still open: personal account or organization and its name (recommended `ralvarez-go` if one is created), whether the notifier is a service or a library, and whether the README mentions AI assistance  #identity  P1
+- [ ] Decide the publication questions that remain for ADR 0005. The path `go.ralvarez.dev/<module>` and the major version are applied: identity v3.0.0 and v3.0.1 are published under it, and every library is migrated. The organizations exist (`ralvarez-go`, `ralvarez-apps`, `ralvarez-apis`, `ralvarez-infra`, `ralvarez-ai`, `ralvarez-studio`). Still open: whether `notifier` is a service or a library (`notifier-service` is a service, `notifierclient` a library), whether the README mentions AI assistance, and when each repository becomes public  #identity  P1
   adr: [ADR 0005](../adr/0005-vanity-import-path-and-publication.md)
-  plan: [publish the ecosystem](../plans/2026-10-27-publish-the-ecosystem.md)
-- [ ] Release the work since v2.15.0 under the new path (the 2.15.0 section is backfilled); check the public API with `git diff v2.15.0`, cut it with `task tag`; waits for the decision above and for the migration items. Then release `identitygin` (bump its `require` to the new identity first), and list the changes consumers must act on in the release notes: `Cookies` are `Secure` by default (`Insecure` is the opt-out; finance passes `Secure: cookieSecure`, so a development value of false now needs `Insecure: !cookieSecure`), an email-change request now sends two mails (the notice to the old address first), the length error of `ValidatePasswordPolicy` gains a wrapping prefix, migrations 028, 029 and 030 must be run, the password lockout is keyed by address **and client IP** (`CheckAttempts`/`RecordFailure`/`ResetAttempts` take the IP; `DeviceInfo.IP` must come from a trusted source), `migrate.Status` returns one segment per schema area and `migrate.Up` accepts slices, `WithAfterLogin` now fires for passkey sign-ins, and a new password may not contain the account's email, its local part or its name (`auth.ErrPasswordDenied`, 422). The deprecated forms are **removed**: `NewFromDeps` (use `New`), `RequestEmailChange`/`DeleteAccount`/`DisableTOTP` (use the `Fresh` variants), `jwt.New` (use `NewChecked`), `LegacySecret`/HS256, and the `FinishWebAuthn*` finish methods (use the `For` variants). The new sign-in field `user.must_change_password` (and `auth.UserInfo.MustChangePassword`) is set by the opt-in `WithPasswordRecheck` (migration 030); the stored email is now trimmed and lower-cased at every write (no migration: `citext` keeps the old rows comparable); `LegacyDataReport` counts what still holds an older format; `cmd/identity validate` checks a deployment from outside the service; and the Observer gained its optional second half (`PasswordHashObserver`, the `two_fa_*` outcomes). Mention the opt-in additions too (step-up challenge, suspension sweep/filter/hook, the three configurable settings, the impersonation TTL and target policy, the password-hash report, `WithPasswordRecheck`, the legacy-data report, the backup-code pepper keyring and the trusted devices); they need no action; the per-consumer checklist is in the guide; once the multi-pool hardening ships, add the forced sign-in at deploy, the client-id prefix and the multi-pool mode  #identity  P1
-  change: [options constructor](../changes/2026-10-27-options-constructor.md)
-  change: [password re-check](../changes/2026-10-28-password-recheck.md)
-  change: [CLI validate](../changes/2026-10-28-cli-validate.md)
-  guide: [upgrade the consumers](../guides/upgrading-consumers.md)
   plan: [publish the ecosystem](../plans/2026-10-27-publish-the-ecosystem.md)
 - [ ] Prepare the ecosystem for public: scan the full git history of every repository for secrets, generalize the docs that name private projects (`finance`, `ralvagym`, the notifier), add `SECURITY.md`, `CONTRIBUTING`, a code of conduct and a threat model, state that the code is single-maintainer and unaudited, add the README attribution to Better Auth linking the [comparison review](../reviews/2026-10-26-better-auth-comparison.md), and, if third parties are to consume it, publish an SBOM with signed tags and artifacts (provenance)  #identity  P1
   plan: [publish the ecosystem](../plans/2026-10-27-publish-the-ecosystem.md)
-- [ ] Migrate the module path to `go.ralvarez.dev/<module>` in dependency order (corekit; email, pgkit, ratelimit, restkit; ginkit, mcpkit, identity; identitygin, identityclient; then the applications), updating `go.work`, Taskfiles and docs, with `GOWORK=off` builds as the check  #identity  P1
-  adr: [ADR 0005](../adr/0005-vanity-import-path-and-publication.md)
+- [ ] Migrate the consumers to `go.ralvarez.dev`. Done: `notifier-service` (`f3fb78d`), `finance-platform` (`3cf6ae8`), `repuestos-edge-insiders` (`4ac88a7`). Blocked by one decision, the session freshness of the removed methods: `ralvagym`, `finance-platform-bus` (`feat/bus-consumers`) and `ralvagym-bus` (`feat/bus-audit`) call `DisableTOTP`, which is now `DisableTOTPFresh`. Their work is in a stash in each repository. `identity-service` stays on `identity/v2` v2.15.0 until the same decision is made  #identity  P1
+  change: [module path v3](../changes/2026-10-31-module-path-v3.md)
+- [ ] Decide the maximum session age for `DisableTOTPFresh`, `RequestEmailChangeFresh` and `DeleteAccountFresh` (they need `auth_time` in the claims of the caller), and how the handlers of the consumers pass the claims. One decision unblocks four projects  #identity  P1
+- [ ] Check the Dependabot alerts of `identity` after GitHub rescans the default branch: three open (one high, two moderate, all in `go-jose`), fixed by `v3.0.1`  #identity  P2
 
 ## Later
 
@@ -60,7 +56,7 @@ Multi-pool hardening, what remains after phase 2 (all P1; phase 3 follows the cl
 
 Publication hardening.
 
-- [ ] Protect the `ralvarez.dev` domain and deploy the `go.ralvarez.dev` Worker with an allowlist of modules: auto-renewal for years, registrar lock, 2FA, DNSSEC, a second recovery contact; prove it from a clean directory with `GOFLAGS=-mod=mod GOPROXY=direct go get`  #identity  P1
+- [ ] Protect the `ralvarez.dev` domain: auto-renewal for years, registrar lock, 2FA, DNSSEC, a second recovery contact. The Worker is deployed (`go-vanity`, 25 modules, per-module owners); these protections are not verified from the repository  #identity  P1
   adr: [ADR 0005](../adr/0005-vanity-import-path-and-publication.md)
 
 Phase A leftovers: events, once a consumer names the need.
@@ -122,6 +118,7 @@ Phase E, when a consumer asks (listed here while it is wanted but unscheduled).
 - [ ] Session device metadata and last-active display; record the last login method  #identity  P3
   plan: [adoption plan, E](../plans/2026-10-26-better-auth-adoption.md)
 - [ ] identity-service: replace its `EnsureSystem` with `identity.Service.EnsureRootAdmin` at start-up ([change](../changes/2026-10-30-ensure-root.md)); the library side is done and its own backlog is not updated. Not library work  #identity  P2
+- [ ] Unify the three `### Changed` headings of the `3.0.0` section of the CHANGELOG; two were there before the migration, and the dependency line was added under the first  #identity  P3
 
 ## Someday
 
