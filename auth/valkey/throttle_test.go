@@ -8,7 +8,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ralvarezdev/identity/v2/auth"
+	"go.ralvarez.dev/identity/v3/auth"
 )
 
 func TestThrottle_CheckWithinLimit(t *testing.T) {

@@ -5,8 +5,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ralvarezdev/identity/v2"
-	"github.com/ralvarezdev/identity/v2/identitytest"
+	"go.ralvarez.dev/identity/v3"
+	"go.ralvarez.dev/identity/v3/identitytest"
 )
 
 // scopeRecorder records the scope refusals of L0-13.

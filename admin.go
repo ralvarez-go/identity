@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"uuid"
 
-	"github.com/ralvarezdev/identity/v2/auth"
-	"github.com/ralvarezdev/identity/v2/org"
-	"github.com/ralvarezdev/identity/v2/scope"
-	"github.com/ralvarezdev/identity/v2/user"
+	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralvarez.dev/identity/v3/org"
+	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralvarez.dev/identity/v3/user"
 )
 
 // defaultAdminRoleName is the human-readable name used when EnsureAdmin has to

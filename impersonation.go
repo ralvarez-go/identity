@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ralvarezdev/identity/v2/auth"
-	"github.com/ralvarezdev/identity/v2/user"
+	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralvarez.dev/identity/v3/user"
 )
 
 // MaxImpersonationReasonLen bounds the reason given to Impersonate, in bytes.

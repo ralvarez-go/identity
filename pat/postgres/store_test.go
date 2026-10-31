@@ -9,9 +9,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/ralvarezdev/identity/v2/internal/testhelper"
-	"github.com/ralvarezdev/identity/v2/pat"
-	patdb "github.com/ralvarezdev/identity/v2/pat/postgres/db"
+	"go.ralvarez.dev/identity/v3/internal/testhelper"
+	"go.ralvarez.dev/identity/v3/pat"
+	patdb "go.ralvarez.dev/identity/v3/pat/postgres/db"
 )
 
 // insertApplicationSQL seeds an application in a pool.

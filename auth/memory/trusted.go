@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ralvarezdev/identity/v2/auth"
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 // TrustedDevices is an in-memory auth.TrustedDeviceStore and

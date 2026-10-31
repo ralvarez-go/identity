@@ -10,6 +10,9 @@ to [Semantic Versioning](https://semver.org/).
 - Stored tenant counters (`pool_count`/`application_count`) are rejected; the quota keeps counting under the tenant row lock. No migration 053 for it. See [the change note](docs/changes/2026-10-30-reject-stored-counters.md).
 - There is no `identity ensure-admin` command: `identity.Service.EnsureRootAdmin` is the deployment's start-up call, because the CLI cannot build an `identity.Service` without stubbing six of the ten ports `New` requires (the bootstrap uses only the user store, the auth store, the permission cache and the hasher). See [the change note](docs/changes/2026-10-30-bootstrap-in-the-consumer.md) and [ADR 0010](docs/adr/0010-tenant-layer-implementation-decisions.md), which also records the root's derived codes, the 1-55 character tenant code, the root tenant being unsuspendable and the audit-before-`CHECK` rule.
 
+### Changed
+- **Breaking:** the module path is `go.ralvarez.dev/identity/v3` (was `github.com/ralvarezdev/identity/v2`), per ADR 0005; every import of the module changes. Nothing is tagged yet: the vanity domain does not resolve and the consumers are not migrated. See [the change note](docs/changes/2026-10-31-module-path-v3.md).
+
 ### Removed
 - The unused `github.com/Masterminds/squirrel` tool pin (`tools.go`, `go.mod`): the SQL lives in `queries/*.sql` and sqlc.
 

@@ -7,7 +7,7 @@ import (
 
 	"github.com/ralvarezdev/email"
 
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 // scopedSignInComposer builds the sign-in messages from the scoped application.

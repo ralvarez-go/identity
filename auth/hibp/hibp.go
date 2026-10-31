@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ralvarezdev/identity/v2/auth"
+	"go.ralvarez.dev/identity/v3/auth"
 )
 
 const (

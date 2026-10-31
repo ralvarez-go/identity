@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ralvarezdev/identity/v2/tokenhash"
+	"go.ralvarez.dev/identity/v3/tokenhash"
 )
 
 var ctx = context.Background()

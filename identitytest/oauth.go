@@ -9,8 +9,8 @@ import (
 	"net/url"
 	"sync"
 
-	"github.com/ralvarezdev/identity/v2"
-	"github.com/ralvarezdev/identity/v2/auth"
+	"go.ralvarez.dev/identity/v3"
+	"go.ralvarez.dev/identity/v3/auth"
 )
 
 // FakeOAuthCode is the authorization code an OAuthProvider accepts.

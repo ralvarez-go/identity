@@ -13,10 +13,10 @@ import (
 	"github.com/ralvarezdev/ratelimit"
 	"github.com/ralvarezdev/ratelimit/memory"
 
-	"github.com/ralvarezdev/identity/v2"
-	"github.com/ralvarezdev/identity/v2/auth"
-	"github.com/ralvarezdev/identity/v2/identitytest"
-	"github.com/ralvarezdev/identity/v2/user"
+	"go.ralvarez.dev/identity/v3"
+	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralvarez.dev/identity/v3/identitytest"
+	"go.ralvarez.dev/identity/v3/user"
 )
 
 const (

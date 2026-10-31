@@ -8,11 +8,11 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ralvarezdev/identity/v2/auth"
-	"github.com/ralvarezdev/identity/v2/pat"
-	"github.com/ralvarezdev/identity/v2/scope"
-	"github.com/ralvarezdev/identity/v2/tokenhash"
-	"github.com/ralvarezdev/identity/v2/user"
+	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralvarez.dev/identity/v3/pat"
+	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralvarez.dev/identity/v3/tokenhash"
+	"go.ralvarez.dev/identity/v3/user"
 )
 
 // ErrPATsNotConfigured is returned by the PAT use cases when Config.PATs was

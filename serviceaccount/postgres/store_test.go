@@ -9,11 +9,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/ralvarezdev/identity/v2/internal/testhelper"
-	"github.com/ralvarezdev/identity/v2/scope"
-	"github.com/ralvarezdev/identity/v2/serviceaccount"
-	sdb "github.com/ralvarezdev/identity/v2/serviceaccount/postgres/db"
-	"github.com/ralvarezdev/identity/v2/serviceaccount/storetest"
+	"go.ralvarez.dev/identity/v3/internal/testhelper"
+	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralvarez.dev/identity/v3/serviceaccount"
+	sdb "go.ralvarez.dev/identity/v3/serviceaccount/postgres/db"
+	"go.ralvarez.dev/identity/v3/serviceaccount/storetest"
 )
 
 // newTestStore returns a Store bound to a per-test transaction that is rolled

@@ -9,8 +9,8 @@ import (
 
 	"github.com/ralvarezdev/pgkit"
 
-	"github.com/ralvarezdev/identity/v2/auth"
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 func TestAudit_RecordsAndListsNewestFirst(t *testing.T) {

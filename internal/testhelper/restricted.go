@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ralvarezdev/identity/v2/migrations/rls"
+	"go.ralvarez.dev/identity/v3/migrations/rls"
 )
 
 const (

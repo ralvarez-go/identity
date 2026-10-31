@@ -7,8 +7,8 @@ import (
 
 	"github.com/ralvarezdev/pgkit/pgerr"
 
-	"github.com/ralvarezdev/identity/v2/internal/testhelper"
-	"github.com/ralvarezdev/identity/v2/org"
+	"go.ralvarez.dev/identity/v3/internal/testhelper"
+	"go.ralvarez.dev/identity/v3/org"
 )
 
 const (

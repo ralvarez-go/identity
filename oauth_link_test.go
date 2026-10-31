@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ralvarezdev/identity/v2"
-	"github.com/ralvarezdev/identity/v2/auth"
-	authmemory "github.com/ralvarezdev/identity/v2/auth/memory"
-	"github.com/ralvarezdev/identity/v2/identitytest"
+	"go.ralvarez.dev/identity/v3"
+	"go.ralvarez.dev/identity/v3/auth"
+	authmemory "go.ralvarez.dev/identity/v3/auth/memory"
+	"go.ralvarez.dev/identity/v3/identitytest"
 )
 
 // finishLink completes a link flow the way the callback would.

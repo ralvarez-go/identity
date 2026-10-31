@@ -9,9 +9,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/ralvarezdev/identity/v2/scope"
-	"github.com/ralvarezdev/identity/v2/serviceaccount"
-	sdb "github.com/ralvarezdev/identity/v2/serviceaccount/postgres/db"
+	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralvarez.dev/identity/v3/serviceaccount"
+	sdb "go.ralvarez.dev/identity/v3/serviceaccount/postgres/db"
 )
 
 // seedPoolApp inserts a pool and an application over it inside tx and returns

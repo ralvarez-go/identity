@@ -15,9 +15,9 @@ import (
 	"github.com/ralvarezdev/pgkit"
 	"github.com/ralvarezdev/pgkit/pgerr"
 
-	"github.com/ralvarezdev/identity/v2/scope"
-	"github.com/ralvarezdev/identity/v2/user"
-	udb "github.com/ralvarezdev/identity/v2/user/postgres/db"
+	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralvarez.dev/identity/v3/user"
+	udb "go.ralvarez.dev/identity/v3/user/postgres/db"
 )
 
 // Compile-time check: Store offers the targeted writes Service prefers.

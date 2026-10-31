@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/ralvarezdev/identity/v2/auth"
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 // The refusals the library reports. None of them is a credential failure.

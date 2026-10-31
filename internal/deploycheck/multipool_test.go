@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ralvarezdev/identity/v2/internal/deploycheck"
-	"github.com/ralvarezdev/identity/v2/migrations/rls"
+	"go.ralvarez.dev/identity/v3/internal/deploycheck"
+	"go.ralvarez.dev/identity/v3/migrations/rls"
 )
 
 const (

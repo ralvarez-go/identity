@@ -25,7 +25,7 @@ sql:
             go_type: "string"
           - db_type: "user_status"
             go_type:
-              import: "github.com/ralvarezdev/identity/v2/user"
+              import: "go.ralvarez.dev/identity/v3/user"
               type: "Status"
 
   - engine: "postgresql"
@@ -64,7 +64,7 @@ sql:
             go_type: "string"
           - db_type: "ott_kind"
             go_type:
-              import: "github.com/ralvarezdev/identity/v2/auth"
+              import: "go.ralvarez.dev/identity/v3/auth"
               type: "OTTKind"
 
   - engine: "postgresql"

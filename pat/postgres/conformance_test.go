@@ -3,7 +3,7 @@ package postgres
 import (
 	"testing"
 
-	"github.com/ralvarezdev/identity/v2/pat/storetest"
+	"go.ralvarez.dev/identity/v3/pat/storetest"
 )
 
 func TestStore_Conformance(t *testing.T) {

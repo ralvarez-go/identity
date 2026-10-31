@@ -5,7 +5,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 const (

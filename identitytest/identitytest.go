@@ -20,17 +20,17 @@ import (
 
 	"github.com/ralvarezdev/email"
 
-	"github.com/ralvarezdev/identity/v2"
-	"github.com/ralvarezdev/identity/v2/auth"
-	"github.com/ralvarezdev/identity/v2/auth/jwt"
-	authmemory "github.com/ralvarezdev/identity/v2/auth/memory"
-	"github.com/ralvarezdev/identity/v2/auth/password"
-	"github.com/ralvarezdev/identity/v2/auth/totp"
-	"github.com/ralvarezdev/identity/v2/auth/webauthn"
-	orgmemory "github.com/ralvarezdev/identity/v2/org/memory"
-	patmemory "github.com/ralvarezdev/identity/v2/pat/memory"
-	"github.com/ralvarezdev/identity/v2/user"
-	usermemory "github.com/ralvarezdev/identity/v2/user/memory"
+	"go.ralvarez.dev/identity/v3"
+	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralvarez.dev/identity/v3/auth/jwt"
+	authmemory "go.ralvarez.dev/identity/v3/auth/memory"
+	"go.ralvarez.dev/identity/v3/auth/password"
+	"go.ralvarez.dev/identity/v3/auth/totp"
+	"go.ralvarez.dev/identity/v3/auth/webauthn"
+	orgmemory "go.ralvarez.dev/identity/v3/org/memory"
+	patmemory "go.ralvarez.dev/identity/v3/pat/memory"
+	"go.ralvarez.dev/identity/v3/user"
+	usermemory "go.ralvarez.dev/identity/v3/user/memory"
 )
 
 const (

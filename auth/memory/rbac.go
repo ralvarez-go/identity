@@ -3,8 +3,8 @@ package memory
 import (
 	"context"
 
-	"github.com/ralvarezdev/identity/v2/auth"
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 // CreateRole implements auth.RoleStore: role codes are unique per application

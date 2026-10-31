@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ralvarezdev/identity/v2/migrations/rls"
+	"go.ralvarez.dev/identity/v3/migrations/rls"
 )
 
 // castPattern matches a type cast in a deparsed expression.

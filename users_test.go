@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ralvarezdev/identity/v2"
-	"github.com/ralvarezdev/identity/v2/identitytest"
-	"github.com/ralvarezdev/identity/v2/user"
+	"go.ralvarez.dev/identity/v3"
+	"go.ralvarez.dev/identity/v3/identitytest"
+	"go.ralvarez.dev/identity/v3/user"
 )
 
 func TestListUsersFiltered_ByStatusAndElapsedSuspension(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/scope"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -16,8 +16,8 @@ import (
 	"github.com/ralvarezdev/pgkit"
 	"github.com/ralvarezdev/pgkit/pgerr"
 
-	"github.com/ralvarezdev/identity/v2/serviceaccount"
-	sdb "github.com/ralvarezdev/identity/v2/serviceaccount/postgres/db"
+	"go.ralvarez.dev/identity/v3/serviceaccount"
+	sdb "go.ralvarez.dev/identity/v3/serviceaccount/postgres/db"
 )
 
 var (

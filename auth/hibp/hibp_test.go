@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ralvarezdev/identity/v2/auth"
-	"github.com/ralvarezdev/identity/v2/auth/hibp"
+	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralvarez.dev/identity/v3/auth/hibp"
 )
 
 var _ auth.PasswordPolicy = (*hibp.Checker)(nil)

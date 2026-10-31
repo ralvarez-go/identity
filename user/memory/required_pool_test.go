@@ -7,9 +7,9 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ralvarezdev/identity/v2/scope"
-	"github.com/ralvarezdev/identity/v2/user"
-	"github.com/ralvarezdev/identity/v2/user/memory"
+	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralvarez.dev/identity/v3/user"
+	"go.ralvarez.dev/identity/v3/user/memory"
 )
 
 func TestStore_RequiredPoolRefusesAnUnscopedCall(t *testing.T) {

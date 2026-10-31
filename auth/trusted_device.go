@@ -6,7 +6,7 @@ import (
 	"encoding/base64"
 	"time"
 
-	"github.com/ralvarezdev/identity/v2/tokenhash"
+	"go.ralvarez.dev/identity/v3/tokenhash"
 )
 
 // DefaultTrustedDeviceTTL is how long a remembered device skips the second

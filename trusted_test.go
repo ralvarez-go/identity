@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ralvarezdev/identity/v2/auth"
-	"github.com/ralvarezdev/identity/v2/identitytest"
+	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralvarez.dev/identity/v3/identitytest"
 )
 
 func TestTrustedDevice_IssueAndRevoke(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/ralvarezdev/identity/v2/migrate"
+	"go.ralvarez.dev/identity/v3/migrate"
 )
 
 // emptyFS stands in for a slice's embedded migrations in the tests that only

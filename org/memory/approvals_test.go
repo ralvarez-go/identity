@@ -8,8 +8,8 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ralvarezdev/identity/v2/org"
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/org"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 // approvalFixture creates a pool and an application, and returns a context

@@ -7,9 +7,9 @@ import (
 	"github.com/ralvarezdev/pgkit"
 	"github.com/ralvarezdev/pgkit/pgerr"
 
-	"github.com/ralvarezdev/identity/v2/auth"
-	adb "github.com/ralvarezdev/identity/v2/auth/postgres/db"
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/auth"
+	adb "go.ralvarez.dev/identity/v3/auth/postgres/db"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 var _ auth.AccountStore = (*Store)(nil)

@@ -6,9 +6,9 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/ralvarezdev/identity/v2/org"
-	orgmemory "github.com/ralvarezdev/identity/v2/org/memory"
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/org"
+	orgmemory "go.ralvarez.dev/identity/v3/org/memory"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 // TestWideningNeedsTheConfiguredApprovers is S10's approval flow: with two

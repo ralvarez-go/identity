@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ralvarezdev/identity/v2/auth"
+	"go.ralvarez.dev/identity/v3/auth"
 )
 
 // stubProvider is an auth.OAuthProvider that is never driven.

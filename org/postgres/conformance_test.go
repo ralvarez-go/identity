@@ -3,8 +3,8 @@ package postgres
 import (
 	"testing"
 
-	"github.com/ralvarezdev/identity/v2/org/storetest"
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/org/storetest"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 func TestStore_Conformance(t *testing.T) {

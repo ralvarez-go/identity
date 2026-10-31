@@ -7,8 +7,8 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ralvarezdev/identity/v2/auth"
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 // TrustedDeviceStore is the trusted-device surface both adapters implement.

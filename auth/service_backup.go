@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ralvarezdev/identity/v2/tokenhash"
+	"go.ralvarez.dev/identity/v3/tokenhash"
 )
 
 // StoreBackupCodes implements Authenticator. Codes are hashed in their

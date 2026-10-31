@@ -7,8 +7,8 @@ import (
 
 	"github.com/ralvarezdev/pgkit"
 
-	"github.com/ralvarezdev/identity/v2/org"
-	tdb "github.com/ralvarezdev/identity/v2/org/postgres/db"
+	"go.ralvarez.dev/identity/v3/org"
+	tdb "go.ralvarez.dev/identity/v3/org/postgres/db"
 )
 
 // Store implements the atomic approval apply as well as ApprovalStore.

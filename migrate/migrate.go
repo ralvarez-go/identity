@@ -33,7 +33,7 @@ import (
 
 	pgmigrate "github.com/ralvarezdev/pgkit/migrate"
 
-	"github.com/ralvarezdev/identity/v2/migrations"
+	"go.ralvarez.dev/identity/v3/migrations"
 )
 
 const (

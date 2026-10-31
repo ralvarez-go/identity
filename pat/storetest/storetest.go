@@ -13,8 +13,8 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ralvarezdev/identity/v2/pat"
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/pat"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 // ttl and skew size the expiry cases.

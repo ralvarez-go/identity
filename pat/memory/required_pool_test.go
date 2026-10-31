@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ralvarezdev/identity/v2/pat/memory"
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/pat/memory"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 func TestStore_RequiresThePoolWhenAsked(t *testing.T) {

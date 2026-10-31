@@ -9,9 +9,9 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ralvarezdev/identity/v2/auth"
-	"github.com/ralvarezdev/identity/v2/identitytest"
-	"github.com/ralvarezdev/identity/v2/user"
+	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralvarez.dev/identity/v3/identitytest"
+	"go.ralvarez.dev/identity/v3/user"
 )
 
 func TestNewTestService_CreateUserAndLoginAs(t *testing.T) {

@@ -3,7 +3,7 @@ package auth
 import (
 	"testing"
 
-	"github.com/ralvarezdev/identity/v2/tokenhash"
+	"go.ralvarez.dev/identity/v3/tokenhash"
 )
 
 func TestNewTrustedDeviceToken(t *testing.T) {

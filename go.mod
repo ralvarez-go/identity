@@ -1,4 +1,4 @@
-module github.com/ralvarezdev/identity/v2
+module go.ralvarez.dev/identity/v3
 
 go 1.27.1
 

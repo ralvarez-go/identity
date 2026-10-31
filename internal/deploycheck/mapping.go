@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/ralvarezdev/identity/v2/org"
+	"go.ralvarez.dev/identity/v3/org"
 )
 
 // Errors of the mapping file and check.

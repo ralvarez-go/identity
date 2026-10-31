@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ralvarezdev/identity/v2/org"
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/org"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 // Compile-time checks: Store offers the repository and every optional

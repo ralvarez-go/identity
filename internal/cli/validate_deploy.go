@@ -10,10 +10,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ralvarezdev/identity/v2/internal/deploycheck"
-	"github.com/ralvarezdev/identity/v2/migrations/rls"
-	"github.com/ralvarezdev/identity/v2/org"
-	orgpg "github.com/ralvarezdev/identity/v2/org/postgres"
+	"go.ralvarez.dev/identity/v3/internal/deploycheck"
+	"go.ralvarez.dev/identity/v3/migrations/rls"
+	"go.ralvarez.dev/identity/v3/org"
+	orgpg "go.ralvarez.dev/identity/v3/org/postgres"
 )
 
 // mappingCheck is the name of the mapping line in the report.

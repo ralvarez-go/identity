@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/ralvarezdev/identity/v2/auth"
+	"go.ralvarez.dev/identity/v3/auth"
 )
 
 // TrustedDevices implements the bulk revocation auth.CredentialRevoker calls

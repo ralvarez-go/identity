@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ralvarezdev/identity/v2/migrate"
-	"github.com/ralvarezdev/identity/v2/migrations/rls"
+	"go.ralvarez.dev/identity/v3/migrate"
+	"go.ralvarez.dev/identity/v3/migrations/rls"
 )
 
 // Names of the checks in the report.

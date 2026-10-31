@@ -9,9 +9,9 @@ import (
 	"github.com/ralvarezdev/email"
 	"github.com/ralvarezdev/ratelimit"
 
-	"github.com/ralvarezdev/identity/v2/auth"
-	"github.com/ralvarezdev/identity/v2/pat"
-	"github.com/ralvarezdev/identity/v2/user"
+	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralvarez.dev/identity/v3/pat"
+	"go.ralvarez.dev/identity/v3/user"
 )
 
 // Config holds all timing/policy parameters for the application layer and

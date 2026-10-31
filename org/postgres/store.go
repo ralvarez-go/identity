@@ -10,9 +10,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ralvarezdev/pgkit"
 
-	"github.com/ralvarezdev/identity/v2/org"
-	tdb "github.com/ralvarezdev/identity/v2/org/postgres/db"
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/org"
+	tdb "go.ralvarez.dev/identity/v3/org/postgres/db"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 var (

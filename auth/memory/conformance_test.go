@@ -4,8 +4,8 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/ralvarezdev/identity/v2/auth/memory"
-	"github.com/ralvarezdev/identity/v2/auth/storetest"
+	"go.ralvarez.dev/identity/v3/auth/memory"
+	"go.ralvarez.dev/identity/v3/auth/storetest"
 )
 
 func TestStore_Conformance(t *testing.T) {

@@ -5,9 +5,9 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/ralvarezdev/identity/v2/internal/testhelper"
-	"github.com/ralvarezdev/identity/v2/pat"
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/internal/testhelper"
+	"go.ralvarez.dev/identity/v3/pat"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 //nolint:paralleltest // it commits the policies to the package's shared database

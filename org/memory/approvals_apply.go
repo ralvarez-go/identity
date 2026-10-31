@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/ralvarezdev/identity/v2/org"
+	"go.ralvarez.dev/identity/v3/org"
 )
 
 // Store implements the atomic approval apply as well as ApprovalStore.

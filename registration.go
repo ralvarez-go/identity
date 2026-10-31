@@ -7,8 +7,8 @@ import (
 
 	"github.com/ralvarezdev/email"
 
-	"github.com/ralvarezdev/identity/v2/auth"
-	"github.com/ralvarezdev/identity/v2/user"
+	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralvarez.dev/identity/v3/user"
 )
 
 // Register creates a new user account in StatusPending, issues an email

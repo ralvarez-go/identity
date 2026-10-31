@@ -1,7 +1,7 @@
 package identity
 
 import (
-	"github.com/ralvarezdev/identity/v2/auth"
+	"go.ralvarez.dev/identity/v3/auth"
 )
 
 // DefaultStepUpAfter is the number of wrong passwords tolerated for one address,

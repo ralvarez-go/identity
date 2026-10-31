@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ralvarezdev/identity/v2/auth"
+	"go.ralvarez.dev/identity/v3/auth"
 )
 
 // forAuthn records the user-bound finish calls.

@@ -16,7 +16,7 @@ import (
 
 const (
 	// modulePath is the module's import path.
-	modulePath = "github.com/ralvarezdev/identity/v2"
+	modulePath = "go.ralvarez.dev/identity/v3"
 	// moduleRoot is the module root relative to this package's directory.
 	moduleRoot = "../.."
 	// testSupport is the package that wires the in-memory adapters for

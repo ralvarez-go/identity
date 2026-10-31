@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ralvarezdev/identity/v2/org"
-	"github.com/ralvarezdev/identity/v2/org/memory"
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/org"
+	"go.ralvarez.dev/identity/v3/org/memory"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 const (

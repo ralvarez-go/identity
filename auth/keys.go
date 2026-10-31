@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 // Limiter key namespaces. They keep a password-login counter (keyed by address

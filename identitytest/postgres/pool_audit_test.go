@@ -4,13 +4,13 @@ import (
 	"context"
 	"testing"
 
-	"github.com/ralvarezdev/identity/v2"
-	"github.com/ralvarezdev/identity/v2/auth"
-	authpg "github.com/ralvarezdev/identity/v2/auth/postgres"
-	"github.com/ralvarezdev/identity/v2/internal/testhelper"
-	"github.com/ralvarezdev/identity/v2/org"
-	orgpg "github.com/ralvarezdev/identity/v2/org/postgres"
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3"
+	"go.ralvarez.dev/identity/v3/auth"
+	authpg "go.ralvarez.dev/identity/v3/auth/postgres"
+	"go.ralvarez.dev/identity/v3/internal/testhelper"
+	"go.ralvarez.dev/identity/v3/org"
+	orgpg "go.ralvarez.dev/identity/v3/org/postgres"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 // TestIntegrationPoolSuspensionIsAudited: suspending and resuming a pool leaves two events in that

@@ -6,9 +6,9 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/ralvarezdev/identity/v2/org"
-	"github.com/ralvarezdev/identity/v2/org/memory"
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/org"
+	"go.ralvarez.dev/identity/v3/org/memory"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 // TestStore_RequiresThePoolWhenAsked proves the option guards the tenant-scoped

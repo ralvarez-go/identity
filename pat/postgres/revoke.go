@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/ralvarezdev/identity/v2/pat"
-	patdb "github.com/ralvarezdev/identity/v2/pat/postgres/db"
+	"go.ralvarez.dev/identity/v3/pat"
+	patdb "go.ralvarez.dev/identity/v3/pat/postgres/db"
 )
 
 // Store implements the bulk revocation org.CredentialRevoker calls for

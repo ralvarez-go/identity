@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=https://golangci-lint.run/jsonschema/golangci.jsonschema.json
-# golangci-lint configuration for github.com/ralvarezdev/identity/v2
+# golangci-lint configuration for go.ralvarez.dev/identity/v3
 # Based on v2.5.0 best practices + Go 1.27 architecture recommendations
 # Last updated: 2026-07-06
 
@@ -33,7 +33,7 @@ formatters:
   settings:
     goimports:
       local-prefixes:
-        - github.com/ralvarezdev/identity/v2
+        - go.ralvarez.dev/identity/v3
 
     golines:
       max-len: 120

@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ralvarezdev/identity/v2/org"
+	"go.ralvarez.dev/identity/v3/org"
 )
 
 // suspensionBase is a repository with one tenant and its pools, and the per-pool suspension.

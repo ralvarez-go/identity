@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ralvarezdev/identity/v2/tokenhash"
+	"go.ralvarez.dev/identity/v3/tokenhash"
 )
 
 // Logout implements Authenticator. It revokes accessTokenID (when one is given)

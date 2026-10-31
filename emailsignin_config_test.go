@@ -8,7 +8,7 @@ import (
 
 	"github.com/ralvarezdev/email"
 
-	"github.com/ralvarezdev/identity/v2/auth"
+	"go.ralvarez.dev/identity/v3/auth"
 )
 
 // legacyComposer is an EmailComposer written before the sign-in messages

@@ -7,9 +7,9 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/ralvarezdev/identity/v2/auth"
-	"github.com/ralvarezdev/identity/v2/auth/password"
-	"github.com/ralvarezdev/identity/v2/identitytest"
+	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralvarez.dev/identity/v3/auth/password"
+	"go.ralvarez.dev/identity/v3/identitytest"
 )
 
 // TestLoginMovesABcryptUserToArgon2id walks the migration the package exists for:

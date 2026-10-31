@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ralvarezdev/identity/v2/auth/webauthn"
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/auth/webauthn"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 func newAdapter(t *testing.T, rpid string) *webauthn.Adapter {

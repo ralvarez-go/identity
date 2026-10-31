@@ -110,6 +110,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-30 | [Migration 051: the root flag, the audit trail and the suspension reason](changes/2026-10-30-platform-and-audit-guards.md) | done |
 | 2026-10-30 | [The platform credential is checked too: three new `validate` gates](changes/2026-10-30-platform-pair-checks.md) | done |
 | 2026-10-30 | [Pool-level suspension](changes/2026-10-30-pool-suspension.md) | done |
+| 2026-10-31 | [The module path moves to `go.ralvarez.dev/identity/v3`](changes/2026-10-31-module-path-v3.md) | done |
 | 2026-10-30 | [A pool carries its tenant, and the tenant is derived from it](changes/2026-10-30-pool-tenant-and-scope.md) | done |
 | 2026-10-30 | [`tenancy` becomes `org`](changes/2026-10-30-rename-tenancy-to-org.md) | done |
 | 2026-10-30 | [A platform action on a tenant leaves a trail in both pools](changes/2026-10-30-tenant-audit.md) | done |

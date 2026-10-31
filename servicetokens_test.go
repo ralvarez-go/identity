@@ -11,14 +11,14 @@ import (
 
 	"github.com/ralvarezdev/ratelimit"
 
-	"github.com/ralvarezdev/identity/v2"
-	"github.com/ralvarezdev/identity/v2/auth"
-	"github.com/ralvarezdev/identity/v2/auth/jwt"
-	"github.com/ralvarezdev/identity/v2/org"
-	orgmemory "github.com/ralvarezdev/identity/v2/org/memory"
-	"github.com/ralvarezdev/identity/v2/scope"
-	"github.com/ralvarezdev/identity/v2/serviceaccount"
-	samemory "github.com/ralvarezdev/identity/v2/serviceaccount/memory"
+	"go.ralvarez.dev/identity/v3"
+	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralvarez.dev/identity/v3/auth/jwt"
+	"go.ralvarez.dev/identity/v3/org"
+	orgmemory "go.ralvarez.dev/identity/v3/org/memory"
+	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralvarez.dev/identity/v3/serviceaccount"
+	samemory "go.ralvarez.dev/identity/v3/serviceaccount/memory"
 )
 
 const (

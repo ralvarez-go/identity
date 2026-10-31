@@ -16,8 +16,8 @@ import (
 
 	"github.com/ralvarezdev/pgkit"
 
-	"github.com/ralvarezdev/identity/v2/migrations/rls"
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/migrations/rls"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 // measureUsers sizes the data set: half the users in the default pool, half in a second one.

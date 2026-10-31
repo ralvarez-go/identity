@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/ralvarezdev/identity/v2/org"
+	"go.ralvarez.dev/identity/v3/org"
 )
 
 // AddHost implements org.HostWriter with the Postgres store's rules: only a live

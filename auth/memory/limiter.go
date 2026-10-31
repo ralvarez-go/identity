@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ralvarezdev/identity/v2/auth"
+	"go.ralvarez.dev/identity/v3/auth"
 )
 
 // DefaultAttemptWindow is the window an AttemptLimiter uses when the caller

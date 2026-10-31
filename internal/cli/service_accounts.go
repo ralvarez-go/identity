@@ -8,9 +8,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/spf13/cobra"
 
-	"github.com/ralvarezdev/identity/v2/scope"
-	"github.com/ralvarezdev/identity/v2/serviceaccount"
-	sapg "github.com/ralvarezdev/identity/v2/serviceaccount/postgres"
+	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralvarez.dev/identity/v3/serviceaccount"
+	sapg "go.ralvarez.dev/identity/v3/serviceaccount/postgres"
 )
 
 // defaultLegacyTTL is how long the old client id of a prefixed account stays valid.

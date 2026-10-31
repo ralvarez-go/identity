@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ralvarezdev/identity/v2/auth"
-	"github.com/ralvarezdev/identity/v2/user"
+	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralvarez.dev/identity/v3/user"
 )
 
 type poolStore struct {

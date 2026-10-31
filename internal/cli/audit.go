@@ -12,8 +12,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ralvarezdev/identity/v2/internal/deploycheck"
-	"github.com/ralvarezdev/identity/v2/migrate"
+	"go.ralvarez.dev/identity/v3/internal/deploycheck"
+	"go.ralvarez.dev/identity/v3/migrate"
 )
 
 // auditNull is how a NULL cell is rendered, so it is not mistaken for an empty string.

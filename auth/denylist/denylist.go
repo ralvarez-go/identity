@@ -8,7 +8,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/ralvarezdev/identity/v2/auth"
+	"go.ralvarez.dev/identity/v3/auth"
 )
 
 // minContains is the shortest substring Contains honors: a shorter one would

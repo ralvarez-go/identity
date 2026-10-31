@@ -10,7 +10,7 @@ import (
 
 	"github.com/ralvarezdev/ratelimit"
 
-	"github.com/ralvarezdev/identity/v2/scope"
+	"go.ralvarez.dev/identity/v3/scope"
 )
 
 // The flows that can be limited. They are the ones where every request costs

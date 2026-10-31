@@ -9,8 +9,8 @@ import (
 
 	"github.com/ralvarezdev/pgkit/pgerr"
 
-	"github.com/ralvarezdev/identity/v2/internal/testhelper"
-	"github.com/ralvarezdev/identity/v2/org"
+	"go.ralvarez.dev/identity/v3/internal/testhelper"
+	"go.ralvarez.dev/identity/v3/org"
 )
 
 // The three guards of migration 052: final deletion, the tenant code shape and the application's

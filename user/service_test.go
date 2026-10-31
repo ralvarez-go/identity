@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ralvarezdev/identity/v2/user"
+	"go.ralvarez.dev/identity/v3/user"
 )
 
 // memStore is a map-backed user.UserStore. Unused read/query methods are
