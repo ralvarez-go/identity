@@ -21,6 +21,8 @@ The same day the layer closed in this repository: the guards of migrations 049-0
 
 The audits then ran against every deployment on 2026-10-30: `code-shape` came back empty on the four databases that have the pools model, which unlocked **migration 053** ([change](../changes/2026-10-30-code-shape-guards.md)), and `tenant-quota` could not run anywhere because no deployment carries 048 yet — every one of them is at identity schema version 26 — so the `DefaultTenant` ceiling question closed as not applicable (048 seeds `max_pools = 100` against 6/2/1/1 live pools). What remains is not library work: identity-service adopting `EnsureRootAdmin` and the migrations, and the publication decisions.
 
+On 2026-11-01 two modules came out of this repository's design ([outbox and notifier as libraries](../designs/2026-10-31-outbox-and-notifier-libraries.md)). `go.ralvarez.dev/outbox` is released as v0.1.0 to v0.3.0 (private `ralvarez-go/outbox`): the Relay (ordered, at-least-once event publishing with backoff, parking and pruning), the job Queue (leases with a token handshake, `Worker`, `PollDispatcher`), `Backoff`/`Permanent`, Postgres and in-memory adapters and conformance suites; the notifier's event relay already runs on it (`notifier-service` `d068628`). The Queue was extracted against the recommendation of the [River comparison](../designs/2026-11-01-river-vs-own-queue.md) (owner's choice). `go.ralvarez.dev/notifier` is released as v0.1.0 (private `ralvarez-go/notifier`): the whole delivery domain of `notifier-service` plus `notifiertest`, with the console and sender code in the library, not the service as the design said, because they share one store type with the worker. Not done: the vanity entry for `notifier` is committed in `go-vanity` (`d35cfcc`) but not deployed, so `notifier-service` still builds against the library through a local `replace` on the uncommitted branch `feat/use-notifier-library`. See [done/2026-11.md](done/2026-11.md).
+
 ## Next
 
 Phase B is done in this repo: OAuth sign-in, account linking and email sign-in, on top of the
@@ -33,13 +35,12 @@ newer APIs, so it builds only inside the temporary `libraries/go/go.work` (delet
 `go.work.sum` when done) until identity is released. The `mcpkit` impersonation-actor item and the
 `identityclient` remote-actor item live in their own backlogs and are not identity work.
 
-- [ ] Decide the publication questions that remain for ADR 0005. The path `go.ralvarez.dev/<module>` and the major version are applied: identity v3.0.0 and v3.0.1 are published under it, and every library is migrated. The organizations exist (`ralvarez-go`, `ralvarez-apps`, `ralvarez-apis`, `ralvarez-infra`, `ralvarez-ai`, `ralvarez-studio`). Still open: whether `notifier` is a service or a library (`notifier-service` is a service, `notifierclient` a library), whether the README mentions AI assistance, (visibility is deferred: every repository stays private for now)  #identity  P3
+- [ ] Decide the publication questions that remain for ADR 0005. The path `go.ralvarez.dev/<module>` and the major version are applied: identity v3.0.0 and v3.0.1 are published under it, and every library is migrated. The organizations exist (`ralvarez-go`, `ralvarez-apps`, `ralvarez-apis`, `ralvarez-infra`, `ralvarez-ai`, `ralvarez-studio`). `notifier` is both, decided 2026-10-31 (the service stays; the library `go.ralvarez.dev/notifier` exists since 2026-11-01). Still open: whether the README mentions AI assistance, (visibility is deferred: every repository stays private for now)  #identity  P3
   adr: [ADR 0005](../adr/0005-vanity-import-path-and-publication.md)
   plan: [publish the ecosystem](../plans/2026-10-27-publish-the-ecosystem.md)
 - [ ] Migrate the consumers to `go.ralvarez.dev`. Done: `notifier-service` (`f3fb78d`), `finance-platform` (`3cf6ae8`), `repuestos-edge-insiders` (`4ac88a7`). Blocked by one decision, the session freshness of the removed methods: `ralvagym`, `finance-platform-bus` (`feat/bus-consumers`) and `ralvagym-bus` (`feat/bus-audit`) call `DisableTOTP`, which is now `DisableTOTPFresh`. Their work is in a stash in each repository. `identity-service` stays on `identity/v2` v2.15.0 until the same decision is made  #identity  P1
   change: [module path v3](../changes/2026-10-31-module-path-v3.md)
 - [ ] Decide the maximum session age for `DisableTOTPFresh`, `RequestEmailChangeFresh` and `DeleteAccountFresh` (they need `auth_time` in the claims of the caller), and how the handlers of the consumers pass the claims. One decision unblocks four projects  #identity  P1
-- [ ] Dependabot alerts of `identity`: three open (one high, two moderate, `go-jose`), fixed in `v3.0.1`; GitHub has not rescanned the default branch yet. `govulncheck ./...` reports no vulnerability reachable from the code, so the alerts are about the dependency version, not an exploitable path  #identity  P2
 
 ## Later
 
@@ -58,15 +59,26 @@ Multi-pool hardening, what remains after phase 2 (all P1; phase 3 follows the cl
 
 Publication hardening.
 
+- [ ] Publish the notifier library and switch `notifier-service` to it: deploy `go-vanity` (the owner runs `pnpm run deploy`, commit `d35cfcc` adds `notifier`), check `go list -m go.ralvarez.dev/notifier@v0.1.0`, then on `feat/use-notifier-library` drop the local `replace`, pin `notifier` v0.1.0 and `outbox` v0.3.0, rerun `go test -p 1 ./...`, commit and fast-forward `main`. The branch holds the removal of `db/`, `sqlc.yaml`, the `sqlc` CI job and the `task sqlc:*` tasks, plus the AGENTS.md, CHANGELOG and change note  #notifier  P1
+  change: [outbox and notifier as libraries](../designs/2026-10-31-outbox-and-notifier-libraries.md)
+- [ ] Move `notifier` onto the kit's `Queue`: replace its `Outbox` port, `PollDispatcher` and the retry bookkeeping of `Worker` with `outbox.Queue`, `PollDispatcher` and `Worker`, keeping its own gate (per-application pause and rate limits through `DeferUntil`, `SentSince`) and the NATS lease-token dispatcher. Its `ClaimOutbox` joins `deliveries` and `application_queue_state`, so the notifier implements `Queue` on its own tables and runs `storetest.RunQueue`. Until then the Queue has no consumer, and moving it later breaks the library's `Outbox` port (the library stays v0.x)  #notifier  P2
+  design: [River or our own Queue](../designs/2026-11-01-river-vs-own-queue.md)
+- [ ] Accept [ADR 0011](../adr/0011-outbox-as-built.md) (proposed 2026-11-01), which accepts ADR 0003 as refined by what the `outbox` module shipped; on acceptance flip the status line of 0003 only  #identity  P2
+  adr: [ADR 0011](../adr/0011-outbox-as-built.md)
+- [ ] Move the two `auditbus` copies (`finance-platform-bus`, `ralvagym-bus`) onto `outbox`: both fit the kit's own `outbox_events` table (single type, global order), so they need a data migration or a `Store` over `audit_outbox`, and `storetest.Run` as the check. Blocked by the session-age decision above (the work sits in a stash in each `-bus` worktree: `feat/bus-consumers`, `feat/bus-audit`; ralvagym-bus has two stashes)  #identity  P2
+  adr: [ADR 0003](../adr/0003-shared-outbox-kit.md)
+- [ ] Embedded durable mail for identity: an `email.Mailer` adapter backed by `notifier.Send` that joins the ambient transaction, so a rolled-back registration sends nothing (the remote `notifierclient` path already works with no identity change). Needs the identity `Deps.Transactor` above; the adapter belongs in `notifier`, not identity. Design section 6, option 2  #identity  P3
+  design: [outbox and notifier as libraries](../designs/2026-10-31-outbox-and-notifier-libraries.md)
+- [ ] Follow-ups of the two new modules, none blocking: `outbox`: a generic `natsjs` sink (the notifier's is tied to its subjects and protobuf), a Prometheus hook for `RelayPass`, a configurable table name if a second consumer wants one, an `outboxtest` package if `memory` stops being enough. `notifier`: split the console, sender book and domain checks into sub-packages (design 4.2 item 4), enable `betteralign` (22 structs in the moved code would be reordered, one with a positional literal), run the doc-comment check, and decide whether `Enqueue` joins the ambient transaction (`Deps.Transactor`, design 4.2 item 1; not built)  #notifier  P3
+  design: [outbox and notifier as libraries](../designs/2026-10-31-outbox-and-notifier-libraries.md)
 - [ ] Protect the `ralvarez.dev` domain: auto-renewal for years, registrar lock, 2FA, DNSSEC, a second recovery contact. The Worker is deployed (`go-vanity`, 25 modules, per-module owners); these protections are not verified from the repository  #identity  P1
   adr: [ADR 0005](../adr/0005-vanity-import-path-and-publication.md)
 
 Phase A leftovers: events, once a consumer names the need.
 
-- [ ] Extract the shared outbox kit, Relay only (ordered event relay from the notifier's `event_outbox` and the two `auditbus` copies); the job Queue stays in the notifier until a second consumer needs it. Gated on A6 and on a consumer naming the need for events; if none does, move to Someday  #identity  P2
-  adr: [ADR 0003](../adr/0003-shared-outbox-kit.md)
-- [ ] Append domain events through the Relay in the use case's transaction; needs the Relay, an optional `Deps.Transactor` over `pgkit.Transactor` (the mechanism is released in `pgkit` v0.10.0 and the Postgres stores already join it; [ADR 0006](../adr/0006-transaction-port-for-use-cases.md), accepted 2026-10-28) and a named consumer  #identity  P3
+- [ ] Append domain events through `outbox` in the use case's transaction (user registered, login failed, account deleted): add an optional `Deps.Transactor` over `pgkit.Transactor` (ADR 0006, accepted), an `outbox.Writer` and a `Sink` that publishes through `natskit`. The Relay and the Postgres writer exist (outbox v0.3.0); what is missing is the identity side and a named consumer for the events  #identity  P2
   plan: [adoption plan, A3b](../plans/2026-10-26-better-auth-adoption.md)
+  design: [outbox and notifier as libraries](../designs/2026-10-31-outbox-and-notifier-libraries.md)
 
 Phase B, federated and passwordless sign-in.
 
@@ -97,7 +109,7 @@ Enterprise readiness (evaluated on 2026-10-28; none of these blocks the current 
 - [ ] Row-level security, what is left: measure a database larger than memory and the writes to the RBAC tables, and run `PruneTokens`/`PruneAudit` under the platform role. Every policy is one equality since migrations 038-039 (no subquery is left), the platform role is documented and its pool administration and the bypass are tested, and the prefix search, a single-row write and 16 concurrent clients are measured; on this host the clock does not separate the equality from the old parent probe, only the plan does  #identity  P3
   change: [row-level security](../changes/2026-10-28-row-level-security.md), [email column as text](../changes/2026-10-28-email-column-text.md), [platform role and cost](../changes/2026-10-29-rls-platform-role-and-cost.md), [every tenant row carries its pool](../changes/2026-10-29-every-tenant-row-carries-its-pool.md)
   guide: [operating with row-level security](../guides/row-level-security.md)
-- [ ] Decide the durability of asynchronous work: `asyncQueue` is in memory, so a crash loses queued mail and password re-checks (a token can be requested again; a re-check retries on the next login). When a consumer needs retries, move the jobs to the outbox/Relay (ADR 0003/0006) or a queue, and consider splitting the worker into its own process; the API keeps the fast path  #identity  P3
+- [ ] Decide the durability of asynchronous work: `asyncQueue` is in memory, so a crash loses queued mail and password re-checks (a token can be requested again; a re-check retries on the next login). When a consumer needs retries, move the jobs to `outbox` (the Queue and the Relay exist since 2026-11-01; mail can go to the notifier library) and consider splitting the worker into its own process; the API keeps the fast path  #identity  P3
 
 Phase D, developer experience and structure.
 
