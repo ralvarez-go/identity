@@ -73,10 +73,10 @@ func (a *Service) EnableTOTP(ctx context.Context, userID, code string) error {
 // DisableTOTPFresh removes the TOTP secret and deletes all backup codes,
 // authorizing the action with the access token's auth_time instead of a
 // password. It reports auth.ErrStaleSession when the last authentication is
-// older than Config.FreshSessionAge; the caller should ask the user to sign in
+// older than Config.FreshAgeTOTPDisable; the caller should ask the user to sign in
 // again.
 func (a *Service) DisableTOTPFresh(ctx context.Context, claims auth.Claims) error {
-	if err := auth.RequireFresh(claims, a.cfg.FreshSessionAge); err != nil {
+	if err := auth.RequireFresh(claims, a.cfg.FreshAgeTOTPDisable); err != nil {
 		return fmt.Errorf("app: disable TOTP: %w", err)
 	}
 	u, err := a.users.GetByID(ctx, claims.UserID)

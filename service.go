@@ -64,11 +64,20 @@ type Config struct {
 	EmailVerifyTTL   time.Duration
 	PasswordResetTTL time.Duration
 	EmailChangeTTL   time.Duration
-	// FreshSessionAge is how old the last authentication may be for
-	// DisableTOTPFresh and DeleteAccountFresh, which authorize with the
-	// access token's auth_time instead of re-asking the password. Zero selects
-	// DefaultFreshSessionAge; a negative value disables the check.
+	// FreshSessionAge is how old the last authentication may be for the fresh
+	// actions that have no window of their own: linking an account, unlinking
+	// one, impersonation and the OAuth link. The fresh actions that have one
+	// (TOTP disable, email change, account deletion) use their FreshAge field,
+	// which falls back to this value. Zero selects DefaultFreshSessionAge; a
+	// negative value disables the check.
 	FreshSessionAge time.Duration
+	// FreshAgeTOTPDisable, FreshAgeEmailChange and FreshAgeDeleteAccount are the
+	// windows of the three fresh actions, each overriding FreshSessionAge for
+	// that action alone. Zero inherits FreshSessionAge; a negative value
+	// disables the check for that action, as it does for FreshSessionAge.
+	FreshAgeTOTPDisable   time.Duration
+	FreshAgeEmailChange   time.Duration
+	FreshAgeDeleteAccount time.Duration
 	// PATMaxTTL caps how long a personal access token may live. When positive,
 	// CreatePAT rejects a nil expiry and any expiry further out than PATMaxTTL
 	// with ErrPATTTLExceeded. Zero means unlimited (today's behavior).
@@ -151,6 +160,16 @@ type Service struct {
 	scopeRefusals atomic.Uint64
 }
 
+// inheritWindow is an action's own window, or the shared one when the action
+// has none. A negative window is kept: it disables the check for that action.
+func inheritWindow(own, shared time.Duration) time.Duration {
+	if own == 0 {
+		return shared
+	}
+
+	return own
+}
+
 func (c *Config) setDefaults() {
 	if c.EmailVerifyTTL == 0 {
 		c.EmailVerifyTTL = DefaultEmailVerifyTTL
@@ -164,6 +183,9 @@ func (c *Config) setDefaults() {
 	if c.FreshSessionAge == 0 {
 		c.FreshSessionAge = DefaultFreshSessionAge
 	}
+	c.FreshAgeTOTPDisable = inheritWindow(c.FreshAgeTOTPDisable, c.FreshSessionAge)
+	c.FreshAgeEmailChange = inheritWindow(c.FreshAgeEmailChange, c.FreshSessionAge)
+	c.FreshAgeDeleteAccount = inheritWindow(c.FreshAgeDeleteAccount, c.FreshSessionAge)
 	if c.AdminRole == "" {
 		c.AdminRole = DefaultAdminRole
 	}

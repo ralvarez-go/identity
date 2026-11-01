@@ -96,9 +96,9 @@ func (a *Service) updatePasswordHash(ctx context.Context, userID, newPassword st
 // RequestEmailChangeFresh starts an email change for the signed-in user in
 // claims, authorized with the access token's auth_time. It reports
 // auth.ErrStaleSession when the last authentication is older than
-// Config.FreshSessionAge; the caller should ask the user to sign in again.
+// Config.FreshAgeEmailChange; the caller should ask the user to sign in again.
 func (a *Service) RequestEmailChangeFresh(ctx context.Context, claims auth.Claims, newEmailAddr string) error {
-	if err := auth.RequireFresh(claims, a.cfg.FreshSessionAge); err != nil {
+	if err := auth.RequireFresh(claims, a.cfg.FreshAgeEmailChange); err != nil {
 		return fmt.Errorf("app: request email change: %w", err)
 	}
 
@@ -327,10 +327,10 @@ func (a *Service) ReactivateExpired(ctx context.Context) (int, error) {
 // DeleteAccountFresh revokes every credential and soft-deletes the account,
 // authorizing the action with the access token's auth_time instead of a
 // password. It reports auth.ErrStaleSession when the last authentication is
-// older than Config.FreshSessionAge. The last-admin guard and the revocation
+// older than Config.FreshAgeDeleteAccount. The last-admin guard and the revocation
 // order are unchanged.
 func (a *Service) DeleteAccountFresh(ctx context.Context, claims auth.Claims) error {
-	if err := auth.RequireFresh(claims, a.cfg.FreshSessionAge); err != nil {
+	if err := auth.RequireFresh(claims, a.cfg.FreshAgeDeleteAccount); err != nil {
 		return fmt.Errorf("app: delete account: %w", err)
 	}
 	u, err := a.users.GetByID(ctx, claims.UserID)

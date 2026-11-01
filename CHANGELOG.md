@@ -6,6 +6,15 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `Config.FreshAgeTOTPDisable`, `Config.FreshAgeEmailChange` and `Config.FreshAgeDeleteAccount`: a window of its own for each of
+  `DisableTOTPFresh`, `RequestEmailChangeFresh` and `DeleteAccountFresh`. Zero inherits `Config.FreshSessionAge`, a negative value
+  disables the check for that action. Defaults are unchanged: every window is 15 minutes unless configured otherwise.
+
+### Changed
+- The three fresh actions above read their own window instead of `Config.FreshSessionAge`. Linking, unlinking, impersonation and
+  the OAuth link still use `Config.FreshSessionAge`. A deployment that sets nothing sees no change.
+
 ## [3.0.1] - 2026-10-31
 
 ### Security

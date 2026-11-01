@@ -40,7 +40,7 @@ newer APIs, so it builds only inside the temporary `libraries/go/go.work` (delet
   plan: [publish the ecosystem](../plans/2026-10-27-publish-the-ecosystem.md)
 - [ ] Migrate the consumers to `go.ralvarez.dev`. Done: `notifier-service` (`f3fb78d`), `finance-platform` (`3cf6ae8`), `repuestos-edge-insiders` (`4ac88a7`). Blocked by one decision, the session freshness of the removed methods: `ralvagym`, `finance-platform-bus` (`feat/bus-consumers`) and `ralvagym-bus` (`feat/bus-audit`) call `DisableTOTP`, which is now `DisableTOTPFresh`. Their work is in a stash in each repository. `identity-service` stays on `identity/v2` v2.15.0 until the same decision is made  #identity  P1
   change: [module path v3](../changes/2026-10-31-module-path-v3.md)
-- [ ] Decide the maximum session age for `DisableTOTPFresh`, `RequestEmailChangeFresh` and `DeleteAccountFresh` (they need `auth_time` in the claims of the caller), and how the handlers of the consumers pass the claims. One decision unblocks four projects  #identity  P1
+- [x] Session age: each of `DisableTOTPFresh`, `RequestEmailChangeFresh` and `DeleteAccountFresh` has its own configurable window (`Config.FreshAge*`), defaulting to 15 minutes, which is the owner's number to set (done 2026-11-01, [change](../changes/2026-11-01-fresh-windows.md)). The consumers still need to call the methods with validated claims  #identity  P1
 
 ## Later
 

@@ -26,8 +26,8 @@ const (
 	// when EmailSignInConfig.EmailCodeMaxAttempts is zero.
 	DefaultEmailCodeMaxAttempts = 5
 	// DefaultFreshSessionAge is how old the last authentication may be for
-	// sensitive actions that used to re-ask the password (TOTP disable,
-	// account deletion).
+	// sensitive actions that used to re-ask the password. It is the default of
+	// Config.FreshSessionAge and of each per-action window that is left unset.
 	DefaultFreshSessionAge = 15 * time.Minute
 
 	// DefaultAsyncMailTimeout bounds one asynchronous mail job.
