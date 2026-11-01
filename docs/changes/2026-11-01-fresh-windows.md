@@ -29,7 +29,7 @@ not a code change. The owner chose "configurable"; the number is still the owner
   a negative window disables the check for that action only; the defaults resolve to the shared default.
 - `go test -count=1 -p 1 ./...` and `task check` pass in `identity`.
 - A test file named `*_windows_test.go` is ignored by Go on Linux: the `_windows` suffix is a build constraint. The file is
-  named `fresh_window_test.go` for that reason.
+  named `freshness_window_test.go` for that reason.
 
 ## Consumers
 The consumer projects (`ralvagym`, `finance-platform-bus`, `ralvagym-bus`) still need to call the `*Fresh` methods with the
