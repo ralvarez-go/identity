@@ -4,13 +4,16 @@ pinned = ["docs-architect", "observability-architect", "secrets-architect", "ci-
 
 [skills]
   ci-cd-architect = "*"
+  cli-tool-architect = "*"
   ddd-architect = "*"
   docker-architect = "*"
   docs-architect = "*"
   go-architect = "*"
+  grpc-architect = "*"
   hexagonal-arch = "*"
   logic-cleaner = "*"
   observability-architect = "*"
+  protobuf-architect = "*"
   repo-tooling-architect = "*"
   rsk-guide = "*"
   secrets-architect = "*"
