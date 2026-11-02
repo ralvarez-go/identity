@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-28
-related: [changes/2026-10-27-password-policy.md, backlog/identity.md]
+related: [changes/2026-10-27-password-policy.md, backlog/project.md]
 ---
 
 # A password cannot contain the account's identity

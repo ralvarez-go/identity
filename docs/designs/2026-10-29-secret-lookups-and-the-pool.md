@@ -2,7 +2,7 @@
 status: draft
 project: identity
 date: 2026-10-29
-related: [adr/0007-resolve-the-tenant-at-the-edge.md, designs/2026-10-28-tenant-isolation-threat-model.md, plans/2026-10-28-tenant-isolation-rollout.md, guides/row-level-security.md, backlog/identity.md]
+related: [adr/0007-resolve-the-tenant-at-the-edge.md, designs/2026-10-28-tenant-isolation-threat-model.md, plans/2026-10-28-tenant-isolation-rollout.md, guides/row-level-security.md, backlog/project.md]
 ---
 
 # Which pool does a call act in? The flows that start from a secret

@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-28
-related: [adr/0001-feature-modules-own-slice-ports-and-migrations.md, backlog/identity.md]
+related: [adr/0001-feature-modules-own-slice-ports-and-migrations.md, backlog/project.md]
 ---
 
 # Optional slices own their schema; `migrate` applies them

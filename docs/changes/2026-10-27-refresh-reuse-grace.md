@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-27
-related: [backlog/identity.md, changes/2026-10-27-session-freshness.md]
+related: [backlog/project.md, changes/2026-10-27-session-freshness.md]
 ---
 
 # A grace window for refresh tokens used twice at once

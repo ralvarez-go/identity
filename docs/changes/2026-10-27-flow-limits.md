@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-27
-related: [plans/2026-10-26-better-auth-adoption.md, backlog/identity.md, reviews/2026-10-27-identitygin-audit.md]
+related: [plans/2026-10-26-better-auth-adoption.md, backlog/project.md, reviews/2026-10-27-identitygin-audit.md]
 ---
 
 # Per-flow request-rate limits (C3)

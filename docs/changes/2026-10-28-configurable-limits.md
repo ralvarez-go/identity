@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-28
-related: [reviews/2026-10-26-better-auth-comparison.md, backlog/identity.md]
+related: [reviews/2026-10-26-better-auth-comparison.md, backlog/project.md]
 ---
 
 # Three more values are configurable

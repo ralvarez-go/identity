@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-27
-related: [adr/0002-accounts-table-for-federated-sign-in.md, plans/2026-10-26-better-auth-adoption.md, backlog/identity.md]
+related: [adr/0002-accounts-table-for-federated-sign-in.md, plans/2026-10-26-better-auth-adoption.md, backlog/project.md]
 ---
 
 # The accounts table and the sign-in-methods view

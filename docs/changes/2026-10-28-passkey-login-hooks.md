@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-28
-related: [changes/2026-10-28-discoverable-passkey-login.md, changes/2026-10-27-hooks.md, backlog/identity.md]
+related: [changes/2026-10-28-discoverable-passkey-login.md, changes/2026-10-27-hooks.md, backlog/project.md]
 ---
 
 # Passkey sign-ins fire the login hooks

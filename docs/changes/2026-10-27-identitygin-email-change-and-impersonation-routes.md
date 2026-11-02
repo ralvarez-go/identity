@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-27
-related: [changes/2026-10-27-impersonation.md, changes/2026-10-27-email-change-hardening.md, backlog/identity.md]
+related: [changes/2026-10-27-impersonation.md, changes/2026-10-27-email-change-hardening.md, backlog/project.md]
 ---
 
 # identitygin: the email-change and impersonation routes

@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-27
-related: [plans/2026-10-26-better-auth-adoption.md, reviews/2026-10-26-better-auth-comparison.md, backlog/identity.md]
+related: [plans/2026-10-26-better-auth-adoption.md, reviews/2026-10-26-better-auth-comparison.md, backlog/project.md]
 ---
 
 # identitygin audit: origins, CSRF, cookies, client IP, email change (C4)
@@ -84,10 +84,10 @@ live in each consumer. Findings below say where each belongs.
 ## Follow-ups
 
 - Fresh session and a notice to the old address for email change (and password change if not
-  already gated): [backlog item](../backlog/identity.md), P2.
+  already gated): [backlog item](../backlog/project.md), P2.
 - A trusted-origins and redirect validator in `identity`, so B1 (post-login destination,
   callback) takes a destination only if it is on the list: folded into the B1 item in
-  [backlog](../backlog/identity.md).
+  [backlog](../backlog/project.md).
 - B1 and B2 carry user and state in the signed, versioned state, not in a `SameSite=Strict`
   cookie: noted on the B1 and B2 items.
 - Findings in `identitygin` (refresh prefix, `Secure` default, `Domain` validation, origin port,

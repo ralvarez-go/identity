@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-28
-related: [changes/2026-10-27-key-versions.md, changes/2026-10-28-password-hash-report.md, backlog/identity.md]
+related: [changes/2026-10-27-key-versions.md, changes/2026-10-28-password-hash-report.md, backlog/project.md]
 ---
 
 # The legacy data is counted before its readers are retired

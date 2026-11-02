@@ -2,7 +2,7 @@
 status: done
 project: identitygin
 date: 2026-10-28
-related: [changes/2026-10-28-passkey-login-hooks.md, changes/2026-10-28-discoverable-passkey-login.md, backlog/identity.md]
+related: [changes/2026-10-28-passkey-login-hooks.md, changes/2026-10-28-discoverable-passkey-login.md, backlog/project.md]
 ---
 
 # Passkey management routes; the passkey logins fire the hooks

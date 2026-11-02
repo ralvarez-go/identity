@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-27
-related: [changes/2026-10-27-session-freshness.md, reviews/2026-10-27-identitygin-audit.md, backlog/identity.md]
+related: [changes/2026-10-27-session-freshness.md, reviews/2026-10-27-identitygin-audit.md, backlog/project.md]
 ---
 
 # Email change needs a fresh session and tells the old address

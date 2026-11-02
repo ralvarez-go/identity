@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-11-01
-related: [changes/2026-10-27-session-freshness.md, backlog/identity.md]
+related: [changes/2026-10-27-session-freshness.md, backlog/project.md]
 ---
 
 # A freshness window per sensitive action

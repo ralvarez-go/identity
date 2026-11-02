@@ -2,7 +2,7 @@
 status: draft
 project: identity
 date: 2026-10-29
-related: [designs/2026-10-29-multi-pool-hardening.md, adr/0007-resolve-the-tenant-at-the-edge.md, adr/0008-bind-credentials-to-the-application.md, designs/2026-10-29-deployment-and-consumption-models.md, backlog/identity.md]
+related: [designs/2026-10-29-multi-pool-hardening.md, adr/0007-resolve-the-tenant-at-the-edge.md, adr/0008-bind-credentials-to-the-application.md, designs/2026-10-29-deployment-and-consumption-models.md, backlog/project.md]
 ---
 
 # Multi-pool hardening: execution plan

@@ -2,7 +2,7 @@
 status: draft
 project: identity
 date: 2026-10-29
-related: [plans/2026-10-29-multi-pool-hardening.md, adr/0007-resolve-the-tenant-at-the-edge.md, adr/0008-bind-credentials-to-the-application.md, designs/2026-10-28-tenant-isolation-threat-model.md, designs/2026-10-29-secret-lookups-and-the-pool.md, designs/2026-10-29-deployment-and-consumption-models.md, designs/2026-10-29-tenant-resolution.md, backlog/identity.md]
+related: [plans/2026-10-29-multi-pool-hardening.md, adr/0007-resolve-the-tenant-at-the-edge.md, adr/0008-bind-credentials-to-the-application.md, designs/2026-10-28-tenant-isolation-threat-model.md, designs/2026-10-29-secret-lookups-and-the-pool.md, designs/2026-10-29-deployment-and-consumption-models.md, designs/2026-10-29-tenant-resolution.md, backlog/project.md]
 ---
 
 # Multi-pool hardening: no application acts as another

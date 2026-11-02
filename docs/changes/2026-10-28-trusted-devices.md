@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-28
-related: [backlog/identity.md]
+related: [backlog/project.md]
 ---
 
 # A remembered device skips the second factor

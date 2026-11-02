@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-28
-related: [backlog/identity.md, adr/0001-feature-modules-own-slice-ports-and-migrations.md]
+related: [backlog/project.md, adr/0001-feature-modules-own-slice-ports-and-migrations.md]
 ---
 
 # sqlc configs see only their slice's tables

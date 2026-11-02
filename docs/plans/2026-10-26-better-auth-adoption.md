@@ -2,14 +2,14 @@
 status: draft
 project: identity
 date: 2026-10-26
-related: [reviews/2026-10-26-better-auth-comparison.md, adr/0001-feature-modules-own-slice-ports-and-migrations.md, adr/0002-accounts-table-for-federated-sign-in.md, adr/0003-shared-outbox-kit.md, ideas/2026-10-26-identity-as-a-framework.md, ideas/2026-10-26-kit-strategy.md, backlog/identity.md]
+related: [reviews/2026-10-26-better-auth-comparison.md, adr/0001-feature-modules-own-slice-ports-and-migrations.md, adr/0002-accounts-table-for-federated-sign-in.md, adr/0003-shared-outbox-kit.md, ideas/2026-10-26-identity-as-a-framework.md, ideas/2026-10-26-kit-strategy.md, backlog/project.md]
 ---
 
 # Better Auth adoption: everything that is left
 
 Sequences every item taken from the [Better Auth comparison](../reviews/2026-10-26-better-auth-comparison.md)
 and the follow-up pass over the module and its sibling kits. Items live in
-[the backlog](../backlog/identity.md); this plan only orders them and says what blocks what.
+[the backlog](../backlog/project.md); this plan only orders them and says what blocks what.
 
 ## Scope
 

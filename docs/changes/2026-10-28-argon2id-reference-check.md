@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-28
-related: [changes/2026-10-27-argon2id-hasher.md, backlog/identity.md]
+related: [changes/2026-10-27-argon2id-hasher.md, backlog/project.md]
 ---
 
 # The PHC strings agree with the reference Argon2id implementation

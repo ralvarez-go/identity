@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-28
-related: [changes/2026-10-27-password-policy.md, changes/2026-10-28-password-identity-check.md, backlog/identity.md]
+related: [changes/2026-10-27-password-policy.md, changes/2026-10-28-password-identity-check.md, backlog/project.md]
 ---
 
 # A stored password is re-checked in the background

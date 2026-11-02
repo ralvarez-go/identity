@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-27
-related: [adr/0004-oauth-sign-in-trust-model.md, designs/2026-10-27-oauth-relying-party.md, adr/0002-accounts-table-for-federated-sign-in.md, backlog/identity.md]
+related: [adr/0004-oauth-sign-in-trust-model.md, designs/2026-10-27-oauth-relying-party.md, adr/0002-accounts-table-for-federated-sign-in.md, backlog/project.md]
 ---
 
 # OAuth/OIDC sign-in (B1)

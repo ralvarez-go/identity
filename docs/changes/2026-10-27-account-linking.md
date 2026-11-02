@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-27
-related: [designs/2026-10-27-account-linking.md, adr/0002-accounts-table-for-federated-sign-in.md, adr/0004-oauth-sign-in-trust-model.md, changes/2026-10-27-oauth-sign-in.md, backlog/identity.md]
+related: [designs/2026-10-27-account-linking.md, adr/0002-accounts-table-for-federated-sign-in.md, adr/0004-oauth-sign-in-trust-model.md, changes/2026-10-27-oauth-sign-in.md, backlog/project.md]
 ---
 
 # Account linking for a signed-in user (B2)

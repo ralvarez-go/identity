@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-28
-related: [changes/2026-10-27-suspension-details.md, backlog/identity.md]
+related: [changes/2026-10-27-suspension-details.md, backlog/project.md]
 ---
 
 # The suspensions with an end get a sweep, a filter and a hook

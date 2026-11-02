@@ -2,7 +2,7 @@
 status: draft
 project: identity
 date: 2026-10-27
-related: [adr/0005-vanity-import-path-and-publication.md, backlog/identity.md, changes/2026-10-27-options-constructor.md, reviews/2026-10-26-better-auth-comparison.md]
+related: [adr/0005-vanity-import-path-and-publication.md, backlog/project.md, changes/2026-10-27-options-constructor.md, reviews/2026-10-26-better-auth-comparison.md]
 ---
 
 # Publish the Go ecosystem under go.ralvarez.dev

@@ -10,7 +10,7 @@ related: [adr/0001-feature-modules-own-slice-ports-and-migrations.md, adr/0002-a
 Compared the module (user, auth, pat, tenancy, serviceaccount, scope; migrations 001-026)
 against Better Auth 1.7.x. The plugin, hook, session and database parts were checked
 against its docs; the rest of the plugin catalogue is from memory and should be re-checked
-before work starts. Follow-up work is in [the backlog](../backlog/identity.md).
+before work starts. Follow-up work is in [the backlog](../backlog/project.md).
 
 ## Verdict
 

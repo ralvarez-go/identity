@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-28
-related: [changes/2026-10-28-email-normalization.md, changes/2026-10-28-email-boundaries.md, backlog/identity.md]
+related: [changes/2026-10-28-email-normalization.md, changes/2026-10-28-email-boundaries.md, backlog/project.md]
 ---
 
 # The canonical email form lives in the email kit

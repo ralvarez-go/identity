@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-27
-related: [reviews/2026-10-26-better-auth-comparison.md, backlog/identity.md]
+related: [reviews/2026-10-26-better-auth-comparison.md, backlog/project.md]
 ---
 
 # Password policy: breached and denied passwords

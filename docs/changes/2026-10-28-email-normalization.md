@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-28
-related: [changes/2026-10-28-password-recheck.md, backlog/identity.md]
+related: [changes/2026-10-28-password-recheck.md, backlog/project.md]
 ---
 
 # The stored email is normalized once

@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-27
-related: [backlog/identity.md]
+related: [backlog/project.md]
 ---
 
 # Vulnerability scan and leak check in the gate

@@ -2,7 +2,7 @@
 status: draft
 project: identity
 date: 2026-10-28
-related: [backlog/identity.md, adr/0006-transaction-port-for-use-cases.md, designs/2026-10-10-app-scoped-rbac-hybrid.md]
+related: [backlog/project.md, adr/0006-transaction-port-for-use-cases.md, designs/2026-10-10-app-scoped-rbac-hybrid.md]
 ---
 
 # Tenant isolation between pools: threat model and options

@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-28
-related: [changes/2026-10-27-impersonation.md, backlog/identity.md]
+related: [changes/2026-10-27-impersonation.md, backlog/project.md]
 ---
 
 # The impersonation token can live less than an access token

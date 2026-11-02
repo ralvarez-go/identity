@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-28
-related: [changes/2026-10-27-impersonation.md, changes/2026-10-28-impersonation-ttl.md, backlog/identity.md]
+related: [changes/2026-10-27-impersonation.md, changes/2026-10-28-impersonation-ttl.md, backlog/project.md]
 ---
 
 # An impersonation target can be refused by policy

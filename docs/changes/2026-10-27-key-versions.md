@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-27
-related: [plans/2026-10-26-better-auth-adoption.md, backlog/identity.md, adr/0002-accounts-table-for-federated-sign-in.md]
+related: [plans/2026-10-26-better-auth-adoption.md, backlog/project.md, adr/0002-accounts-table-for-federated-sign-in.md]
 ---
 
 # Key versions for the SecretBox and the ceremony signing key

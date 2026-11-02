@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-28
-related: [backlog/identity.md, changes/2026-10-28-sqlc-scoped-to-slices.md]
+related: [backlog/project.md, changes/2026-10-28-sqlc-scoped-to-slices.md]
 ---
 
 # sqlc: the user slice lists its own migrations

@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-28
-related: [changes/2026-10-28-email-normalization.md, backlog/identity.md]
+related: [changes/2026-10-28-email-normalization.md, backlog/project.md]
 ---
 
 # The email entry points canonicalize the address once

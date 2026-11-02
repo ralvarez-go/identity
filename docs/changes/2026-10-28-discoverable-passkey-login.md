@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-28
-related: [changes/2026-10-27-account-linking.md, backlog/identity.md]
+related: [changes/2026-10-27-account-linking.md, backlog/project.md]
 ---
 
 # Sign in with a passkey, no email first

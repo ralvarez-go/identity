@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-28
-related: [changes/2026-10-28-login-lockout-key.md, reviews/2026-10-27-identitygin-audit.md, backlog/identity.md]
+related: [changes/2026-10-28-login-lockout-key.md, reviews/2026-10-27-identitygin-audit.md, backlog/project.md]
 ---
 
 # A step-up challenge caps login guessing per address

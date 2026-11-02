@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-28
-related: [reviews/2026-10-27-identitygin-audit.md, changes/2026-10-27-vuln-and-leak-gate.md, backlog/identity.md]
+related: [reviews/2026-10-27-identitygin-audit.md, changes/2026-10-27-vuln-and-leak-gate.md, backlog/project.md]
 ---
 
 # The login lockout key includes the client IP

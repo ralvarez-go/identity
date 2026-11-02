@@ -2,7 +2,7 @@
 status: active
 project: identity
 date: 2026-10-29
-related: [adr/0009-tenants-above-pools.md, adr/0001-feature-modules-own-slice-ports-and-migrations.md, adr/0007-resolve-the-tenant-at-the-edge.md, adr/0008-bind-credentials-to-the-application.md, designs/2026-10-29-deployment-and-consumption-models.md, designs/2026-10-29-multi-pool-hardening.md, reviews/2026-10-26-better-auth-comparison.md, ideas/2026-10-29-org-memberships.md, backlog/identity.md]
+related: [adr/0009-tenants-above-pools.md, adr/0001-feature-modules-own-slice-ports-and-migrations.md, adr/0007-resolve-the-tenant-at-the-edge.md, adr/0008-bind-credentials-to-the-application.md, designs/2026-10-29-deployment-and-consumption-models.md, designs/2026-10-29-multi-pool-hardening.md, reviews/2026-10-26-better-auth-comparison.md, ideas/2026-10-29-org-memberships.md, backlog/project.md]
 ---
 
 # Tenants above pools: the customer boundary and delegated administration

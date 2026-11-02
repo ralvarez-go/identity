@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-10-28
-related: [plans/2026-10-26-better-auth-adoption.md, backlog/identity.md, changes/2026-10-28-observer.md]
+related: [plans/2026-10-26-better-auth-adoption.md, backlog/project.md, changes/2026-10-28-observer.md]
 ---
 
 # The observer reports the second factor and the hasher's duration

@@ -2,7 +2,7 @@
 status: draft
 project: identity
 date: 2026-10-28
-related: [designs/2026-10-28-tenant-isolation-threat-model.md, adr/0006-transaction-port-for-use-cases.md, backlog/identity.md]
+related: [designs/2026-10-28-tenant-isolation-threat-model.md, adr/0006-transaction-port-for-use-cases.md, backlog/project.md]
 ---
 
 # Tenant isolation rollout
