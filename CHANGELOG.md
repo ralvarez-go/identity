@@ -16,6 +16,11 @@ to [Semantic Versioning](https://semver.org/).
   the OAuth link still use `Config.FreshSessionAge`. A deployment that sets nothing sees no change.
 - The backlog is one file per item now: `docs/backlog/project.md` plus one file per item under `pending/`, `active/`, `done/` and `archive/`, with the item id in the filename. `docs-architect` 1.1.0 documents both layouts (this one and the list). Documentation only: no runtime change.
 
+### Decided
+- [ADR 0011](docs/adr/0011-outbox-as-built.md) is accepted: it records `go.ralvarez.dev/outbox` as built (Relay and Queue, fixed
+  tables, text ids, the failure and ordering rules) and accepts [ADR 0003](docs/adr/0003-shared-outbox-kit.md) as refined by it, so
+  0003 is accepted too. Documentation only.
+
 ## [3.0.1] - 2026-10-31
 
 ### Security

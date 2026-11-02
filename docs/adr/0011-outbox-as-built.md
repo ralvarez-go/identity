@@ -1,6 +1,6 @@
 ---
 adr: 11
-status: proposed
+status: accepted
 date: 2026-11-01
 project: global
 ---
