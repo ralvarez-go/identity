@@ -1,5 +1,5 @@
 version = 1
-tools = ["claude-code"]
+tools = ["claude-code", "opencode"]
 pinned = ["docs-architect", "observability-architect", "secrets-architect", "ci-cd-architect", "rsk-guide"]
 
 [skills]
