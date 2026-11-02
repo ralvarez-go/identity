@@ -70,6 +70,6 @@ public API and the use-case layer.
 ## Documentación
 - Structure and conventions: `docs/README.md`
 - Architecture decisions: `docs/adr/` — read before structural changes; never edit the body of an accepted ADR
-- Pending work: `docs/backlog/<project>.md`; loose ideas go to `docs/backlog/inbox.md`
+- Pending work: `docs/backlog/pending/` (one file per item); loose ideas go to `docs/ideas/`
 - New docs start from `docs/templates/` and carry frontmatter
 - On a relevant change: update `CHANGELOG.md` and, if warranted, add `docs/changes/`
