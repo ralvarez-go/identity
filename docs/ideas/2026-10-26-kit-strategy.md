@@ -9,7 +9,7 @@ related: [adr/0001-feature-modules-own-slice-ports-and-migrations.md, adr/0003-s
 
 How to handle the sibling kits in `libraries/go` now that `identity` is getting a module
 shape. No commitment. It lives in this repo because there is no cross-kit docs home; the
-shared platform queue is `identity-service/docs/backlog/platform.md`, and this may belong
+shared platform queue is `identity-service/docs/backlog/project.md`, and this may belong
 there instead.
 
 ## Three families, not one framework
