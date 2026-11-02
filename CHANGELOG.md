@@ -14,6 +14,7 @@ to [Semantic Versioning](https://semver.org/).
 ### Changed
 - The three fresh actions above read their own window instead of `Config.FreshSessionAge`. Linking, unlinking, impersonation and
   the OAuth link still use `Config.FreshSessionAge`. A deployment that sets nothing sees no change.
+- The backlog is one file per item now: `docs/backlog/project.md` plus one file per item under `pending/`, `active/`, `done/` and `archive/`, with the item id in the filename. `docs-architect` 1.1.0 documents both layouts (this one and the list). Documentation only: no runtime change.
 
 ## [3.0.1] - 2026-10-31
 
