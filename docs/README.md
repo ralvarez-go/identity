@@ -33,6 +33,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-29 | [Bind every credential to the application, and make multi-pool a mode](adr/0008-bind-credentials-to-the-application.md) | accepted |
 | 2026-10-29 | [A tenant above the pool: the customer boundary and delegated administration](adr/0009-tenants-above-pools.md) | accepted |
 | 2026-10-30 | [Implementing the tenant layer: the root's identity, the bootstrap, and measuring before constraining](adr/0010-tenant-layer-implementation-decisions.md) | accepted |
+| 2026-11-01 | [The outbox kit as built: Relay and Queue, and where it departs from ADR 0003](adr/0011-outbox-as-built.md) | proposed |
 
 ## archive/
 
@@ -44,6 +45,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 
 | Date | Doc | Status |
 |---|---|---|
+| 2026-11-01 | [A freshness window per sensitive action](changes/2026-11-01-fresh-windows.md) | done |
 | 2026-10-27 | [Account linking for a signed-in user (B2)](changes/2026-10-27-account-linking.md) | done |
 | 2026-10-27 | [The accounts table and the sign-in-methods view](changes/2026-10-27-accounts-table.md) | done |
 | 2026-10-27 | [Argon2id password hasher](changes/2026-10-27-argon2id-hasher.md) | done |
@@ -155,6 +157,10 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-29 | [Which pool does a call act in? The flows that start from a secret](designs/2026-10-29-secret-lookups-and-the-pool.md) | draft |
 | 2026-10-29 | [Host → application resolution at the edge: where the map comes from](designs/2026-10-29-tenant-resolution.md) | draft |
 | 2026-10-29 | [Tenants above pools: the customer boundary and delegated administration](designs/2026-10-29-tenants-above-pools.md) | active |
+| 2026-10-31 | [`outbox` and `notifier` as libraries: what the notifier is today and the split](designs/2026-10-31-outbox-and-notifier-libraries.md) | draft |
+| 2026-11-01 | [River or our own Queue for the notifier's job queue](designs/2026-11-01-river-vs-own-queue.md) | draft |
+| 2026-11-01 | [Identity domain events through `outbox`](designs/2026-11-01-identity-events-through-outbox.md) | draft |
+| 2026-11-01 | [Identity durable mail through `outbox.Queue`](designs/2026-11-01-identity-durable-mail-through-outbox.md) | draft |
 
 ## guides/
 
@@ -173,6 +179,9 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-26 | [Identity as a framework: modules, hooks, endpoints defined once](ideas/2026-10-26-identity-as-a-framework.md) | draft |
 | 2026-10-26 | [Kit strategy: families, stability, and what to extract next](ideas/2026-10-26-kit-strategy.md) | draft |
 | 2026-10-29 | [Organization memberships inside a shared pool (shelved)](ideas/2026-10-29-org-memberships.md) | draft |
+| 2026-11-01 | [An `audit` kit: the durable fact trail two apps keep rewriting](ideas/2026-11-01-audit-kit.md) | draft |
+| 2026-11-01 | [A `cache` kit: cache-aside over Valkey, before the second copy appears](ideas/2026-11-01-cache-kit.md) | draft |
+| 2026-11-01 | [An `obs` kit: one logging, metrics and tracing setup for every process](ideas/2026-11-01-obs-kit.md) | draft |
 
 ## plans/
 
@@ -182,6 +191,8 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-27 | [Publish the Go ecosystem under go.ralvarez.dev](plans/2026-10-27-publish-the-ecosystem.md) | draft |
 | 2026-10-28 | [Tenant isolation rollout](plans/2026-10-28-tenant-isolation-rollout.md) | draft |
 | 2026-10-29 | [Multi-pool hardening: execution plan](plans/2026-10-29-multi-pool-hardening.md) | draft |
+| 2026-11-01 | [`obs` kit: extraction and adoption plan](plans/2026-11-01-obs-kit-extraction.md) | draft |
+| 2026-11-01 | [`audit` kit: extraction and adoption plan](plans/2026-11-01-audit-kit-extraction.md) | draft |
 
 ## reviews/
 
@@ -193,4 +204,5 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-18 | [Token purge review (R86)](reviews/2026-10-18-token-purge-review.md) | done |
 | 2026-10-26 | [Better Auth comparison: what to adopt, extend or leave (2026-10-26)](reviews/2026-10-26-better-auth-comparison.md) | done |
 | 2026-10-27 | [identitygin audit: origins, CSRF, cookies, client IP, email change (C4)](reviews/2026-10-27-identitygin-audit.md) | done |
+| 2026-11-01 | [Reuse audit across the repos: duplicated code and kits to extend](reviews/2026-11-01-reuse-audit.md) | done |
 
