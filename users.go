@@ -117,14 +117,24 @@ func (a *Service) CreateUser(ctx context.Context, emailAddr, password, name stri
 		return user.User{}, fmt.Errorf("app: create user: invalid email: %w", err)
 	}
 
-	u, err := a.users.Create(ctx, em, hash, name)
+	var u user.User
+	err = a.withinTx(ctx, func(ctx context.Context) error {
+		created, createErr := a.users.Create(ctx, em, hash, name)
+		if createErr != nil {
+			return fmt.Errorf("create: %w", createErr)
+		}
+		u = created
+		if err := a.users.MarkVerified(ctx, u.ID); err != nil {
+			return fmt.Errorf("mark verified: %w", err)
+		}
+
+		return a.appendEvent(ctx, EventUserRegistered, u.ID, eventPayload{UserID: u.ID})
+	})
 	if err != nil {
-		return user.User{}, fmt.Errorf("app: create user: create: %w", err)
-	}
-	if err := a.users.MarkVerified(ctx, u.ID); err != nil {
-		return user.User{}, fmt.Errorf("app: create user: mark verified: %w", err)
+		return user.User{}, fmt.Errorf("app: create user: %w", err)
 	}
 	u.Status = user.StatusActive
+
 	return u, nil
 }
 

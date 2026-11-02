@@ -232,13 +232,21 @@ func (a *Service) SuspendAccount(ctx context.Context, userID string) error {
 	if err := a.guardLastActiveAdmin(ctx, u); err != nil {
 		return fmt.Errorf("app: suspend account: %w", err)
 	}
-	if err := a.revokeAllCredentials(ctx, userID); err != nil {
-		return fmt.Errorf("app: suspend account: logout all: %w", err)
-	}
-	if err := a.users.Suspend(ctx, userID); err != nil {
+	err = a.withinTx(ctx, func(ctx context.Context) error {
+		if err := a.revokeAllCredentials(ctx, userID); err != nil {
+			return fmt.Errorf("logout all: %w", err)
+		}
+		if err := a.users.Suspend(ctx, userID); err != nil {
+			return fmt.Errorf("suspend: %w", err)
+		}
+
+		return a.appendEvent(ctx, EventUserSuspended, userID, eventPayload{UserID: userID})
+	})
+	if err != nil {
 		return fmt.Errorf("app: suspend account: %w", err)
 	}
 	a.fireAfterSuspend(ctx, SuspendEvent{UserID: userID, Email: u.Email.String()})
+
 	return nil
 }
 
@@ -282,10 +290,19 @@ func (a *Service) SuspendAccountFor(ctx context.Context, userID string, opts Sus
 		return fmt.Errorf("app: suspend account: %w: %s → %s",
 			user.ErrInvalidTransition, u.Status, user.StatusSuspended)
 	}
-	if err := a.revokeAllCredentials(ctx, userID); err != nil {
-		return fmt.Errorf("app: suspend account: logout all: %w", err)
-	}
-	if err := manager.SuspendWith(ctx, userID, details); err != nil {
+	err = a.withinTx(ctx, func(ctx context.Context) error {
+		if err := a.revokeAllCredentials(ctx, userID); err != nil {
+			return fmt.Errorf("logout all: %w", err)
+		}
+		if err := manager.SuspendWith(ctx, userID, details); err != nil {
+			return fmt.Errorf("suspend with details: %w", err)
+		}
+
+		return a.appendEvent(ctx, EventUserSuspended, userID, eventPayload{
+			UserID: userID, By: details.By, Until: details.Until,
+		})
+	})
+	if err != nil {
 		return fmt.Errorf("app: suspend account: %w", err)
 	}
 	a.fireAfterSuspend(ctx, SuspendEvent{
@@ -298,9 +315,17 @@ func (a *Service) SuspendAccountFor(ctx context.Context, userID string, opts Sus
 
 // ReactivateAccount lifts a suspension — the user may log in again immediately.
 func (a *Service) ReactivateAccount(ctx context.Context, userID string) error {
-	if err := a.users.Reactivate(ctx, userID); err != nil {
+	err := a.withinTx(ctx, func(ctx context.Context) error {
+		if err := a.users.Reactivate(ctx, userID); err != nil {
+			return fmt.Errorf("reactivate: %w", err)
+		}
+
+		return a.appendEvent(ctx, EventUserReactivated, userID, eventPayload{UserID: userID})
+	})
+	if err != nil {
 		return fmt.Errorf("app: reactivate account: %w", err)
 	}
+
 	return nil
 }
 

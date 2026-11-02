@@ -7,7 +7,9 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- Domain events through an outbox, off by default: `identity.Event`, `identity.EventWriter` (catalog `user.registered`, `user.deleted`),
+- Domain events through an outbox, off by default: `identity.Event`, `identity.EventWriter` (the v1 catalog: `user.registered`,
+  `user.email_verified`, `user.password_reset`, `user.suspended`, `user.reactivated`, `user.totp_enabled`, `user.totp_disabled`,
+  `user.deleted`, `impersonation.started`, `impersonation.ended`),
   the optional `Deps.Transactor` (ADR 0006), `identity.WithEvents` and `identity/outboxevents`, the adapter to the outbox kit. `Register`
   and the account erasure append their event in the same transaction as the state change; `New` refuses a writer without a transactor
   (`ErrEventsNeedTransactor`). `identitytest.WithOutboxEvents()` wires the in-memory outbox for a consumer's tests. See

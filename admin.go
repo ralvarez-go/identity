@@ -76,14 +76,22 @@ func (a *Service) EnsureAdmin(ctx context.Context, emailAddr, password string) e
 		return fmt.Errorf("app: ensure admin: invalid email: %w", emailErr)
 	}
 
-	created, createErr := a.users.Create(ctx, em, hash, "Admin")
-	if createErr != nil {
-		return fmt.Errorf("app: ensure admin: create user: %w", createErr)
-	}
+	var created user.User
+	err = a.withinTx(ctx, func(ctx context.Context) error {
+		account, createErr := a.users.Create(ctx, em, hash, "Admin")
+		if createErr != nil {
+			return fmt.Errorf("create user: %w", createErr)
+		}
+		created = account
+		// Bypass email verification: directly mark the admin account as active.
+		if verifyErr := a.users.MarkVerified(ctx, created.ID); verifyErr != nil {
+			return fmt.Errorf("mark verified: %w", verifyErr)
+		}
 
-	// Bypass email verification: directly mark the admin account as active.
-	if verifyErr := a.users.MarkVerified(ctx, created.ID); verifyErr != nil {
-		return fmt.Errorf("app: ensure admin: mark verified: %w", verifyErr)
+		return a.appendEvent(ctx, EventUserRegistered, created.ID, eventPayload{UserID: created.ID})
+	})
+	if err != nil {
+		return fmt.Errorf("app: ensure admin: %w", err)
 	}
 
 	if err := a.grantAdminRole(ctx, created.ID); err != nil {

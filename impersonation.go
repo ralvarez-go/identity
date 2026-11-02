@@ -105,7 +105,18 @@ func (a *Service) Impersonate(
 		return Impersonation{}, err
 	}
 
-	token, err := issuer.IssueImpersonation(ctx, actor.UserID, targetUserID)
+	var token auth.AccessToken
+	err := a.withinTx(ctx, func(ctx context.Context) error {
+		issued, issueErr := issuer.IssueImpersonation(ctx, actor.UserID, targetUserID)
+		if issueErr != nil {
+			return fmt.Errorf("issue token: %w", issueErr)
+		}
+		token = issued
+
+		return a.appendEvent(ctx, EventImpersonationStarted, targetUserID, eventPayload{
+			UserID: targetUserID, ActorID: actor.UserID, TargetID: targetUserID, SessionID: issued.ID,
+		})
+	})
 	if err != nil {
 		return Impersonation{}, fmt.Errorf("app: impersonate: %w", err)
 	}
@@ -177,7 +188,16 @@ func (a *Service) EndImpersonation(ctx context.Context, claims auth.Claims) erro
 	if claims.Actor == "" {
 		return auth.ErrNotImpersonating
 	}
-	if err := a.authn.Logout(ctx, claims.TokenID, ""); err != nil {
+	err := a.withinTx(ctx, func(ctx context.Context) error {
+		if err := a.authn.Logout(ctx, claims.TokenID, ""); err != nil {
+			return fmt.Errorf("logout: %w", err)
+		}
+
+		return a.appendEvent(ctx, EventImpersonationEnded, claims.UserID, eventPayload{
+			UserID: claims.UserID, ActorID: claims.Actor, TargetID: claims.UserID, SessionID: claims.TokenID,
+		})
+	})
+	if err != nil {
 		return fmt.Errorf("app: end impersonation: %w", err)
 	}
 	runAfter(ctx, a.logger(), "end impersonation", a.cfg.hooks.afterEndImperson, EndImpersonationEvent{

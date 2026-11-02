@@ -540,7 +540,19 @@ func (a *Service) createOAuthUser(ctx context.Context, em user.Email, identity a
 		RegisterInput{Email: em.String(), Name: name}); err != nil {
 		return user.User{}, err
 	}
-	u, err := a.users.Create(ctx, em, "", name)
+	var u user.User
+	err := a.withinTx(ctx, func(ctx context.Context) error {
+		created, createErr := a.users.Create(ctx, em, "", name)
+		if createErr != nil {
+			return fmt.Errorf("create user: %w", createErr)
+		}
+		u = created
+		if err := a.users.MarkVerified(ctx, u.ID); err != nil {
+			return fmt.Errorf("verify user: %w", err)
+		}
+
+		return a.appendEvent(ctx, EventUserRegistered, u.ID, eventPayload{UserID: u.ID})
+	})
 	if err != nil {
 		if errors.Is(err, user.ErrEmailTaken) {
 			// Another request created the account first; a retry of the
@@ -548,9 +560,6 @@ func (a *Service) createOAuthUser(ctx context.Context, em user.Email, identity a
 			return user.User{}, auth.ErrOAuthAccountNotLinked
 		}
 		return user.User{}, fmt.Errorf("app: finish oauth: create user: %w", err)
-	}
-	if err = a.users.MarkVerified(ctx, u.ID); err != nil {
-		return user.User{}, fmt.Errorf("app: finish oauth: verify user: %w", err)
 	}
 	runAfter(ctx, a.logger(), "register", a.cfg.hooks.afterRegister,
 		RegisterEvent{UserID: u.ID, Email: em.String(), Name: name})

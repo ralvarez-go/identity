@@ -18,6 +18,24 @@ const (
 	// EventUserDeleted is an account erased by its owner or an administrator:
 	// the payload is user_id and, when an administrator did it, by_admin.
 	EventUserDeleted = "user.deleted"
+	// EventUserEmailVerified is a verification token consumed: the payload is user_id.
+	EventUserEmailVerified = "user.email_verified"
+	// EventUserPasswordReset is a password set from a reset token: the payload is user_id.
+	EventUserPasswordReset = "user.password_reset"
+	// EventUserSuspended is an account suspended: the payload is user_id, by and,
+	// for a timed suspension, until. The free-text reason stays in the audit trail.
+	EventUserSuspended = "user.suspended"
+	// EventUserReactivated is a suspension lifted: the payload is user_id.
+	EventUserReactivated = "user.reactivated"
+	// EventUserTOTPEnabled is a second factor enrolled: the payload is user_id.
+	EventUserTOTPEnabled = "user.totp_enabled"
+	// EventUserTOTPDisabled is a second factor removed: the payload is user_id.
+	EventUserTOTPDisabled = "user.totp_disabled"
+	// EventImpersonationStarted is an operator acting as a user: the payload is
+	// actor_id, target_id and session_id. The aggregate is the target user.
+	EventImpersonationStarted = "impersonation.started"
+	// EventImpersonationEnded is that session ended: the same payload.
+	EventImpersonationEnded = "impersonation.ended"
 )
 
 // ErrEventsNeedTransactor is returned by New when an EventWriter is wired
@@ -60,10 +78,15 @@ type Transactor interface {
 // eventPayload is the JSON body of every v1 event: the pool, the application
 // when the call acts for one, and the type's own fields.
 type eventPayload struct {
-	UserID        string `json:"user_id,omitempty"`
-	PoolID        string `json:"pool_id"`
-	ApplicationID string `json:"application_id,omitempty"`
-	ByAdmin       bool   `json:"by_admin,omitempty"`
+	Until         *time.Time `json:"until,omitempty"`
+	UserID        string     `json:"user_id,omitempty"`
+	PoolID        string     `json:"pool_id"`
+	ApplicationID string     `json:"application_id,omitempty"`
+	ActorID       string     `json:"actor_id,omitempty"`
+	TargetID      string     `json:"target_id,omitempty"`
+	SessionID     string     `json:"session_id,omitempty"`
+	By            string     `json:"by,omitempty"`
+	ByAdmin       bool       `json:"by_admin,omitempty"`
 }
 
 // WithEvents announces the catalog's facts through writer. It needs

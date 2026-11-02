@@ -67,14 +67,24 @@ func (a *Service) Register(ctx context.Context, emailAddr, password, name string
 
 // VerifyEmail validates a verification OTT and marks the account as verified.
 func (a *Service) VerifyEmail(ctx context.Context, rawToken string) error {
-	userID, err := a.authn.ConsumeOTT(ctx, rawToken, auth.OTTEmailVerification)
+	var userID string
+	err := a.withinTx(ctx, func(ctx context.Context) error {
+		consumed, consumeErr := a.authn.ConsumeOTT(ctx, rawToken, auth.OTTEmailVerification)
+		if consumeErr != nil {
+			return fmt.Errorf("consume token: %w", consumeErr)
+		}
+		userID = consumed
+		if err := a.users.MarkVerified(ctx, userID); err != nil {
+			return fmt.Errorf("mark verified: %w", err)
+		}
+
+		return a.appendEvent(ctx, EventUserEmailVerified, userID, eventPayload{UserID: userID})
+	})
 	if err != nil {
-		return fmt.Errorf("app: verify email: consume token: %w", err)
-	}
-	if err := a.users.MarkVerified(ctx, userID); err != nil {
-		return fmt.Errorf("app: verify email: mark verified: %w", err)
+		return fmt.Errorf("app: verify email: %w", err)
 	}
 	a.revokeOTTs(ctx, userID, auth.OTTEmailVerification)
+
 	return nil
 }
 

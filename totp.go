@@ -64,9 +64,17 @@ func (a *Service) EnableTOTP(ctx context.Context, userID, code string) error {
 	if !valid {
 		return auth.ErrTOTPInvalid
 	}
-	if err := a.users.EnableTOTP(ctx, userID); err != nil {
+	err = a.withinTx(ctx, func(ctx context.Context) error {
+		if err := a.users.EnableTOTP(ctx, userID); err != nil {
+			return fmt.Errorf("enable: %w", err)
+		}
+
+		return a.appendEvent(ctx, EventUserTOTPEnabled, userID, eventPayload{UserID: userID})
+	})
+	if err != nil {
 		return fmt.Errorf("app: enable TOTP: %w", err)
 	}
+
 	return nil
 }
 
@@ -87,7 +95,18 @@ func (a *Service) DisableTOTPFresh(ctx context.Context, claims auth.Claims) erro
 		return auth.ErrTOTPNotEnabled
 	}
 
-	return a.disableTOTP(ctx, claims.UserID)
+	err = a.withinTx(ctx, func(ctx context.Context) error {
+		if err := a.disableTOTP(ctx, claims.UserID); err != nil {
+			return err
+		}
+
+		return a.appendEvent(ctx, EventUserTOTPDisabled, claims.UserID, eventPayload{UserID: claims.UserID})
+	})
+	if err != nil {
+		return fmt.Errorf("app: disable TOTP: %w", err)
+	}
+
+	return nil
 }
 
 // disableTOTP deletes the backup codes and clears the secret and flag.

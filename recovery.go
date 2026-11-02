@@ -51,26 +51,33 @@ func (a *Service) ResetPassword(ctx context.Context, rawToken, newPassword strin
 		return fmt.Errorf("app: reset password: validate policy: %w", err)
 	}
 
-	userID, err := a.authn.ConsumeOTT(ctx, rawToken, auth.OTTPasswordReset)
-	if err != nil {
-		return fmt.Errorf("app: reset password: consume token: %w", err)
-	}
+	var userID string
+	err := a.withinTx(ctx, func(ctx context.Context) error {
+		consumed, consumeErr := a.authn.ConsumeOTT(ctx, rawToken, auth.OTTPasswordReset)
+		if consumeErr != nil {
+			return fmt.Errorf("consume token: %w", consumeErr)
+		}
+		userID = consumed
 
-	u, err := a.users.GetByID(ctx, userID)
+		u, getErr := a.users.GetByID(ctx, userID)
+		if getErr != nil {
+			return fmt.Errorf("get user: %w", getErr)
+		}
+		if policyErr := validatePasswordIdentity(newPassword, u.Email.String(), u.Name); policyErr != nil {
+			return policyErr
+		}
+		hash, hashErr := a.authn.HashPassword(newPassword)
+		if hashErr != nil {
+			return fmt.Errorf("hash: %w", hashErr)
+		}
+		if err := a.users.SetPasswordHash(ctx, userID, hash); err != nil {
+			return fmt.Errorf("set hash: %w", err)
+		}
+
+		return a.appendEvent(ctx, EventUserPasswordReset, userID, eventPayload{UserID: userID})
+	})
 	if err != nil {
-		return fmt.Errorf("app: reset password: get user: %w", err)
-	}
-	if err := validatePasswordIdentity(newPassword, u.Email.String(), u.Name); err != nil {
 		return fmt.Errorf("app: reset password: %w", err)
-	}
-
-	hash, err := a.authn.HashPassword(newPassword)
-	if err != nil {
-		return fmt.Errorf("app: reset password: hash: %w", err)
-	}
-
-	if err := a.users.SetPasswordHash(ctx, userID, hash); err != nil {
-		return fmt.Errorf("app: reset password: set hash: %w", err)
 	}
 	runAfter(ctx, a.logger(), "reset password", a.cfg.hooks.afterResetPassword,
 		ResetPasswordEvent{UserID: userID})

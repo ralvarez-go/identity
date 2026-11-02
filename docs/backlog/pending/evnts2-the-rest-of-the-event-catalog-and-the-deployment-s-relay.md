@@ -1,23 +1,25 @@
 ---
-title: 'The rest of the event catalog and the deployment''s relay'
+title: 'The deployment''s relay for the identity events (the library side is built)'
 priority: p3
 section: identity
 topics:
     - identity
 ---
 
-`user.registered` and `user.deleted` already append inside their use case's transaction (see the closed item). What is left of the
-design:
+The library announces the v1 catalog already (`user.registered`, `user.email_verified`, `user.password_reset`, `user.suspended`,
+`user.reactivated`, `user.totp_enabled`, `user.totp_disabled`, `user.deleted`, `impersonation.started`,
+`impersonation.ended`), each inside its use case's transaction. What is left is the half that publishes them, and it is gated on a
+named consumer:
 
-- **The catalog**, one use case at a time: `user.email_verified` (`VerifyEmail`), `user.password_reset` (`ResetPassword`),
-  `user.suspended`/`user.reactivated` (`SuspendAccount`, `SuspendAccountFor`, `ReactivateAccount`, `ReactivateExpired`, and the
-  suspension by an administrator), `user.totp_enabled`/`user.totp_disabled`, `impersonation.started`/`impersonation.ended`. Each needs
-  its writes wrapped in `WithinTx` and a unit + Postgres atomicity case, as the first two had.
-- **The other creation paths** that announce `user.registered`: OAuth first sign-in and email sign-in, when they create an account.
-- **The deployment half**: identity-service applies `outbox/postgres.Migrations` next to identity's (version table
-  `outbox_schema_version`) and runs `outbox.Relay` with a `natskit` sink that maps the type to a subject such as
-  `ralvarez.identity.event.v1.<pool>.user.registered`. `contracts` gets `identity.events.v1` if the payloads become protobuf.
-- **A named consumer.** The design gates the rest on one: finance purging a user's data on `user.deleted`, a CRM sync, or the
-  welcome mail moving off the After hook.
+- **identity-service** applies `outbox/postgres.Migrations` next to identity's (version table `outbox_schema_version`) and runs
+  `outbox.Relay` with a `natskit` sink that maps the type to a subject such as
+  `ralvarez.identity.event.v1.<pool>.user.registered`. The deployment supplies the sink; the library never imports a broker.
+- **`contracts`** gets `identity.events.v1` if the payloads become protobuf. The suggested split is JSON in the table, protobuf at
+  the sink.
+- **A named consumer.** Candidates: finance purging a user's data on `user.deleted`, a CRM or billing sync, the welcome mail moving
+  off the After hook.
+- **Two catalog holes**, if a consumer needs them: `ReactivateExpired` (a bulk sweep with no per-user ids) and the verification that
+  happens while claiming a pending OAuth account.
 
 design: [identity events through outbox](../../designs/2026-11-01-identity-events-through-outbox.md)
+change: [the v1 catalog](../../changes/2026-11-02-identity-events-through-outbox.md)

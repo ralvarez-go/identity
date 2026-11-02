@@ -8,8 +8,8 @@ related: [adr/0003-shared-outbox-kit.md, adr/0006-transaction-port-for-use-cases
 # Identity domain events through `outbox`
 
 Plan item A3b: identity announces what happened to an account (registered, deleted, suspended...) so another service can react
-without polling or sharing a database. Steps 1-3 are built: the port, `Deps.Transactor`, `WithEvents`, the `outboxevents` adapter,
-and `user.registered` / `user.deleted` from their use cases (see
+without polling or sharing a database. Steps 1-4 are built: the port, `Deps.Transactor`, `WithEvents`, the `outboxevents` adapter, and the v1 catalog from
+its use cases (see
 [the change note](../changes/2026-11-02-identity-events-through-outbox.md)). The rest of the catalog and the deployment's relay
 wait for a named consumer (see [Open questions](#open-questions)).
 
