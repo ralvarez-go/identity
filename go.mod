@@ -13,6 +13,7 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/valkey-io/valkey-go v1.0.79
 	go.ralvarez.dev/email v0.6.0
+	go.ralvarez.dev/outbox v0.4.0
 	go.ralvarez.dev/pgkit v0.12.0
 	go.ralvarez.dev/ratelimit v0.7.0
 	go.uber.org/goleak v1.3.0
@@ -131,6 +132,7 @@ require (
 	go.opentelemetry.io/otel/trace v1.47.0 // indirect
 	go.ralvarez.dev/corekit v0.5.0 // indirect
 	go.ralvarez.dev/repokit v0.2.0 // indirect
+	go.ralvarez.dev/tick v0.2.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/exp v0.0.0-20261014143641-f0251eb4aa3e // indirect

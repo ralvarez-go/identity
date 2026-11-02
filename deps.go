@@ -87,7 +87,11 @@ type Deps struct {
 	// PATScope is the optional personal-access-token scope policy. Leave it nil
 	// to keep every PAT application-scoped.
 	PATScope PATScopePolicy
-	Config   Config
+	// Transactor is the optional transaction port (ADR 0006), satisfied by
+	// pgkit.Transactor. A use case that announces an event runs its writes and
+	// the append inside one of its transactions. Required by WithEvents.
+	Transactor Transactor
+	Config     Config
 }
 
 // Option customizes the configuration New builds the service with. Options
@@ -132,6 +136,9 @@ func New(d Deps, opts ...Option) (*Service, error) {
 	}
 	if d.Config.passwordRecheck != nil && len(d.Config.passwordPolicy) == 0 {
 		return nil, ErrPasswordRecheckNeedsPolicy
+	}
+	if d.Config.events != nil && d.Transactor == nil {
+		return nil, ErrEventsNeedTransactor
 	}
 	if err := d.validate(); err != nil {
 		return nil, err

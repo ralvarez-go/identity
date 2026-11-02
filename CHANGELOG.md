@@ -7,6 +7,11 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Domain events through an outbox, off by default: `identity.Event`, `identity.EventWriter` (catalog `user.registered`, `user.deleted`),
+  the optional `Deps.Transactor` (ADR 0006), `identity.WithEvents` and `identity/outboxevents`, the adapter to the outbox kit. `Register`
+  and the account erasure append their event in the same transaction as the state change; `New` refuses a writer without a transactor
+  (`ErrEventsNeedTransactor`). `identitytest.WithOutboxEvents()` wires the in-memory outbox for a consumer's tests. See
+  [the change note](docs/changes/2026-11-02-identity-events-through-outbox.md).
 - `Config.FreshAgeTOTPDisable`, `Config.FreshAgeEmailChange` and `Config.FreshAgeDeleteAccount`: a window of its own for each of
   `DisableTOTPFresh`, `RequestEmailChangeFresh` and `DeleteAccountFresh`. Zero inherits `Config.FreshSessionAge`, a negative value
   disables the check for that action. Defaults are unchanged: every window is 15 minutes unless configured otherwise.

@@ -99,6 +99,12 @@ func TestImportDirection(t *testing.T) {
 
 // externalViolation reports why a package may not import a third-party path.
 func externalViolation(from, imp string) string {
+	// The outbox kit is imported by one adapter only: the root names its own
+	// EventWriter port, so every consumer does not inherit the kit.
+	if strings.HasPrefix(imp, "go.ralvarez.dev/outbox") &&
+		from != "outboxevents" && from != testSupport && !strings.HasPrefix(from, testSupport+"/") {
+		return "only outboxevents (and test support) may import go.ralvarez.dev/outbox"
+	}
 	if !isSliceRoot(from) && from != "tokenhash" {
 		return ""
 	}

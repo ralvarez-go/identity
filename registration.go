@@ -36,14 +36,23 @@ func (a *Service) Register(ctx context.Context, emailAddr, password, name string
 		return fmt.Errorf("app: register: invalid email: %w", err)
 	}
 
-	u, err := a.users.Create(ctx, em, hash, name)
+	var u user.User
+	err = a.withinTx(ctx, func(ctx context.Context) error {
+		created, createErr := a.users.Create(ctx, em, hash, name)
+		if createErr != nil {
+			return fmt.Errorf("create user: %w", createErr)
+		}
+		u = created
+
+		return a.appendEvent(ctx, EventUserRegistered, created.ID, eventPayload{UserID: created.ID})
+	})
 	if err != nil {
 		if errors.Is(err, user.ErrEmailTaken) {
 			// Do not reveal whether the address is already registered: answer
 			// the same success for an existing account as for a new one.
 			return nil
 		}
-		return fmt.Errorf("app: register: create user: %w", err)
+		return fmt.Errorf("app: register: %w", err)
 	}
 	runAfter(ctx, a.logger(), "register", a.cfg.hooks.afterRegister,
 		RegisterEvent{UserID: u.ID, Email: emailAddr, Name: name})

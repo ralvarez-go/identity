@@ -58,6 +58,8 @@ type Config struct {
 	AdminRole auth.RoleCode
 	// hooks are the before/after hooks the With... options registered.
 	hooks hooks
+	// events is the writer WithEvents registered; nil announces nothing.
+	events EventWriter
 	// passwordPolicy are the extra checks WithPasswordPolicy registered.
 	passwordPolicy   auth.PasswordPolicies
 	Auth             auth.Config
@@ -154,7 +156,12 @@ type Service struct {
 	// flowLimits are cfg.flowLimits wrapped to fail open.
 	flowLimits map[Flow]ratelimit.Limiter
 	patScope   PATScopePolicy
-	cfg        Config
+	// transactor is Deps.Transactor, nil when the use cases run their writes
+	// sequentially.
+	transactor Transactor
+	// events is Config.events, nil when the deployment announces nothing.
+	events EventWriter
+	cfg    Config
 	// scopeRefusals counts the calls refused for a missing or mismatched pool
 	// or application.
 	scopeRefusals atomic.Uint64
@@ -256,6 +263,8 @@ func newService(d Deps) *Service {
 		accounts:   d.Accounts,
 		patScope:   d.PATScope,
 		flowLimits: wrapFlowLimits(cfg.flowLimits, cfg.Logger),
+		transactor: d.Transactor,
+		events:     cfg.events,
 	}
 	if cfg.AsyncMail {
 		app.initMailQueue()

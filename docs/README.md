@@ -45,6 +45,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 
 | Date | Doc | Status |
 |---|---|---|
+| 2026-11-02 | [Domain events through the outbox: the first two use cases](changes/2026-11-02-identity-events-through-outbox.md) | active |
 | 2026-11-01 | [A freshness window per sensitive action](changes/2026-11-01-fresh-windows.md) | done |
 | 2026-10-27 | [Account linking for a signed-in user (B2)](changes/2026-10-27-account-linking.md) | done |
 | 2026-10-27 | [The accounts table and the sign-in-methods view](changes/2026-10-27-accounts-table.md) | done |

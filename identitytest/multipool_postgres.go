@@ -7,6 +7,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
 
+	"go.ralvarez.dev/pgkit"
+
 	"go.ralvarez.dev/identity/v3"
 	"go.ralvarez.dev/identity/v3/auth"
 	authjwt "go.ralvarez.dev/identity/v3/auth/jwt"
@@ -31,6 +33,28 @@ import (
 // Every instance gets a unique code suffix, because application and pool codes
 // are unique among live rows across the whole database.
 func NewMultiPoolPostgres(tb testing.TB, pool *pgxpool.Pool, rls bool) *MultiPool {
+	tb.Helper()
+
+	return newMultiPoolPostgres(tb, pool, rls, nil, nil)
+}
+
+// NewMultiPoolPostgresWithEvents is NewMultiPoolPostgres with the event catalog
+// appended through writer inside the harness's own transaction: what the
+// Postgres atomicity tests need to prove that an event exists if and only if
+// the state change committed.
+func NewMultiPoolPostgresWithEvents(
+	tb testing.TB, pool *pgxpool.Pool, writer identity.EventWriter,
+) *MultiPool {
+	tb.Helper()
+
+	return newMultiPoolPostgres(tb, pool, false, pgkit.NewTransactor(pool), writer)
+}
+
+// newMultiPoolPostgres wires the harness over pool, optionally with a
+// transactor and an event writer.
+func newMultiPoolPostgres(
+	tb testing.TB, pool *pgxpool.Pool, rls bool, transactor identity.Transactor, writer identity.EventWriter,
+) *MultiPool {
 	tb.Helper()
 
 	suffix := "-" + uuid.NewV7().String()
@@ -101,14 +125,9 @@ func NewMultiPoolPostgres(tb testing.TB, pool *pgxpool.Pool, rls bool) *MultiPoo
 		Entry:        orgService,
 		SessionScope: orgService,
 		PATScope:     orgService,
+		Transactor:   transactor,
 		Config:       cfg,
-	}, identity.WithMultiPool(),
-		identity.WithOAuth(identity.OAuthConfig{
-			RedirectURL: "https://app.example.test/auth/callback/{provider}",
-			Providers:   []auth.OAuthProvider{provider},
-		}),
-		identity.WithEmailSignIn(identity.EmailSignInConfig{MagicLink: true}),
-	)
+	}, postgresOptions(provider, writer)...)
 	if err != nil {
 		tb.Fatalf("identitytest: wire the Postgres service: %v", err)
 	}
@@ -119,6 +138,24 @@ func NewMultiPoolPostgres(tb testing.TB, pool *pgxpool.Pool, rls bool) *MultiPoo
 	mp.Roles, mp.Permissions, mp.Credentials = authStore, authStore, authStore
 
 	return mp
+}
+
+// postgresOptions is the harness's option list: multi-pool mode, the sign-in
+// paths the matrix exercises, and the event writer when one is given.
+func postgresOptions(provider *OAuthProvider, writer identity.EventWriter) []identity.Option {
+	opts := []identity.Option{
+		identity.WithMultiPool(),
+		identity.WithOAuth(identity.OAuthConfig{
+			RedirectURL: "https://app.example.test/auth/callback/{provider}",
+			Providers:   []auth.OAuthProvider{provider},
+		}),
+		identity.WithEmailSignIn(identity.EmailSignInConfig{MagicLink: true}),
+	}
+	if writer != nil {
+		opts = append(opts, identity.WithEvents(writer))
+	}
+
+	return opts
 }
 
 // NewMultiPoolPostgresPolicies is NewMultiPoolPostgres with the real row-level-security policies in

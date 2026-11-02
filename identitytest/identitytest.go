@@ -20,6 +20,8 @@ import (
 
 	"go.ralvarez.dev/email"
 
+	outboxmemory "go.ralvarez.dev/outbox/memory"
+
 	"go.ralvarez.dev/identity/v3"
 	"go.ralvarez.dev/identity/v3/auth"
 	"go.ralvarez.dev/identity/v3/auth/jwt"
@@ -28,6 +30,7 @@ import (
 	"go.ralvarez.dev/identity/v3/auth/totp"
 	"go.ralvarez.dev/identity/v3/auth/webauthn"
 	orgmemory "go.ralvarez.dev/identity/v3/org/memory"
+	"go.ralvarez.dev/identity/v3/outboxevents"
 	patmemory "go.ralvarez.dev/identity/v3/pat/memory"
 	"go.ralvarez.dev/identity/v3/user"
 	usermemory "go.ralvarez.dev/identity/v3/user/memory"
@@ -60,6 +63,7 @@ type options struct {
 	entry        auth.EntryChecker
 	sessionScope auth.SessionScope
 	patScope     identity.PATScopePolicy
+	transactor   identity.Transactor
 	authStore    *authmemory.Store
 	patStore     *patmemory.Store
 	trusted      *authmemory.TrustedDevices
@@ -71,11 +75,14 @@ type options struct {
 	noAccounts   bool
 	accounts     bool
 	requiredPool bool
+	events       bool
 }
 
 // Service is an identity.Service over in-memory stores, with those stores
 // exposed so a test can assert on them directly.
 type Service struct {
+	// Hasher is the password hasher the service uses.
+	Hasher auth.PasswordHasher
 	*identity.Service
 	// Users is the user store.
 	Users *usermemory.Store
@@ -88,10 +95,11 @@ type Service struct {
 	Org *orgmemory.Store
 	// Mailer records outbound mail instead of sending it.
 	Mailer *Mailer
-	// Hasher is the password hasher the service uses.
-	Hasher auth.PasswordHasher
 	// users is the user use-case layer, which owns Create and MarkVerified.
 	users *user.Service
+	// Outbox is the in-memory outbox the events are appended to; nil unless
+	// WithOutboxEvents was passed.
+	Outbox *outboxmemory.Store
 	// Password is what CreateUser and LoginAs use.
 	Password string
 }
@@ -181,6 +189,26 @@ func WithPATScope(policy identity.PATScopePolicy) Option {
 func WithOrgStore(store *orgmemory.Store) Option {
 	return func(o *options) {
 		o.orgStore = store
+	}
+}
+
+// WithTransactor sets the transaction port the service runs a use case's writes
+// in. Use it with identity.WithEvents to test the event wiring over a store of
+// your own; WithOutboxEvents wires the memory one.
+func WithTransactor(transactor identity.Transactor) Option {
+	return func(o *options) {
+		o.transactor = transactor
+	}
+}
+
+// WithOutboxEvents announces the event catalog to the in-memory outbox the
+// returned Service exposes as Outbox. A registration appends user.registered and
+// an erased account user.deleted; the memory store records them but does not
+// roll back (ADR 0006, decision 5), so a test that asserts rollback uses the
+// Postgres helper.
+func WithOutboxEvents() Option {
+	return func(o *options) {
+		o.events = true
 	}
 }
 
@@ -302,6 +330,22 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 	if o.accounts && !o.noAccounts {
 		accounts = authStore
 	}
+	var (
+		outboxStore *outboxmemory.Store
+		transactor  identity.Transactor
+		events      []identity.Option
+	)
+	if o.events {
+		// The memory store is a pass-through transactor: it records the events
+		// but does not roll back (ADR 0006, decision 5).
+		outboxStore = outboxmemory.New()
+		transactor = outboxStore
+		events = append(events, identity.WithEvents(outboxevents.New(outboxStore)))
+	}
+	if o.transactor != nil {
+		transactor = o.transactor
+	}
+	idOpts := append(append([]identity.Option{}, o.idOpts...), events...)
 	app, err := identity.New(identity.Deps{
 		Users:        userService,
 		Store:        authStore,
@@ -317,8 +361,9 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 		Entry:        o.entry,
 		SessionScope: o.sessionScope,
 		PATScope:     o.patScope,
+		Transactor:   transactor,
 		Config:       cfg,
-	}, o.idOpts...)
+	}, idOpts...)
 	if err != nil {
 		tb.Fatalf("identitytest: wire service: %v", err)
 	}
@@ -333,6 +378,7 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 		Hasher:   hasher,
 		Password: o.password,
 		users:    userService,
+		Outbox:   outboxStore,
 	}
 }
 
