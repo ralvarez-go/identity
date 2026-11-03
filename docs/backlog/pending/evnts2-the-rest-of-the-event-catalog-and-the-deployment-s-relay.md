@@ -14,8 +14,8 @@ The library announces the v1 catalog already (`user.registered`, `user.email_ver
 `user.reactivated`, `user.totp_enabled`, `user.totp_disabled`, `user.deleted`, `impersonation.started`,
 `impersonation.ended`), each inside its use case's transaction. What is left is gated on a named consumer:
 
-- **`contracts`** gets `identity.events.v1` if the payloads become protobuf. The suggested split is JSON in the table, protobuf at
-  the sink.
+- ~~**`contracts`**~~ Done (`v0.31.0`): `ralvarezdev.identity.events.v1.IdentityEvent`, and identity-service's sink maps the
+  library's JSON onto it before publishing. An unknown type still travels as an envelope with no payload.
 - **A named consumer.** Candidates: finance purging a user's data on `user.deleted`, a CRM or billing sync, the welcome mail moving
   off the After hook.
 - **Two catalog holes**, if a consumer needs them: `ReactivateExpired` (a bulk sweep with no per-user ids) and the verification that
