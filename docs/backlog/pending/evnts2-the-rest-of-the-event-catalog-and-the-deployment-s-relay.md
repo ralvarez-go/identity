@@ -6,6 +6,10 @@ topics:
     - identity
 ---
 
+**Blocked on a release.** The deployment half needs the library's `WithEvents`, `Deps.Transactor` and `Claims.Scopes` in a
+tag: identity-service pins `v3.0.1`, which predates them, so wiring it against `main` would need a pseudo-version. Tag identity
+(`v3.1.0`), then the relay below can land.
+
 The library announces the v1 catalog already (`user.registered`, `user.email_verified`, `user.password_reset`, `user.suspended`,
 `user.reactivated`, `user.totp_enabled`, `user.totp_disabled`, `user.deleted`, `impersonation.started`,
 `impersonation.ended`), each inside its use case's transaction. What is left is the half that publishes them, and it is gated on a
