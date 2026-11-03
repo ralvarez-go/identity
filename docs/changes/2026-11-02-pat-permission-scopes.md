@@ -5,10 +5,10 @@ date: 2026-11-02
 related: [adr/0011-outbox-as-built.md]
 ---
 
-# Personal access tokens with permission scopes
+# Personal access tokens with permission scopes and a budget
 
-A PAT can now be narrowed to a set of permission codes. It is the first half of the PAT item: the per-token rate limit and the
-contract/`identitygin` propagation are tracked separately.
+A PAT can now be narrowed to a set of permission codes and spend a per-minute budget of its own. The contract/`identitygin`
+propagation is tracked separately.
 
 ## What changed
 
@@ -28,10 +28,13 @@ contract/`identitygin` propagation are tracked separately.
   required code, in addition to the user still holding it. That change ships with the next identity release, because `identitygin`
   pins the tagged module; until then the scopes travel in the claims and a middleware written against this version can enforce them.
 
-## What is not here
+- **The budget**: migration `055` adds `rate_limit_per_minute` (zero means none). `CreatePATSpec` carries `RateLimit`,
+  `pat.ValidateRateLimit` bounds it (0 to `pat.MaxRateLimit`, 60 000), and `AuthenticatePAT` spends one request through
+  `Config.PATRateLimiter` when the row has a budget. `pat.ErrRateLimited` is the refusal; a limiter that errors lets the request
+  through and logs, as the flow limiters do. `identity.NewMemoryPATLimiter()` is the single-process default;
+  `identity.WithPATRateLimiter` takes a shared one (`ratelimit/valkey`).
 
-- **The per-token rate limit.** It needs a limiter a deployment can share across replicas (Valkey, as the login limiter) and a
-  budget on the token row; the design is in the follow-up item.
+## What is not here
 - **`contracts` and `identityclient`.** `CreatePATRequest` and the claims message do not carry scopes yet, so a token created over
   the remote API is unscoped and a remotely verified PAT loses its scopes. Both follow in the same follow-up.
 - **Anything that grants permissions.** A deployment still declares its catalog with `EnsurePermissions`; this only narrows what a

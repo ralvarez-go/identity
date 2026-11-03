@@ -162,19 +162,20 @@ type Permission struct {
 }
 
 type PersonalAccessToken struct {
-	ID          string
-	UserID      string
-	Name        string
-	TokenHash   string
-	TokenPrefix string
-	ExpiresAt   pgtype.Timestamptz
-	RevokedAt   pgtype.Timestamptz
-	LastUsedAt  pgtype.Timestamptz
-	CreatedAt   pgtype.Timestamptz
-	PoolID      string
-	AppID       string
-	Shared      bool
-	Permissions []string
+	ID                 string
+	UserID             string
+	Name               string
+	TokenHash          string
+	TokenPrefix        string
+	ExpiresAt          pgtype.Timestamptz
+	RevokedAt          pgtype.Timestamptz
+	LastUsedAt         pgtype.Timestamptz
+	CreatedAt          pgtype.Timestamptz
+	PoolID             string
+	AppID              string
+	Shared             bool
+	Permissions        []string
+	RateLimitPerMinute int32
 }
 
 type PoolSettingApproval struct {

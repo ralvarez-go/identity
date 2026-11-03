@@ -8,9 +8,9 @@ topics:
 
 The library side of the PAT scopes shipped (see the closed item). What is left:
 
-- **The per-token rate limit.** A budget on the token row (requests per minute, zero meaning none) and a limiter the deployment can
-  share across replicas — the login limiter's Valkey one is the model. `AuthenticatePAT` applies it keyed by the PAT id and answers
-  `pat.ErrRateLimited` (a 429 at the edge, never a 401). The column, the migration and the conformance case go with it.
+- ~~**The per-token rate limit.**~~ Done: `rate_limit_per_minute` (migration 055), `CreatePATSpec.RateLimit`,
+  `Config.PATRateLimiter`, `pat.ErrRateLimited`, `identity.NewMemoryPATLimiter`, and the store conformance case. A deployment with
+  several replicas passes `ratelimit/valkey` through `WithPATRateLimiter`; the transport maps `pat.ErrRateLimited` to 429.
 - **`identitygin` enforcement.** `RequirePermissionWith` must refuse a credential whose `claims.Scopes` do not include the required
   code. It cannot land before identity is tagged with `Claims.Scopes`; `identitygin` pins the tagged module.
 - **`contracts` and `identityclient`.** `CreatePATRequest` needs the scope list, and the claims message needs it too, or a remotely

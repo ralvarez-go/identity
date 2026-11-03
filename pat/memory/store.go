@@ -106,6 +106,7 @@ func (s *Store) Insert(ctx context.Context, p pat.InsertParams) (pat.PersonalAcc
 		ExpiresAt:   cloneTime(p.ExpiresAt),
 		CreatedAt:   time.Now(),
 		Permissions: slices.Clone(p.Permissions),
+		RateLimit:   p.RateLimit,
 		Shared:      p.Scope == pat.ScopePool,
 	}
 	s.tokens[p.ID] = rec

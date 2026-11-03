@@ -17,11 +17,11 @@ type scopedPATKit struct {
 	userID string
 }
 
-func newScopedPATKit(t *testing.T) *scopedPATKit {
+func newScopedPATKit(t *testing.T, opts ...identitytest.Option) *scopedPATKit {
 	t.Helper()
 
 	ctx := t.Context()
-	svc := identitytest.NewTestService(t)
+	svc := identitytest.NewTestService(t, opts...)
 	u := svc.CreateUser(t, "scoped-pat@example.test")
 	err := svc.EnsurePermissions(ctx, []identity.PermissionDef{
 		{Code: "orders:read"}, {Code: "orders:write"},

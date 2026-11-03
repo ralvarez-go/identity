@@ -30,6 +30,14 @@ type Config struct {
 	// nil when the consuming app does not use PATs, in which case the PAT use
 	// cases return ErrPATsNotConfigured. pat/postgres.Store satisfies it.
 	PATs pat.Repository
+	// observer is the telemetry sink WithObserver registered; nil is a no-op.
+	observer Observer
+	// events is the writer WithEvents registered; nil announces nothing.
+	events EventWriter
+	// PATRateLimiter spends a personal access token's per-minute budget
+	// (pat.PersonalAccessToken.RateLimit) on each AuthenticatePAT. Nil keeps
+	// the budget recorded and unenforced.
+	PATRateLimiter PATRateLimiter
 	// MailErrorHook receives errors from asynchronous mail work. op names the
 	// flow ("request password reset", "resend verification"). May be nil.
 	MailErrorHook func(ctx context.Context, op string, err error)
@@ -39,8 +47,6 @@ type Config struct {
 	// impersonationPolicy is the target policy WithImpersonationPolicy
 	// registered; nil when no policy was set.
 	impersonationPolicy ImpersonationPolicy
-	// observer is the telemetry sink WithObserver registered; nil is a no-op.
-	observer Observer
 	// passwordRecheck is the background breach re-check WithPasswordRecheck
 	// configured; nil when it is off.
 	passwordRecheck *PasswordRecheckConfig
@@ -58,8 +64,6 @@ type Config struct {
 	AdminRole auth.RoleCode
 	// hooks are the before/after hooks the With... options registered.
 	hooks hooks
-	// events is the writer WithEvents registered; nil announces nothing.
-	events EventWriter
 	// passwordPolicy are the extra checks WithPasswordPolicy registered.
 	passwordPolicy   auth.PasswordPolicies
 	Auth             auth.Config

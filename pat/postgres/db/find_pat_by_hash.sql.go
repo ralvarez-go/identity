@@ -11,7 +11,7 @@ import (
 
 const findPATByHash = `-- name: FindPATByHash :one
 SELECT t.id, t.user_id, t.name, t.token_hash, t.token_prefix,
-       t.expires_at, t.revoked_at, t.last_used_at, t.created_at, t.pool_id, t.app_id, t.shared, t.permissions
+       t.expires_at, t.revoked_at, t.last_used_at, t.created_at, t.pool_id, t.app_id, t.shared, t.permissions, t.rate_limit_per_minute
   FROM personal_access_tokens t
  WHERE t.token_hash = $1
    AND t.pool_id    = $2::uuid
@@ -49,6 +49,7 @@ func (q *Queries) FindPATByHash(ctx context.Context, arg FindPATByHashParams) (P
 		&i.AppID,
 		&i.Shared,
 		&i.Permissions,
+		&i.RateLimitPerMinute,
 	)
 	return i, err
 }

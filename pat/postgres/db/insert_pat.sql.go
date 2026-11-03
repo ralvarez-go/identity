@@ -13,7 +13,7 @@ import (
 
 const insertPAT = `-- name: InsertPAT :one
 INSERT INTO personal_access_tokens (id, user_id, name, token_hash, token_prefix, expires_at, pool_id, app_id,
-                                    shared, permissions)
+                                    shared, permissions, rate_limit_per_minute)
 VALUES ($1, $2, $3, $4,
         $5, $6, $7::uuid,
         $8::uuid,
@@ -26,22 +26,24 @@ VALUES ($1, $2, $3, $4,
                 AND a.pool_id = $7::uuid
                 AND up.session_scope = 'pool'
                 AND NOT a.isolated)),
-        $10::text[])
+        $10::text[], $11)
 RETURNING id, user_id, name, token_hash, token_prefix,
-          expires_at, revoked_at, last_used_at, created_at, pool_id, app_id, shared, permissions
+          expires_at, revoked_at, last_used_at, created_at, pool_id, app_id, shared, permissions,
+          rate_limit_per_minute
 `
 
 type InsertPATParams struct {
-	ID          string
-	UserID      string
-	Name        string
-	TokenHash   string
-	TokenPrefix string
-	ExpiresAt   pgtype.Timestamptz
-	PoolID      string
-	AppID       string
-	Scope       string
-	Permissions []string
+	ID                 string
+	UserID             string
+	Name               string
+	TokenHash          string
+	TokenPrefix        string
+	ExpiresAt          pgtype.Timestamptz
+	PoolID             string
+	AppID              string
+	Scope              string
+	Permissions        []string
+	RateLimitPerMinute int32
 }
 
 func (q *Queries) InsertPAT(ctx context.Context, arg InsertPATParams) (PersonalAccessToken, error) {
@@ -56,6 +58,7 @@ func (q *Queries) InsertPAT(ctx context.Context, arg InsertPATParams) (PersonalA
 		arg.AppID,
 		arg.Scope,
 		arg.Permissions,
+		arg.RateLimitPerMinute,
 	)
 	var i PersonalAccessToken
 	err := row.Scan(
@@ -72,6 +75,7 @@ func (q *Queries) InsertPAT(ctx context.Context, arg InsertPATParams) (PersonalA
 		&i.AppID,
 		&i.Shared,
 		&i.Permissions,
+		&i.RateLimitPerMinute,
 	)
 	return i, err
 }

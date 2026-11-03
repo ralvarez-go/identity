@@ -82,6 +82,7 @@ sql:
       - migrations/040_credential_application_binding.sql
       - migrations/044_rename_application_is_system_to_is_root.sql
       - migrations/054_pat_permissions.sql
+      - migrations/055_pat_rate_limit.sql
     queries: "pat/postgres/queries/"
     gen:
       go:

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -24,6 +25,20 @@ var ErrPATsNotConfigured = errors.New("app: personal access tokens not configure
 // the requested expiry is missing or further out than the cap. It wraps
 // pat.ErrInvalidExpiry, so callers that map that error keep working.
 var ErrPATTTLExceeded = fmt.Errorf("%w: exceeds the maximum token lifetime", pat.ErrInvalidExpiry)
+
+// CreatePATSpec is everything a new token carries besides its owner.
+type CreatePATSpec struct {
+	// ExpiresAt is optional; nil never expires.
+	ExpiresAt *time.Time
+	// Name is the human-readable label; required.
+	Name string
+	// Scope is the token's reach; empty is pat.ScopeApplication.
+	Scope pat.Scope
+	// Permissions narrows the token; empty keeps the owner's full set.
+	Permissions []string
+	// RateLimit is the token's per-minute budget; zero means none.
+	RateLimit int
+}
 
 // CreatedPAT is the result of CreatePAT. Raw is the only place the plaintext
 // token ever exists: show it to the owner once and discard it.
@@ -64,6 +79,15 @@ func (a *Service) CreatePATWithPermissions(
 	patScope pat.Scope,
 	permissions []string,
 ) (CreatedPAT, error) {
+	return a.CreatePATSpec(ctx, userID, CreatePATSpec{
+		Name: name, ExpiresAt: expiresAt, Scope: patScope, Permissions: permissions,
+	})
+}
+
+// CreatePATSpec is CreatePAT with everything a token carries: reach, permission
+// scopes and its own rate budget.
+func (a *Service) CreatePATSpec(ctx context.Context, userID string, spec CreatePATSpec) (CreatedPAT, error) {
+	name, expiresAt, patScope, permissions := spec.Name, spec.ExpiresAt, spec.Scope, spec.Permissions
 	if a.cfg.PATs == nil {
 		return CreatedPAT{}, ErrPATsNotConfigured
 	}
@@ -78,6 +102,9 @@ func (a *Service) CreatePATWithPermissions(
 		return CreatedPAT{}, ErrPATTTLExceeded
 	}
 
+	if err := pat.ValidateRateLimit(spec.RateLimit); err != nil {
+		return CreatedPAT{}, fmt.Errorf("app: create pat: %w", err)
+	}
 	normalized, err := pat.NormalizePermissions(permissions)
 	if err != nil {
 		return CreatedPAT{}, fmt.Errorf("app: create pat: %w", err)
@@ -125,6 +152,7 @@ func (a *Service) CreatePATWithPermissions(
 		ExpiresAt:   expiresAt,
 		Scope:       patScope,
 		Permissions: normalized,
+		RateLimit:   spec.RateLimit,
 	})
 	if err != nil {
 		return CreatedPAT{}, fmt.Errorf("app: create pat: %w", err)
@@ -247,6 +275,18 @@ func (a *Service) AuthenticatePAT(ctx context.Context, raw string) (auth.Claims,
 	}
 	if owner.Status != user.StatusActive {
 		return auth.Claims{}, auth.ErrUserInactive
+	}
+
+	if rec.RateLimit > 0 && a.cfg.PATRateLimiter != nil {
+		allowed, limitErr := a.cfg.PATRateLimiter.Allow(ctx, rec.ID, rec.RateLimit)
+		if limitErr != nil {
+			// Fail open, as the flow limiters do: a limiter outage must not
+			// reject every token.
+			a.logger().WarnContext(ctx, "identity: pat rate limiter failed; letting the token through",
+				slog.String("pat_id", rec.ID), slog.Any("error", limitErr))
+		} else if !allowed {
+			return auth.Claims{}, fmt.Errorf("app: authenticate pat: %w", pat.ErrRateLimited)
+		}
 	}
 
 	// Best-effort: a failed last-used write must never fail the request. It is

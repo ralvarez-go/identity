@@ -26,4 +26,11 @@ var (
 	// ErrPermissionDenied is returned when a token asks for a permission its
 	// owner does not hold: a scope narrows, it never grants.
 	ErrPermissionDenied = errors.New("pat: permission not held by the owner")
+
+	// ErrInvalidRateLimit is returned when a token's budget is negative or
+	// beyond MaxRateLimit.
+	ErrInvalidRateLimit = errors.New("pat: invalid rate limit")
+
+	// ErrRateLimited is returned when a token has spent its per-minute budget.
+	ErrRateLimited = errors.New("pat: rate limited")
 )

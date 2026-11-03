@@ -105,22 +105,24 @@ func (s *Store) Insert(ctx context.Context, p pat.InsertParams) (pat.PersonalAcc
 		permissions = []string{}
 	}
 	row, err := s.q.InsertPAT(ctx, patdb.InsertPATParams{
-		ID:          p.ID,
-		UserID:      p.UserID,
-		Name:        p.Name,
-		TokenHash:   p.TokenHash,
-		TokenPrefix: p.TokenPrefix,
-		ExpiresAt:   pgkit.OptTimestamptz(p.ExpiresAt),
-		PoolID:      poolID,
-		AppID:       appID,
-		Scope:       string(patScope),
-		Permissions: permissions,
+		ID:                 p.ID,
+		UserID:             p.UserID,
+		Name:               p.Name,
+		TokenHash:          p.TokenHash,
+		TokenPrefix:        p.TokenPrefix,
+		ExpiresAt:          pgkit.OptTimestamptz(p.ExpiresAt),
+		PoolID:             poolID,
+		AppID:              appID,
+		Scope:              string(patScope),
+		Permissions:        permissions,
+		RateLimitPerMinute: int32(p.RateLimit),
 	})
 	if err != nil {
 		return pat.PersonalAccessToken{}, fmt.Errorf("postgres: insert pat: %w", err)
 	}
 	return toPAT(row.ID, row.UserID, row.PoolID, row.AppID, row.Name, row.TokenHash, row.TokenPrefix,
-		row.ExpiresAt, row.RevokedAt, row.LastUsedAt, row.CreatedAt, row.Shared, row.Permissions), nil
+		row.ExpiresAt, row.RevokedAt, row.LastUsedAt, row.CreatedAt, row.Shared, row.Permissions,
+		int(row.RateLimitPerMinute)), nil
 }
 
 // GetByHash implements pat.Reader. The revoked and expired checks are the
@@ -138,7 +140,8 @@ func (s *Store) GetByHash(ctx context.Context, tokenHash string) (pat.PersonalAc
 	}
 
 	rec := toPAT(row.ID, row.UserID, row.PoolID, row.AppID, row.Name, row.TokenHash, row.TokenPrefix,
-		row.ExpiresAt, row.RevokedAt, row.LastUsedAt, row.CreatedAt, row.Shared, row.Permissions)
+		row.ExpiresAt, row.RevokedAt, row.LastUsedAt, row.CreatedAt, row.Shared, row.Permissions,
+		int(row.RateLimitPerMinute))
 	if err := rec.Check(time.Now()); err != nil {
 		return pat.PersonalAccessToken{}, err //nolint:wrapcheck // domain sentinel, callers match it with errors.Is
 	}
@@ -161,7 +164,8 @@ func (s *Store) ListByUser(ctx context.Context, userID string) ([]pat.PersonalAc
 	out := make([]pat.PersonalAccessToken, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, toPAT(row.ID, row.UserID, row.PoolID, row.AppID, row.Name, row.TokenHash, row.TokenPrefix,
-			row.ExpiresAt, row.RevokedAt, row.LastUsedAt, row.CreatedAt, row.Shared, row.Permissions))
+			row.ExpiresAt, row.RevokedAt, row.LastUsedAt, row.CreatedAt, row.Shared, row.Permissions,
+			int(row.RateLimitPerMinute)))
 	}
 	return out, nil
 }
@@ -215,7 +219,7 @@ func (s *Store) TouchLastUsed(ctx context.Context, id string) error {
 func toPAT(
 	id, userID, poolID, appID, name, tokenHash, tokenPrefix string,
 	expiresAt, revokedAt, lastUsedAt, createdAt pgtype.Timestamptz,
-	shared bool, permissions []string,
+	shared bool, permissions []string, rateLimit int,
 ) pat.PersonalAccessToken {
 	return pat.PersonalAccessToken{
 		ID:          id,
@@ -230,6 +234,7 @@ func toPAT(
 		LastUsedAt:  pgkit.TimePtr(lastUsedAt),
 		CreatedAt:   createdAt.Time,
 		Permissions: permissions,
+		RateLimit:   rateLimit,
 		Shared:      shared,
 	}
 }

@@ -20,6 +20,9 @@ const (
 	// maxPermissionLen bounds one permission code, as auth.RoleCode and the
 	// catalogs do.
 	maxPermissionLen = 64
+	// MaxRateLimit bounds a token's per-minute budget, so a typo cannot turn a
+	// throttle into no throttle at all.
+	MaxRateLimit = 60_000
 )
 
 const (
@@ -61,7 +64,20 @@ type PersonalAccessToken struct {
 	// holds. Empty means every permission the owner's roles grant, which is the
 	// behavior of a token created without scopes.
 	Permissions []string
-	Shared      bool
+	// RateLimit is the token's own budget in requests per minute, spent by
+	// AuthenticatePAT through Config.PATRateLimiter. Zero means no budget.
+	RateLimit int
+	Shared    bool
+}
+
+// ValidateRateLimit checks a token's budget: zero (none) or a positive value up
+// to MaxRateLimit.
+func ValidateRateLimit(perMinute int) error {
+	if perMinute < 0 || perMinute > MaxRateLimit {
+		return ErrInvalidRateLimit
+	}
+
+	return nil
 }
 
 // Allows reports whether the token may exercise code. An unscoped token allows

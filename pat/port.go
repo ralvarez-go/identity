@@ -19,6 +19,9 @@ type InsertParams struct {
 	// Permissions narrows the token to these permission codes; empty keeps the
 	// owner's full set.
 	Permissions []string
+	// RateLimit is the token's own budget in requests per minute; zero means
+	// none.
+	RateLimit int
 }
 
 // Writer is the mutating half of the PAT persistence port.

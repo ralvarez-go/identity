@@ -52,6 +52,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{insertRoundTrip, "InsertRoundTrip"},
 		{insertWithoutExpiry, "InsertWithoutExpiry"},
 		{permissionsRoundTrip, "PermissionsRoundTrip"},
+		{rateLimitRoundTrip, "RateLimitRoundTrip"},
 		{unknownHash, "UnknownHash"},
 		{expired, "Expired"},
 		{revoke, "Revoke"},
@@ -175,6 +176,39 @@ func permissionsRoundTrip(t *testing.T, h Harness) {
 	}
 	if !unscoped.Allows("anything:at-all") {
 		t.Error("an unscoped token narrows something")
+	}
+}
+
+// rateLimitRoundTrip proves the token's own budget survives the store, and that
+// a token created without one stores zero (no budget).
+func rateLimitRoundTrip(t *testing.T, h Harness) {
+	t.Helper()
+
+	ctx := context.Background()
+	user := h.NewUser()
+	hash := tokenHash()
+	const budget = 120
+	rec, err := h.Store.Insert(ctx, pat.InsertParams{
+		ID: uuid.New().String(), UserID: user, Name: "budgeted",
+		TokenHash: hash, TokenPrefix: "pat_rate", RateLimit: budget,
+	})
+	if err != nil {
+		t.Fatalf("Insert: %v", err)
+	}
+	if rec.RateLimit != budget {
+		t.Errorf("Insert returned %d, want %d", rec.RateLimit, budget)
+	}
+	got, err := h.Store.GetByHash(ctx, hash)
+	if err != nil {
+		t.Fatalf("GetByHash: %v", err)
+	}
+	if got.RateLimit != budget {
+		t.Errorf("GetByHash returned %d, want %d", got.RateLimit, budget)
+	}
+
+	unbudgeted, _ := insert(t, h, user, nil)
+	if unbudgeted.RateLimit != 0 {
+		t.Errorf("unbudgeted token carries %d, want 0", unbudgeted.RateLimit)
 	}
 }
 
