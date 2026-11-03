@@ -24,6 +24,13 @@ back off, and an operator sees a spike of "bad password" in the audit trail.
 
 Options, none chosen yet:
 
+0. **DONE 2026-11-03 (the RPC half of option 4).** `identity-service`'s boundary returns `rpc.ErrLockedOut`, and both its gRPC and
+   Connect servers map it to `ResourceExhausted` (429 over Connect) with "too many attempts; try again later", so the caller
+   can tell a spent budget from a wrong password and the audit trail stops reading a lockout as bad passwords. `identitygin`
+   already answered 429. **Still missing on the consumer leg:** `identityclient`'s `mapError` sends an unknown Connect code to
+   `ErrUnavailable`, so ralvagym and finance answer a throttled sign-in with 503 — map `CodeResourceExhausted` to
+   `auth.ErrLockedOut` there and to 429 in the apps (needs an `identityclient` tag and a bump).
+
 1. **Count only failures, with an in-flight guard.** Keep the atomic increment for the failure path, and cap parallel
    attempts per key separately (a short lease) so a burst cannot exceed the budget without charging the successes.
 2. **Decrement on success instead of resetting.** `Reset` is right, but a success that arrives while another attempt was
