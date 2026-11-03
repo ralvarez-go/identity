@@ -12,8 +12,7 @@ typed contract and a consumer.
 
 The library announces the v1 catalog already (`user.registered`, `user.email_verified`, `user.password_reset`, `user.suspended`,
 `user.reactivated`, `user.totp_enabled`, `user.totp_disabled`, `user.deleted`, `impersonation.started`,
-`impersonation.ended`), each inside its use case's transaction. What is left is the half that publishes them, and it is gated on a
-named consumer:
+`impersonation.ended`), each inside its use case's transaction. What is left is gated on a named consumer:
 
 - **`contracts`** gets `identity.events.v1` if the payloads become protobuf. The suggested split is JSON in the table, protobuf at
   the sink.
