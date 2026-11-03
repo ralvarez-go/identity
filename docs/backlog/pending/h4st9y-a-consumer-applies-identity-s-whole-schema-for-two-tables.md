@@ -49,6 +49,18 @@ So a consumer that stops running `identitymigrate.Up` has to create those two ta
 nullable on both), or the first v3 deploy fails on the store's INSERT. And the finance stack in `homelab/finance-platform/
 compose.yml` has no backup service, so any deletion of the dead tables is a one-way step on that volume.
 
+**Tried 2026-11-03 and reverted.** The dead tables were dropped in finance (dev and prod/homelab) and ralvagym, with a
+`pg_dump` of each first. ralvagym's deployed image answered `500` on the next sign-in — `relation "auth_attempts" does not
+exist` — and the string tables of the three deployed binaries show why: every one of them still links SQL against
+`auth_attempts`, `access_tokens`, `roles`, `permissions`, `user_roles`, `applications`, `user_pools` and the rest. The images
+predate v3 (`finance-platform` v1.13.0-rc.7 from 2026-10-26, `ralvagym` from 2026-10-12), so they still authenticate against
+the local schema. All three databases were restored from the dumps and are byte-for-byte back (table counts, `users` and
+`audit_events` rows unchanged); app readiness is green.
+
+**So the order is: deploy the v3 image first, then drop.** Once the deployed binary is the one that only uses `users` and
+`audit_events`, the drop is safe; doing it before hand breaks sign-in in production. The dumps are in
+`/tmp/opencode/backups/` (`finance-dev`, `finance-prod`, `ralvagym`), which is temporary storage.
+
 Options:
 
 1. **Per-area migrations** in identity: a consumer applies only the audit area (and the minimal user mirror) and stops creating
