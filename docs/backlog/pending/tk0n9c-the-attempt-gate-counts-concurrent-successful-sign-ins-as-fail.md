@@ -1,0 +1,38 @@
+---
+title: 'The attempt gate counts concurrent successful sign-ins as failures'
+priority: p1
+section: identity
+topics:
+    - identity
+---
+
+Found 2026-11-03 while benchmarking sign-in (`tzdteq` part 2) against identity-service with the default
+`IDENTITY_LOCKOUT_MAX_FAILURES=5`: **63 of 206 correct logins were refused with `unauthenticated` at 16 concurrent
+clients**, none at 1–4.
+
+Cause: `postgres.Throttle` implements `auth.AttemptGate`, so `Service.beginLoginAttempt` calls `BeginAttempt`, which
+counts the attempt **before** the password is verified (`IncrementAttempts`, then `n > max` → `auth.ErrLockedOut`), and the
+counter is reset only after a success (`_ = s.limiter.Reset(ctx, key)`). Five correct passwords in flight at once push the
+count above the maximum, and the sixth is refused — even though every one of them is about to succeed. Record-first is
+deliberate (it stops parallel guessing from exceeding the limit), but it also charges the winners, and a reset cannot undo
+a refusal that already happened.
+
+The key is the address **and** the client IP (`loginKey`), so the blast radius is one account behind one address: a retry
+storm, an app opening several sessions at once, a load test. It also renders wrong: `ErrLockedOut` maps to
+`corekit.KindUnauthenticated` (a credential failure) instead of `KindTooManyRequests`/`429`, so the caller cannot tell to
+back off, and an operator sees a spike of "bad password" in the audit trail.
+
+Options, none chosen yet:
+
+1. **Count only failures, with an in-flight guard.** Keep the atomic increment for the failure path, and cap parallel
+   attempts per key separately (a short lease) so a burst cannot exceed the budget without charging the successes.
+2. **Decrement on success instead of resetting.** `Reset` is right, but a success that arrives while another attempt was
+   refused has to give the budget back; today it cannot know.
+3. **Decide the lockout before the attempt and let concurrent attempts through.** `Check` first; on success reset; the
+   parallel-guess protection then rests on the step-up challenge (`WithStepUp`), which is the surface designed for it.
+4. **At minimum, map `ErrLockedOut` to a distinguishable status** in `identity-service`'s `kindOf` and in `identitygin`, so a
+   caller backs off and the audit trail does not read as a credential failure. This one is compatible with any of the above
+   and is worth doing first.
+
+Reproduction: seed an account, run `identity-service/cmd/identity-bench` with `-concurrency 8..32` and the default
+lockout; raise `IDENTITY_LOCKOUT_MAX_FAILURES` and the failures disappear.
