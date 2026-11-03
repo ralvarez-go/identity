@@ -33,6 +33,22 @@ So "a consumer has identity's schema" is true in two different ways: finance kee
 keeps a two-majors-old fragment of it, which is worse than either extreme — its `healthcheck` reports the version of a schema
 nobody maintains.
 
+**What they really use is two tables**, measured 2026-11-03: `audit_events` (the only table the audit store's SQL touches:
+`auth/postgres/queries/audit_events.sql`) and `users` (the only table `internal/identitymirror` touches, plus a `SELECT id ...
+WHERE email` in the dev seed). No code in either app runs SQL against `roles`, `applications`, `user_pools`, `tenants` or the
+token tables; authorization and sign-in go through identity-service. Everything else identity's migrations create is dead
+weight, and some of it holds data from when the library was embedded:
+
+| Deployed database | identity tables | rows in the dead ones |
+|---|---:|---|
+| finance-platform (homelab, port 40020) | 18 | `access_tokens` 49, `refresh_tokens` 49, `backup_codes` 10, `personal_access_tokens` 1, `webauthn_credentials` 1, `roles` 2, `user_roles` 1, `applications` 1, `user_pools` 1 |
+| ralvagym (own compose, port 40040) | 14 | `access_tokens` 3, `refresh_tokens` 3, `personal_access_tokens` 2, `roles` 2, `user_roles` 1 |
+
+**Both deployments still run a pre-v3 image**: neither `users` nor `audit_events` there has `pool_id`, which the v3 stores write.
+So a consumer that stops running `identitymigrate.Up` has to create those two tables **in their v3 shape** (`pool_id uuid`
+nullable on both), or the first v3 deploy fails on the store's INSERT. And the finance stack in `homelab/finance-platform/
+compose.yml` has no backup service, so any deletion of the dead tables is a one-way step on that volume.
+
 Options:
 
 1. **Per-area migrations** in identity: a consumer applies only the audit area (and the minimal user mirror) and stops creating
