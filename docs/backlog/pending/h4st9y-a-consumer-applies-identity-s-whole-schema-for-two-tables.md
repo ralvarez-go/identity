@@ -57,6 +57,19 @@ predate v3 (`finance-platform` v1.13.0-rc.7 from 2026-10-26, `ralvagym` from 202
 the local schema. All three databases were restored from the dumps and are byte-for-byte back (table counts, `users` and
 `audit_events` rows unchanged); app readiness is green.
 
+**Half done 2026-11-03.** The data was migrated into identity-service first: finance-platform's accounts, passkey and backup
+codes were already there under the same user ids (only its `fpat_` token was missing, and it was copied), and ralvagym's single
+account did not exist at all — it was created in identity-service with **the same user id**, in its pool
+(`01a14a51-a691-76fe-afda-78ea147dc9cf`), with its application membership and its two tokens. Then each app got a migration that
+drops the dead tables (`finance-platform` `041_drop_identity_schema`, `ralvagym` `009_drop_identity_schema`), listing identity's
+whole schema minus `users`, `audit_events` and `identity_schema_version`.
+
+- **finance-platform dev**: rebuilt on the identity-service build and the migration ran at start-up. 48 tables → 28; identity's
+  left: `users`, `audit_events`, `identity_schema_version`. `/readyz` 200, sign-in answers through identity-service, and the
+  audit trail keeps writing.
+- **finance-platform production and ralvagym**: the migration ships with the next deploy. Their running images predate the
+  change and still query the dropped tables, so the drop cannot run before them.
+
 **So the order is: deploy the v3 image first, then drop.** Once the deployed binary is the one that only uses `users` and
 `audit_events`, the drop is safe; doing it before hand breaks sign-in in production. The dumps are in
 `/tmp/opencode/backups/` (`finance-dev`, `finance-prod`, `ralvagym`), which is temporary storage.
