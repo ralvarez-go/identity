@@ -6,6 +6,12 @@ topics:
     - identity
 ---
 
+**Done 2026-11-03**: see [the change note](../../changes/2026-11-03-login-attempts-count-failures.md). The RPC answers
+a spent budget as `ResourceExhausted` (429 over Connect), `identityclient` v0.15.0 maps it to `auth.ErrLockedOut`, both apps
+answer 429, and identity v3.2.0 counts a sign-in attempt only when the password is wrong, serializing the attempts of one
+address and client IP so parallel guessing stays inside the limit. Zero refusals at 8, 16 and 32 concurrent correct sign-ins
+with the default lockout. The options below are kept as the record of what was weighed.
+
 Found 2026-11-03 while benchmarking sign-in (`tzdteq` part 2) against identity-service with the default
 `IDENTITY_LOCKOUT_MAX_FAILURES=5`: **63 of 206 correct logins were refused with `unauthenticated` at 16 concurrent
 clients**, none at 1–4.

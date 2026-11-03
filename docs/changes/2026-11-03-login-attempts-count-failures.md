@@ -2,7 +2,7 @@
 status: done
 project: identity
 date: 2026-11-03
-related: [backlog/pending/tk0n9c-the-attempt-gate-counts-concurrent-successful-sign-ins-as-fail.md]
+related: [backlog/done/tk0n9c-the-attempt-gate-counts-concurrent-successful-sign-ins-as-fail.md]
 ---
 
 # Sign-in attempts count failures, and one address signs in one at a time
