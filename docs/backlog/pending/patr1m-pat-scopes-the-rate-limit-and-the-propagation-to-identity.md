@@ -18,7 +18,8 @@ The library side of the PAT scopes shipped (see the closed item). What is left:
   (`identityclient` v0.13.0 published without the code: it only moved versions; v0.13.1 carries it.)
 - ~~**identity-service's PAT RPC.**~~ Done: it forwards `permissions`, returns them on the record and on the claims, and answers 422
   for a code the owner does not hold.
-- **What is left**: `ralvagym` and `finance-platform` take the new libraries (`identitygin` v0.8.0, `identityclient` v0.13.1) but
-  their own PAT endpoints do not accept `permissions` yet, and identity-service's console cannot offer the picker.
+- ~~**The consumers' PAT endpoints.**~~ Done: `ralvagym` (`POST /auth/pats`) and `finance-platform` (`POST /me/pats`) take
+  `permissions`, pass them to identity and return them, with the schemas regenerated.
+- **What is left**: identity-service's console cannot offer the picker yet; the API already accepts `permissions`.
 
 change: [PAT permission scopes](../../changes/2026-11-02-pat-permission-scopes.md)
