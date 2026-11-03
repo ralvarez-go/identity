@@ -11,11 +11,12 @@ The library side of the PAT scopes shipped (see the closed item). What is left:
 - ~~**The per-token rate limit.**~~ Done: `rate_limit_per_minute` (migration 055), `CreatePATSpec.RateLimit`,
   `Config.PATRateLimiter`, `pat.ErrRateLimited`, `identity.NewMemoryPATLimiter`, and the store conformance case. A deployment with
   several replicas passes `ratelimit/valkey` through `WithPATRateLimiter`; the transport maps `pat.ErrRateLimited` to 429.
-- **`identitygin` enforcement.** `RequirePermissionWith` must refuse a credential whose `claims.Scopes` do not include the required
-  code. It cannot land before identity is tagged with `Claims.Scopes`; `identitygin` pins the tagged module (and so does
-  identity-service, which is why the deployment relay is blocked on the same tag).
-- **`contracts` and `identityclient`.** `CreatePATRequest` needs the scope list, and the claims message needs it too, or a remotely
-  verified PAT loses its scopes. Then `identityclient.CreatePAT` and the service's RPC/HTTP handlers carry them, and
-  `identity-service`'s console can offer the picker.
+- ~~**`identitygin` enforcement.**~~ Done (`identitygin` v0.8.0): `RequirePermissionWith` refuses a credential whose
+  `claims.Scopes` do not include the required code.
+- ~~**`contracts` and `identityclient`.**~~ Done (`contracts` v0.30.0, `identityclient` v0.13.0): `permissions` on
+  `CreatePATRequest`/`PersonalAccessToken`, `scopes` on `Claims`, `CreatePATWithPermissions`, and both mapped back.
+- **What is left**: identity-service's PAT RPC/HTTP handler ignores the new `permissions` field (it creates with the library's
+  defaults) and its console cannot offer the picker; and `ralvagym` and `finance-platform` still pin `identitygin` v0.7.0 /
+  `identityclient` v0.12.0, so they do not see the scopes yet.
 
 change: [PAT permission scopes](../../changes/2026-11-02-pat-permission-scopes.md)
