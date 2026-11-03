@@ -27,9 +27,10 @@ Options, none chosen yet:
 0. **DONE 2026-11-03 (the RPC half of option 4).** `identity-service`'s boundary returns `rpc.ErrLockedOut`, and both its gRPC and
    Connect servers map it to `ResourceExhausted` (429 over Connect) with "too many attempts; try again later", so the caller
    can tell a spent budget from a wrong password and the audit trail stops reading a lockout as bad passwords. `identitygin`
-   already answered 429. **Still missing on the consumer leg:** `identityclient`'s `mapError` sends an unknown Connect code to
-   `ErrUnavailable`, so ralvagym and finance answer a throttled sign-in with 503 — map `CodeResourceExhausted` to
-   `auth.ErrLockedOut` there and to 429 in the apps (needs an `identityclient` tag and a bump).
+   already answered 429. **Consumer leg done 2026-11-03 too:** `identityclient` v0.15.0 maps `CodeResourceExhausted` to
+   `auth.ErrLockedOut` (and to `pat.ErrRateLimited` on a token operation), and both apps answer 429 — ralvagym through
+   `identitygin`'s table, finance through `respondThrottled`, which runs before its credential branches. Tests pin the chain in
+   all three repos. What is left of this item is only the root cause (the options below).
 
 1. **Count only failures, with an in-flight guard.** Keep the atomic increment for the failure path, and cap parallel
    attempts per key separately (a short lease) so a burst cannot exceed the budget without charging the successes.
