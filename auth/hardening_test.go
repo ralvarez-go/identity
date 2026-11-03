@@ -204,9 +204,10 @@ func TestAuthenticate_LockoutIsPerAddressAndClient(t *testing.T) {
 	if _, err := r.svc.Authenticate(ctx, "u1@x.io", "nope", attacker); !errors.Is(err, ErrLockedOut) {
 		t.Fatalf("attempt 4 = %v, want ErrLockedOut", err)
 	}
-	// The gate counts the refused attempt too, so the attacker's counter is 4.
-	if n := r.limiter.counts["login:u1@x.io|203.0.113.9"]; n != 4 {
-		t.Errorf("attacker's counter = %d, want 4", n)
+	// The refused attempt is not counted: only a verified password failure spends
+	// the budget, so the counter stays at the limit.
+	if n := r.limiter.counts["login:u1@x.io|203.0.113.9"]; n != 3 {
+		t.Errorf("attacker's counter after the refusal = %d, want 3", n)
 	}
 
 	// The owner, from another address, still signs in.
@@ -217,8 +218,8 @@ func TestAuthenticate_LockoutIsPerAddressAndClient(t *testing.T) {
 	if n := r.limiter.counts["login:u1@x.io|198.51.100.7"]; n != 0 {
 		t.Errorf("owner's counter = %d, want 0", n)
 	}
-	if n := r.limiter.counts["login:u1@x.io|203.0.113.9"]; n != 4 {
-		t.Errorf("attacker's counter after the owner's sign-in = %d, want 4", n)
+	if n := r.limiter.counts["login:u1@x.io|203.0.113.9"]; n != 3 {
+		t.Errorf("attacker's counter after the owner's sign-in = %d, want 3", n)
 	}
 	// And the attacker is still locked out.
 	if _, err := r.svc.Authenticate(ctx, "u1@x.io", "pw", attacker); !errors.Is(err, ErrLockedOut) {
@@ -492,16 +493,14 @@ func TestAuthenticate_InactiveAccountWithTheRightPasswordIsNotAFailure(t *testin
 	}
 }
 
-func TestAuthenticate_WithoutAGateStillRecordsFailuresAfterTheCheck(t *testing.T) {
+func TestAuthenticate_FailuresAreRecordedAfterTheCheck(t *testing.T) {
 	t.Parallel()
 	r := newRig(Config{}, activeUser("u1"))
-	svc := r.svc
-	svc.gate = nil
 	for range 3 {
-		_, _ = svc.Authenticate(ctx, "u1@x.io", "nope", DeviceInfo{})
+		_, _ = r.svc.Authenticate(ctx, "u1@x.io", "nope", DeviceInfo{})
 	}
-	if _, err := svc.Authenticate(ctx, "u1@x.io", "pw", DeviceInfo{}); !errors.Is(err, ErrLockedOut) {
-		t.Errorf("fallback path did not lock out: %v", err)
+	if _, err := r.svc.Authenticate(ctx, "u1@x.io", "pw", DeviceInfo{}); !errors.Is(err, ErrLockedOut) {
+		t.Errorf("the recorded failures did not lock out: %v", err)
 	}
 }
 

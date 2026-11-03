@@ -46,8 +46,19 @@ func (s *Service) authenticate(
 		return Result{}, err
 	}
 	key := loginKey(ctx, email, device.IP)
-	if err := s.beginLoginAttempt(ctx, key); err != nil {
-		return Result{}, err
+
+	// One attempt at a time per address and client IP. The counter records
+	// failures only, so a burst of sign-ins carrying the right password must not
+	// charge the budget the others are about to clear; serializing them keeps a
+	// burst of guesses inside the same limit without counting the winners.
+	release, err := s.logins.acquire(ctx, key)
+	if err != nil {
+		return Result{}, fmt.Errorf("auth: wait for the sign-in slot: %w", err)
+	}
+	defer release()
+
+	if err := s.limiter.Check(ctx, key); err != nil {
+		return Result{}, fmt.Errorf("auth: check attempts: %w", err)
 	}
 
 	identity, err := s.lookup.FindByEmail(ctx, email)
@@ -68,10 +79,9 @@ func (s *Service) authenticate(
 	s.resetStepUp(ctx, email)
 
 	if identity.Disabled || !identity.Verified {
-		// The password was right, so the attempt the gate counted is not a failure.
-		if s.gate != nil {
-			_ = s.limiter.Reset(ctx, key)
-		}
+		// The password was right, so nothing is left to count against the address.
+		_ = s.limiter.Reset(ctx, key)
+
 		return Result{}, ErrUserInactive
 	}
 
@@ -92,29 +102,11 @@ func (s *Service) authenticate(
 	return Result{Pair: &pair, User: userInfoFrom(identity)}, nil
 }
 
-// beginLoginAttempt gates one password attempt. With an AttemptGate the
-// attempt is counted atomically BEFORE the password is verified (record-first),
-// so parallel guesses cannot exceed the limit. Without one it only checks the
-// lockout, and failLoginAttempt records the failure afterwards.
-func (s *Service) beginLoginAttempt(ctx context.Context, key string) error {
-	if s.gate != nil {
-		if err := s.gate.BeginAttempt(ctx, key); err != nil {
-			return fmt.Errorf("auth: begin attempt: %w", err)
-		}
-		return nil
-	}
-	if err := s.limiter.Check(ctx, key); err != nil {
-		return fmt.Errorf("auth: check attempts: %w", err)
-	}
-	return nil
-}
-
-// failLoginAttempt records a failed password attempt unless beginLoginAttempt
-// already counted it, and always grows the address-wide step-up budget.
+// failLoginAttempt records one failed password attempt and grows the
+// address-wide step-up budget. It runs under the key's slot, so the counter
+// never sees two attempts of the same address and client IP at once.
 func (s *Service) failLoginAttempt(ctx context.Context, email, key string) {
-	if s.gate == nil {
-		_ = s.limiter.RecordFailure(ctx, key)
-	}
+	_ = s.limiter.RecordFailure(ctx, key)
 	s.recordStepUpFailure(ctx, email)
 }
 

@@ -69,16 +69,21 @@ type AttemptIncrementer interface {
 	IncrementAttempts(ctx context.Context, key string) (int, error)
 }
 
-// AttemptGate is an OPTIONAL extension of AttemptLimiter that counts an
-// attempt and applies the lockout in one atomic step. The service uses it to
-// count a password attempt BEFORE the hash is verified, so parallel guesses
-// cannot all pass Check before the first failure is recorded. Without it the
-// service falls back to check / verify / RecordFailure, which is racy.
-// Type-asserted on the limiter.
+// AttemptGate is an OPTIONAL extension of AttemptLimiter that counts an attempt
+// and applies the lockout in one atomic step, before the password is verified.
+//
+// The service no longer consults it: counting before the verification also
+// charged the attempts that succeeded, so a burst of correct sign-ins from one
+// address was refused with ErrLockedOut (see the login path in
+// service_login.go). Password sign-ins count failures after verification and
+// serialize the attempts of one address and client IP, which keeps parallel
+// guessing inside the same limit without charging the winners. The interface
+// stays so an implementation that exposes record-first counting to its own
+// callers keeps compiling.
 type AttemptGate interface {
 	// BeginAttempt atomically counts one attempt for key (arming the window
 	// on the first) and returns ErrLockedOut when the new count is above the
-	// limiter's maximum, so exactly that many attempts are allowed per window.
+	// limiter's maximum.
 	BeginAttempt(ctx context.Context, key string) error
 }
 

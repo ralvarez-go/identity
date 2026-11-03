@@ -13,7 +13,8 @@ import (
 const DefaultAttemptWindow = time.Minute
 
 // Compile-time checks: AttemptLimiter offers the optional counter, incrementer
-// and gate extensions the service prefers.
+// and gate extensions. The service consults the first two; the gate is kept for
+// callers that want record-first counting (see auth.AttemptGate).
 var (
 	_ auth.AttemptLimiter     = (*AttemptLimiter)(nil)
 	_ auth.AttemptCounter     = (*AttemptLimiter)(nil)

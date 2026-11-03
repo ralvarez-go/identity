@@ -6,6 +6,15 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **A burst of correct sign-ins no longer locks the account out.** The attempt gate counted every password attempt before the
+  hash was verified and reset the counter only after a success, so N concurrent sign-ins with the right password pushed the
+  count past `Config`/limiter's maximum and the ones above it were refused with `ErrLockedOut` (63 of 206 at 16 clients in the
+  benchmark). Password sign-ins now count **failures** (after the verification) and serialize the attempts of one address and
+  client IP (`keyLock`), which keeps parallel guessing inside the same limit — 20 concurrent wrong guesses still verify exactly
+  the maximum — without charging the winners. `AttemptGate` is still exported and implemented, but the service no longer
+  consults it. See [the change note](docs/changes/2026-11-03-login-attempts-count-failures.md).
+
 ### Added
 - Personal access tokens with permission scopes: `pat.PersonalAccessToken.Permissions`, `identity.CreatePATWithPermissions`, and
   `auth.Claims.Scopes` (the codes `AuthenticatePAT` returns). A scope narrows the owner's permissions and never grants one
