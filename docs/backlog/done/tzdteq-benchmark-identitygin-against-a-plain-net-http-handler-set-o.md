@@ -51,7 +51,5 @@ Two bugs came out of the run, both recorded in `identity-service/docs/changes/20
 build wrote to a path that no longer existed (the image could not be built, and the dev stack served an older one), and
 concurrent *correct* sign-ins trip the attempt throttle (`tk0n9c`).
 
-**Still open from (2):** a p95 target on dedicated hardware, and the same measurement through a consumer's REST login to see
-what its own middleware adds (the k6-shaped run we did not do).
-
-review: [the harness](../..)
+**Follow-ups** (both parts are done, so the item closes): a p95 target on quiet hardware and the same measurement through a
+consumer's REST login are `p95tgt`; the attempt gate that refuses concurrent correct sign-ins is `tk0n9c`.
