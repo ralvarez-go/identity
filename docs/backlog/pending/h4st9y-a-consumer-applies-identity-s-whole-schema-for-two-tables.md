@@ -19,6 +19,20 @@ The problem is the migration: `identitymigrate.Up` is all-or-nothing, so `cmd/se
 and ralvagym's `healthcheck` reads `identitymigrate.Version` from its own database, so its readiness is tied to a schema it does
 not own.
 
+**Measured 2026-11-03** (table counts against the dev databases; identity-service's own database has 29 tables, 24 of them
+the library's and 5 its own — `signing_keys`, `service_audit_events`, `app_audit_events`, `application_delivery_settings`,
+`identity_service_schema_version`):
+
+| Database | Library tables | State |
+|---|---:|---|
+| identity-service | 24 + 5 | complete, as it should be |
+| finance-platform | 24 | the **complete library schema**, recreated on every `serve` |
+| ralvagym | 14 | a **stale v2 copy**: its `users` has no `pool_id` (v2 shape), and nothing updates it — `Up` never runs, only `Version` in `healthcheck` |
+
+So "a consumer has identity's schema" is true in two different ways: finance keeps a current copy of all of it, and ralvagym
+keeps a two-majors-old fragment of it, which is worse than either extreme — its `healthcheck` reports the version of a schema
+nobody maintains.
+
 Options:
 
 1. **Per-area migrations** in identity: a consumer applies only the audit area (and the minimal user mirror) and stops creating
