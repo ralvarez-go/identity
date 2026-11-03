@@ -2,6 +2,7 @@ package serviceaccount_test
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -10,8 +11,10 @@ import (
 	"go.ralvarez.dev/identity/v3/serviceaccount"
 )
 
-// memRepo is a minimal in-memory Repository.
+// memRepo is a minimal in-memory Repository. The service authenticates from
+// several goroutines in the tests, so every field is behind the mutex.
 type memRepo struct {
+	mu       sync.Mutex
 	byClient map[string]serviceaccount.Record
 	touched  int
 }
@@ -19,12 +22,18 @@ type memRepo struct {
 func newMemRepo() *memRepo { return &memRepo{byClient: map[string]serviceaccount.Record{}} }
 
 func (m *memRepo) Insert(_ context.Context, rec serviceaccount.Record) (serviceaccount.Account, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
 	m.byClient[rec.ClientID] = rec
 
 	return rec.Account, nil
 }
 
 func (m *memRepo) GetByClientID(_ context.Context, clientID string) (serviceaccount.Record, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
 	rec, ok := m.byClient[clientID]
 	if !ok {
 		return serviceaccount.Record{}, serviceaccount.ErrNotFound
@@ -34,6 +43,9 @@ func (m *memRepo) GetByClientID(_ context.Context, clientID string) (serviceacco
 }
 
 func (m *memRepo) List(_ context.Context, appID string, page serviceaccount.Page) ([]serviceaccount.Account, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
 	var out []serviceaccount.Account
 	for _, rec := range m.byClient {
 		if rec.AppID == appID && rec.RevokedAt == nil {
@@ -63,6 +75,9 @@ func (m *memRepo) List(_ context.Context, appID string, page serviceaccount.Page
 }
 
 func (m *memRepo) SetSecretHash(_ context.Context, id, hash string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
 	for k, rec := range m.byClient {
 		if rec.ID == id {
 			rec.SecretHash = hash
@@ -76,6 +91,9 @@ func (m *memRepo) SetSecretHash(_ context.Context, id, hash string) error {
 }
 
 func (m *memRepo) Revoke(_ context.Context, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
 	for k, rec := range m.byClient {
 		if rec.ID == id {
 			now := time.Now()
@@ -90,6 +108,9 @@ func (m *memRepo) Revoke(_ context.Context, id string) error {
 }
 
 func (m *memRepo) TouchLastUsed(context.Context, string, time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
 	m.touched++
 
 	return nil
