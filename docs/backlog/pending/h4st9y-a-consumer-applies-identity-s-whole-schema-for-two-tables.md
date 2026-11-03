@@ -74,7 +74,21 @@ whole schema minus `users`, `audit_events` and `identity_schema_version`.
 `audit_events`, the drop is safe; doing it before hand breaks sign-in in production. The dumps are in
 `/tmp/opencode/backups/` (`finance-dev`, `finance-prod`, `ralvagym`), which is temporary storage.
 
-Options:
+**Done 2026-11-03, option 2.** Each application now creates the two tables it uses and applies no identity migration at all:
+
+- `finance-platform`: `db.EnsureLocalIdentityTables` runs before `db.Migrate` in the server, the seed and the test fixtures;
+  `identitymigrate.Up` is gone from those three. `internal/identitymirror`'s tests (fresh container) and `db`'s migration tests
+  pass.
+- `ralvagym`: `migrations.EnsureLocalIdentityTables` runs first in `runMigrations`, before the gym migrations that reference
+  `users`; `identitymigrate.Up` is gone from the bootstrap. `gym migrate` and `healthcheck` now report `gym_schema_version`
+  instead of identity's version. Its migration test (fresh scratch database, up/down/up) passes.
+
+The DDL is the v3 shape (`pool_id` nullable, so the audit store's INSERT keeps working; `status` as text with a CHECK, since
+the mirror only writes `active` and `deleted`). `identity_schema_version` is left in place on the databases that have it: it is
+inert, and deleting it would only matter if someone ran `identity migrate up` by hand. The deployed images predate this change,
+so it ships with the next deploy.
+
+Options, kept as the record of what was weighed:
 
 1. **Per-area migrations** in identity: a consumer applies only the audit area (and the minimal user mirror) and stops creating
    the rest. `audit_events` is a good candidate; the `users` table drags `user_pools` and every foreign key, so a "mirror" area
