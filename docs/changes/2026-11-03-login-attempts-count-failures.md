@@ -51,6 +51,18 @@ budget of zero afterwards.
 
 ## Measured after the change
 
-`identity-service/cmd/identity-bench`, 16 clients, the default `IDENTITY_LOCKOUT_MAX_FAILURES=5`,
-against identity v3.2.0: **0 refusals** (was 63 of 206), p50 863 ms, p95 1 258 ms — the same shape as
-before, because the attempts already queued on the one CPU the container has.
+`identity-service/cmd/identity-bench` against identity v3.2.0, dev stack with the service container at
+1 CPU, **the default `IDENTITY_LOCKOUT_MAX_FAILURES=5`** (so nothing raised), 10 s per point after the
+change and 6–10 s before it, on a host shared with the rest of the dev stack:
+
+| Clients | Before | After |
+|---:|---|---|
+| 8 | 9 refusals of 236 (6 s window) | **0** of 207, p50 398 ms |
+| 16 | 63 of 206 | **0** of 101, p50 1 903 ms |
+| 32 | 20 of 203 | **0** of 181, p50 2 098 ms |
+
+Throughput does not change (the CPU bounds it at ~20 sign-ins/s here), and the latency per request is
+*higher* at high concurrency, as it should be: the attempts that used to be refused cheaply now do the
+full hash and session write. The queue is bounded by the limit itself — after five failures the rest
+are refused before the hasher — so the only thing that grows it is a burst of concurrent *successful*
+sign-ins, which is the case this fixes.
