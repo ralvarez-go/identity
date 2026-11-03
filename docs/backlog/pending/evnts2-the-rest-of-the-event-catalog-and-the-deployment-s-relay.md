@@ -6,6 +6,9 @@ topics:
     - identity
 ---
 
+**Deferred 2026-11-02:** the owner keeps the consumer for a real need; the envelope is published and waits. The relay and the
+typed contract are built (identity-service `IDENTITY_EVENTS=nats`, contracts `v0.31.0`).
+
 **The relay is built** (identity-service, `v3.1.0`): `IDENTITY_EVENTS=nats` applies the outbox schema, appends through
 `Deps.Transactor` + `WithEvents`, and runs `outbox.Relay` publishing `ralvarez.identity.event.v1.<pool>.<type>`. What is left is the
 typed contract and a consumer.
