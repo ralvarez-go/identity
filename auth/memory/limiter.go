@@ -16,10 +16,11 @@ const DefaultAttemptWindow = time.Minute
 // and gate extensions. The service consults the first two; the gate is kept for
 // callers that want record-first counting (see auth.AttemptGate).
 var (
-	_ auth.AttemptLimiter     = (*AttemptLimiter)(nil)
-	_ auth.AttemptCounter     = (*AttemptLimiter)(nil)
-	_ auth.AttemptIncrementer = (*AttemptLimiter)(nil)
-	_ auth.AttemptGate        = (*AttemptLimiter)(nil)
+	_ auth.AttemptLimiter        = (*AttemptLimiter)(nil)
+	_ auth.AttemptCounter        = (*AttemptLimiter)(nil)
+	_ auth.AttemptIncrementer    = (*AttemptLimiter)(nil)
+	_ auth.AttemptGate           = (*AttemptLimiter)(nil)
+	_ auth.AttemptWindowReporter = (*AttemptLimiter)(nil)
 )
 
 // AttemptLimiter counts failed credential attempts per key in process, with
@@ -105,6 +106,23 @@ func (l *AttemptLimiter) BeginAttempt(ctx context.Context, key string) error {
 	}
 
 	return nil
+}
+
+// RetryAfter implements auth.AttemptWindowReporter: the time left in key's
+// window, zero when it has none.
+func (l *AttemptLimiter) RetryAfter(_ context.Context, key string) (time.Duration, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	w, ok := l.counts[key]
+	if !ok {
+		return 0, nil
+	}
+	if wait := w.expires.Sub(l.now()); wait > 0 {
+		return wait, nil
+	}
+
+	return 0, nil
 }
 
 // Attempts implements auth.AttemptCounter.

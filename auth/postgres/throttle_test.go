@@ -186,3 +186,33 @@ func TestThrottle_BeginAttemptAllowsExactlyTheLimit(t *testing.T) {
 		t.Errorf("attempt after a reset refused: %v", err)
 	}
 }
+
+// TestThrottle_RetryAfterIsTheRestOfTheWindow pins the hint a transport turns
+// into Retry-After: the window is fixed from the first failure, so the answer
+// counts down and never reports a window that is not running.
+func TestThrottle_RetryAfterIsTheRestOfTheWindow(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	th := newThrottle(testhelper.BeginTx(t, testPool), 3, time.Hour)
+
+	if wait, err := th.RetryAfter(ctx, "never@example.com"); err != nil || wait != 0 {
+		t.Fatalf("RetryAfter with no window = %v, %v; want 0, nil", wait, err)
+	}
+
+	if err := th.RecordFailure(ctx, "r@example.com"); err != nil {
+		t.Fatalf("RecordFailure: %v", err)
+	}
+	wait, err := th.RetryAfter(ctx, "r@example.com")
+	if err != nil {
+		t.Fatalf("RetryAfter: %v", err)
+	}
+	if wait <= 0 || wait > time.Hour {
+		t.Fatalf("RetryAfter = %v, want a positive value within the hour", wait)
+	}
+	if err := th.Reset(ctx, "r@example.com"); err != nil {
+		t.Fatalf("Reset: %v", err)
+	}
+	if wait, err := th.RetryAfter(ctx, "r@example.com"); err != nil || wait != 0 {
+		t.Fatalf("RetryAfter after a reset = %v, %v; want 0, nil", wait, err)
+	}
+}

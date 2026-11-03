@@ -152,3 +152,25 @@ func TestThrottle_BeginAttemptAllowsExactlyTheLimit(t *testing.T) {
 		t.Errorf("attempt after a reset refused: %v", err)
 	}
 }
+
+// TestThrottle_RetryAfterIsTheTTL is the Valkey half of the hint a transport
+// turns into Retry-After.
+func TestThrottle_RetryAfterIsTheTTL(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	th := NewThrottle(testClient, 3, time.Hour)
+
+	if wait, err := th.RetryAfter(ctx, "never@example.com"); err != nil || wait != 0 {
+		t.Fatalf("RetryAfter with no window = %v, %v; want 0, nil", wait, err)
+	}
+	if err := th.RecordFailure(ctx, "r@example.com"); err != nil {
+		t.Fatalf("RecordFailure: %v", err)
+	}
+	wait, err := th.RetryAfter(ctx, "r@example.com")
+	if err != nil {
+		t.Fatalf("RetryAfter: %v", err)
+	}
+	if wait <= 0 || wait > time.Hour {
+		t.Fatalf("RetryAfter = %v, want a positive value within the hour", wait)
+	}
+}

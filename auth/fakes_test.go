@@ -29,11 +29,13 @@ type fakeHasher struct {
 	mu       sync.Mutex
 }
 
-// memLimiter locks at max failures and exposes counts (AttemptCounter).
+// memLimiter locks at max failures and exposes counts (AttemptCounter) and the
+// window (AttemptWindowReporter).
 type memLimiter struct {
-	counts map[string]int
-	max    int
-	mu     sync.Mutex
+	counts   map[string]int
+	max      int
+	mu       sync.Mutex
+	retryFor time.Duration
 }
 
 // counterOnlyLimiter hides AttemptIncrementer but keeps AttemptCounter, so the
@@ -237,6 +239,12 @@ func (l *memLimiter) IncrementAttempts(_ context.Context, key string) (int, erro
 }
 
 // BeginAttempt makes memLimiter an AttemptGate: count first, then lock above max.
+// RetryAfter implements AttemptWindowReporter: a fixed wait, so a test can assert
+// that a lockout carries it.
+func (l *memLimiter) RetryAfter(context.Context, string) (time.Duration, error) {
+	return l.retryFor, nil
+}
+
 func (l *memLimiter) BeginAttempt(_ context.Context, key string) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()

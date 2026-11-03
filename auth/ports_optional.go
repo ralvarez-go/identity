@@ -57,6 +57,16 @@ type AttemptCounter interface {
 	Attempts(ctx context.Context, key string) (int, error)
 }
 
+// AttemptWindowReporter is an OPTIONAL extension of AttemptLimiter: how long the
+// window of key still runs, so a caller can say when to retry instead of leaving
+// it to guess. The service wraps ErrLockedOut in a LockedOutError with it when
+// the limiter offers it. Type-asserted on the limiter.
+type AttemptWindowReporter interface {
+	// RetryAfter returns the time left in key's window, zero when it has none or
+	// the window does not run (no failures recorded).
+	RetryAfter(ctx context.Context, key string) (time.Duration, error)
+}
+
 // AttemptIncrementer is an OPTIONAL extension of AttemptLimiter that
 // atomically increments the failure counter and returns the new count. The
 // service uses it to count second-factor attempts BEFORE validating a code, so

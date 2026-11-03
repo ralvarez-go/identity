@@ -143,3 +143,33 @@ func TestAnotherClientIPHasItsOwnBudget(t *testing.T) {
 		t.Fatalf("another address was refused: %v", err)
 	}
 }
+
+// TestALockoutSaysHowLongToWait keeps the hint transport layers turn into a
+// Retry-After: the window the limiter reports, not a guess.
+func TestALockoutSaysHowLongToWait(t *testing.T) {
+	t.Parallel()
+
+	r := newRig(Config{}, activeUser("u1")) //nolint:exhaustruct // defaults for the rest
+	r.limiter.max = 1
+	r.limiter.retryFor = 42 * time.Second
+
+	//nolint:exhaustruct // only the address and the IP matter
+	_, err := r.svc.Authenticate(t.Context(), "u1@x.io", "wrong", DeviceInfo{IP: "203.0.113.7"})
+	if !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("first failure: %v", err)
+	}
+
+	//nolint:exhaustruct // only the address and the IP matter
+	_, err = r.svc.Authenticate(t.Context(), "u1@x.io", "pw", DeviceInfo{IP: "203.0.113.7"})
+	if !errors.Is(err, ErrLockedOut) {
+		t.Fatalf("err = %v, want ErrLockedOut", err)
+	}
+
+	var locked *LockedOutError
+	if !errors.As(err, &locked) {
+		t.Fatalf("err = %v, want a LockedOutError carrying the wait", err)
+	}
+	if locked.RetryAfter() != 42*time.Second {
+		t.Fatalf("RetryAfter = %s, want 42s", locked.RetryAfter())
+	}
+}

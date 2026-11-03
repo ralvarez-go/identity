@@ -9,6 +9,33 @@ import (
 	"context"
 )
 
+const authAttemptRetryAfter = `-- name: AuthAttemptRetryAfter :one
+SELECT COALESCE(
+    GREATEST(
+        0,
+        EXTRACT(EPOCH FROM (
+            window_start + make_interval(secs => $1::double precision) - now()
+        ))
+    ),
+    0
+)::double precision AS retry_after_secs
+FROM auth_attempts
+WHERE key_hash = $2
+`
+
+type AuthAttemptRetryAfterParams struct {
+	WindowSecs float64
+	KeyHash    []byte
+}
+
+// How long the key's current window has left, in seconds; 0 when it has none.
+func (q *Queries) AuthAttemptRetryAfter(ctx context.Context, arg AuthAttemptRetryAfterParams) (float64, error) {
+	row := q.db.QueryRow(ctx, authAttemptRetryAfter, arg.WindowSecs, arg.KeyHash)
+	var retry_after_secs float64
+	err := row.Scan(&retry_after_secs)
+	return retry_after_secs, err
+}
+
 const deleteAuthAttempts = `-- name: DeleteAuthAttempts :exec
 DELETE FROM auth_attempts WHERE key_hash = $1
 `

@@ -31,3 +31,17 @@ DELETE FROM auth_attempts WHERE key_hash = @key_hash;
 -- Drops the windows that have run out.
 DELETE FROM auth_attempts
 WHERE window_start <= now() - make_interval(secs => @window_secs::double precision);
+
+-- name: AuthAttemptRetryAfter :one
+-- How long the key's current window has left, in seconds; 0 when it has none.
+SELECT COALESCE(
+    GREATEST(
+        0,
+        EXTRACT(EPOCH FROM (
+            window_start + make_interval(secs => @window_secs::double precision) - now()
+        ))
+    ),
+    0
+)::double precision AS retry_after_secs
+FROM auth_attempts
+WHERE key_hash = @key_hash;

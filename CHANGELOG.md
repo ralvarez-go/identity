@@ -16,6 +16,11 @@ to [Semantic Versioning](https://semver.org/).
   consults it. See [the change note](docs/changes/2026-11-03-login-attempts-count-failures.md).
 
 ### Added
+- **A lockout says how long to wait.** `auth.LockedOutError` wraps `ErrLockedOut` with the rest of the attempt window
+  (`RetryAfter()`), and `Service.CheckAttempts` returns it when the limiter reports the window through the optional
+  `auth.AttemptWindowReporter` — implemented by the Postgres throttle (new `AuthAttemptRetryAfter` query), the Valkey one (the
+  key's TTL) and the in-memory one. `errors.Is(err, ErrLockedOut)` still matches, so every existing classifier keeps working; a
+  transport turns the duration into `Retry-After` (HTTP) or a `RetryInfo` (gRPC).
 - Personal access tokens with permission scopes: `pat.PersonalAccessToken.Permissions`, `identity.CreatePATWithPermissions`, and
   `auth.Claims.Scopes` (the codes `AuthenticatePAT` returns). A scope narrows the owner's permissions and never grants one
   (`pat.ErrPermissionDenied`), an empty list keeps the owner's full set, and a malformed code is `pat.ErrInvalidPermission`. Migration

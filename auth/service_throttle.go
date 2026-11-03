@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"fmt"
 )
 
@@ -11,11 +12,25 @@ import (
 // (DeviceInfo.IP). An empty ip keeps the account-wide counter of earlier
 // versions. They cannot reach the "2fa:" keys, and counters written before v1.9
 // under the raw key are no longer consulted.
+//
+// A lockout is a LockedOutError carrying the time left in the window when the
+// limiter can report it, so a transport can answer Retry-After; errors.Is with
+// ErrLockedOut still matches.
 func (s *Service) CheckAttempts(ctx context.Context, email, ip string) error {
-	if err := s.limiter.Check(ctx, loginKey(ctx, email, ip)); err != nil {
+	key := loginKey(ctx, email, ip)
+	err := s.limiter.Check(ctx, key)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, ErrLockedOut) || s.window == nil {
 		return fmt.Errorf("auth: check attempts: %w", err)
 	}
-	return nil
+	wait, waitErr := s.window.RetryAfter(ctx, key)
+	if waitErr != nil || wait <= 0 {
+		return fmt.Errorf("auth: check attempts: %w", err)
+	}
+
+	return &LockedOutError{Wait: wait}
 }
 
 // RecordFailure implements Authenticator.

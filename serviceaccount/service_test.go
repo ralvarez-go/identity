@@ -14,8 +14,8 @@ import (
 // memRepo is a minimal in-memory Repository. The service authenticates from
 // several goroutines in the tests, so every field is behind the mutex.
 type memRepo struct {
-	mu       sync.Mutex
 	byClient map[string]serviceaccount.Record
+	mu       sync.Mutex
 	touched  int
 }
 

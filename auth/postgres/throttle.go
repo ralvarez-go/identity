@@ -19,10 +19,11 @@ import (
 const DefaultThrottleWindow = time.Minute
 
 var (
-	_ auth.AttemptLimiter     = (*Throttle)(nil)
-	_ auth.AttemptCounter     = (*Throttle)(nil)
-	_ auth.AttemptIncrementer = (*Throttle)(nil)
-	_ auth.AttemptGate        = (*Throttle)(nil)
+	_ auth.AttemptLimiter        = (*Throttle)(nil)
+	_ auth.AttemptCounter        = (*Throttle)(nil)
+	_ auth.AttemptIncrementer    = (*Throttle)(nil)
+	_ auth.AttemptGate           = (*Throttle)(nil)
+	_ auth.AttemptWindowReporter = (*Throttle)(nil)
 )
 
 // Throttle implements auth.AttemptLimiter (and auth.AttemptCounter,
@@ -122,6 +123,27 @@ func (t *Throttle) Attempts(ctx context.Context, key string) (int, error) {
 	}
 
 	return int(n), nil
+}
+
+// RetryAfter implements auth.AttemptWindowReporter: the time left in key's
+// window, zero when it has none.
+func (t *Throttle) RetryAfter(ctx context.Context, key string) (time.Duration, error) {
+	secs, err := t.q.AuthAttemptRetryAfter(ctx, adb.AuthAttemptRetryAfterParams{
+		KeyHash:    hashKey(key),
+		WindowSecs: t.window.Seconds(),
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, nil
+		}
+
+		return 0, fmt.Errorf("postgres: retry after: %w", err)
+	}
+	if secs <= 0 {
+		return 0, nil
+	}
+
+	return time.Duration(secs * float64(time.Second)), nil
 }
 
 // Reset clears the failure counter for key, on a successful authentication.

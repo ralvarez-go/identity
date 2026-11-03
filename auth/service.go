@@ -178,6 +178,7 @@ type Service struct {
 	owners       AccessTokenOwnerFinder
 	invalidator  PermCacheInvalidator
 	counter      AttemptCounter
+	window       AttemptWindowReporter
 	incrementer  AttemptIncrementer
 	logins       *keyLock
 	challenge    ChallengeVerifier
@@ -249,6 +250,7 @@ func NewService(
 	svc.owners, _ = access.(AccessTokenOwnerFinder)
 	svc.invalidator, _ = permCache.(PermCacheInvalidator)
 	svc.counter, _ = limiter.(AttemptCounter)
+	svc.window, _ = limiter.(AttemptWindowReporter)
 	svc.incrementer, _ = limiter.(AttemptIncrementer)
 	svc.permEpoch, _ = permCache.(PermCacheEpoch)
 	return svc

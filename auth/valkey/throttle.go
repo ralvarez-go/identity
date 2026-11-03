@@ -23,8 +23,17 @@ if n == 1 or redis.call('TTL', KEYS[1]) < 0 then
 end
 return n`)
 
+// Compile-time checks: the optional capabilities this adapter offers.
+var (
+	_ auth.AttemptLimiter        = (*Throttle)(nil)
+	_ auth.AttemptCounter        = (*Throttle)(nil)
+	_ auth.AttemptIncrementer    = (*Throttle)(nil)
+	_ auth.AttemptGate           = (*Throttle)(nil)
+	_ auth.AttemptWindowReporter = (*Throttle)(nil)
+)
+
 // Throttle implements auth.AttemptLimiter (and auth.AttemptCounter,
-// auth.AttemptIncrementer and auth.AttemptGate) using a
+// auth.AttemptIncrementer, auth.AttemptGate and auth.AttemptWindowReporter) using a
 // Valkey counter with a fixed expiry window. Each failure increments the counter; on success the
 // key is deleted. A lockout is enforced when the count reaches max.
 type Throttle struct {
@@ -92,6 +101,24 @@ func (t *Throttle) BeginAttempt(ctx context.Context, key string) error {
 		return auth.ErrLockedOut
 	}
 	return nil
+}
+
+// RetryAfter implements auth.AttemptWindowReporter: the TTL left on key, zero
+// when it has none.
+func (t *Throttle) RetryAfter(ctx context.Context, key string) (time.Duration, error) {
+	ms, err := t.client.Do(ctx, t.client.B().Pttl().Key(throttleKey(key)).Build()).AsInt64()
+	if err != nil {
+		if valkey.IsValkeyNil(err) {
+			return 0, nil
+		}
+
+		return 0, fmt.Errorf("valkey: retry after: %w", err)
+	}
+	if ms <= 0 { // -1 no expiry, -2 no key
+		return 0, nil
+	}
+
+	return time.Duration(ms) * time.Millisecond, nil
 }
 
 // Attempts implements auth.AttemptCounter: the failures recorded for key in

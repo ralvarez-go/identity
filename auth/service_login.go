@@ -57,8 +57,8 @@ func (s *Service) authenticate(
 	}
 	defer release()
 
-	if err := s.limiter.Check(ctx, key); err != nil {
-		return Result{}, fmt.Errorf("auth: check attempts: %w", err)
+	if err := s.CheckAttempts(ctx, email, device.IP); err != nil {
+		return Result{}, err
 	}
 
 	identity, err := s.lookup.FindByEmail(ctx, email)
