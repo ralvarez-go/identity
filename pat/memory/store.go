@@ -105,6 +105,7 @@ func (s *Store) Insert(ctx context.Context, p pat.InsertParams) (pat.PersonalAcc
 		TokenPrefix: p.TokenPrefix,
 		ExpiresAt:   cloneTime(p.ExpiresAt),
 		CreatedAt:   time.Now(),
+		Permissions: slices.Clone(p.Permissions),
 		Shared:      p.Scope == pat.ScopePool,
 	}
 	s.tokens[p.ID] = rec
@@ -235,6 +236,7 @@ func (s *Store) TouchLastUsed(ctx context.Context, id string) error {
 // clone copies the pointer fields so callers cannot mutate stored state.
 func clone(p pat.PersonalAccessToken) pat.PersonalAccessToken {
 	p.ExpiresAt = cloneTime(p.ExpiresAt)
+	p.Permissions = slices.Clone(p.Permissions)
 	if p.RevokedAt != nil {
 		at := *p.RevokedAt
 		p.RevokedAt = &at

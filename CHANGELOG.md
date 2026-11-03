@@ -7,6 +7,11 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Personal access tokens with permission scopes: `pat.PersonalAccessToken.Permissions`, `identity.CreatePATWithPermissions`, and
+  `auth.Claims.Scopes` (the codes `AuthenticatePAT` returns). A scope narrows the owner's permissions and never grants one
+  (`pat.ErrPermissionDenied`), an empty list keeps the owner's full set, and a malformed code is `pat.ErrInvalidPermission`. Migration
+  054 adds `personal_access_tokens.permissions`. The `identitygin` enforcement, the rate limit, and the contract/`identityclient`
+  propagation follow. See [the change note](docs/changes/2026-11-02-pat-permission-scopes.md).
 - Domain events through an outbox, off by default: `identity.Event`, `identity.EventWriter` (the v1 catalog: `user.registered`,
   `user.email_verified`, `user.password_reset`, `user.suspended`, `user.reactivated`, `user.totp_enabled`, `user.totp_disabled`,
   `user.deleted`, `impersonation.started`, `impersonation.ended`),

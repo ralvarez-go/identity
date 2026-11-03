@@ -165,6 +165,11 @@ type UserInfo struct {
 // TokenID is the JWT jti claim used for per-token revocation lookups;
 // IssuedAt is the iat claim, compared against a user's invalidation epoch.
 type Claims struct {
+	// Scopes narrows a credential to these permission codes; nil means no
+	// narrowing (a session token, or a personal access token created without
+	// scopes). A middleware checks the codes against the permissions the user
+	// holds: a scope never grants one.
+	Scopes   *PermissionScopes
 	IssuedAt time.Time // iat — compared to RevocationChecker.InvalidBefore
 	// AuthTime is auth_time: when the user actually authenticated, carried
 	// across refresh rotations so RequireFresh can measure session freshness.
@@ -184,6 +189,14 @@ type Claims struct {
 	// ErrImpersonated from RequireFresh.
 	Actor   string
 	TokenID string // jti — passed to AccessTokenStore.IsActive
+}
+
+// PermissionScopes is the narrowing a personal access token carries: the
+// permission codes it may exercise. It is a pointer field so a credential with
+// no narrowing costs one word and no slice header.
+type PermissionScopes struct {
+	// Codes are the permission codes the credential is limited to.
+	Codes []string
 }
 
 // AccessToken represents one issued access credential.

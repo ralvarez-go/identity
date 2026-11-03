@@ -81,6 +81,7 @@ sql:
       - migrations/038_pool_id_on_user_children.sql
       - migrations/040_credential_application_binding.sql
       - migrations/044_rename_application_is_system_to_is_root.sql
+      - migrations/054_pat_permissions.sql
     queries: "pat/postgres/queries/"
     gen:
       go:

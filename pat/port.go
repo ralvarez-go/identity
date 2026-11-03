@@ -16,6 +16,9 @@ type InsertParams struct {
 	TokenHash   string
 	TokenPrefix string
 	Scope       Scope
+	// Permissions narrows the token to these permission codes; empty keeps the
+	// owner's full set.
+	Permissions []string
 }
 
 // Writer is the mutating half of the PAT persistence port.

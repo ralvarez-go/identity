@@ -22,4 +22,8 @@ var (
 	// ErrInvalidExpiry is returned when a PAT is created with an expiry that
 	// is not in the future.
 	ErrInvalidExpiry = errors.New("pat: expiry must be in the future")
+
+	// ErrPermissionDenied is returned when a token asks for a permission its
+	// owner does not hold: a scope narrows, it never grants.
+	ErrPermissionDenied = errors.New("pat: permission not held by the owner")
 )

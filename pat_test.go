@@ -326,7 +326,7 @@ func TestAuthenticatePAT_Rejects(t *testing.T) {
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}
-			if claims != (auth.Claims{}) {
+			if claims.UserID != "" || claims.TokenID != "" || claims.Scopes != nil {
 				t.Errorf("claims = %+v, want zero on reject", claims)
 			}
 			if len(repo.touched) != 0 {

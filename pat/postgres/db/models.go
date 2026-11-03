@@ -174,6 +174,7 @@ type PersonalAccessToken struct {
 	PoolID      string
 	AppID       string
 	Shared      bool
+	Permissions []string
 }
 
 type PoolSettingApproval struct {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"uuid"
@@ -49,6 +50,20 @@ func (a *Service) CreatePATWithScope(
 	expiresAt *time.Time,
 	patScope pat.Scope,
 ) (CreatedPAT, error) {
+	return a.CreatePATWithPermissions(ctx, userID, name, expiresAt, patScope, nil)
+}
+
+// CreatePATWithPermissions is CreatePATWithScope with permission scopes: the
+// token may exercise only these codes, and only while its owner still holds
+// them. A code the owner does not hold is pat.ErrPermissionDenied — a scope
+// narrows, it never grants. Empty permissions keep the owner's full set.
+func (a *Service) CreatePATWithPermissions(
+	ctx context.Context,
+	userID, name string,
+	expiresAt *time.Time,
+	patScope pat.Scope,
+	permissions []string,
+) (CreatedPAT, error) {
 	if a.cfg.PATs == nil {
 		return CreatedPAT{}, ErrPATsNotConfigured
 	}
@@ -61,6 +76,22 @@ func (a *Service) CreatePATWithScope(
 	}
 	if ttlCap := a.cfg.PATMaxTTL; ttlCap > 0 && (expiresAt == nil || expiresAt.After(time.Now().Add(ttlCap))) {
 		return CreatedPAT{}, ErrPATTTLExceeded
+	}
+
+	normalized, err := pat.NormalizePermissions(permissions)
+	if err != nil {
+		return CreatedPAT{}, fmt.Errorf("app: create pat: %w", err)
+	}
+	if len(normalized) > 0 {
+		held, heldErr := a.GetUserPermissions(ctx, userID)
+		if heldErr != nil {
+			return CreatedPAT{}, fmt.Errorf("app: create pat: %w", heldErr)
+		}
+		for _, code := range normalized {
+			if !slices.Contains(held, code) {
+				return CreatedPAT{}, fmt.Errorf("app: create pat: %q: %w", code, pat.ErrPermissionDenied)
+			}
+		}
 	}
 
 	if patScope == "" {
@@ -93,6 +124,7 @@ func (a *Service) CreatePATWithScope(
 		TokenPrefix: pat.DisplayPrefix(raw),
 		ExpiresAt:   expiresAt,
 		Scope:       patScope,
+		Permissions: normalized,
 	})
 	if err != nil {
 		return CreatedPAT{}, fmt.Errorf("app: create pat: %w", err)
@@ -224,5 +256,10 @@ func (a *Service) AuthenticatePAT(ctx context.Context, raw string) (auth.Claims,
 		_ = a.cfg.PATs.TouchLastUsed(ctx, rec.ID)
 	}
 
-	return auth.Claims{Subject: rec.UserID, UserID: rec.UserID}, nil
+	claims := auth.Claims{Subject: rec.UserID, UserID: rec.UserID}
+	if len(rec.Permissions) > 0 {
+		claims.Scopes = &auth.PermissionScopes{Codes: rec.Permissions}
+	}
+
+	return claims, nil
 }

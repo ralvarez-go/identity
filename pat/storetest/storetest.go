@@ -51,6 +51,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 	}{
 		{insertRoundTrip, "InsertRoundTrip"},
 		{insertWithoutExpiry, "InsertWithoutExpiry"},
+		{permissionsRoundTrip, "PermissionsRoundTrip"},
 		{unknownHash, "UnknownHash"},
 		{expired, "Expired"},
 		{revoke, "Revoke"},
@@ -134,6 +135,46 @@ func insertRoundTrip(t *testing.T, h Harness) {
 	}
 	if got.ExpiresAt == nil || !got.ExpiresAt.Equal(expires) {
 		t.Errorf("ExpiresAt = %v, want %v", got.ExpiresAt, expires)
+	}
+}
+
+// permissionsRoundTrip proves the scopes a token is narrowed to survive the
+// store: the record and the lookup by hash return them, and an unscoped token
+// keeps an empty list (which the domain reads as "no narrowing").
+func permissionsRoundTrip(t *testing.T, h Harness) {
+	t.Helper()
+
+	ctx := context.Background()
+	user := h.NewUser()
+	hash := tokenHash()
+	want := []string{"movements:read", "sessions:read"}
+	rec, err := h.Store.Insert(ctx, pat.InsertParams{
+		ID: uuid.New().String(), UserID: user, Name: "scoped",
+		TokenHash: hash, TokenPrefix: "pat_scoped", Permissions: want,
+	})
+	if err != nil {
+		t.Fatalf("Insert: %v", err)
+	}
+	if !slices.Equal(rec.Permissions, want) {
+		t.Errorf("Insert returned %v, want %v", rec.Permissions, want)
+	}
+	got, err := h.Store.GetByHash(ctx, hash)
+	if err != nil {
+		t.Fatalf("GetByHash: %v", err)
+	}
+	if !slices.Equal(got.Permissions, want) {
+		t.Errorf("GetByHash returned %v, want %v", got.Permissions, want)
+	}
+	if !got.Allows("movements:read") || got.Allows("movements:write") {
+		t.Errorf("Allows disagrees with the stored scopes %v", got.Permissions)
+	}
+
+	unscoped, _ := insert(t, h, user, nil)
+	if len(unscoped.Permissions) != 0 {
+		t.Errorf("unscoped token carries %v, want none", unscoped.Permissions)
+	}
+	if !unscoped.Allows("anything:at-all") {
+		t.Error("an unscoped token narrows something")
 	}
 }
 

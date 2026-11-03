@@ -1,6 +1,6 @@
 -- name: FindPATByHash :one
 SELECT t.id, t.user_id, t.name, t.token_hash, t.token_prefix,
-       t.expires_at, t.revoked_at, t.last_used_at, t.created_at, t.pool_id, t.app_id, t.shared
+       t.expires_at, t.revoked_at, t.last_used_at, t.created_at, t.pool_id, t.app_id, t.shared, t.permissions
   FROM personal_access_tokens t
  WHERE t.token_hash = sqlc.arg(token_hash)
    AND t.pool_id    = sqlc.arg(pool_id)::uuid
