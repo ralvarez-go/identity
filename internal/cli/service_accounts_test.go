@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3/internal/testhelper"
-	"go.ralvarez.dev/identity/v3/scope"
-	"go.ralvarez.dev/identity/v3/serviceaccount"
+	"go.ralva.dev/identity/v3/internal/testhelper"
+	"go.ralva.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/serviceaccount"
 )
 
 func TestServiceAccountsPrefix_requiresAPool(t *testing.T) {

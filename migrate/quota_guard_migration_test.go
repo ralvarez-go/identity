@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3/internal/testhelper"
-	"go.ralvarez.dev/identity/v3/migrate"
+	"go.ralva.dev/identity/v3/internal/testhelper"
+	"go.ralva.dev/identity/v3/migrate"
 )
 
 // tenantQuotaMigration is the migration that keeps every writer to the tenant's ceiling.

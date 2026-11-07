@@ -6,9 +6,9 @@ import (
 	"sync"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3"
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/identitytest"
+	"go.ralva.dev/identity/v3"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/identitytest"
 )
 
 // countingPolicy is a breach policy that records what it was asked about, so a

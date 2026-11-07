@@ -9,10 +9,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"go.ralvarez.dev/identity/v3/internal/testhelper"
-	"go.ralvarez.dev/identity/v3/scope"
-	"go.ralvarez.dev/identity/v3/user"
-	udb "go.ralvarez.dev/identity/v3/user/postgres/db"
+	"go.ralva.dev/identity/v3/internal/testhelper"
+	"go.ralva.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/user"
+	udb "go.ralva.dev/identity/v3/user/postgres/db"
 )
 
 // newTestStore returns a Store bound to a per-test transaction that is rolled

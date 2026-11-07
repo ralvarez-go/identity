@@ -9,8 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"go.ralvarez.dev/identity/v3/internal/testhelper"
-	"go.ralvarez.dev/identity/v3/migrate"
+	"go.ralva.dev/identity/v3/internal/testhelper"
+	"go.ralva.dev/identity/v3/migrate"
 )
 
 // integrityGuardsMigration is the migration that makes a deletion final, checks the tenant code

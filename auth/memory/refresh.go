@@ -7,8 +7,8 @@ import (
 	"slices"
 	"time"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // SaveRefreshToken implements auth.RefreshTokenStore. Like the Postgres insert

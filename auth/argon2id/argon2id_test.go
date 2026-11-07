@@ -10,8 +10,8 @@ import (
 	"golang.org/x/crypto/argon2"
 	"golang.org/x/crypto/bcrypt"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/auth/argon2id"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth/argon2id"
 )
 
 // referenceHash was produced on 2026-10-28 by argon2-cffi 25.1.0, which wraps

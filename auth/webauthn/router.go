@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"maps"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // ErrRelyingPartyUnknown is returned by Router when the context names an

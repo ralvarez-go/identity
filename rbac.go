@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"uuid"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/user"
 )
 
 // ErrLastAdmin is returned, when Config.ProtectLastAdmin is set, by the role

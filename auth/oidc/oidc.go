@@ -15,7 +15,7 @@ import (
 	gooidc "github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 
-	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth"
 )
 
 // Errors returned by New and Exchange, wrapping the cause.

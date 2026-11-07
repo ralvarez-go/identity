@@ -10,7 +10,7 @@ import (
 	"regexp"
 	"time"
 
-	"go.ralvarez.dev/email"
+	"go.ralva.dev/email"
 )
 
 const (

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 func TestLimiterKeysAreScopedByPool(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 
-	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth"
 )
 
 // ErrInvalidCiphertext is returned by SecretBox.Open for malformed or

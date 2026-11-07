@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth"
 )
 
 // TrustDevice remembers the current browser for the second factor: it returns

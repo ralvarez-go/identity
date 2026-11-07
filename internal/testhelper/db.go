@@ -13,9 +13,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" database/sql driver used by StartRawPostgres
 
-	"go.ralvarez.dev/pgkit/pgtest"
+	"go.ralva.dev/pgkit/pgtest"
 
-	"go.ralvarez.dev/identity/v3/migrate"
+	"go.ralva.dev/identity/v3/migrate"
 )
 
 const (

@@ -11,8 +11,8 @@ import (
 	"time"
 	"uuid"
 
-	"go.ralvarez.dev/identity/v3/scope"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/user"
 )
 
 // listed and searchLimit size the paging and search cases.

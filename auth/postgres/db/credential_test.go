@@ -5,11 +5,11 @@ import (
 	"testing"
 	"uuid"
 
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/scope"
 
 	"github.com/jackc/pgx/v5"
 
-	"go.ralvarez.dev/identity/v3/internal/testhelper"
+	"go.ralva.dev/identity/v3/internal/testhelper"
 )
 
 func setupCredentialTestDB(t *testing.T) pgx.Tx { //nolint:ireturn // pgx exposes no concrete Tx type

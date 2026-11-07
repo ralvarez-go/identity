@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3/tokenhash"
+	"go.ralva.dev/identity/v3/tokenhash"
 )
 
 var newBackupCodeRE = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$`)

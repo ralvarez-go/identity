@@ -66,7 +66,7 @@ type EventWriter interface {
 ```
 
 An adapter package, **`identity/outboxevents`**, implements `EventWriter` over `outbox.Writer` (mapping `Event` to `outbox.Event`
-with a minted UUID v7). It is the only package that imports `go.ralvarez.dev/outbox`; the `internal/archtest` rules get one more
+with a minted UUID v7). It is the only package that imports `go.ralva.dev/outbox`; the `internal/archtest` rules get one more
 line for it, and `identitytest` uses `outbox/memory`. A deployment that would rather skip the indirection can write its own
 `EventWriter`.
 

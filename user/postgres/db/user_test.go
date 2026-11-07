@@ -6,13 +6,13 @@ import (
 	"time"
 	"uuid"
 
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/scope"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"go.ralvarez.dev/identity/v3/internal/testhelper"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3/internal/testhelper"
+	"go.ralva.dev/identity/v3/user"
 )
 
 func setupTestDB(t *testing.T) pgx.Tx { //nolint:ireturn // pgx exposes no concrete Tx type

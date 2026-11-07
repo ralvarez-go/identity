@@ -7,8 +7,8 @@ import (
 	"slices"
 	"time"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // SaveCredential implements auth.CredentialStore. The creation time is

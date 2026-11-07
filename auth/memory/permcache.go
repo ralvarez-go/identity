@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth"
 )
 
 // PermCache implements the cache port and its optional extensions.

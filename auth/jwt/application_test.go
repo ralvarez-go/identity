@@ -6,9 +6,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/auth/jwt"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth/jwt"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // TestIssuersBindTokensToTheApplication is the issuer conformance test of

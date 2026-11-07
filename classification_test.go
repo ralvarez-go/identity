@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3"
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/org"
-	"go.ralvarez.dev/identity/v3/pat"
-	"go.ralvarez.dev/identity/v3/scope"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/org"
+	"go.ralva.dev/identity/v3/pat"
+	"go.ralva.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/user"
 )
 
 func TestClassify(t *testing.T) {

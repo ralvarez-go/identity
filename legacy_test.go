@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"go.ralvarez.dev/identity/v3/identitytest"
+	"go.ralva.dev/identity/v3/identitytest"
 )
 
 func TestLegacyDataReport(t *testing.T) {

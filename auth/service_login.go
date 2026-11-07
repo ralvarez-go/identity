@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // Authenticate implements Authenticator.

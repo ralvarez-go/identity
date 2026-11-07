@@ -68,7 +68,7 @@ than the mail TTLs, so configure `Retry` to the longest outage worth riding out.
   design), and `ErrMailQueueConfig` when it is combined with `Config.AsyncMail` (one mechanism per flow, rejected at start-up).
 - **Adapter package `identity/outboxmail`:** implements `MailWriter` over `outbox.Producer` (encoding `MailJob` as JSON) and
   provides `Handler(*identity.Service) outbox.Handler`, which decodes the payload and calls `HandleMail`. It is the only new place
-  that imports `go.ralvarez.dev/outbox`.
+  that imports `go.ralva.dev/outbox`.
 - **Deployment (identity-service):** applies `outbox/postgres.Migrations` next to identity's, and runs an
   `outbox.PollDispatcher` with an `outbox.Worker` over `outboxmail.Handler`. Identity never runs a background loop itself.
 - **Scope in the job.** `HandleMail` rebuilds the context with `scope.WithPool` and `scope.WithApplication` from the job before it

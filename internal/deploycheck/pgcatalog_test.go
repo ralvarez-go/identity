@@ -12,9 +12,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"go.ralvarez.dev/identity/v3/internal/deploycheck"
-	"go.ralvarez.dev/identity/v3/internal/testhelper"
-	"go.ralvarez.dev/identity/v3/migrations/rls"
+	"go.ralva.dev/identity/v3/internal/deploycheck"
+	"go.ralva.dev/identity/v3/internal/testhelper"
+	"go.ralva.dev/identity/v3/migrations/rls"
 )
 
 var testPool *pgxpool.Pool

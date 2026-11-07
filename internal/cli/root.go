@@ -15,7 +15,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" database/sql driver
 
-	"go.ralvarez.dev/identity/v3/migrate"
+	"go.ralva.dev/identity/v3/migrate"
 )
 
 // errNoDSN is returned by a command that needs the database and was given no DSN.

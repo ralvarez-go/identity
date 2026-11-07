@@ -5,9 +5,9 @@ import (
 	"slices"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3"
-	"go.ralvarez.dev/identity/v3/identitytest"
-	"go.ralvarez.dev/identity/v3/pat"
+	"go.ralva.dev/identity/v3"
+	"go.ralva.dev/identity/v3/identitytest"
+	"go.ralva.dev/identity/v3/pat"
 )
 
 // scopedPATKit is a service with an account holding orders:read but not

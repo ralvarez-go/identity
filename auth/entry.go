@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // EntryChecker decides whether a user may enter an application. It is the

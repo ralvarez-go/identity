@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 func TestDefaultsApplyWithNoScope(t *testing.T) {

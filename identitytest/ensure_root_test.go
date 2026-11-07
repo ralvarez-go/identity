@@ -6,10 +6,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/identitytest"
-	"go.ralvarez.dev/identity/v3/org"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/identitytest"
+	"go.ralva.dev/identity/v3/org"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // EnsureRootAdmin is the shared bootstrap a deployment runs at start-up: it seeds the root tenant,

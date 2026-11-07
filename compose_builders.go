@@ -3,7 +3,7 @@ package identity
 import (
 	"context"
 
-	"go.ralvarez.dev/email"
+	"go.ralva.dev/email"
 )
 
 // messageBuilder turns a validated address and a raw token into a message.

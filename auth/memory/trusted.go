@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // TrustedDevices is an in-memory auth.TrustedDeviceStore and

@@ -1,5 +1,5 @@
 // Package outboxevents adapts identity's EventWriter to the outbox kit. It is
-// the only package in the module that imports go.ralvarez.dev/outbox, so a
+// the only package in the module that imports go.ralva.dev/outbox, so a
 // consumer that would rather skip the kit implements identity.EventWriter
 // itself and pulls nothing.
 package outboxevents
@@ -8,9 +8,9 @@ import (
 	"context"
 	"fmt"
 
-	"go.ralvarez.dev/outbox"
+	"go.ralva.dev/outbox"
 
-	"go.ralvarez.dev/identity/v3"
+	"go.ralva.dev/identity/v3"
 )
 
 // Writer implements identity.EventWriter.

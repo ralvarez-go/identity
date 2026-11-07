@@ -9,16 +9,16 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"go.ralvarez.dev/ratelimit"
+	"go.ralva.dev/ratelimit"
 
-	"go.ralvarez.dev/identity/v3"
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/auth/jwt"
-	"go.ralvarez.dev/identity/v3/org"
-	orgmemory "go.ralvarez.dev/identity/v3/org/memory"
-	"go.ralvarez.dev/identity/v3/scope"
-	"go.ralvarez.dev/identity/v3/serviceaccount"
-	samemory "go.ralvarez.dev/identity/v3/serviceaccount/memory"
+	"go.ralva.dev/identity/v3"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth/jwt"
+	"go.ralva.dev/identity/v3/org"
+	orgmemory "go.ralva.dev/identity/v3/org/memory"
+	"go.ralva.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/serviceaccount"
+	samemory "go.ralva.dev/identity/v3/serviceaccount/memory"
 )
 
 const (

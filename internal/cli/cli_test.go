@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3/auth/jwt"
-	"go.ralvarez.dev/identity/v3/internal/cli"
+	"go.ralva.dev/identity/v3/auth/jwt"
+	"go.ralva.dev/identity/v3/internal/cli"
 )
 
 func run(t *testing.T, args ...string) (string, error) {

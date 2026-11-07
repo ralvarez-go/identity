@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3/internal/testhelper"
-	"go.ralvarez.dev/identity/v3/migrate"
+	"go.ralva.dev/identity/v3/internal/testhelper"
+	"go.ralva.dev/identity/v3/migrate"
 )
 
 // platformAndAuditGuardsMigration is the migration that guards is_root, the audit trail and the

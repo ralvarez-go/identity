@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"go.ralvarez.dev/identity/v3/org"
-	"go.ralvarez.dev/identity/v3/org/memory"
+	"go.ralva.dev/identity/v3/org"
+	"go.ralva.dev/identity/v3/org/memory"
 )
 
 // TestCreatePool_concurrentCreationsStopAtTheCeiling proves the row lock of ADR 0009: the tenant

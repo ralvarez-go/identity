@@ -32,7 +32,7 @@ formatters:
   settings:
     goimports:
       local-prefixes:
-        - go.ralvarez.dev/identity/v3
+        - go.ralva.dev/identity/v3
 
     golines:
       max-len: 120

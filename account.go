@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/user"
 )
 
 // SuspendOptions are the details SuspendAccountFor records with a suspension.

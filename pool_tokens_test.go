@@ -9,10 +9,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/scope"
-	"go.ralvarez.dev/identity/v3/tokenhash"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/tokenhash"
+	"go.ralva.dev/identity/v3/user"
 )
 
 const (

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth"
 )
 
 var goodID = base64.RawURLEncoding.EncodeToString([]byte("credential-id"))

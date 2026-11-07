@@ -18,22 +18,22 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"go.ralvarez.dev/email"
+	"go.ralva.dev/email"
 
-	outboxmemory "go.ralvarez.dev/outbox/memory"
+	outboxmemory "go.ralva.dev/outbox/memory"
 
-	"go.ralvarez.dev/identity/v3"
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/auth/jwt"
-	authmemory "go.ralvarez.dev/identity/v3/auth/memory"
-	"go.ralvarez.dev/identity/v3/auth/password"
-	"go.ralvarez.dev/identity/v3/auth/totp"
-	"go.ralvarez.dev/identity/v3/auth/webauthn"
-	orgmemory "go.ralvarez.dev/identity/v3/org/memory"
-	"go.ralvarez.dev/identity/v3/outboxevents"
-	patmemory "go.ralvarez.dev/identity/v3/pat/memory"
-	"go.ralvarez.dev/identity/v3/user"
-	usermemory "go.ralvarez.dev/identity/v3/user/memory"
+	"go.ralva.dev/identity/v3"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth/jwt"
+	authmemory "go.ralva.dev/identity/v3/auth/memory"
+	"go.ralva.dev/identity/v3/auth/password"
+	"go.ralva.dev/identity/v3/auth/totp"
+	"go.ralva.dev/identity/v3/auth/webauthn"
+	orgmemory "go.ralva.dev/identity/v3/org/memory"
+	"go.ralva.dev/identity/v3/outboxevents"
+	patmemory "go.ralva.dev/identity/v3/pat/memory"
+	"go.ralva.dev/identity/v3/user"
+	usermemory "go.ralva.dev/identity/v3/user/memory"
 )
 
 const (

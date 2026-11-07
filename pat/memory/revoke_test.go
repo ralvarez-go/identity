@@ -5,9 +5,9 @@ import (
 	"testing"
 	"uuid"
 
-	"go.ralvarez.dev/identity/v3/pat"
-	"go.ralvarez.dev/identity/v3/pat/memory"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/pat"
+	"go.ralva.dev/identity/v3/pat/memory"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // patCtx scopes a call to a pool and an application.

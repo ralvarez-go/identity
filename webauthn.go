@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/user"
 )
 
 // BeginWebAuthnRegistration starts an enrollment ceremony for an

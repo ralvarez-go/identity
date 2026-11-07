@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"go.ralvarez.dev/email"
+	"go.ralva.dev/email"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/user"
 )
 
 type funcMailer func(ctx context.Context, msg email.Message) error

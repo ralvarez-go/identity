@@ -14,10 +14,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"go.ralvarez.dev/pgkit"
+	"go.ralva.dev/pgkit"
 
-	"go.ralvarez.dev/identity/v3/migrations/rls"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/migrations/rls"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // measureUsers sizes the data set: half the users in the default pool, half in a second one.

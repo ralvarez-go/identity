@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth"
 )
 
 // countingStore records what the projector delegates, and reports every token

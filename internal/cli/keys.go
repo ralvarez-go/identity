@@ -10,7 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"go.ralvarez.dev/identity/v3/auth/jwt"
+	"go.ralva.dev/identity/v3/auth/jwt"
 )
 
 const secretKeyBytes = 32

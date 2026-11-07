@@ -6,8 +6,8 @@ import (
 	"testing"
 	"uuid"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // nextSignCount is the value the credential isolation case tries to write from

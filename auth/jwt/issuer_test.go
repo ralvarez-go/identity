@@ -9,8 +9,8 @@ import (
 
 	gojwt "github.com/golang-jwt/jwt/v5"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	authjwt "go.ralvarez.dev/identity/v3/auth/jwt"
+	"go.ralva.dev/identity/v3/auth"
+	authjwt "go.ralva.dev/identity/v3/auth/jwt"
 )
 
 var secret = []byte(strings.Repeat("s", authjwt.MinSecretLen))

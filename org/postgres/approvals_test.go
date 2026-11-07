@@ -8,8 +8,8 @@ import (
 	"time"
 	"uuid"
 
-	"go.ralvarez.dev/identity/v3/org"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/org"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 const (

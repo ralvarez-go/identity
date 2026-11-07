@@ -9,7 +9,7 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3/user"
 )
 
 const setUserStatus = `-- name: SetUserStatus :execrows

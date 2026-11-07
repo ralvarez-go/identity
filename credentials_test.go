@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // fakeRevocationStore records the calls the adapter fans out, and returns err

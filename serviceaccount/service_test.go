@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"go.ralvarez.dev/identity/v3/serviceaccount"
+	"go.ralva.dev/identity/v3/serviceaccount"
 )
 
 // memRepo is a minimal in-memory Repository. The service authenticates from

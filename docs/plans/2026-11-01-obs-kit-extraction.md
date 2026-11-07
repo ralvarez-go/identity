@@ -9,7 +9,7 @@ related: [ideas/2026-11-01-obs-kit.md, reviews/2026-11-01-reuse-audit.md, plans/
 
 ## Scope
 
-In: create `go.ralvarez.dev/obs` with the three generic pieces the apps re-implement, and migrate
+In: create `go.ralva.dev/obs` with the three generic pieces the apps re-implement, and migrate
 the six repos that carry a copy. The idea (shape, boundaries, open questions) is
 [the obs idea](../ideas/2026-11-01-obs-kit.md); this plan only orders the work and sets the exit
 criteria.
@@ -17,7 +17,7 @@ criteria.
 Out: domain meters (`uns-platform` `pkg/obs`'s `WorkerMetrics`, `MCPMetrics`, `KVBridgeMetrics`,
 `SurfaceMetrics`), the identity `Observer` port and `identityotel`, database pool metrics
 (`pgkit/pgmetrics`), health endpoints (`restkit/httpx.Health`), running the listener (`svckit`),
-and the module-host sweep (platform queue R153 — a new kit publishes on `go.ralvarez.dev` from day
+and the module-host sweep (platform queue R153 — a new kit publishes on `go.ralva.dev` from day
 one, so it does not wait for it).
 
 ## Sources (what is extracted, from where)
@@ -56,7 +56,7 @@ one, so it does not wait for it).
 - Log format default (text, as finance chose) and whether the redaction list takes extras.
 
 Outcome: the answers recorded in the idea (or an ADR if the layout is contested), and
-`libraries/go/obs` scaffolded: `go.mod` (`go.ralvarez.dev/obs`), `README.md`, `CHANGELOG.md`,
+`libraries/go/obs` scaffolded: `go.mod` (`go.ralva.dev/obs`), `README.md`, `CHANGELOG.md`,
 `AGENTS.md`, `Taskfile.yml`, CI, `.rsk` pins, the `stylekit` gate.
 
 ### Phase 1 — logging (root package)
@@ -91,7 +91,7 @@ providers (per phase 0).
 ### Phase 4 — first consumer: finance
 
 One commit: `internal/logging` and `internal/metricsserver` deleted, `bootstrap` calls the kit,
-`go.mod` gains `go.ralvarez.dev/obs`. Gate: `task check`, `curl /metrics` on the local stack shows
+`go.mod` gains `go.ralva.dev/obs`. Gate: `task check`, `curl /metrics` on the local stack shows
 the same series (`finance_nats_*`, `finance_audit_*`, `go_*`, `process_*`), and the logs keep their
 keys.
 
@@ -110,7 +110,7 @@ Outcome: 70 LOC and two packages gone; the kit proven in production shape.
 Each: the copy is deleted in the same commit that adds the call, no metric or log key changes
 without a note, and the repo's backlog row is ticked.
 
-Outcome: nine copies gone; six `go.mod`s require `go.ralvarez.dev/obs`.
+Outcome: nine copies gone; six `go.mod`s require `go.ralva.dev/obs`.
 
 ### Phase 6 — release and close
 
@@ -120,7 +120,7 @@ Tag `v0.2.0` (or `v1.0.0` if phase 0 settled the API), publish per the ecosystem
 
 ## Exit criteria
 
-- [ ] `go.ralvarez.dev/obs` tagged and resolvable from a clean directory with `GOWORK=off`.
+- [ ] `go.ralva.dev/obs` tagged and resolvable from a clean directory with `GOWORK=off`.
 - [ ] Root package stdlib-only, enforced by a test; `metrics` and `tracing` are the only packages
       importing Prometheus and the OTel SDK.
 - [ ] The nine copies are deleted: no `internal/{logging,metricsserver,observe,metrics,tracing}` in

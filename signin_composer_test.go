@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"go.ralvarez.dev/email"
+	"go.ralva.dev/email"
 
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // scopedSignInComposer builds the sign-in messages from the scoped application.

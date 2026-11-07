@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"go.ralvarez.dev/email"
+	"go.ralva.dev/email"
 
-	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth"
 )
 
 // legacyComposer is an EmailComposer written before the sign-in messages

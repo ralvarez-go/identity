@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-11-07
+
 ### Fixed
 - **A burst of correct sign-ins no longer locks the account out.** The attempt gate counted every password attempt before the
   hash was verified and reset the counter only after a success, so N concurrent sign-ins with the right password pushed the
@@ -40,12 +42,14 @@ to [Semantic Versioning](https://semver.org/).
   disables the check for that action. Defaults are unchanged: every window is 15 minutes unless configured otherwise.
 
 ### Changed
+
+- **Breaking:** the module path is `go.ralva.dev/identity/v3` (was `go.ralvarez.dev/identity/v3`); every import changes. The old host keeps serving the earlier tags. Minor bump.
 - The three fresh actions above read their own window instead of `Config.FreshSessionAge`. Linking, unlinking, impersonation and
   the OAuth link still use `Config.FreshSessionAge`. A deployment that sets nothing sees no change.
 - The backlog is one file per item now: `docs/backlog/project.md` plus one file per item under `pending/`, `active/`, `done/` and `archive/`, with the item id in the filename. `docs-architect` 1.1.0 documents both layouts (this one and the list). Documentation only: no runtime change.
 
 ### Decided
-- [ADR 0011](docs/adr/0011-outbox-as-built.md) is accepted: it records `go.ralvarez.dev/outbox` as built (Relay and Queue, fixed
+- [ADR 0011](docs/adr/0011-outbox-as-built.md) is accepted: it records `go.ralva.dev/outbox` as built (Relay and Queue, fixed
   tables, text ids, the failure and ordering rules) and accepts [ADR 0003](docs/adr/0003-shared-outbox-kit.md) as refined by it, so
   0003 is accepted too. Documentation only.
 
@@ -62,7 +66,7 @@ to [Semantic Versioning](https://semver.org/).
 - There is no `identity ensure-admin` command: `identity.Service.EnsureRootAdmin` is the deployment's start-up call, because the CLI cannot build an `identity.Service` without stubbing six of the ten ports `New` requires (the bootstrap uses only the user store, the auth store, the permission cache and the hasher). See [the change note](docs/changes/2026-10-30-bootstrap-in-the-consumer.md) and [ADR 0010](docs/adr/0010-tenant-layer-implementation-decisions.md), which also records the root's derived codes, the 1-55 character tenant code, the root tenant being unsuspendable and the audit-before-`CHECK` rule.
 
 ### Changed
-- The dependencies moved to the vanity path: `go.ralvarez.dev/corekit` v0.5.0, `email` v0.6.0, `pgkit` v0.12.0, `ratelimit` v0.7.0 and `repokit` v0.2.0.
+- The dependencies moved to the vanity path: `go.ralva.dev/corekit` v0.5.0, `email` v0.6.0, `pgkit` v0.12.0, `ratelimit` v0.7.0 and `repokit` v0.2.0.
 - **Breaking:** the module path is `go.ralvarez.dev/identity/v3` (was `github.com/ralvarezdev/identity/v2`), per ADR 0005; every import of the module changes. Nothing is tagged yet: the vanity domain does not resolve and the consumers are not migrated. See [the change note](docs/changes/2026-10-31-module-path-v3.md).
 
 - `ValidateTenantCode` (and so `CreateTenant`) returns the new `org.ErrInvalidTenantCode`, whose message says 1-55 characters; it wraps `ErrInvalidCode`, so `errors.Is(err, ErrInvalidCode)` still matches.

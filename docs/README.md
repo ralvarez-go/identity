@@ -114,7 +114,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-30 | [Migration 051: the root flag, the audit trail and the suspension reason](changes/2026-10-30-platform-and-audit-guards.md) | done |
 | 2026-10-30 | [The platform credential is checked too: three new `validate` gates](changes/2026-10-30-platform-pair-checks.md) | done |
 | 2026-10-30 | [Pool-level suspension](changes/2026-10-30-pool-suspension.md) | done |
-| 2026-10-31 | [The module path moves to `go.ralvarez.dev/identity/v3`](changes/2026-10-31-module-path-v3.md) | done |
+| 2026-10-31 | [The module path moves to `go.ralva.dev/identity/v3`](changes/2026-10-31-module-path-v3.md) | done |
 | 2026-10-30 | [A pool carries its tenant, and the tenant is derived from it](changes/2026-10-30-pool-tenant-and-scope.md) | done |
 | 2026-10-30 | [`tenancy` becomes `org`](changes/2026-10-30-rename-tenancy-to-org.md) | done |
 | 2026-10-30 | [A platform action on a tenant leaves a trail in both pools](changes/2026-10-30-tenant-audit.md) | done |
@@ -190,7 +190,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | Date | Doc | Status |
 |---|---|---|
 | 2026-10-26 | [Better Auth adoption: everything that is left](plans/2026-10-26-better-auth-adoption.md) | draft |
-| 2026-10-27 | [Publish the Go ecosystem under go.ralvarez.dev](plans/2026-10-27-publish-the-ecosystem.md) | draft |
+| 2026-10-27 | [Publish the Go ecosystem under go.ralva.dev](plans/2026-10-27-publish-the-ecosystem.md) | draft |
 | 2026-10-28 | [Tenant isolation rollout](plans/2026-10-28-tenant-isolation-rollout.md) | draft |
 | 2026-10-29 | [Multi-pool hardening: execution plan](plans/2026-10-29-multi-pool-hardening.md) | draft |
 | 2026-11-01 | [`obs` kit: extraction and adoption plan](plans/2026-11-01-obs-kit-extraction.md) | draft |

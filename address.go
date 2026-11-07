@@ -1,7 +1,7 @@
 package identity
 
 import (
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3/user"
 )
 
 // canonicalEmail returns raw in the form identity stores when it is a

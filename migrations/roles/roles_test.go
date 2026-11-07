@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3/migrations/roles"
+	"go.ralva.dev/identity/v3/migrations/roles"
 )
 
 func TestAuditAppendOnly_defaultCoversTheAuditTableOnly(t *testing.T) {

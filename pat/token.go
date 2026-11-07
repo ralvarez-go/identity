@@ -5,7 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 
-	"go.ralvarez.dev/identity/v3/tokenhash"
+	"go.ralva.dev/identity/v3/tokenhash"
 )
 
 const (

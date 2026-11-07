@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3/internal/testhelper"
+	"go.ralva.dev/identity/v3/internal/testhelper"
 )
 
 const (

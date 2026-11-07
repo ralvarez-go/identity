@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"go.ralvarez.dev/ratelimit"
-	"go.ralvarez.dev/ratelimit/memory"
+	"go.ralva.dev/ratelimit"
+	"go.ralva.dev/ratelimit/memory"
 
-	"go.ralvarez.dev/identity/v3"
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/identitytest"
+	"go.ralva.dev/identity/v3"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/identitytest"
 )
 
 // brokenLimiter always fails, as an unreachable store would.

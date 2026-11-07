@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"strings"
 
-	"go.ralvarez.dev/email"
+	"go.ralva.dev/email"
 )
 
 const (

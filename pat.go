@@ -10,11 +10,11 @@ import (
 	"time"
 	"uuid"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/pat"
-	"go.ralvarez.dev/identity/v3/scope"
-	"go.ralvarez.dev/identity/v3/tokenhash"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/pat"
+	"go.ralva.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/tokenhash"
+	"go.ralva.dev/identity/v3/user"
 )
 
 // ErrPATsNotConfigured is returned by the PAT use cases when Config.PATs was

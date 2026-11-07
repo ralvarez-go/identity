@@ -10,8 +10,8 @@ import (
 
 	gojwt "github.com/golang-jwt/jwt/v5"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // claimRules are the claim checks every verifier in this package applies.

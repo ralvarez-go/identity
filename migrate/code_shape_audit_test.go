@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3/migrate"
+	"go.ralva.dev/identity/v3/migrate"
 )
 
 const (

@@ -1,7 +1,7 @@
 package identity
 
 import (
-	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth"
 )
 
 // Compile-time proof that AuthStore is exactly the union of the eight ports.

@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 
-	"go.ralvarez.dev/pgkit"
-	"go.ralvarez.dev/pgkit/pgerr"
+	"go.ralva.dev/pgkit"
+	"go.ralva.dev/pgkit/pgerr"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	adb "go.ralvarez.dev/identity/v3/auth/postgres/db"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/auth"
+	adb "go.ralva.dev/identity/v3/auth/postgres/db"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // CreatePermission implements auth.PermissionStore.

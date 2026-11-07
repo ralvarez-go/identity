@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"go.ralvarez.dev/identity/v3/org"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/org"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // auditRepo is a tenant repository whose writer assigns derived pool ids, so a lifecycle call can

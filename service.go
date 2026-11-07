@@ -6,12 +6,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"go.ralvarez.dev/email"
-	"go.ralvarez.dev/ratelimit"
+	"go.ralva.dev/email"
+	"go.ralva.dev/ratelimit"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/pat"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/pat"
+	"go.ralva.dev/identity/v3/user"
 )
 
 // Config holds all timing/policy parameters for the application layer and

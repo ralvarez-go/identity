@@ -30,7 +30,7 @@ decision "should this user be notified" stays in the owning application.
 | Send logic | `worker.go` | exponential backoff with equal jitter, max attempts, permanent-vs-transient, rate-limit reserve, attempt rows | backoff and retry policy **generic**; rate limits and channel switch specific |
 | How jobs reach the worker | `dispatcher.go`, `poll.go`, `dispatch/natsjs` | `Dispatcher` port with `PollDispatcher` and a NATS JetStream dispatcher using the lease token handshake | **generic** |
 | Event relay | `events.go`, `EventOutbox` + `EventSink` | outcome events written in the same tx as the change; ordered per aggregate; publish tries; parked events; prune | **generic** |
-| Channels | `channel/{mail,webpush,logging}` | per-application sender adapters over `go.ralvarez.dev/email` and `webpush` | specific |
+| Channels | `channel/{mail,webpush,logging}` | per-application sender adapters over `go.ralva.dev/email` and `webpush` | specific |
 | Console, catalog, sender book, domain check | `console_*.go`, `catalog.go`, `sender.go`, `domaincheck.go` | operator UI backend, per-app sender identity | specific (service) |
 | Transports | `transport/{connect,grpc,serviceauth}` | RPC surface, authentication by application | service only |
 | Storage | `postgres/` + `db/migrations/00001–00010` | tables `deliveries`, `outbox`, `event_outbox`, attempts, console tables | mixed |
@@ -96,7 +96,7 @@ new requirement.
 
 ## 3. The `outbox` library
 
-Module `go.ralvarez.dev/outbox`. Root package: ports and logic, **no third-party imports**
+Module `go.ralva.dev/outbox`. Root package: ports and logic, **no third-party imports**
 (like `ratelimit` and `tick`). Adapters are sibling packages. Layout:
 
 ```
@@ -253,7 +253,7 @@ consumers is the contract), and no cross-database transactions.
 
 ## 4. The `notifier` library
 
-Module `go.ralvarez.dev/notifier`: the existing `notifier/` package minus everything that is
+Module `go.ralva.dev/notifier`: the existing `notifier/` package minus everything that is
 about being a *server*. What a consumer imports:
 
 ```go
@@ -328,7 +328,7 @@ A composition root plus what only a deployable has:
 
 - `cmd/notifier-server`, `internal/bootstrap`, `internal/config`, `internal/conformance`.
 - Transports `connect`, `grpc`, `serviceauth`; the console and sender book; `natsjs` dispatch.
-- It imports `go.ralvarez.dev/notifier` and `go.ralvarez.dev/outbox`. Its database and its
+- It imports `go.ralva.dev/notifier` and `go.ralva.dev/outbox`. Its database and its
   API do not change; the proto contract in `contracts` is untouched.
 
 `notifierclient` is unaffected: it is the remote-mode client and keeps satisfying
@@ -376,7 +376,7 @@ The owner's immediate ask ("notifier as a library") lands at step 6. Steps 1–4
 their own and do not depend on it, so the order can stop at any row without leaving
 duplicated work.
 
-Module path and version: `go.ralvarez.dev/outbox` and `go.ralvarez.dev/notifier` per the
+Module path and version: `go.ralva.dev/outbox` and `go.ralva.dev/notifier` per the
 migrated ecosystem. Both are new modules, so `v0.x` until the API has had one consumer wave;
 the `/v3` question in ADR 0005 does not apply to them.
 
@@ -448,7 +448,7 @@ departs from section 3:
 - **A transient failure reschedules only the failed event.** The rest of the batch keeps its
   lease (they were not tried, so they are not charged a try). The notifier's relay reschedules
   all of them; adopting the kit changes that.
-- **The root imports `go.ralvarez.dev/tick`** (stdlib only) for `Run`; no other module.
+- **The root imports `go.ralva.dev/tick`** (stdlib only) for `Run`; no other module.
 - **Ordering across concurrent appends** is by insert `seq`; callers must serialize appends
   for one aggregate (documented in `outbox/postgres`).
 - **Not built:** `outboxtest` (the `memory` adapter covers consumers' tests), the Queue, `natsjs`.

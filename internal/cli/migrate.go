@@ -9,7 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"go.ralvarez.dev/identity/v3/migrate"
+	"go.ralva.dev/identity/v3/migrate"
 )
 
 // withDB opens the DSN's database, runs fn with it and closes it.

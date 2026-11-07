@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth"
 )
 
 // guardLastPasskey refuses, with auth.ErrLastSignInMethod, to remove a passkey

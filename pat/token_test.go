@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"go.ralvarez.dev/identity/v3/tokenhash"
+	"go.ralva.dev/identity/v3/tokenhash"
 )
 
 func TestGenerateToken(t *testing.T) {

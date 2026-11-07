@@ -11,7 +11,7 @@ related: [plans/2026-10-27-publish-the-ecosystem.md, changes/2026-10-27-options-
 
 The last tags are **identity v2.15.0** and **identitygin v0.6.0**. Everything in
 `done/2026-10.md` after them is unreleased, unpushed and untagged, including the
-path change to `go.ralvarez.dev/identity/v3`. This guide lists what a consumer
+path change to `go.ralva.dev/identity/v3`. This guide lists what a consumer
 can adopt and what it must change when it moves.
 
 ## Required changes (breaking)

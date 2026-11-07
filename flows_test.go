@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"go.ralvarez.dev/email"
+	"go.ralva.dev/email"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/pat"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/pat"
+	"go.ralva.dev/identity/v3/user"
 )
 
 var errFlowWeak = errors.New("weak password")

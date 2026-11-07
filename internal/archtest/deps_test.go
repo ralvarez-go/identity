@@ -16,7 +16,7 @@ import (
 
 const (
 	// modulePath is the module's import path.
-	modulePath = "go.ralvarez.dev/identity/v3"
+	modulePath = "go.ralva.dev/identity/v3"
 	// moduleRoot is the module root relative to this package's directory.
 	moduleRoot = "../.."
 	// testSupport is the package that wires the in-memory adapters for
@@ -101,9 +101,9 @@ func TestImportDirection(t *testing.T) {
 func externalViolation(from, imp string) string {
 	// The outbox kit is imported by one adapter only: the root names its own
 	// EventWriter port, so every consumer does not inherit the kit.
-	if strings.HasPrefix(imp, "go.ralvarez.dev/outbox") &&
+	if strings.HasPrefix(imp, "go.ralva.dev/outbox") &&
 		from != "outboxevents" && from != testSupport && !strings.HasPrefix(from, testSupport+"/") {
-		return "only outboxevents (and test support) may import go.ralvarez.dev/outbox"
+		return "only outboxevents (and test support) may import go.ralva.dev/outbox"
 	}
 	if !isSliceRoot(from) && from != "tokenhash" {
 		return ""

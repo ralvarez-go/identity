@@ -10,8 +10,8 @@ import (
 
 	gojwt "github.com/golang-jwt/jwt/v5"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/tokenhash"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/tokenhash"
 )
 
 // ServiceSubjectPrefix prefixes the subject of a service-account token, so a

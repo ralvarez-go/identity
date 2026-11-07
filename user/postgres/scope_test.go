@@ -9,8 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"go.ralvarez.dev/identity/v3/scope"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/user"
 )
 
 // newPool inserts a pool and returns its id.

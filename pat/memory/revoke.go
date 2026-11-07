@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"go.ralvarez.dev/identity/v3/pat"
+	"go.ralva.dev/identity/v3/pat"
 )
 
 // Store implements the bulk revocation org.CredentialRevoker calls.

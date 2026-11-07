@@ -7,8 +7,8 @@ import (
 	"log/slog"
 	"time"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/user"
 )
 
 // ErrPasswordRecheckNeedsPolicy is returned by New when WithPasswordRecheck is

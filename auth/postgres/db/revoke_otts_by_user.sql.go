@@ -8,7 +8,7 @@ package db
 import (
 	"context"
 
-	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth"
 )
 
 const revokeOTTsByUser = `-- name: RevokeOTTsByUser :exec

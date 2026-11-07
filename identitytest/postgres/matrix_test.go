@@ -10,8 +10,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"go.ralvarez.dev/identity/v3/identitytest"
-	"go.ralvarez.dev/identity/v3/internal/testhelper"
+	"go.ralva.dev/identity/v3/identitytest"
+	"go.ralva.dev/identity/v3/internal/testhelper"
 )
 
 var testPool *pgxpool.Pool

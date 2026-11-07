@@ -8,15 +8,15 @@ import (
 	"fmt"
 	"time"
 
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/scope"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"go.ralvarez.dev/pgkit"
+	"go.ralva.dev/pgkit"
 
-	"go.ralvarez.dev/identity/v3/pat"
-	patdb "go.ralvarez.dev/identity/v3/pat/postgres/db"
+	"go.ralva.dev/identity/v3/pat"
+	patdb "go.ralva.dev/identity/v3/pat/postgres/db"
 )
 
 var _ pat.Repository = (*Store)(nil)

@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3/org"
-	orgmemory "go.ralvarez.dev/identity/v3/org/memory"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/org"
+	orgmemory "go.ralva.dev/identity/v3/org/memory"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 type countingRevoker struct {

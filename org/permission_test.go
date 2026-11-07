@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"go.ralvarez.dev/identity/v3/org"
+	"go.ralva.dev/identity/v3/org"
 )
 
 func TestPermission_shape(t *testing.T) {

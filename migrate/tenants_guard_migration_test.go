@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3/internal/testhelper"
-	"go.ralvarez.dev/identity/v3/migrate"
+	"go.ralva.dev/identity/v3/internal/testhelper"
+	"go.ralva.dev/identity/v3/migrate"
 )
 
 // tenantsGuardMigration is the migration that keeps the platform columns of a tenant from the

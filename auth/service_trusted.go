@@ -7,7 +7,7 @@ import (
 	"time"
 	"uuid"
 
-	"go.ralvarez.dev/identity/v3/tokenhash"
+	"go.ralva.dev/identity/v3/tokenhash"
 )
 
 // TrustedDeviceAuthenticator is the optional slice of an Authenticator that

@@ -39,7 +39,7 @@ slice's own `migrations` package (which holds only the embedded SQL) and pass th
 core always runs first and the slices follow in dependency order:
 
 ```go
-import orgmigrations "go.ralvarez.dev/identity/v3/org/migrations"
+import orgmigrations "go.ralva.dev/identity/v3/org/migrations"
 
 org := migrate.Slice{Name: "org", FS: orgmigrations.FS}
 if err := migrate.Up(ctx, db, org); err != nil { ... }
@@ -75,17 +75,17 @@ already exist; error handling is elided.
 import (
     "golang.org/x/crypto/bcrypt"
 
-    "go.ralvarez.dev/identity/v3"
-    "go.ralvarez.dev/identity/v3/auth"
-    authvalkey "go.ralvarez.dev/identity/v3/auth/valkey"
-    authjwt "go.ralvarez.dev/identity/v3/auth/jwt"
-    "go.ralvarez.dev/identity/v3/auth/password"
-    authpg "go.ralvarez.dev/identity/v3/auth/postgres"
-    authtotp "go.ralvarez.dev/identity/v3/auth/totp"
-    authwebauthn "go.ralvarez.dev/identity/v3/auth/webauthn"
-    "go.ralvarez.dev/identity/v3/migrate"
-    "go.ralvarez.dev/identity/v3/user"
-    userpg "go.ralvarez.dev/identity/v3/user/postgres"
+    "go.ralva.dev/identity/v3"
+    "go.ralva.dev/identity/v3/auth"
+    authvalkey "go.ralva.dev/identity/v3/auth/valkey"
+    authjwt "go.ralva.dev/identity/v3/auth/jwt"
+    "go.ralva.dev/identity/v3/auth/password"
+    authpg "go.ralva.dev/identity/v3/auth/postgres"
+    authtotp "go.ralva.dev/identity/v3/auth/totp"
+    authwebauthn "go.ralva.dev/identity/v3/auth/webauthn"
+    "go.ralva.dev/identity/v3/migrate"
+    "go.ralva.dev/identity/v3/user"
+    userpg "go.ralva.dev/identity/v3/user/postgres"
 )
 
 // Apply identity's schema first (see identity/migrate), then wire the ports.
@@ -124,7 +124,7 @@ consumers that need to look a token up by hash themselves.
 
 ## Architecture
 
-The diagrams below are derived from the exported API. Package paths are relative to `go.ralvarez.dev/identity/v3`.
+The diagrams below are derived from the exported API. Package paths are relative to `go.ralva.dev/identity/v3`.
 
 ### Package and dependency flow
 
@@ -821,7 +821,7 @@ HTTP handlers and middleware stay in the consuming app. See [docs/designs/2026-0
 
 ## Development
 
-`email` (`go.ralvarez.dev/email`) is a published module, so a plain `go build` resolves it like any other dependency; set `GOPRIVATE` for the `ralvarezdev` modules if they are not public. To develop against a local checkout of `email` (or another sibling module), use a `go.work`, which is never committed:
+`email` (`go.ralva.dev/email`) is a published module, so a plain `go build` resolves it like any other dependency; set `GOPRIVATE` for the `ralvarezdev` modules if they are not public. To develop against a local checkout of `email` (or another sibling module), use a `go.work`, which is never committed:
 
 ```bash
 cd ~/dev

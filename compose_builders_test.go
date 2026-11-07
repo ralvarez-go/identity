@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"go.ralvarez.dev/email"
+	"go.ralva.dev/email"
 
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // scopedComposer builds links from the scoped application's code.

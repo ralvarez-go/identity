@@ -10,8 +10,8 @@ import (
 	"time"
 	"uuid"
 
-	"go.ralvarez.dev/identity/v3/scope"
-	"go.ralvarez.dev/identity/v3/serviceaccount"
+	"go.ralva.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/serviceaccount"
 )
 
 const pageBudget = 50

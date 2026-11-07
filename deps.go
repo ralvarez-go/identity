@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 
-	"go.ralvarez.dev/email"
+	"go.ralva.dev/email"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/user"
 )
 
 // ErrMissingDependency is returned by New when a required dependency is nil.

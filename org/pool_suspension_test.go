@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"go.ralvarez.dev/identity/v3/org"
-	"go.ralvarez.dev/identity/v3/org/memory"
+	"go.ralva.dev/identity/v3/org"
+	"go.ralva.dev/identity/v3/org/memory"
 )
 
 const (

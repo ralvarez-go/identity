@@ -10,8 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	adb "go.ralvarez.dev/identity/v3/auth/postgres/db"
+	"go.ralva.dev/identity/v3/auth"
+	adb "go.ralva.dev/identity/v3/auth/postgres/db"
 )
 
 // DefaultThrottleWindow is the failure window NewThrottle uses when window is

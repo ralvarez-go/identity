@@ -5,10 +5,10 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"go.ralvarez.dev/pgkit"
+	"go.ralva.dev/pgkit"
 
-	"go.ralvarez.dev/identity/v3/org"
-	tdb "go.ralvarez.dev/identity/v3/org/postgres/db"
+	"go.ralva.dev/identity/v3/org"
+	tdb "go.ralva.dev/identity/v3/org/postgres/db"
 )
 
 // tenantRow is the column set every tenant query returns. It is a struct, not eight arguments,

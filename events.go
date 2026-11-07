@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // The v1 catalog of the facts identity announces. A type carries its version

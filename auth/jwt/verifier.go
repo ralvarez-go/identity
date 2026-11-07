@@ -8,7 +8,7 @@ import (
 
 	gojwt "github.com/golang-jwt/jwt/v5"
 
-	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth"
 )
 
 // ErrNoKeySource is returned when a VerifierConfig has no Keys.

@@ -12,8 +12,8 @@ import (
 	"time"
 	"uuid"
 
-	"go.ralvarez.dev/identity/v3/scope"
-	"go.ralvarez.dev/identity/v3/tokenhash"
+	"go.ralva.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/tokenhash"
 )
 
 const (

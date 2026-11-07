@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth"
 )
 
 // SignInMethods reports how a user can sign in: whether a password is set, how

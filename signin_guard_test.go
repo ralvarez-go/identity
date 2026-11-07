@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/identitytest"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/identitytest"
 )
 
 // addPasskey stores a credential for the user, as a finished registration would.

@@ -12,12 +12,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"go.ralvarez.dev/pgkit"
-	"go.ralvarez.dev/pgkit/pgerr"
+	"go.ralva.dev/pgkit"
+	"go.ralva.dev/pgkit/pgerr"
 
-	"go.ralvarez.dev/identity/v3/scope"
-	"go.ralvarez.dev/identity/v3/user"
-	udb "go.ralvarez.dev/identity/v3/user/postgres/db"
+	"go.ralva.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/user"
+	udb "go.ralva.dev/identity/v3/user/postgres/db"
 )
 
 // Compile-time check: Store offers the targeted writes Service prefers.

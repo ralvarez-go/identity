@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/user"
 )
 
 // PasswordHashReport counts the stored password hashes of the pool by

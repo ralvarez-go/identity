@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	adb "go.ralvarez.dev/identity/v3/auth/postgres/db"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/auth"
+	adb "go.ralva.dev/identity/v3/auth/postgres/db"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // SaveCredential implements auth.CredentialStore.

@@ -7,12 +7,12 @@ import (
 	"log/slog"
 	"strings"
 
-	"go.ralvarez.dev/ratelimit"
+	"go.ralva.dev/ratelimit"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/org"
-	"go.ralvarez.dev/identity/v3/scope"
-	"go.ralvarez.dev/identity/v3/serviceaccount"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/org"
+	"go.ralva.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/serviceaccount"
 )
 
 const (

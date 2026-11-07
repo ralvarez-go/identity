@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"go.ralvarez.dev/identity/v3"
-	"go.ralvarez.dev/identity/v3/identitytest"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3"
+	"go.ralva.dev/identity/v3/identitytest"
+	"go.ralva.dev/identity/v3/user"
 )
 
 // recordingWriter is an EventWriter the test controls: it records what the use

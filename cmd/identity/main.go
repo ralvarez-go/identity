@@ -11,7 +11,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"go.ralvarez.dev/identity/v3/internal/cli"
+	"go.ralva.dev/identity/v3/internal/cli"
 )
 
 func main() {

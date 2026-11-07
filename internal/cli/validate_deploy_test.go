@@ -10,9 +10,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"go.ralvarez.dev/identity/v3/internal/testhelper"
-	"go.ralvarez.dev/identity/v3/migrations/rls"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/internal/testhelper"
+	"go.ralva.dev/identity/v3/migrations/rls"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 const (

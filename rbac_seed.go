@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"uuid"
 
-	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth"
 )
 
 // PermissionDef declares a permission to seed: its unique code and an optional

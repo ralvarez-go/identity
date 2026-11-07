@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth"
 )
 
 // LinkedAccount is the account-settings view of a provider linked to a user.

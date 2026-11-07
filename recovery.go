@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/user"
 )
 
 // RequestPasswordReset issues a password-reset OTT for the account matching

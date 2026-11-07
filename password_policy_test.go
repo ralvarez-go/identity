@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/auth/denylist"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth/denylist"
+	"go.ralva.dev/identity/v3/user"
 )
 
 // breachedPolicy refuses one password and records what it was asked.

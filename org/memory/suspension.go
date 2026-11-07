@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"go.ralvarez.dev/identity/v3/org"
+	"go.ralva.dev/identity/v3/org"
 )
 
 var (

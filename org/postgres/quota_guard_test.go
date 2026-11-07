@@ -5,10 +5,10 @@ import (
 	"testing"
 	"uuid"
 
-	"go.ralvarez.dev/pgkit/pgerr"
+	"go.ralva.dev/pgkit/pgerr"
 
-	"go.ralvarez.dev/identity/v3/internal/testhelper"
-	"go.ralvarez.dev/identity/v3/org"
+	"go.ralva.dev/identity/v3/internal/testhelper"
+	"go.ralva.dev/identity/v3/org"
 )
 
 const (

@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/pat"
-	"go.ralvarez.dev/identity/v3/tokenhash"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/pat"
+	"go.ralva.dev/identity/v3/tokenhash"
+	"go.ralva.dev/identity/v3/user"
 )
 
 const ownerID = "0192f0aa-0000-7000-8000-000000000001"

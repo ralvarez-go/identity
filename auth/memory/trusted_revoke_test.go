@@ -5,8 +5,8 @@ import (
 	"time"
 	"uuid"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/auth/memory"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth/memory"
 )
 
 func TestTrustedDevices_RevokeSharedByPool(t *testing.T) {

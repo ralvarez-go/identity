@@ -5,14 +5,14 @@ import (
 	"fmt"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3"
-	"go.ralvarez.dev/identity/v3/auth"
-	authmemory "go.ralvarez.dev/identity/v3/auth/memory"
-	"go.ralvarez.dev/identity/v3/org"
-	orgmemory "go.ralvarez.dev/identity/v3/org/memory"
-	patmemory "go.ralvarez.dev/identity/v3/pat/memory"
-	"go.ralvarez.dev/identity/v3/scope"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3"
+	"go.ralva.dev/identity/v3/auth"
+	authmemory "go.ralva.dev/identity/v3/auth/memory"
+	"go.ralva.dev/identity/v3/org"
+	orgmemory "go.ralva.dev/identity/v3/org/memory"
+	patmemory "go.ralva.dev/identity/v3/pat/memory"
+	"go.ralva.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/user"
 )
 
 // testGrantedBy is a valid UUID for the granted_by column; the harness has no

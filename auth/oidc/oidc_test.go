@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"go.ralvarez.dev/identity/v3/auth/oidc"
+	"go.ralva.dev/identity/v3/auth/oidc"
 )
 
 const (

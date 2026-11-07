@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"go.ralvarez.dev/identity/v3/auth/storetest"
+	"go.ralva.dev/identity/v3/auth/storetest"
 )
 
 // insertPoolSQL seeds a user pool.

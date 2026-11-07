@@ -5,7 +5,7 @@ import (
 	"errors"
 	"log/slog"
 
-	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth"
 )
 
 // ottRevoker is the optional capability of the Authenticator to invalidate a

@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // SessionScope decides whether a credential minted for an application is

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"go.ralvarez.dev/ratelimit"
+	"go.ralva.dev/ratelimit"
 
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // The flows that can be limited. They are the ones where every request costs

@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	adb "go.ralvarez.dev/identity/v3/auth/postgres/db"
+	"go.ralva.dev/identity/v3/auth"
+	adb "go.ralva.dev/identity/v3/auth/postgres/db"
 )
 
 // Store implements the bulk revocation org.CredentialRevoker calls. It

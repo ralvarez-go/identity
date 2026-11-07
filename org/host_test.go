@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3/org"
-	"go.ralvarez.dev/identity/v3/org/memory"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/org"
+	"go.ralva.dev/identity/v3/org/memory"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 func TestNormalizeHost(t *testing.T) {

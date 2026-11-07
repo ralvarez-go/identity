@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3/tokenhash"
+	"go.ralva.dev/identity/v3/tokenhash"
 )
 
 // strictAccess refuses to revoke an access token without an id, as the Postgres store does (an empty

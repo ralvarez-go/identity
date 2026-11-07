@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	authmemory "go.ralvarez.dev/identity/v3/auth/memory"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/auth"
+	authmemory "go.ralva.dev/identity/v3/auth/memory"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // TestRequiredPoolFailsClosed proves the Go-side half of the isolation on the

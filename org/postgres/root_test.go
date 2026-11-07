@@ -5,7 +5,7 @@ import (
 	"testing"
 	"uuid"
 
-	"go.ralvarez.dev/identity/v3/org"
+	"go.ralva.dev/identity/v3/org"
 )
 
 // EnsureRoot runs inside the test's transaction: the root tenant is shared by the whole database,

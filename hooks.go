@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"time"
 
-	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth"
 )
 
 // Before is a hook that runs before a use case does anything. Returning an

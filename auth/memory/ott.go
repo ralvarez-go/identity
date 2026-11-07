@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // SaveOTT implements auth.OTTStore. Like the Postgres insert, it rejects a

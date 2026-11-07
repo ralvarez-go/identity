@@ -5,7 +5,7 @@ date: 2026-10-27
 related: [adr/0005-vanity-import-path-and-publication.md, backlog/project.md, changes/2026-10-27-options-constructor.md, reviews/2026-10-26-better-auth-comparison.md]
 ---
 
-# Publish the Go ecosystem under go.ralvarez.dev
+# Publish the Go ecosystem under go.ralva.dev
 
 ## Scope
 
@@ -26,7 +26,7 @@ and independent (see ADR 0005); new features.
 2. **Domain and Worker** — protect the domain (auto-renewal for years, lock, 2FA, DNSSEC, recovery
    contact), deploy the allowlist Worker behind a `CNAME` for `go`, and prove it from a clean
    directory (`GOFLAGS=-mod=mod GOPROXY=direct go get` of a module that is public for the test).
-   Outcome: `go.ralvarez.dev/<module>` resolves.
+   Outcome: `go.ralva.dev/<module>` resolves.
 3. **Prepare for public** — scan the git history of every repository (the working-tree scan in
    `task check` is not enough), generalize the documents that name private projects, add the
    community files and a threat model, write the README attribution to Better Auth linking the
@@ -43,7 +43,7 @@ and independent (see ADR 0005); new features.
 ## Exit criteria
 
 - [ ] ADR 0005 is accepted.
-- [ ] `go get go.ralvarez.dev/identity/v3` (or the decided path) works from a clean directory with
+- [ ] `go get go.ralva.dev/identity/v3` (or the decided path) works from a clean directory with
       `GOFLAGS=-mod=mod`.
 - [ ] No published repository imports a private module or mentions a private project.
 - [ ] A history scan of every published repository reports nothing.

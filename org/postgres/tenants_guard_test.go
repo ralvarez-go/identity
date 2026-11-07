@@ -6,11 +6,11 @@ import (
 	"testing"
 	"uuid"
 
-	"go.ralvarez.dev/pgkit/pgerr"
+	"go.ralva.dev/pgkit/pgerr"
 
-	"go.ralvarez.dev/identity/v3/internal/testhelper"
-	"go.ralvarez.dev/identity/v3/org"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/internal/testhelper"
+	"go.ralva.dev/identity/v3/org"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // The statements a tenant-scoped connection must not run on its own tenant row (migration 049).

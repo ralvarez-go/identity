@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"go.ralvarez.dev/identity/v3/scope"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/user"
 )
 
 // Compile-time checks: Store offers every port user/postgres.Store does.

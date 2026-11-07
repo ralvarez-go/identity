@@ -31,9 +31,9 @@ import (
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/database"
 
-	pgmigrate "go.ralvarez.dev/pgkit/migrate"
+	pgmigrate "go.ralva.dev/pgkit/migrate"
 
-	"go.ralvarez.dev/identity/v3/migrations"
+	"go.ralva.dev/identity/v3/migrations"
 )
 
 const (

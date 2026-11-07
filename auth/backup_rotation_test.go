@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3/tokenhash"
+	"go.ralva.dev/identity/v3/tokenhash"
 )
 
 // backup keys are exactly MinSecretKeyBytes long; their content is irrelevant.

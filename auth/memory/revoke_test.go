@@ -6,9 +6,9 @@ import (
 	"time"
 	"uuid"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/auth/memory"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth/memory"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // revokeCtx scopes a call to a pool and an application, as a request does.

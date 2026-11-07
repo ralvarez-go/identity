@@ -6,8 +6,8 @@ import (
 	"testing"
 	"uuid"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/migrations/roles"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/migrations/roles"
 )
 
 // The roles bypass row-level security: this test is about grants, and the policies

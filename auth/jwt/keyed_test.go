@@ -12,9 +12,9 @@ import (
 	gojwt "github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/require"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/auth/jwt"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth/jwt"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 const legacySecret = "0123456789abcdef0123456789abcdef"

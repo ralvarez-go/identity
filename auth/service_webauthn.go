@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // BeginWebAuthnRegistration implements Authenticator. With Config

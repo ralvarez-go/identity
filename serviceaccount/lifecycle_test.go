@@ -6,9 +6,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"go.ralvarez.dev/identity/v3/scope"
-	"go.ralvarez.dev/identity/v3/serviceaccount"
-	"go.ralvarez.dev/identity/v3/serviceaccount/memory"
+	"go.ralva.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/serviceaccount"
+	"go.ralva.dev/identity/v3/serviceaccount/memory"
 )
 
 // bare hides the optional capabilities a repository may have.

@@ -14,11 +14,11 @@ import (
 	"github.com/pressly/goose/v3"
 	"github.com/spf13/cobra"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/auth/jwt"
-	"go.ralvarez.dev/identity/v3/auth/totp"
-	"go.ralvarez.dev/identity/v3/internal/deploycheck"
-	"go.ralvarez.dev/identity/v3/migrate"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth/jwt"
+	"go.ralva.dev/identity/v3/auth/totp"
+	"go.ralva.dev/identity/v3/internal/deploycheck"
+	"go.ralva.dev/identity/v3/migrate"
 )
 
 // Check statuses in the validate report, the names of the two database checks

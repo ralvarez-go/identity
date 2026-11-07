@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"go.ralvarez.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth"
 )
 
 // GenerateTOTP generates a new TOTP key and backup codes for userID.

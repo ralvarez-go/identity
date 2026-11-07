@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"go.ralvarez.dev/identity/v3/tokenhash"
+	"go.ralva.dev/identity/v3/tokenhash"
 )
 
 // Backup-code generation and hashing parameters.

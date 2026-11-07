@@ -10,9 +10,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/scope"
-	"go.ralvarez.dev/identity/v3/tokenhash"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/tokenhash"
 )
 
 // txLookup is the pool-scoped UserLookup of the root package, reduced to the one query the token flows use: a user

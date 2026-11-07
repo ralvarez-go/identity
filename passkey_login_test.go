@@ -7,10 +7,10 @@ import (
 	"errors"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3"
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/identitytest"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/identitytest"
+	"go.ralva.dev/identity/v3/user"
 )
 
 // enroll registers a passkey for the user and returns the authenticator.

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/user"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/user"
 )
 
 // failingAccounts is an AccountStore whose list and delete can fail.

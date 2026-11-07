@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"go.ralvarez.dev/identity/v3/pat"
-	"go.ralvarez.dev/identity/v3/scope"
+	"go.ralva.dev/identity/v3/pat"
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // errDuplicateHash mirrors the unique index on personal_access_tokens.token_hash.

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"go.ralvarez.dev/identity/v3/auth"
-	"go.ralvarez.dev/identity/v3/auth/denylist"
+	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth/denylist"
 )
 
 var _ auth.PasswordPolicy = (*denylist.Policy)(nil)

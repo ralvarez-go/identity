@@ -24,7 +24,7 @@ attributed, append-only trail with RLS; this plan does not touch it).
 
 - **Decide the shape first** (phase 0). Everything else is mechanical, but the two shapes are not
   interchangeable: a package inside `outbox` reuses `Relay` and keeps one outbox; a module
-  `go.ralvarez.dev/audit` makes the trail a capability with its own anatomy.
+  `go.ralva.dev/audit` makes the trail a capability with its own anatomy.
 - The trail is compliance-facing: the payload stays opaque, is never logged, and the kit never
   decides what is personal data. A test asserts the payload does not reach the logger.
 - Ordering is per aggregate and is the contract. At-least-once, never exactly-once; the consumer
@@ -39,7 +39,7 @@ attributed, append-only trail with RLS; this plan does not touch it).
 
 Read both packages side by side and write the split table (the idea has a first draft):
 
-- Shape: package in `outbox` (`outbox/audit`) vs module `go.ralvarez.dev/audit`. Recorded as an
+- Shape: package in `outbox` (`outbox/audit`) vs module `go.ralva.dev/audit`. Recorded as an
   ADR if it changes the outbox contract (`adr/0011-outbox-as-built.md` is the current record of
   what `outbox` is; a new ADR would follow it).
 - Schema: does the kit ship the table (a goose migration like `pgkit/idempotency`) or only the

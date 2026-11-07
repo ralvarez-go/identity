@@ -129,7 +129,7 @@ tasks:
   fmt:
     desc: Format Go code
     cmds:
-      - find . -name '*.go' -not -path '*/db/*' -exec goimports -w -local go.ralvarez.dev/identity/v3 {} +
+      - find . -name '*.go' -not -path '*/db/*' -exec goimports -w -local go.ralva.dev/identity/v3 {} +
       - go fmt ./...
 
   vet:
