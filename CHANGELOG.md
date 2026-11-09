@@ -6,6 +6,11 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **The auth sentinels live in `auth/errors.go`.** The 39 sentinel errors were declared at the top of `auth/auth.go`,
+  between the package doc and the ports; they now have their own file, as `org/errors.go` already did, so a caller
+  finds them without reading the port file. No identifier, message or wrapping changed.
+
 ## [3.4.0] - 2026-11-07
 
 ### Fixed
