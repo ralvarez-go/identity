@@ -2,7 +2,7 @@
 
 # Pinned skills
 
-## docs-architect v1.2.0
+## docs-architect v1.2.1
 
 Purpose: one `docs/` tree where the folder is the doc type, frontmatter is the state, and moving a file is a state change.
 
@@ -29,24 +29,100 @@ Purpose: one `docs/` tree where the folder is the doc type, frontmatter is the s
 - Never reuse an ADR number. Keep `adr/` flat; no per-project subfolder there.
 - Create a per-project subfolder inside a type only after ~10 files of that type.
 - Migrate: propose moves and renames, wait for approval, then move.
+- Stale work is pruned, not archived: a backlog item unmoved for 2–3 months is deleted or demoted, and drafts older than 2 months are promoted or deleted.
 - Never duplicate these conventions in `CLAUDE.md`/`AGENTS.md`; point them at `docs/`.
 
 Invoke the full skill when: setting up `docs/`, writing a plan/design/ADR/review, triaging a backlog, or reorganizing an existing docs folder.
 Full guide: invoke the docs-architect skill.
 
-## observability-architect v1.0.0
+## observability-architect v1.1.0
 
-- observability-architect: Application-side observability — structured logs, Prometheus metrics, OTel traces, signal correlation, head sampling, PII discipline, RED+USE. Use when instrumenting code, naming metrics, or auditing what a service emits.
+Application-side signals: structured logs, Prometheus metrics, OTel traces, and how they correlate.
 
-## secrets-architect v1.1.1
+### Always-on rules
 
-- secrets-architect: Secret-handling standards for one external store consumed by reference — consumer decision matrix (Compose secrets, *_FILE, systemd LoadCredential, plain bind mount, CI), permission/uid rules, naming, migration workflow, live verification, pitfalls. Use when wiring a credential into a repo, container, systemd unit or CI job, migrating secrets out of .env or git, or auditing a secrets store.
+- Pillars: logs = what happened on this request; metrics = rate/aggregate; traces = the path.
+- Correlate: `trace_id` in every log line; exemplars on histograms; `service.name` and `service.version` on traces, metrics and logs.
+- Metric names: `<namespace>_<subsystem>_<name>_<unit>_<type>`. Unit always present (`_seconds`, `_bytes`, `_total`, `_ratio`); never `_ms`. Counters end `_total`.
+- Labels bounded: `method`, templated `route`, `status_class`, `tenant`, `region`. Soft cap under 100 values per label.
+- Logs: structured JSON to stderr; Go `log/slog`, Python `structlog`. Fixed `msg` string, values as fields.
+- Mandatory log fields: `timestamp` (RFC 3339 UTC), `level`, `msg`, `trace_id`/`span_id` when traced, `service`.
+- Errors: failed operation and relevant inputs in `msg`; stack trace in separate `error.stack`.
+- Traces: auto-instrument first; span names verb + templated resource; OTel semconv attribute keys; set error status on failures; trace boundaries and sub-operations, not hot loops.
+- Sampling: head 10% in prod, deterministic per `trace_id`; 100% of error traces; 100% in non-prod. Tail sampling deferred until needed.
+- SLOs: RED for request-driven services, USE for resources; one SLO per critical user journey.
 
-## ci-cd-architect v1.2.0
+### Hard constraints
 
-- ci-cd-architect: CI/CD principles — pipeline taxonomy, trigger design, supply-chain hygiene (SHA-pinned actions), OIDC cloud auth, caching (and the setup-* cache-key pitfalls that silently disable it), matrix strategy, test gates, release automation, deployment strategies, and running CI locally with act. Suggestion-mode (trade-offs over mandates). GitHub Actions recipes in RECIPES.md. Use when designing, reviewing, or scaffolding CI/CD workflows.
+- PII and secrets never appear in any signal: no emails, names, phones, passwords, tokens, API keys, session cookies. Use `email_domain`.
+- Never log full payloads; log size and shape.
+- No unbounded labels: `user_id`, `email`, `request_id`, `correlation_id`.
+- Raw `auth_token_id` is not safe to emit; UUID v7 IDs are fine in metric labels.
+- Don't write more than 3-5 SLOs per service.
 
-## rsk-guide v0.5.1
+Invoke the full skill when: instrumenting code, naming metrics, wiring Go or Python stacks, or auditing what a service emits.
+
+Full guide: invoke the observability-architect skill.
+
+## secrets-architect v1.2.0
+
+One external secrets store (`$SECRETS_DIR`, default `~/Secrets`) consumed by reference. Repos, `.env` files and container environments hold paths, never values.
+
+### Always-on rules
+- Match the mechanism to the consumer: Compose `secrets:` for container files read through `<VAR>_FILE`; `LoadCredential=` for systemd units; `$SECRETS_DIR` path for shell and go-task; plain writable bind mount for writable state; host repo secret for CI.
+- Build a path default as `${SECRETS_DIR:-$HOME/Secrets}`; keep `SECRETS_DIR` defined once in the stack `.env`.
+- Build secrets come from `environment: VAR` with the caller exporting `VAR`.
+- Layout is `<kind>/<owner>/<name>`; dirs `700`, files `600`, with `644` only for direct-open readers.
+- Check the reader's uid (`docker inspect <ctr> --format '{{.Config.User}}'`) before choosing a mode.
+- Path variables end in `_FILE`; names are specific; secret file names are lowercase, hyphenated, no extension.
+- Verify secret content, not the filename.
+- Go modules (`contents:read`) and npm `@scope/*` (`read:packages`) need separate tokens.
+- Migration per secret: inventory consumer, place file, pick mechanism, wire, remove value from `.env`/repo, verify, document, commit.
+- Verify live: config renders; recreate and observe; prove the credential path, not a fallback; compare `sha256sum` of store vs live without printing values; run `docker compose build`, not just `config`.
+
+### Hard constraints
+- No secret value in git, in a `.env`, or in a container environment.
+- Never `file:` a build secret outside the build context; source it from the environment.
+- Don't blanket `chmod 600`; one non-root reader breaks.
+- Compose `secrets:` on non-swarm is a bind mount; `mode:`, `uid:`, `gid:` are ignored, only the host file mode matters.
+- systemd `EnvironmentFile` does not expand variables; use `%h/Secrets/…` or `LoadCredential`.
+- Moving a bind-mounted file does not affect a running container; recreate it before trusting "it still works".
+
+Invoke the full skill when: wiring a credential into a repo, container, systemd unit or CI job; migrating secrets out of `.env` or git; or auditing the secrets store.
+
+Full guide: invoke the secrets-architect skill.
+
+## ci-cd-architect v1.3.0
+
+Framework-agnostic CI/CD principles in suggestion mode: trade-offs and common defaults, not mandates. Concrete GitHub Actions pipelines live in the skill's recipes.
+
+### Always-on rules
+- Default to four pipeline shapes in separate workflows: CI, Release, Deploy, Scheduled.
+- Push to main runs CI and release; path filters skip docs-only changes. `pull_request` runs CI only. `workflow_dispatch` on every workflow you may retrigger.
+- Every workflow sets `concurrency:`: cancel-in-progress for PRs, queue for main and release.
+- Set `permissions:` at workflow level to `contents: read`; elevate per job.
+- Pin third-party actions by SHA with a `# vX.Y.Z` comment; first-party actions may pin by major tag.
+- Prefer OIDC over long-lived cloud credentials; scope unavoidable secrets to `environments:` with required reviewers.
+- Private dependencies need scoped tokens; the runner's `GITHUB_TOKEN` grants none for other repos.
+- Cache with the `setup-*` built-in cache; key on the lockfile hash; point `cache-dependency-path` at the real manifest.
+- Verify a cache restores (`Cache restored from key:` on a second run); a cache that never restores is worse than none.
+- Build the image once, push many tags. Sign prod-bound images with Cosign + OIDC.
+- Fan out a matrix only where the dimension matters; `fail-fast: false` for compatibility surveys.
+- Required checks live on branch protection, not in workflow YAML; name jobs stably.
+- Quarantine flaky tests (skip + tracking issue); do not retry by default.
+- Deploy promotes an existing artifact and never rebuilds; deploys are idempotent and re-runnable.
+- Run CI locally with `act` only when hosted runner billing is the blocker; run the real workflow file.
+
+### Hard constraints
+- Never echo a secret in logs.
+- Deploy never rebuilds an artifact.
+- Don't fork a local-only pipeline; the two drift.
+
+Invoke the full skill when: designing, reviewing or scaffolding CI/CD workflows; choosing a deploy strategy; setting up caches, OIDC, matrices or `act`; writing GitHub Actions recipes.
+
+Full guide: invoke the ci-cd-architect skill.
+
+## rsk-guide v0.5.2
 
 Operator's summary of the `rsk` CLI: manage ralvaskills skills via the `.rsk/` manifest, bundles, global installs, and the `rsk mcp` server.
 
@@ -57,7 +133,7 @@ Operator's summary of the `rsk` CLI: manage ralvaskills skills via the `.rsk/` m
 - Quote the exact command, then wait for the user to confirm, redirect or decline.
 - Use `--dry-run` when available if the user wants to preview.
 - Confirm each bundle and each pin separately, even after a blanket "yes".
-- Pin only skills that truly need auto-loading; installed-but-unpinned skills are not auto-loaded.
+- Pin only skills that truly need auto-loading; installed-but-unpinned skills are not auto-loaded. Keep the pinned set small: the generated file has a 2000-token budget, and `rsk` warns once it passes.
 - Read-only commands (`rsk list`, `rsk catalog`, `rsk status` without `--stack`) need no confirmation.
 - Verify flags against `rsk --help`; the CLI is still in progress (draft).
 
@@ -77,7 +153,7 @@ Invoke the full rsk-guide skill for: setting up a project manifest or bundle, ch
 
 Full guide: invoke the rsk-guide skill.
 
-## commit-author v1.12.0
+## commit-author v1.12.1
 
 Write Conventional Commits messages from a staged diff. Activates only when the user explicitly asks to commit or write the message.
 
@@ -86,12 +162,13 @@ Write Conventional Commits messages from a staged diff. Activates only when the 
 - Types: feat (MINOR), fix (PATCH), refactor, perf, docs, style, test, build, ci, chore, revert.
 - Subject: imperative mood (`add`, not `added`), max 50 characters, lowercase start, no trailing period.
 - Body: explain why, not what; no line-by-line file summaries; hard wrap at 72 characters.
-- Merge commits: keep the type/scope form; body summarizes all changes the merge brings in, grouped by type or area; footers reference the merged branch or PR.
+- Merge commits: keep the type/scope form; when the merge brings meaningful changes, the body summarizes all of them, grouped by type or area, and footers reference the merged branch or PR.
 - Revert: body references the reverted SHA.
 - Footers: `BREAKING CHANGE:` followed by a migration path (forces a MAJOR bump); `Resolves #12`-style references at the bottom.
 
 ### Hard constraints
 - Never include `Co-Authored-By: Claude` or any AI-attribution footer.
+- A trailer the harness adds on its own is the tool's setting: never strip it by hand.
 - Never volunteer a commit: no proposing commits at task end, no pre-staging, no `git add`/`git commit` as cleanup.
 - Never run `git commit` without explicit go-ahead for the specific commit; each commit needs its own confirmation.
 - When asked to draft a message, ask whether the user will commit or wants you to.
@@ -101,7 +178,7 @@ Invoke the full skill when: the user wants a commit message or asks to commit, a
 
 Full guide: invoke the commit-author skill.
 
-## token-economy v1.1.0
+## token-economy v1.1.1
 
 Spend tokens where they buy accuracy. Cut what persists (context, cache, always-loaded instructions) before what is said.
 
@@ -123,6 +200,7 @@ Spend tokens where they buy accuracy. Cut what persists (context, cache, always-
 - Poll inside the 5-minute cache TTL or far beyond it, or let a script wait and report once.
 - After a long break, `/clear` rather than resume a large context.
 - Install only the skills and MCP servers a project uses.
+- Configuration beats instructions: prefer a setting, then a hook, then a sentence.
 
 ### Hard constraints
 - Never fork a deep context; brief a fresh subagent instead.
@@ -133,11 +211,39 @@ Spend tokens where they buy accuracy. Cut what persists (context, cache, always-
 
 Full guide: invoke the token-economy skill.
 
-## repo-tooling-architect v1.5.0
+## repo-tooling-architect v1.6.1
 
-- repo-tooling-architect: Repo-root developer tooling — .editorconfig, .gitignore, version pinning (mise default, proto alt), task runner (Task default, just alt), CI (GitHub Actions default, act for local/free runs), minimal pre-commit, env vars via dotenv + external secret manager, Renovate, AGENTS.md / CLAUDE.md agent-instruction files. Use when scaffolding or auditing a repo's tooling layer, or naming/renaming Taskfile tasks.
+Language-agnostic repo-root tooling: `.editorconfig`, `.gitignore`, version pins, task runner, minimal pre-commit, env files, Renovate, and agent instruction files.
 
-## adhd-mode v1.0.0
+### Always-on rules
+- Add a tool only when all three hold: it pays back on day one, it costs less to install than to go without, and no language-native option covers it. When in doubt, skip.
+- Always include `.editorconfig` and `.gitignore`; trim `.gitignore` per language, starting from github/gitignore.
+- Local-only exclusions go in `.git/info/exclude` or `~/.gitignore_global`, not the repo `.gitignore`.
+- Pin tools in one committed file: `mise.toml` by default, `.prototools` as alternative. CI installs the same versions.
+- Skip a task runner for single-language projects; add one for multi-language, multi-service, or many multi-step commands.
+- Task (`Taskfile.yml`) is the default, just (`justfile`) the alternative; settle on one per repo.
+- Task names: `module[:submodule…]:verb[:target|mode]`. Verb right after the module; env and service are targets after the verb; unprefixed names only for repo-wide entry points. Full grammar is in `TASKFILE.md`. Stay flat until a module has 5+ tasks.
+- Pre-commit stays minimal: whitespace, EOF, large files, merge conflicts, YAML/JSON, gitleaks. Language linters run in the editor and in CI.
+- Non-secret config: committed `.env` plus git-ignored `.env.local`, loaded by Task `dotenv:`. Real secrets come from an external secret manager.
+- `.gitignore` must include `.env.local`; audit any `.env*` pattern. No `direnv` unless you need auto-activation on `cd`.
+- Renovate is the default: minor and patch grouped weekly; security updates immediate; major bumps labeled, never auto-merged. Dependabot is an acceptable alternative for tiny single-language repos.
+- CI defaults to GitHub Actions; `act` is an opt-in free local runner (e.g. when Actions billing blocks). Wire it as one `ci:local` task with a gitignored `.secrets`.
+- `AGENTS.md` is the single source; `CLAUDE.md` stays thin (`@AGENTS.md` plus Claude-only lines), and a nested `AGENTS.md` exists only when that package has its own commands or rules. Aim for under ~150 lines in `AGENTS.md`.
+
+### Hard constraints
+- Never copy a whole GitHub `.gitignore` default that covers languages you don't use.
+- Never put real secrets in `.env`; never commit them.
+- Never run language-specific linters or formatters in commit hooks.
+- Never duplicate content between `AGENTS.md` and `CLAUDE.md`. Generated blocks are never hand-edited.
+- Don't mix `Taskfile.yml` and `justfile` in one repo. Never mix task orderings in one namespace, or flattened and namespaced includes for one domain.
+- Major dependency bumps are never auto-merged.
+- Don't reimplement the pipeline as shell scripts; run the real workflow file with `act`.
+
+Invoke the full skill when: scaffolding or auditing a repo's tooling layer; choosing version pins, task runner, hooks, env files, or Renovate; writing `AGENTS.md` or `CLAUDE.md`; naming or renaming Taskfile tasks.
+
+Full guide: invoke the repo-tooling-architect skill.
+
+## adhd-mode v1.0.1
 
 Reply shape for a reader with ADHD: act first, small steps, visible state.
 
@@ -153,6 +259,8 @@ Reply shape for a reader with ADHD: act first, small steps, visible state.
 
 ### Hard constraints
 - Explain/walk-through requests run long; destructive actions get confirmed first; harness and `AGENTS.md` win over the rules.
+- Cut words, never a verification or a tool call.
+- Debug spiral (three turns of "still broken"): stop iterating, name the assumption that may be wrong, ask one diagnostic question.
 - With `caveman`: caveman sets words, this sets order. Commits, docs and code keep their own format.
 
 Invoke the full skill when: the user says "adhd mode" or invokes /adhd-mode, or you need the exceptions list and the pre-send check.
