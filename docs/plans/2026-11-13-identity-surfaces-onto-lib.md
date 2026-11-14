@@ -6,129 +6,140 @@ related:
   - designs/2026-06-19-identity-architecture-spec.md
 ---
 
-# The identity surfaces: one repo, eight modules, three transports
+# The identity surfaces: what stays in the framework, what belongs to the deployment
 
-`identityclient`, `identitygin` and `identityotel` are three single-module repositories published
-against the retired `go.ralva.dev/<kit>` paths. They move into this repository, and the client gains
-transports: ConnectRPC today, gRPC and (scoped) REST next.
+`identity` is a **framework**: domain types, stores, tokens, the JWT verifier, migrations, test
+doubles, the `Observer` port, and an ops CLI. It has no wire format, no HTTP framework and no client.
 
-The domain library is untouched: `go.ralva.dev/identity/v3` keeps no wire format, no framework and no
-protobuf. Everything below it is an adapter around it.
+`ralvapass` is **one implementation** of it, and the only thing that owns the API: it holds the
+service, the contracts it speaks, and therefore the client that calls them.
+
+`identityclient`, `identitygin` and `identityotel` are three repositories today, published against the
+retired `go.ralva.dev/<kit>` paths. They do not belong in the same place, and this plan says which is
+which.
+
+## The rule that decides it
+
+> A module lives with the thing it is a surface *of*. The framework owns what works without a
+> deployment; the deployment owns what only exists because it is running.
+
+`identity/v3` compiles and is useful with no service in sight — that is the framework. A client that
+speaks `identityv1`, a sign-in route that calls it, a conformance suite that drives it against the
+real server: none of those exist without ralvapass.
 
 ## Target layout
 
 ```
-identity/                      go.ralva.dev/identity/v3        domain, no wire, no framework
-  client/                      go.ralva.dev/identity/client    the port: interfaces, Config, errors
-    wire/                      go.ralva.dev/identity/client/wire        conversion, error mapping, cache
-    connectrpc/                go.ralva.dev/identity/client/connectrpc  Connect transport
-    grpc/                      go.ralva.dev/identity/client/grpc        gRPC transport
-    rest/                      go.ralva.dev/identity/client/rest        REST transport (see phase 4)
-  gin/                         go.ralva.dev/identity/gin       middleware + sign-in flows
-  otel/                        go.ralva.dev/identity/otel      adapts the library's Observer port
+identity/                        THE FRAMEWORK — generic, no wire, no client
+  identity/v3                    domain: types, stores, tokens, JWT verifier, migrations,
+                                 test doubles, Observer port, ops CLI
+  identity/otel                  adapts the Observer port to OpenTelemetry
+  identity/gin                   middleware only: RequireAuth, claims, cookies, CSRF, audit
+                                 (imports the domain, gin, ginkit, restkit — never the client)
+
+ralvapass/                       THE DEPLOYMENT — owns the API
+  ralvapass                      the service: handlers, pools, applications, REST admin
+  ralvapass/client               the port: interfaces, Config, sentinel errors
+  ralvapass/client/wire          wire ⇄ domain conversion, error mapping, PAT/permission cache
+  ralvapass/client/connectrpc    Connect transport
+  ralvapass/client/grpc          gRPC transport
+  ralvapass/client/rest          REST transport (scope: see phase 4)
+  ralvapass/gin                  the sign-in flows: the routes an app's frontend calls,
+                                 mounted in the app's router, calling ralvapass/client
+  ralvapass/conformance          one suite, every transport, against the real server
+
+contracts (ralvarez-apis)        the published language — proto + generated Go, owned by neither side
 ```
 
-Eight modules, one tag line each. The rank is the same as `lib`'s: the domain imports nothing here;
-`client` imports the domain; `client/<transport>` imports `client` and `client/wire`; `gin` imports
-`client`; `otel` imports only the domain.
+## Why each one lands where it does
 
-## Decisions
+**`identity/otel` → framework.** It adapts the library's `Observer` port to the OpenTelemetry API. It
+imports `identity/v3` and otel, nothing else. Any deployment of the framework wants it, and it means
+nothing without the framework.
 
-1. **The port lives in `identity/client`.** One interface per capability the callers use today
-   (`Auth`, `Accounts`, `PATs`, `Access`), plus `Config` and the sentinel errors. The deprecated
-   facade (`Client = connectrpc.Client`) disappears with it. This is what `ry1w3j` was asking: with
-   the port here, an app no longer declares its own `internal/identitysvc`.
-2. **A transport is a module named for its protocol**, `client/<protocol>` — the same rule as
-   `lib`'s `http/gin`, `rpc/grpc`, `client/rest`.
-3. **`client/wire` holds what every transport needs**: the message ⇄ domain conversion, the error
-   mapping and the PAT/permission cache. Separate modules cannot share `internal/`, and duplicating
-   `convert.go` three times is how the transports drift apart.
-4. **`gin` and `otel` stay siblings, not subpackages of `client`.** `gin` adds gin, `ginkit` and
-   `restkit`; `otel` adds the OpenTelemetry SDK. Folding either into `client` puts a framework or a
-   tracing SDK in every consumer's graph.
-5. **`gin` drops `contracts`.** Its `flows` call the service through the client port; only the broken
-   `flows/rest_test.go` imports the generated Connect client today.
-6. **The domain stays proto-free.** No `.proto`, no `contracts`, no direct protobuf in
-   `identity/v3` — the conversion is `client/wire`'s job and the service's.
+**`identity/gin` → framework, middleware only.** Today's root package imports `identity/v3`, `gin`,
+`ginkit` and `restkit/problem` — no client, no contracts. It verifies a request against the library's
+own verifier and puts claims in the context. That is a library adapter, like `lib/http/gin`.
+
+**`ralvapass/gin` → deployment, the flows.** `identitygin/flows` is the only part that imports the
+client: sign-in, second factor, passkey, refresh, logout, password reset — the routes an app mounts
+for its own frontend, proxied to the service. That is the deployment's user-facing surface, delivered
+as a library. It is also why it was the only thing importing `contracts` (in a test), which disappears
+with the move.
+
+**`ralvapass/client/*` → deployment.** The client speaks `identityv1`; only ralvapass implements it.
+The port, the conversion and the three transports are the service's published Go surface, the same way
+its handlers are its published wire surface.
+
+**`contracts` stays where it is.** It is the published language: the service compiles against it, the
+client compiles against it, and other services use its `common/v1` and their own schemas. Moving it
+into either side would make the other depend on that side.
 
 ## Phases
 
-### Phase 1 — move and rename (unblocks the consumer migration)
+### Phase 1 — split and move (unblocks the consumer migration)
 
-`identityclient` → `identity/client` (+ `identity/client/connectrpc`), `identitygin` → `identity/gin`,
-`identityotel` → `identity/otel`, all rewritten onto `go.ralva.dev/lib`.
+1. `identitygin` splits: the middleware root → `identity/gin`; `flows/` → `ralvapass/gin`.
+2. `identityotel` → `identity/otel`.
+3. `identityclient` → `ralvapass/client` (+ `client/connectrpc`; the facade becomes the port).
+4. All of them rewritten onto `go.ralva.dev/lib`.
+5. Fix `flows/rest_test.go` (it imports `identityclient/rest`, removed in v0.20) while it moves.
+6. Tag: `identity/v3` unchanged; `identity/gin`, `identity/otel`, `ralvapass/client`,
+   `ralvapass/client/connectrpc`, `ralvapass/gin`.
 
-- Split the facade: root becomes the port, `connectrpc` the implementation.
-- Fix `flows/rest_test.go` (it imports `identityclient/rest`, removed in v0.20) and drop `contracts`
-  from `gin`'s `go.mod`.
-- Tag all four modules and rewrite the callers.
-
-Exit: `go build ./...` in each module; the three blocked consumers in `lib`'s backlog (`ralvafi`,
-`ralvagym`, `ralvapass`) build and test against `go.ralva.dev/lib`.
-
-**And an archtest that pins the property this repository exists to keep**: the domain module must not
-import `contracts`, `connect`, `grpc`, `gin`, `ginkit`, `restkit` or `otel`. The rule is per *module*,
-not per repository — the client and its transports need `contracts`, the domain never does, and only a
-test makes that true tomorrow.
+Exit: the three blocked consumers in `lib`'s backlog (`ralvafi`, `ralvagym`, `ralvapass`) build and
+test against `go.ralva.dev/lib`; and an archtest in the identity repository asserts that the
+**framework modules** import none of `contracts`, `connect`, `grpc` or the client.
 
 ### Phase 2 — the port is the contract
 
-Make `client` the interface every caller depends on, and delete the app-side copies.
+`client` becomes the interface every caller depends on, and the app-side copies go.
 
 - `connectrpc.New` returns a value satisfying the port.
-- Each app replaces its `internal/identitysvc` / `internal/identityapi` with `client.Client`.
-- The `compat_test.go` assertion (domain types ⇄ wire messages) moves with the conversion, into
-  `client/wire`.
+- Each app replaces its `internal/identitysvc` / `internal/identityapi` with the port.
+- The domain ⇄ wire assertions (`compat_test.go`) move to `client/wire`.
 
-Exit: no app declares its own identity interface; `go doc go.ralva.dev/identity/client` shows the
-whole surface a caller needs.
+Exit: no app declares its own identity interface.
 
 ### Phase 3 — gRPC
 
-`contracts` already generates the stubs (`identity/v1/*_grpc.pb.go`), so this is an adapter, not a
-schema change.
+`contracts` already generates `identity/v1/*_grpc.pb.go`, so this is an adapter over `client/wire`.
 
-- `client/grpc`: `grpc.NewClient` + the generated `IdentityServiceClient`, reusing `client/wire`.
-- Same credentials, same local JWKS verification, same cache.
-- Parameterise `ralvapass`'s conformance test over the transports, so both are proved against the
-  real server (`TestIdentityClientAgainstTheRealService` today).
+- `client/grpc`: `grpc.NewClient` + the generated service client, same credentials, same local
+  verification, same cache.
+- Parameterise `conformance` over the transports.
 
-Exit: one conformance suite, two adapters, both green against `ralvapass`.
+Exit: one suite, two adapters, both green.
 
-### Phase 4 — REST (needs a decision first)
+### Phase 4 — REST (a decision first)
 
-The service's REST surface today is **management only** — `ralvapass/identity/rest/` holds
-`application.go`, `oauth.go`, `pool.go`, `serviceaccount.go`. There is no public REST API for
-sign-in, accounts or PATs, so a `client/rest` that mirrors the other two has nothing to talk to.
+The service's REST surface is management only (`ralvapass/identity/rest`: application, oauth, pool,
+serviceaccount). There is no public REST API for sign-in, accounts or PATs.
 
-Two ways forward, and the choice is the owner's:
+- **Narrow**: `client/rest` is the management client. Cheap, useful, no new server surface.
+- **Widen**: expose the public API over REST first. Expensive.
 
-- **Narrow it**: `client/rest` is the management client (pools, applications, service accounts,
-  OAuth), named for what it is. Cheap, useful, no new server surface.
-- **Widen it**: expose the public API over REST in `ralvapass` (handlers or a gateway), then
-  `client/rest` mirrors the other transports. Expensive: a new surface to design, secure and test.
-
-Recommendation: narrow it now, widen it only if a caller needs REST that cannot use gRPC or Connect.
+Recommendation: narrow now, widen only if a caller cannot use gRPC or Connect.
 
 ### Phase 5 — release
 
-Order matters: the domain is unchanged, so tag `client`, `client/wire`, `client/connectrpc`,
-`client/grpc`, `gin`, `otel` in dependency order, then bump the apps. `ralvapass` is a consumer of
-the domain, not of these modules, and does not need to move for any of it.
+`identity/v3` does not move. Tag `identity/gin` and `identity/otel`, then `ralvapass/client`,
+`client/wire`, each transport, `ralvapass/gin`. `ralvapass` the service is a consumer of the framework,
+not a dependent of these modules, and needs nothing for phases 2–4.
 
 ## Risks
 
-- **Eight modules in one repository is the same shape `lib` just proved**, but the release ordering
-  is real: `client/wire` before any transport, `client` before `gin`.
-- **`client/wire` is a public package by necessity.** Document it as internal to the product; a
-  caller should never import it directly.
+- **Splitting `identitygin` touches its callers twice** (the import path and the package split). Do it
+  in the same change as the path rename so each app is edited once.
+- **`ralvapass` gains library modules**, so its repository now releases both a deployable and
+  libraries. Keep the deployable's tags (`vX.Y.Z`) separate from the modules' (`client/vX.Y.Z`).
 - **Two transports can drift.** The conformance suite is the guard, not the conversion code.
-- **The apps' own ports are load-bearing today** (ralvafi's `identitysvc` has 20+ methods). Phase 2
-  is a mechanical but wide change in five repositories.
+- **The apps' own ports are load-bearing today** (ralvafi's `identitysvc` has ~20 methods). Phase 2 is
+  mechanical but wide.
 
 ## Out of scope
 
-- The domain's shape, the `v3` major, the schema in `contracts`.
+- The domain's shape, its `v3` major, the schema in `contracts`.
 - `lib`'s modules; this plan only consumes them.
-- The `pgx` hold: `identity/v3` still has to implement `BatchResults.Tx` before the estate can move
-  past pgx 5.11 (`lib` backlog `4tw613`).
+- The pgx hold: `identity/v3` still has to implement `BatchResults.Tx` before the estate can move past
+  pgx 5.11 (`lib` backlog `4tw613`).
