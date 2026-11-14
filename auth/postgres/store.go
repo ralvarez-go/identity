@@ -17,7 +17,7 @@ import (
 
 	"go.ralva.dev/identity/v3/scope"
 
-	"go.ralva.dev/pgkit"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/auth"
 	adb "go.ralva.dev/identity/v3/auth/postgres/db"
@@ -36,7 +36,7 @@ var _ auth.AccessTokenOwnerFinder = (*Store)(nil)
 type Store struct {
 	q        *adb.Queries
 	pool     *pgxpool.Pool
-	settings []pgkit.Setting
+	settings []postgres.Setting
 	required bool
 }
 
@@ -48,7 +48,7 @@ type Option func(*Store)
 // covered without repeating a guard, and an error it returns is wrapped by the
 // method that issued the query (errors.Is finds scope.ErrNoPool).
 type requiredPoolDB struct {
-	pgkit.DBTX
+	postgres.DBTX
 }
 
 // errorBatchResults is a pgx.BatchResults that reports err on every operation.
@@ -79,7 +79,7 @@ func (s *Store) RequiresPool() bool {
 // those policies are enabled; without them it only costs the extra statement.
 func WithRowLevelSecurity() Option {
 	return func(s *Store) {
-		s.settings = []pgkit.Setting{scope.PoolSetting, scope.TenantSetting}
+		s.settings = []postgres.Setting{scope.PoolSetting, scope.TenantSetting}
 	}
 }
 
@@ -90,11 +90,11 @@ func NewStore(pool *pgxpool.Pool, opts ...Option) *Store {
 	for _, opt := range opts {
 		opt(s)
 	}
-	var db pgkit.DBTX = pool
+	var db postgres.DBTX = pool
 	if s.required {
 		db = requiredPoolDB{DBTX: db}
 	}
-	s.q = adb.New(pgkit.NewContextDB(db, s.settings...))
+	s.q = adb.New(postgres.NewContextDB(db, s.settings...))
 
 	return s
 }
@@ -127,7 +127,7 @@ func (s *Store) applicationFor(ctx context.Context, userID, appID string) (strin
 	return id, nil
 }
 
-// Exec implements pgkit.DBTX.
+// Exec implements postgres.DBTX.
 func (d requiredPoolDB) Exec(
 	ctx context.Context, sql string, args ...any,
 ) (pgconn.CommandTag, error) {
@@ -138,7 +138,7 @@ func (d requiredPoolDB) Exec(
 	return d.DBTX.Exec(ctx, sql, args...)
 }
 
-// Query implements pgkit.DBTX.
+// Query implements postgres.DBTX.
 //
 //nolint:ireturn // pgx exposes the interface, not a concrete type
 func (d requiredPoolDB) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
@@ -149,7 +149,7 @@ func (d requiredPoolDB) Query(ctx context.Context, sql string, args ...any) (pgx
 	return d.DBTX.Query(ctx, sql, args...)
 }
 
-// QueryRow implements pgkit.DBTX.
+// QueryRow implements postgres.DBTX.
 //
 //nolint:ireturn // pgx exposes the interface, not a concrete type
 func (d requiredPoolDB) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
@@ -160,7 +160,7 @@ func (d requiredPoolDB) QueryRow(ctx context.Context, sql string, args ...any) p
 	return d.DBTX.QueryRow(ctx, sql, args...)
 }
 
-// SendBatch implements pgkit.BatchSender, which pgkit.NewContextDB needs to
+// SendBatch implements postgres.BatchSender, which postgres.NewContextDB needs to
 // apply the pool setting in the same round trip as the query. The no-pool
 // refusal happens in Exec, Query and QueryRow before a batch is sent; with
 // row-level security on, the setting path goes through here instead, so it
@@ -172,7 +172,7 @@ func (d requiredPoolDB) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchRe
 		return errorBatchResults{err: scope.ErrNoPool}
 	}
 
-	sender, ok := d.DBTX.(pgkit.BatchSender)
+	sender, ok := d.DBTX.(postgres.BatchSender)
 	if !ok {
 		return errorBatchResults{err: fmt.Errorf("postgres: %T cannot send a batch", d.DBTX)}
 	}
@@ -200,6 +200,9 @@ func (r errorBatchResults) QueryRow() pgx.Row {
 }
 
 // Close implements pgx.BatchResults.
+// Tx returns the transaction a batch began, which this stub never has.
+func (r errorBatchResults) Tx() pgx.Tx { return nil }
+
 func (r errorBatchResults) Close() error {
 	return r.err
 }
