@@ -38,15 +38,15 @@ identity/                        THE FRAMEWORK — generic, no wire, no client
                                  (imports the domain, gin, ginkit, restkit — never the client)
 
 ralvapass/                       THE DEPLOYMENT — owns the API
-  ralvapass                      the service: handlers, pools, applications, REST admin
-  ralvapass/client               the port: interfaces, Config, sentinel errors
-  ralvapass/client/wire          wire ⇄ domain conversion, error mapping, PAT/permission cache
-  ralvapass/client/connectrpc    Connect transport
-  ralvapass/client/grpc          gRPC transport
-  ralvapass/client/rest          REST transport (scope: see phase 4)
-  ralvapass/gin                  the sign-in flows: the routes an app's frontend calls,
-                                 mounted in the app's router, calling ralvapass/client
-  ralvapass/conformance          one suite, every transport, against the real server
+  cmd/{identity-server,identity-bench}
+  identity/                      the service: handlers, pools, applications, REST admin
+  internal/                      private helpers, including internal/conformance
+  client/                        go.ralva.dev/ralvapass/client         the port
+    wire/                        go.ralva.dev/ralvapass/client/wire    conversion, errors, cache
+    connectrpc/                  go.ralva.dev/ralvapass/client/connectrpc
+    grpc/                        go.ralva.dev/ralvapass/client/grpc
+    rest/                        go.ralva.dev/ralvapass/client/rest
+  gin/                           go.ralva.dev/ralvapass/gin            the sign-in flows
 
 contracts (ralvarez-apis)        the published language — proto + generated Go, owned by neither side
 ```
@@ -70,6 +70,12 @@ with the move.
 **`ralvapass/client/*` → deployment.** The client speaks `identityv1`; only ralvapass implements it.
 The port, the conversion and the three transports are the service's published Go surface, the same way
 its handlers are its published wire surface.
+
+**Not `pkg/`.** A module's path is the repository root plus its directory, so the client is
+`go.ralva.dev/ralvapass/client` at `client/` — `pkg/client` would make every caller type
+`go.ralva.dev/ralvapass/pkg/client`. The repository has no `pkg/` today and does not need one: four
+directories whose names already say what they are, at the root beside `cmd/`, `identity/` and
+`internal/`, is the same shape `lib` and this repository's framework use.
 
 **`contracts` stays where it is.** It is the published language: the service compiles against it, the
 client compiles against it, and other services use its `common/v1` and their own schemas. Moving it
