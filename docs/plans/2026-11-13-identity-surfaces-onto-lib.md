@@ -66,6 +66,11 @@ Eight modules, one tag line each. The rank is the same as `lib`'s: the domain im
 Exit: `go build ./...` in each module; the three blocked consumers in `lib`'s backlog (`ralvafi`,
 `ralvagym`, `ralvapass`) build and test against `go.ralva.dev/lib`.
 
+**And an archtest that pins the property this repository exists to keep**: the domain module must not
+import `contracts`, `connect`, `grpc`, `gin`, `ginkit`, `restkit` or `otel`. The rule is per *module*,
+not per repository — the client and its transports need `contracts`, the domain never does, and only a
+test makes that true tomorrow.
+
 ### Phase 2 — the port is the contract
 
 Make `client` the interface every caller depends on, and delete the app-side copies.
