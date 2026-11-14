@@ -6,7 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"go.ralva.dev/pgkit"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/auth"
 )
@@ -16,11 +16,11 @@ func optTime(t time.Time) pgtype.Timestamptz {
 	if t.IsZero() {
 		return pgtype.Timestamptz{}
 	}
-	return pgkit.Timestamptz(t)
+	return postgres.Timestamptz(t)
 }
 
 func rowToRole(id, code, name string, description pgtype.Text) auth.Role {
-	return auth.Role{ID: id, Code: code, Name: name, Description: pgkit.TextPtr(description)}
+	return auth.Role{ID: id, Code: code, Name: name, Description: postgres.TextPtr(description)}
 }
 
 func nullUUIDToStr(u pgtype.UUID) *string {

@@ -9,8 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"go.ralva.dev/pgkit"
-	"go.ralva.dev/pgkit/pgerr"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/auth"
 	adb "go.ralva.dev/identity/v3/auth/postgres/db"
@@ -24,14 +23,14 @@ func (s *Store) CreateRole(ctx context.Context, r auth.Role) (auth.Role, error) 
 		ID:          r.ID,
 		Code:        r.Code,
 		Name:        r.Name,
-		Description: pgkit.OptText(r.Description),
-		CreatedAt:   pgkit.Timestamptz(now),
-		UpdatedAt:   pgkit.Timestamptz(now),
+		Description: postgres.OptText(r.Description),
+		CreatedAt:   postgres.Timestamptz(now),
+		UpdatedAt:   postgres.Timestamptz(now),
 		AppID:       scope.ApplicationID(ctx),
 		PoolID:      scope.Pool(ctx),
 	})
 	if err != nil {
-		if pgerr.IsUniqueViolation(err) {
+		if postgres.IsUniqueViolation(err) {
 			return auth.Role{}, auth.ErrRoleCodeTaken
 		}
 		return auth.Role{}, fmt.Errorf("postgres: create role: %w", err)
@@ -45,7 +44,7 @@ func (s *Store) GetRoleByID(ctx context.Context, id string) (auth.Role, error) {
 		ID: id, AppID: scope.ApplicationID(ctx), PoolID: scope.Pool(ctx),
 	})
 	if err != nil {
-		return auth.Role{}, pgkit.MapNoRows(err, auth.ErrRoleNotFound, "postgres: get role by id")
+		return auth.Role{}, postgres.MapNoRows(err, auth.ErrRoleNotFound, "postgres: get role by id")
 	}
 	return rowToRole(row.ID, row.Code, row.Name, row.Description), nil
 }
@@ -56,7 +55,7 @@ func (s *Store) GetRoleByCode(ctx context.Context, code string) (auth.Role, erro
 		Code: code, AppID: scope.ApplicationID(ctx), PoolID: scope.Pool(ctx),
 	})
 	if err != nil {
-		return auth.Role{}, pgkit.MapNoRows(err, auth.ErrRoleNotFound, "postgres: get role by code")
+		return auth.Role{}, postgres.MapNoRows(err, auth.ErrRoleNotFound, "postgres: get role by code")
 	}
 	return rowToRole(row.ID, row.Code, row.Name, row.Description), nil
 }
@@ -82,7 +81,7 @@ func (s *Store) UpdateRole(ctx context.Context, r auth.Role) (auth.Role, error) 
 		ID:          r.ID,
 		Code:        r.Code,
 		Name:        r.Name,
-		Description: pgkit.OptText(r.Description),
+		Description: postgres.OptText(r.Description),
 		AppID:       scope.ApplicationID(ctx),
 		PoolID:      scope.Pool(ctx),
 	})
@@ -90,7 +89,7 @@ func (s *Store) UpdateRole(ctx context.Context, r auth.Role) (auth.Role, error) 
 		if errors.Is(err, pgx.ErrNoRows) {
 			return auth.Role{}, auth.ErrRoleNotFound
 		}
-		if pgerr.IsUniqueViolation(err) {
+		if postgres.IsUniqueViolation(err) {
 			return auth.Role{}, auth.ErrRoleCodeTaken
 		}
 		return auth.Role{}, fmt.Errorf("postgres: update role: %w", err)
@@ -106,7 +105,7 @@ func (s *Store) DeleteRole(ctx context.Context, id, deletedBy string) error {
 	}
 	n, err := s.q.DeleteRole(ctx, adb.DeleteRoleParams{
 		ID:        id,
-		DeletedBy: pgkit.UUIDOf(parsed),
+		DeletedBy: postgres.UUIDOf(parsed),
 		AppID:     scope.ApplicationID(ctx),
 		PoolID:    scope.Pool(ctx),
 	})

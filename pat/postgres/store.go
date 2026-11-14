@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"go.ralva.dev/pgkit"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/pat"
 	patdb "go.ralva.dev/identity/v3/pat/postgres/db"
@@ -24,7 +24,7 @@ var _ pat.Repository = (*Store)(nil)
 // Store implements pat.Repository.
 type Store struct {
 	q        *patdb.Queries
-	settings []pgkit.Setting
+	settings []postgres.Setting
 	required bool
 }
 
@@ -41,7 +41,7 @@ func WithRequiredPool() Option { return func(s *Store) { s.required = true } }
 // identity/migrations/rls read, on every call and transaction it runs. Use it once
 // those policies are enabled; without them it only costs the extra statement.
 func WithRowLevelSecurity() Option {
-	return func(s *Store) { s.settings = []pgkit.Setting{scope.PoolSetting, scope.TenantSetting} }
+	return func(s *Store) { s.settings = []postgres.Setting{scope.PoolSetting, scope.TenantSetting} }
 }
 
 // applicationOn returns the application the call acts for, or "" when the
@@ -73,7 +73,7 @@ func NewStore(pool *pgxpool.Pool, opts ...Option) *Store {
 	for _, opt := range opts {
 		opt(s)
 	}
-	s.q = patdb.New(pgkit.NewContextDB(pool, s.settings...))
+	s.q = patdb.New(postgres.NewContextDB(pool, s.settings...))
 
 	return s
 }
@@ -110,7 +110,7 @@ func (s *Store) Insert(ctx context.Context, p pat.InsertParams) (pat.PersonalAcc
 		Name:               p.Name,
 		TokenHash:          p.TokenHash,
 		TokenPrefix:        p.TokenPrefix,
-		ExpiresAt:          pgkit.OptTimestamptz(p.ExpiresAt),
+		ExpiresAt:          postgres.OptTimestamptz(p.ExpiresAt),
 		PoolID:             poolID,
 		AppID:              appID,
 		Scope:              string(patScope),
@@ -136,7 +136,7 @@ func (s *Store) GetByHash(ctx context.Context, tokenHash string) (pat.PersonalAc
 		TokenHash: tokenHash, PoolID: poolID, AppID: applicationOn(ctx),
 	})
 	if err != nil {
-		return pat.PersonalAccessToken{}, pgkit.MapNoRows(err, pat.ErrNotFound, "postgres: find pat by hash")
+		return pat.PersonalAccessToken{}, postgres.MapNoRows(err, pat.ErrNotFound, "postgres: find pat by hash")
 	}
 
 	rec := toPAT(row.ID, row.UserID, row.PoolID, row.AppID, row.Name, row.TokenHash, row.TokenPrefix,
@@ -229,9 +229,9 @@ func toPAT(
 		Name:        name,
 		TokenHash:   tokenHash,
 		TokenPrefix: tokenPrefix,
-		ExpiresAt:   pgkit.TimePtr(expiresAt),
-		RevokedAt:   pgkit.TimePtr(revokedAt),
-		LastUsedAt:  pgkit.TimePtr(lastUsedAt),
+		ExpiresAt:   postgres.TimePtr(expiresAt),
+		RevokedAt:   postgres.TimePtr(revokedAt),
+		LastUsedAt:  postgres.TimePtr(lastUsedAt),
 		CreatedAt:   createdAt.Time,
 		Permissions: permissions,
 		RateLimit:   rateLimit,

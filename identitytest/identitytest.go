@@ -18,9 +18,9 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"go.ralva.dev/email"
+	"go.ralva.dev/lib/email"
 
-	outboxmemory "go.ralva.dev/outbox/memory"
+	outboxmemory "go.ralva.dev/lib/outbox/memory"
 
 	"go.ralva.dev/identity/v3"
 	"go.ralva.dev/identity/v3/auth"

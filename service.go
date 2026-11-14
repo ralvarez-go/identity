@@ -6,8 +6,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"go.ralva.dev/email"
-	"go.ralva.dev/ratelimit"
+	"go.ralva.dev/lib/email"
+	"go.ralva.dev/lib/ratelimit"
 
 	"go.ralva.dev/identity/v3/auth"
 	"go.ralva.dev/identity/v3/pat"

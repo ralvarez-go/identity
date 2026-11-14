@@ -9,7 +9,7 @@ import (
 
 	otp "github.com/pquerna/otp/totp"
 
-	"go.ralva.dev/outbox/memory"
+	"go.ralva.dev/lib/outbox/memory"
 
 	"go.ralva.dev/identity/v3"
 	"go.ralva.dev/identity/v3/auth"

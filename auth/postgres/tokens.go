@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"go.ralva.dev/pgkit"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/auth"
 	adb "go.ralva.dev/identity/v3/auth/postgres/db"
@@ -21,7 +21,7 @@ func (s *Store) SaveAccessToken(ctx context.Context, t auth.AccessToken) error {
 		ID:        t.ID,
 		UserID:    t.UserID,
 		Hash:      t.Hash,
-		ExpiresAt: pgkit.Timestamptz(t.ExpiresAt),
+		ExpiresAt: postgres.Timestamptz(t.ExpiresAt),
 		AppID:     appID,
 		PoolID:    scope.Pool(ctx),
 	}); err != nil {
@@ -47,7 +47,7 @@ func (s *Store) FindAccessTokenOwner(ctx context.Context, id string) (string, er
 		ID: id, PoolID: scope.Pool(ctx),
 	})
 	if err != nil {
-		return "", pgkit.MapNoRows(err, auth.ErrNotFound, "postgres: find access token owner")
+		return "", postgres.MapNoRows(err, auth.ErrNotFound, "postgres: find access token owner")
 	}
 	return owner, nil
 }
@@ -81,12 +81,12 @@ func (s *Store) SaveRefreshToken(ctx context.Context, t auth.RefreshToken) error
 	if err := s.q.SaveRefreshToken(ctx, adb.SaveRefreshTokenParams{
 		ID:               t.ID,
 		UserID:           t.UserID,
-		RotatedFromID:    pgkit.OptUUID(t.RotatedFromID),
+		RotatedFromID:    postgres.OptUUID(t.RotatedFromID),
 		Hash:             t.Hash,
 		UserAgent:        t.UserAgent,
 		Ip:               t.IP,
-		CreatedAt:        pgkit.Timestamptz(t.CreatedAt),
-		ExpiresAt:        pgkit.Timestamptz(t.ExpiresAt),
+		CreatedAt:        postgres.Timestamptz(t.CreatedAt),
+		ExpiresAt:        postgres.Timestamptz(t.ExpiresAt),
 		SessionStartedAt: optTime(t.SessionStartedAt),
 		AppID:            appID,
 		PoolID:           scope.Pool(ctx),
@@ -102,7 +102,7 @@ func (s *Store) FindRefreshTokenByHash(ctx context.Context, hash string) (auth.R
 		Hash: hash, PoolID: scope.Pool(ctx), AppID: applicationOn(ctx),
 	})
 	if err != nil {
-		return auth.RefreshToken{}, pgkit.MapNoRows(err, auth.ErrNotFound, "postgres: find refresh token")
+		return auth.RefreshToken{}, postgres.MapNoRows(err, auth.ErrNotFound, "postgres: find refresh token")
 	}
 	return auth.RefreshToken{
 		ID:            row.ID,
@@ -113,7 +113,7 @@ func (s *Store) FindRefreshTokenByHash(ctx context.Context, hash string) (auth.R
 		IP:            row.Ip,
 		CreatedAt:     row.CreatedAt.Time,
 		ExpiresAt:     row.ExpiresAt.Time,
-		RevokedAt:     pgkit.TimePtr(row.RevokedAt),
+		RevokedAt:     postgres.TimePtr(row.RevokedAt),
 
 		SessionStartedAt: row.SessionStartedAt.Time,
 		Rotated:          row.Rotated,
@@ -177,12 +177,12 @@ func (s *Store) RotateRefreshToken(ctx context.Context, oldHash string, newToken
 		OldHash:          oldHash,
 		ID:               newToken.ID,
 		UserID:           newToken.UserID,
-		RotatedFromID:    pgkit.OptUUID(newToken.RotatedFromID),
+		RotatedFromID:    postgres.OptUUID(newToken.RotatedFromID),
 		Hash:             newToken.Hash,
 		UserAgent:        newToken.UserAgent,
 		Ip:               newToken.IP,
-		CreatedAt:        pgkit.Timestamptz(newToken.CreatedAt),
-		ExpiresAt:        pgkit.Timestamptz(newToken.ExpiresAt),
+		CreatedAt:        postgres.Timestamptz(newToken.CreatedAt),
+		ExpiresAt:        postgres.Timestamptz(newToken.ExpiresAt),
 		SessionStartedAt: optTime(newToken.SessionStartedAt),
 		AppID:            appID,
 		PoolID:           scope.Pool(ctx),

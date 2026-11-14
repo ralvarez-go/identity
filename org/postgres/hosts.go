@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"go.ralva.dev/pgkit/pgerr"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/org"
 	tdb "go.ralva.dev/identity/v3/org/postgres/db"
@@ -20,7 +20,7 @@ func (s *Store) AddHost(ctx context.Context, appID, host string) (org.Applicatio
 	}
 	row, err := s.q.InsertApplicationHost(ctx, tdb.InsertApplicationHostParams{Host: host, AppID: appID, PoolID: pool})
 	if err != nil {
-		if pgerr.IsUniqueViolation(err) {
+		if postgres.IsUniqueViolation(err) {
 			return org.ApplicationHost{}, org.ErrHostTaken
 		}
 

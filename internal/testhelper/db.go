@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" database/sql driver used by StartRawPostgres
 
-	"go.ralva.dev/pgkit/pgtest"
+	"go.ralva.dev/lib/db/postgres/pgtest"
 
 	"go.ralva.dev/identity/v3/migrate"
 )

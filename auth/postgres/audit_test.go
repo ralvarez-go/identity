@@ -7,7 +7,7 @@ import (
 	"time"
 	"uuid"
 
-	"go.ralva.dev/pgkit"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/auth"
 	"go.ralva.dev/identity/v3/scope"
@@ -175,7 +175,7 @@ func TestAudit_ListsOnlyTheContextsPool(t *testing.T) {
 func TestAudit_JoinsATransactionCarriedByTheContext(t *testing.T) {
 	t.Parallel()
 	store := NewStore(testPool)
-	tr := pgkit.NewTransactor(testPool)
+	tr := postgres.NewTransactor(testPool)
 	ctx := scope.WithPool(context.Background(), uuid.New().String())
 	boom := errors.New("boom")
 

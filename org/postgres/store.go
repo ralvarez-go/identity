@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"go.ralva.dev/pgkit"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/org"
 	tdb "go.ralva.dev/identity/v3/org/postgres/db"
@@ -25,8 +25,8 @@ var (
 // Store implements org.Repository.
 type Store struct {
 	q          *tdb.Queries
-	transactor *pgkit.Transactor
-	settings   []pgkit.Setting
+	transactor *postgres.Transactor
+	settings   []postgres.Setting
 	required   bool
 }
 
@@ -43,7 +43,7 @@ func WithRequiredPool() Option { return func(s *Store) { s.required = true } }
 // identity/migrations/rls read, on every call and transaction it runs. Use it once
 // those policies are enabled; without them it only costs the extra statement.
 func WithRowLevelSecurity() Option {
-	return func(s *Store) { s.settings = []pgkit.Setting{scope.PoolSetting, scope.TenantSetting} }
+	return func(s *Store) { s.settings = []postgres.Setting{scope.PoolSetting, scope.TenantSetting} }
 }
 
 // pool returns the pool a tenant-scoped call acts in: the one on its context, or
@@ -63,8 +63,8 @@ func NewStore(pool *pgxpool.Pool, opts ...Option) *Store {
 	for _, opt := range opts {
 		opt(s)
 	}
-	s.q = tdb.New(pgkit.NewContextDB(pool, s.settings...))
-	s.transactor = pgkit.NewTransactor(pool, s.settings...)
+	s.q = tdb.New(postgres.NewContextDB(pool, s.settings...))
+	s.transactor = postgres.NewTransactor(pool, s.settings...)
 
 	return s
 }
@@ -81,7 +81,7 @@ func (s *Store) withinTx(ctx context.Context, fn func(context.Context) error) er
 
 // mapMissing turns a no-rows error into the domain sentinel.
 func mapMissing(err, sentinel error, op string) error {
-	return pgkit.MapNoRows(err, sentinel, op)
+	return postgres.MapNoRows(err, sentinel, op)
 }
 
 // pgUUID converts an optional uuid string (empty means unset).
@@ -90,5 +90,5 @@ func pgUUID(s string) pgtype.UUID {
 		return pgtype.UUID{}
 	}
 
-	return pgkit.UUID(s)
+	return postgres.UUID(s)
 }

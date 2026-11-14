@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"go.ralva.dev/pgkit"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/auth"
 	adb "go.ralva.dev/identity/v3/auth/postgres/db"
@@ -44,7 +44,7 @@ func (s *Store) CountSessionsByPool(ctx context.Context, poolID string) (int, er
 func (s *Store) RevokeSessionInPool(ctx context.Context, poolID, sessionID string) (string, error) {
 	userID, err := s.q.RevokeSessionInPool(ctx, adb.RevokeSessionInPoolParams{ID: sessionID, PoolID: poolID})
 	if err != nil {
-		return "", pgkit.MapNoRows(err, auth.ErrNotFound, "postgres: revoke session in pool")
+		return "", postgres.MapNoRows(err, auth.ErrNotFound, "postgres: revoke session in pool")
 	}
 	return userID, nil
 }

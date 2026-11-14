@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"go.ralva.dev/ratelimit"
+	"go.ralva.dev/lib/ratelimit"
 
 	"go.ralva.dev/identity/v3"
 	"go.ralva.dev/identity/v3/auth"

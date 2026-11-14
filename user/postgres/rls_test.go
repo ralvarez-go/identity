@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"go.ralva.dev/pgkit"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/internal/testhelper"
 	"go.ralva.dev/identity/v3/scope"
@@ -32,7 +32,7 @@ func TestRowLevelSecurity_StoreWorksAndTheDatabaseRefusesTheRest(t *testing.T) {
 	}
 
 	// The database refuses even a query that forgot the pool filter.
-	db := pgkit.NewContextDB(pool, scope.PoolSetting)
+	db := postgres.NewContextDB(pool, scope.PoolSetting)
 	var n int
 	if err := db.QueryRow(b, `SELECT count(*) FROM users WHERE id = $1`, u.ID).Scan(&n); err != nil || n != 0 {
 		t.Errorf("a raw query from pool B sees %d of pool A's users (%v), want 0", n, err)

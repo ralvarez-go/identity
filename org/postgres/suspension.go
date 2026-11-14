@@ -4,8 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"go.ralva.dev/pgkit"
-	"go.ralva.dev/pgkit/pgerr"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/org"
 	tdb "go.ralva.dev/identity/v3/org/postgres/db"
@@ -20,7 +19,7 @@ var (
 // SuspendPool implements org.PoolSuspender. It is platform work and takes no pool: under
 // row-level security the platform role writes the row of any pool.
 func (s *Store) SuspendPool(ctx context.Context, id, reason string) error {
-	n, err := s.q.SuspendPool(ctx, tdb.SuspendPoolParams{ID: id, Reason: pgkit.Text(reason)})
+	n, err := s.q.SuspendPool(ctx, tdb.SuspendPoolParams{ID: id, Reason: postgres.Text(reason)})
 	if err != nil {
 		return platformOrWrap(err, "postgres: suspend pool")
 	}
@@ -35,7 +34,7 @@ func (s *Store) SuspendPool(ctx context.Context, id, reason string) error {
 // tenant, so a tenant suspension is all or nothing.
 func (s *Store) SuspendPoolsByTenant(ctx context.Context, tenantID, reason string) ([]string, error) {
 	ids, err := s.q.SuspendPoolsByTenant(ctx, tdb.SuspendPoolsByTenantParams{
-		TenantID: tenantID, Reason: pgkit.Text(reason),
+		TenantID: tenantID, Reason: postgres.Text(reason),
 	})
 	if err != nil {
 		return nil, platformOrWrap(err, "postgres: suspend tenant pools")
@@ -71,7 +70,7 @@ func (s *Store) ResumePool(ctx context.Context, id string) error {
 // platformOrWrap maps the guard trigger's refusal (SQLSTATE 42501) to ErrPlatformRoleRequired and
 // wraps any other error under op.
 func platformOrWrap(err error, op string) error {
-	if pgerr.HasCode(err, sqlstateInsufficientPrivilege) {
+	if postgres.HasCode(err, sqlstateInsufficientPrivilege) {
 		return org.ErrPlatformRoleRequired
 	}
 

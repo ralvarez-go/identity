@@ -31,7 +31,7 @@ import (
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/database"
 
-	pgmigrate "go.ralva.dev/pgkit/migrate"
+	pgmigrate "go.ralva.dev/lib/db/postgres/migrate"
 
 	"go.ralva.dev/identity/v3/migrations"
 )

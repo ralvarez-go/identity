@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"go.ralva.dev/pgkit"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/migrations/rls"
 	"go.ralva.dev/identity/v3/scope"
@@ -151,10 +151,10 @@ func TestMeasure(t *testing.T) {
 		return p
 	}
 	pool := restricted()
-	plain := pgkit.NewContextDB(pool)
-	withSetting := pgkit.NewContextDB(pool, scope.PoolSetting)
+	plain := postgres.NewContextDB(pool)
+	withSetting := postgres.NewContextDB(pool, scope.PoolSetting)
 
-	run := func(db pgkit.DBTX, p probe) (p50, p95, p99, mean time.Duration) {
+	run := func(db postgres.DBTX, p probe) (p50, p95, p99, mean time.Duration) {
 		r := rand.New(rand.NewPCG(7, 7))
 		ds := make([]time.Duration, 0, measureCalls)
 		for i := range measureWarm + measureCalls {
@@ -193,7 +193,7 @@ func TestMeasure(t *testing.T) {
 		pool.Config().MaxConns,
 	)
 	fmt.Fprintf(&conc, "%-26s %-26s %9s %9s %11s\n", "statement", "condition", "p50", "p95", "calls/s")
-	concurrent := func(db pgkit.DBTX, cond string) {
+	concurrent := func(db postgres.DBTX, cond string) {
 		for _, p := range probes {
 			a, b, per := measureConcurrent(ctx, t, db, p)
 			fmt.Fprintf(
@@ -279,7 +279,7 @@ func TestMeasure(t *testing.T) {
 func measureConcurrent(
 	ctx context.Context,
 	t *testing.T,
-	db pgkit.DBTX,
+	db postgres.DBTX,
 	p probe,
 ) (p50, p95 time.Duration, perSecond float64) {
 	t.Helper()
@@ -330,7 +330,7 @@ func measureConcurrent(
 }
 
 // drainRows runs a read probe and discards its rows.
-func drainRows(ctx context.Context, db pgkit.DBTX, p probe, args []any) error {
+func drainRows(ctx context.Context, db postgres.DBTX, p probe, args []any) error {
 	rs, err := db.Query(ctx, p.sql, args...)
 	if err != nil {
 		return fmt.Errorf("query %s: %w", p.name, err)

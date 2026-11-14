@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"go.ralva.dev/ratelimit"
-	ratelimitmemory "go.ralva.dev/ratelimit/memory"
+	"go.ralva.dev/lib/ratelimit"
+	ratelimitmemory "go.ralva.dev/lib/ratelimit/memory"
 )
 
 // PATRateLimiter spends one request from a personal access token's budget. A

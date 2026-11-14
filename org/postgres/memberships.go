@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"go.ralva.dev/pgkit/pgerr"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/org"
 	tdb "go.ralva.dev/identity/v3/org/postgres/db"
@@ -27,7 +27,7 @@ func (s *Store) Grant(ctx context.Context, userID, appID, grantedBy string) (org
 		tdb.UpsertMembershipParams{UserID: userID, AppID: appID, GrantedBy: grantedBy, PoolID: pool},
 	)
 	if err != nil {
-		if pgerr.IsForeignKeyViolation(err) {
+		if postgres.IsForeignKeyViolation(err) {
 			return org.Membership{}, org.ErrUserNotFound
 		}
 

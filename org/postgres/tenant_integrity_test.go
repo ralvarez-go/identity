@@ -7,7 +7,7 @@ import (
 	"testing"
 	"uuid"
 
-	"go.ralva.dev/pgkit/pgerr"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/internal/testhelper"
 	"go.ralva.dev/identity/v3/org"
@@ -46,7 +46,7 @@ func TestRows_aDeletionIsFinal(t *testing.T) {
 		}
 		if _, err := testPool.Exec(
 			ctx, `UPDATE `+row.table+` SET deleted_at = NULL WHERE id = $1::text::uuid`, row.id,
-		); !pgerr.HasCode(err, sqlstateCheckViolation) {
+		); !postgres.HasCode(err, sqlstateCheckViolation) {
 			t.Errorf("%s: restore = %v, want %s", name, err, sqlstateCheckViolation)
 		}
 	}
@@ -67,7 +67,7 @@ func TestTenantCodes_theShapeHoldsAtTheDatabase(t *testing.T) {
 	} {
 		if _, err := testPool.Exec(
 			ctx, `INSERT INTO tenants (code, name) VALUES ($1, 'Shape')`, code,
-		); !pgerr.HasCode(err, sqlstateCheckViolation) {
+		); !postgres.HasCode(err, sqlstateCheckViolation) {
 			t.Errorf("%s tenant code %q = %v, want %s", name, code, err, sqlstateCheckViolation)
 		}
 	}
@@ -116,7 +116,7 @@ func TestApplications_thePoolMoveStaysInsideTheTenant(t *testing.T) {
 		ctx, `UPDATE applications SET pool_id = $2::text::uuid WHERE id = $1::text::uuid`,
 		app, tenant.DefaultPoolID,
 	)
-	if !pgerr.HasCode(err, sqlstateCrossTenantRepoint) {
+	if !postgres.HasCode(err, sqlstateCrossTenantRepoint) {
 		t.Errorf("a direct cross-tenant repoint = %v, want %s", err, sqlstateCrossTenantRepoint)
 	}
 }

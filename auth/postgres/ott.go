@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"go.ralva.dev/pgkit"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/auth"
 	adb "go.ralva.dev/identity/v3/auth/postgres/db"
@@ -22,7 +22,7 @@ func (s *Store) SaveOTT(ctx context.Context, t auth.OneTimeToken) error {
 		UserID:    t.UserID,
 		Kind:      t.Kind,
 		Hash:      t.Hash,
-		ExpiresAt: pgkit.Timestamptz(t.ExpiresAt),
+		ExpiresAt: postgres.Timestamptz(t.ExpiresAt),
 		AppID:     appID,
 		PoolID:    scope.Pool(ctx),
 	}); err != nil {
@@ -37,7 +37,7 @@ func (s *Store) FindOTTByHash(ctx context.Context, hash string, kind auth.OTTKin
 		Hash: hash, Kind: kind, PoolID: scope.Pool(ctx), AppID: applicationOn(ctx),
 	})
 	if err != nil {
-		return auth.OneTimeToken{}, pgkit.MapNoRows(err, auth.ErrNotFound, "postgres: find OTT")
+		return auth.OneTimeToken{}, postgres.MapNoRows(err, auth.ErrNotFound, "postgres: find OTT")
 	}
 	return auth.OneTimeToken{
 		ID:        row.ID,
@@ -45,7 +45,7 @@ func (s *Store) FindOTTByHash(ctx context.Context, hash string, kind auth.OTTKin
 		Kind:      row.Kind,
 		Hash:      row.Hash,
 		ExpiresAt: row.ExpiresAt.Time,
-		UsedAt:    pgkit.TimePtr(row.UsedAt),
+		UsedAt:    postgres.TimePtr(row.UsedAt),
 		PoolID:    row.PoolID,
 		AppID:     row.AppID,
 		Shared:    row.Shared,

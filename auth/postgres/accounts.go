@@ -4,8 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"go.ralva.dev/pgkit"
-	"go.ralva.dev/pgkit/pgerr"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/auth"
 	adb "go.ralva.dev/identity/v3/auth/postgres/db"
@@ -30,10 +29,10 @@ func (s *Store) SaveAccount(ctx context.Context, a auth.Account) (auth.Account, 
 		Subject:       a.Subject,
 		Email:         a.Email,
 		EmailVerified: a.EmailVerified,
-		SealedTokens:  pgkit.OptText(sealed),
+		SealedTokens:  postgres.OptText(sealed),
 	})
 	if err != nil {
-		if pgerr.IsUniqueViolation(err) {
+		if postgres.IsUniqueViolation(err) {
 			return auth.Account{}, auth.ErrAccountAlreadyLinked
 		}
 
@@ -51,7 +50,7 @@ func (s *Store) FindAccountBySubject(ctx context.Context, provider, subject stri
 		Subject:  subject,
 	})
 	if err != nil {
-		return auth.Account{}, pgkit.MapNoRows(err, auth.ErrAccountNotFound, "postgres: find account by subject")
+		return auth.Account{}, postgres.MapNoRows(err, auth.ErrAccountNotFound, "postgres: find account by subject")
 	}
 
 	return toAccount(row), nil
@@ -115,6 +114,6 @@ func toAccount(row adb.Account) auth.Account {
 		EmailVerified: row.EmailVerified,
 		SealedTokens:  row.SealedTokens.String,
 		CreatedAt:     row.CreatedAt.Time,
-		LastUsedAt:    pgkit.TimePtr(row.LastUsedAt),
+		LastUsedAt:    postgres.TimePtr(row.LastUsedAt),
 	}
 }

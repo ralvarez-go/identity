@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"go.ralva.dev/pgkit/pgerr"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/org"
 	tdb "go.ralva.dev/identity/v3/org/postgres/db"
@@ -28,11 +28,11 @@ func (s *Store) CreatePool(ctx context.Context, p org.Pool) (org.Pool, error) {
 		})
 		if err != nil {
 			switch {
-			case pgerr.IsUniqueViolation(err):
+			case postgres.IsUniqueViolation(err):
 				return org.ErrPoolCodeTaken
-			case pgerr.IsForeignKeyViolation(err):
+			case postgres.IsForeignKeyViolation(err):
 				return org.ErrTenantNotFound
-			case pgerr.HasCode(err, sqlstateTenantQuota):
+			case postgres.HasCode(err, sqlstateTenantQuota):
 				return org.ErrTenantQuotaExceeded
 			default:
 				return fmt.Errorf("postgres: insert pool: %w", err)

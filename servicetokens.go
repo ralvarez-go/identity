@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"strings"
 
-	"go.ralva.dev/ratelimit"
+	"go.ralva.dev/lib/ratelimit"
 
 	"go.ralva.dev/identity/v3/auth"
 	"go.ralva.dev/identity/v3/org"

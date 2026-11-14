@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"go.ralva.dev/pgkit"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/auth"
 	adb "go.ralva.dev/identity/v3/auth/postgres/db"
@@ -35,7 +35,7 @@ func (s *Store) PruneTokens(ctx context.Context, before time.Time, batch int) (a
 		batch = DefaultPruneBatch
 	}
 	size := int32(min(batch, maxPruneBatch))
-	cutoff := pgkit.Timestamptz(before)
+	cutoff := postgres.Timestamptz(before)
 
 	var (
 		result auth.TokenPruneResult

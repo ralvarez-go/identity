@@ -5,7 +5,7 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"go.ralva.dev/pgkit"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/org"
 	tdb "go.ralva.dev/identity/v3/org/postgres/db"
@@ -30,7 +30,7 @@ func toPool(
 ) org.Pool {
 	return org.Pool{
 		ID: id, Code: code, Name: name, TenantID: tenantID, CreatedAt: timeOf(created),
-		SuspendedAt: pgkit.TimePtr(suspendedAt), SuspendedReason: suspendedReason.String,
+		SuspendedAt: postgres.TimePtr(suspendedAt), SuspendedReason: suspendedReason.String,
 	}
 }
 
@@ -91,7 +91,7 @@ func toApproval(row tdb.PoolSettingApproval) org.Approval {
 		Status:            org.ApprovalStatus(row.Status),
 		CreatedAt:         row.CreatedAt.Time,
 		ExpiresAt:         row.ExpiresAt.Time,
-		DecidedAt:         pgkit.TimePtr(row.DecidedAt),
+		DecidedAt:         postgres.TimePtr(row.DecidedAt),
 	}
 }
 
@@ -99,7 +99,7 @@ func toApproval(row tdb.PoolSettingApproval) org.Approval {
 func toTenant(row tenantRow) org.Tenant {
 	return org.Tenant{
 		ID: row.ID, Code: row.Code, Name: row.Name,
-		AdminPoolID: pgkit.UUIDString(row.AdminPoolID), DefaultPoolID: pgkit.UUIDString(row.DefaultPoolID),
+		AdminPoolID: postgres.UUIDString(row.AdminPoolID), DefaultPoolID: postgres.UUIDString(row.DefaultPoolID),
 		MaxPools: int(row.MaxPools), MaxApplications: int(row.MaxApplications),
 		CreatedAt: timeOf(row.CreatedAt),
 	}

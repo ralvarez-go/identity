@@ -5,7 +5,7 @@ import (
 	"testing"
 	"uuid"
 
-	"go.ralva.dev/pgkit/pgerr"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/internal/testhelper"
 	"go.ralva.dev/identity/v3/org"
@@ -46,14 +46,14 @@ func TestQuota_theDatabaseRefusesADirectInsertPastTheCeiling(t *testing.T) {
 	_, err := testPool.Exec(
 		ctx, directInsertPool, uuid.New().String(), "extra-"+uuid.New().String(), tenant.ID,
 	)
-	if !pgerr.HasCode(err, sqlstateTenantQuota) {
+	if !postgres.HasCode(err, sqlstateTenantQuota) {
 		t.Errorf("a direct pool insert at the ceiling = %v, want %s", err, sqlstateTenantQuota)
 	}
 	_, err = testPool.Exec(
 		ctx, directInsertApplication, uuid.New().String(), "extra-"+uuid.New().String(),
 		tenant.AdminPoolID,
 	)
-	if !pgerr.HasCode(err, sqlstateTenantQuota) {
+	if !postgres.HasCode(err, sqlstateTenantQuota) {
 		t.Errorf("a direct application insert at the ceiling = %v, want %s", err, sqlstateTenantQuota)
 	}
 
@@ -88,7 +88,7 @@ func TestQuota_theDatabaseRefusesATenantConnectionPastTheCeiling(t *testing.T) {
 		ctx, t, restricted, tenant.AdminPoolID, tenant.ID, directInsertPool,
 		uuid.New().String(), "extra-"+uuid.New().String(), tenant.ID,
 	)
-	if !pgerr.HasCode(err, sqlstateTenantQuota) {
+	if !postgres.HasCode(err, sqlstateTenantQuota) {
 		t.Errorf("a tenant connection past its ceiling = %v, want %s", err, sqlstateTenantQuota)
 	}
 }

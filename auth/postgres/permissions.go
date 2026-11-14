@@ -4,8 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"go.ralva.dev/pgkit"
-	"go.ralva.dev/pgkit/pgerr"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/auth"
 	adb "go.ralva.dev/identity/v3/auth/postgres/db"
@@ -17,17 +16,17 @@ func (s *Store) CreatePermission(ctx context.Context, p auth.Permission) (auth.P
 	row, err := s.q.CreatePermission(ctx, adb.CreatePermissionParams{
 		ID:          p.ID,
 		Code:        p.Code,
-		Description: pgkit.OptText(p.Description),
+		Description: postgres.OptText(p.Description),
 		AppID:       scope.ApplicationID(ctx),
 		PoolID:      scope.Pool(ctx),
 	})
 	if err != nil {
-		if pgerr.IsUniqueViolation(err) {
+		if postgres.IsUniqueViolation(err) {
 			return auth.Permission{}, auth.ErrPermissionCodeTaken
 		}
 		return auth.Permission{}, fmt.Errorf("postgres: create permission: %w", err)
 	}
-	return auth.Permission{ID: row.ID, Code: row.Code, Description: pgkit.TextPtr(row.Description)}, nil
+	return auth.Permission{ID: row.ID, Code: row.Code, Description: postgres.TextPtr(row.Description)}, nil
 }
 
 // GetPermissionByID implements auth.PermissionStore.
@@ -36,9 +35,9 @@ func (s *Store) GetPermissionByID(ctx context.Context, id string) (auth.Permissi
 		ID: id, AppID: scope.ApplicationID(ctx), PoolID: scope.Pool(ctx),
 	})
 	if err != nil {
-		return auth.Permission{}, pgkit.MapNoRows(err, auth.ErrPermissionNotFound, "postgres: get permission by id")
+		return auth.Permission{}, postgres.MapNoRows(err, auth.ErrPermissionNotFound, "postgres: get permission by id")
 	}
-	return auth.Permission{ID: row.ID, Code: row.Code, Description: pgkit.TextPtr(row.Description)}, nil
+	return auth.Permission{ID: row.ID, Code: row.Code, Description: postgres.TextPtr(row.Description)}, nil
 }
 
 // GetPermissionByCode implements auth.PermissionStore.
@@ -47,9 +46,9 @@ func (s *Store) GetPermissionByCode(ctx context.Context, code string) (auth.Perm
 		Code: code, AppID: scope.ApplicationID(ctx), PoolID: scope.Pool(ctx),
 	})
 	if err != nil {
-		return auth.Permission{}, pgkit.MapNoRows(err, auth.ErrPermissionNotFound, "postgres: get permission by code")
+		return auth.Permission{}, postgres.MapNoRows(err, auth.ErrPermissionNotFound, "postgres: get permission by code")
 	}
-	return auth.Permission{ID: row.ID, Code: row.Code, Description: pgkit.TextPtr(row.Description)}, nil
+	return auth.Permission{ID: row.ID, Code: row.Code, Description: postgres.TextPtr(row.Description)}, nil
 }
 
 // ListPermissions implements auth.PermissionStore.
@@ -62,7 +61,7 @@ func (s *Store) ListPermissions(ctx context.Context) ([]auth.Permission, error) 
 	}
 	perms := make([]auth.Permission, len(rows))
 	for i, r := range rows {
-		perms[i] = auth.Permission{ID: r.ID, Code: r.Code, Description: pgkit.TextPtr(r.Description)}
+		perms[i] = auth.Permission{ID: r.ID, Code: r.Code, Description: postgres.TextPtr(r.Description)}
 	}
 	return perms, nil
 }
@@ -80,7 +79,7 @@ func (s *Store) ListPermissionsForRole(ctx context.Context, roleID string) ([]au
 	}
 	perms := make([]auth.Permission, len(rows))
 	for i, r := range rows {
-		perms[i] = auth.Permission{ID: r.ID, Code: r.Code, Description: pgkit.TextPtr(r.Description)}
+		perms[i] = auth.Permission{ID: r.ID, Code: r.Code, Description: postgres.TextPtr(r.Description)}
 	}
 	return perms, nil
 }

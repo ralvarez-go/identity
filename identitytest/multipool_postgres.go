@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
 
-	"go.ralva.dev/pgkit"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3"
 	"go.ralva.dev/identity/v3/auth"
@@ -47,7 +47,7 @@ func NewMultiPoolPostgresWithEvents(
 ) *MultiPool {
 	tb.Helper()
 
-	return newMultiPoolPostgres(tb, pool, false, pgkit.NewTransactor(pool), writer)
+	return newMultiPoolPostgres(tb, pool, false, postgres.NewTransactor(pool), writer)
 }
 
 // newMultiPoolPostgres wires the harness over pool, optionally with a

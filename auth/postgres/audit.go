@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"go.ralva.dev/pgkit"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/auth"
 	adb "go.ralva.dev/identity/v3/auth/postgres/db"
@@ -71,7 +71,7 @@ func (s *Store) ListAudit(ctx context.Context, f auth.AuditFilter) ([]auth.Audit
 		ActorID:   f.ActorID,
 		Action:    f.Action,
 		HasCursor: !f.BeforeAt.IsZero(),
-		BeforeAt:  pgkit.Timestamptz(f.BeforeAt),
+		BeforeAt:  postgres.Timestamptz(f.BeforeAt),
 		BeforeID:  beforeID,
 		PageLimit: int32(limit),
 	})
@@ -107,7 +107,7 @@ func (s *Store) ListAudit(ctx context.Context, f auth.AuditFilter) ([]auth.Audit
 // PruneAudit deletes the events older than before and returns how many it
 // dropped. Run it from a retention job; nothing else removes audit rows.
 func (s *Store) PruneAudit(ctx context.Context, before time.Time) (int64, error) {
-	n, err := s.q.PruneAuditEvents(ctx, pgkit.Timestamptz(before))
+	n, err := s.q.PruneAuditEvents(ctx, postgres.Timestamptz(before))
 	if err != nil {
 		return 0, fmt.Errorf("postgres: prune audit events: %w", err)
 	}

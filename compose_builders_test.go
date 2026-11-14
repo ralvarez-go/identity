@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"go.ralva.dev/email"
+	"go.ralva.dev/lib/email"
 
 	"go.ralva.dev/identity/v3/scope"
 )

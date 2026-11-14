@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"uuid"
 
-	"go.ralva.dev/pgkit"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/auth"
 	adb "go.ralva.dev/identity/v3/auth/postgres/db"
@@ -23,7 +23,7 @@ func (s *Store) SaveBackupCodes(ctx context.Context, userID string, hashes []str
 	if s.pool == nil {
 		return s.replaceBackupCodes(ctx, s.q, userID, hashes)
 	}
-	return pgkit.NewTransactor(s.pool, s.settings...).WithinTx(ctx, func(ctx context.Context) error {
+	return postgres.NewTransactor(s.pool, s.settings...).WithinTx(ctx, func(ctx context.Context) error {
 		return s.replaceBackupCodes(ctx, s.q, userID, hashes)
 	})
 }
@@ -63,13 +63,13 @@ func (s *Store) FindBackupCodeByHash(ctx context.Context, userID, hash string) (
 		UserID: userID, Hash: hash, PoolID: scope.Pool(ctx),
 	})
 	if err != nil {
-		return auth.BackupCode{}, pgkit.MapNoRows(err, auth.ErrNotFound, "postgres: find backup code")
+		return auth.BackupCode{}, postgres.MapNoRows(err, auth.ErrNotFound, "postgres: find backup code")
 	}
 	return auth.BackupCode{
 		ID:     row.ID,
 		UserID: row.UserID,
 		Hash:   row.Hash,
-		UsedAt: pgkit.TimePtr(row.UsedAt),
+		UsedAt: postgres.TimePtr(row.UsedAt),
 	}, nil
 }
 

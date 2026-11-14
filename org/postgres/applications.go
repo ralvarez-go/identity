@@ -5,8 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"go.ralva.dev/pgkit"
-	"go.ralva.dev/pgkit/pgerr"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/org"
 	tdb "go.ralva.dev/identity/v3/org/postgres/db"
@@ -26,22 +25,22 @@ func (s *Store) CreateApplication(ctx context.Context, app org.Application) (org
 			ID:                app.ID,
 			Code:              app.Code,
 			Name:              app.Name,
-			Description:       pgkit.Text(app.Description),
+			Description:       postgres.Text(app.Description),
 			PoolID:            app.PoolID,
 			RequireMembership: app.RequireMembership,
 			IsRoot:            app.IsRoot,
 		})
 		if err != nil {
 			switch {
-			case pgerr.IsUniqueViolation(err):
+			case postgres.IsUniqueViolation(err):
 				return org.ErrApplicationCodeTaken
-			case pgerr.IsForeignKeyViolation(err):
+			case postgres.IsForeignKeyViolation(err):
 				return org.ErrPoolNotFound
-			case pgerr.HasCode(err, sqlstateTenantQuota):
+			case postgres.HasCode(err, sqlstateTenantQuota):
 				return org.ErrTenantQuotaExceeded
-			case pgerr.HasCode(err, sqlstateRootApplication):
+			case postgres.HasCode(err, sqlstateRootApplication):
 				return org.ErrRootApplicationPool
-			case pgerr.HasCode(err, sqlstateInsufficientPrivilege):
+			case postgres.HasCode(err, sqlstateInsufficientPrivilege):
 				// The root guard, or the policy of a pool the connection does not act in.
 				return org.ErrPlatformRoleRequired
 			default:
@@ -204,10 +203,10 @@ func (s *Store) RepointApplication(ctx context.Context, id, poolID string) error
 		if errors.Is(err, org.ErrPoolNotFound) || errors.Is(err, org.ErrApplicationNotFound) {
 			return err
 		}
-		if pgerr.HasCode(err, sqlstateRootApplication) {
+		if postgres.HasCode(err, sqlstateRootApplication) {
 			return org.ErrRootApplicationPool
 		}
-		if pgerr.HasCode(err, sqlstateCrossTenantRepoint) {
+		if postgres.HasCode(err, sqlstateCrossTenantRepoint) {
 			return org.ErrCrossTenantRepoint
 		}
 
@@ -227,7 +226,7 @@ func (*Store) repoint(ctx context.Context, q *tdb.Queries, id, poolID string) er
 
 	n, err := q.RepointApplication(ctx, tdb.RepointApplicationParams{ID: id, PoolID: poolID})
 	if err != nil {
-		if pgerr.IsForeignKeyViolation(err) {
+		if postgres.IsForeignKeyViolation(err) {
 			return org.ErrPoolNotFound
 		}
 
@@ -285,7 +284,7 @@ func (s *Store) UpdateApplication(ctx context.Context, id, name, description str
 	}
 	n, err := s.q.UpdateApplication(
 		ctx,
-		tdb.UpdateApplicationParams{ID: id, Name: name, Description: pgkit.Text(description), PoolID: pool},
+		tdb.UpdateApplicationParams{ID: id, Name: name, Description: postgres.Text(description), PoolID: pool},
 	)
 	if err != nil {
 		return fmt.Errorf("postgres: update application: %w", err)

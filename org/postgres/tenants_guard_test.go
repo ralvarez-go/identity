@@ -6,7 +6,7 @@ import (
 	"testing"
 	"uuid"
 
-	"go.ralva.dev/pgkit/pgerr"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/internal/testhelper"
 	"go.ralva.dev/identity/v3/org"
@@ -51,14 +51,14 @@ func TestTenants_theGuardKeepsThePlatformColumnsFromTheTenant(t *testing.T) {
 		"soft-delete the tenant": softDeleteTenantSQL,
 	} {
 		err = asApp(ctx, t, restricted, tenant.AdminPoolID, id, stmt, id)
-		if err == nil || !pgerr.HasCode(err, sqlstateInsufficientPrivilege) {
+		if err == nil || !postgres.HasCode(err, sqlstateInsufficientPrivilege) {
 			t.Errorf("%s = %v, want the guard to refuse it with 42501", name, err)
 		}
 	}
 	err = asApp(
 		ctx, t, restricted, tenant.AdminPoolID, id, repointTenantPoolsSQL, id, tenant.DefaultPoolID,
 	)
-	if err == nil || !pgerr.HasCode(err, sqlstateInsufficientPrivilege) {
+	if err == nil || !postgres.HasCode(err, sqlstateInsufficientPrivilege) {
 		t.Errorf("repoint the tenant pools = %v, want the guard to refuse it with 42501", err)
 	}
 

@@ -10,7 +10,7 @@ import (
 	"regexp"
 	"time"
 
-	"go.ralva.dev/email"
+	"go.ralva.dev/lib/email"
 )
 
 const (

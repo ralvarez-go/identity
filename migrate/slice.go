@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"strings"
 
-	pgmigrate "go.ralva.dev/pgkit/migrate"
+	pgmigrate "go.ralva.dev/lib/db/postgres/migrate"
 )
 
 const (

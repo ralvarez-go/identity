@@ -6,7 +6,7 @@ import (
 	"testing"
 	"uuid"
 
-	"go.ralva.dev/pgkit/pgerr"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/internal/testhelper"
 	"go.ralva.dev/identity/v3/org"
@@ -52,13 +52,13 @@ func TestApplications_theRootFlagNeedsThePlatformAndTheRootTenant(t *testing.T) 
 		ctx, t, restricted, pool, org.DefaultTenantID, insertApplicationSQL,
 		uuid.New().String(), "root-"+uuid.New().String(), pool, true,
 	)
-	if !pgerr.HasCode(err, sqlstateInsufficientPrivilege) {
+	if !postgres.HasCode(err, sqlstateInsufficientPrivilege) {
 		t.Errorf("a tenant connection marked an application as root = %v, want 42501", err)
 	}
 
 	// The platform marks one only in a pool of the root tenant.
 	_, err = testPool.Exec(ctx, insertApplicationSQL, uuid.New().String(), "stray-"+uuid.New().String(), pool, true)
-	if !pgerr.HasCode(err, sqlstateRootApplication) {
+	if !postgres.HasCode(err, sqlstateRootApplication) {
 		t.Errorf("a root application outside the root tenant = %v, want %s", err, sqlstateRootApplication)
 	}
 	rootApp := uuid.New().String()
@@ -76,7 +76,7 @@ func TestApplications_theRootFlagNeedsThePlatformAndTheRootTenant(t *testing.T) 
 		t.Fatalf("insert a plain application: %v", err)
 	}
 	err = asApp(ctx, t, restricted, pool, org.DefaultTenantID, setRootFlagSQL, plain, true)
-	if !pgerr.HasCode(err, sqlstateInsufficientPrivilege) {
+	if !postgres.HasCode(err, sqlstateInsufficientPrivilege) {
 		t.Errorf("a tenant connection flipped is_root = %v, want 42501", err)
 	}
 }
@@ -132,7 +132,7 @@ func TestAudit_theTrailIsAppendOnly(t *testing.T) {
 		{"truncate", `TRUNCATE audit_events`, nil},
 	} {
 		err := asApp(ctx, t, restricted, scope.DefaultPoolID, org.DefaultTenantID, c.stmt, c.args...)
-		if !pgerr.HasCode(err, sqlstateInsufficientPrivilege) {
+		if !postgres.HasCode(err, sqlstateInsufficientPrivilege) {
 			t.Errorf("%s as the application role = %v, want 42501", c.name, err)
 		}
 	}
@@ -160,7 +160,7 @@ func TestPools_aSuspensionCarriesItsReason(t *testing.T) {
 		"no reason":    `UPDATE user_pools SET suspended_at = now() WHERE id = $1::text::uuid`,
 		"blank reason": `UPDATE user_pools SET suspended_at = now(), suspended_reason = '   ' WHERE id = $1::text::uuid`,
 	} {
-		if _, err := testPool.Exec(ctx, stmt, pool); !pgerr.HasCode(err, sqlstateCheckViolation) {
+		if _, err := testPool.Exec(ctx, stmt, pool); !postgres.HasCode(err, sqlstateCheckViolation) {
 			t.Errorf("%s = %v, want %s", name, err, sqlstateCheckViolation)
 		}
 	}

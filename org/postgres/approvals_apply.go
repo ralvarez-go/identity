@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"go.ralva.dev/pgkit"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/org"
 	tdb "go.ralva.dev/identity/v3/org/postgres/db"
@@ -41,7 +41,7 @@ func (s *Store) ApplyApproval(
 		case !at.Before(a.ExpiresAt):
 			n, decideErr := s.q.DecideApproval(ctx, tdb.DecideApprovalParams{
 				ID: a.ID, PoolID: a.PoolID, Status: string(org.ApprovalExpired),
-				DecidedAt: pgkit.Timestamptz(at),
+				DecidedAt: postgres.Timestamptz(at),
 			})
 			if decideErr != nil {
 				return fmt.Errorf("postgres: expire approval: %w", decideErr)
@@ -76,7 +76,7 @@ func (s *Store) ApplyApproval(
 		if v.Decision != org.VoteApprove {
 			n, err = s.q.DecideApproval(ctx, tdb.DecideApprovalParams{
 				ID: a.ID, PoolID: a.PoolID, Status: string(org.ApprovalRejected),
-				DecidedAt: pgkit.Timestamptz(at),
+				DecidedAt: postgres.Timestamptz(at),
 			})
 			if err != nil {
 				return fmt.Errorf("postgres: reject approval: %w", err)
@@ -98,7 +98,7 @@ func (s *Store) ApplyApproval(
 		}
 		n, err = s.q.DecideApproval(ctx, tdb.DecideApprovalParams{
 			ID: a.ID, PoolID: a.PoolID, Status: string(org.ApprovalApproved),
-			DecidedAt: pgkit.Timestamptz(at),
+			DecidedAt: postgres.Timestamptz(at),
 		})
 		if err != nil {
 			return fmt.Errorf("postgres: decide approval: %w", err)

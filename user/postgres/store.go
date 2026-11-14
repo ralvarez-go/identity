@@ -12,8 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"go.ralva.dev/pgkit"
-	"go.ralva.dev/pgkit/pgerr"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/scope"
 	"go.ralva.dev/identity/v3/user"
@@ -30,7 +29,7 @@ var (
 type Store struct {
 	q        *udb.Queries
 	pool     *pgxpool.Pool
-	settings []pgkit.Setting
+	settings []postgres.Setting
 	required bool
 }
 
@@ -58,7 +57,7 @@ func (s *Store) RequiresPool() bool {
 // enabled; without them it only costs the extra statement.
 func WithRowLevelSecurity() Option {
 	return func(s *Store) {
-		s.settings = []pgkit.Setting{scope.PoolSetting, scope.TenantSetting}
+		s.settings = []postgres.Setting{scope.PoolSetting, scope.TenantSetting}
 	}
 }
 
@@ -77,7 +76,7 @@ func NewStore(pool *pgxpool.Pool, opts ...Option) *Store {
 	for _, opt := range opts {
 		opt(s)
 	}
-	s.q = udb.New(pgkit.NewContextDB(pool, s.settings...))
+	s.q = udb.New(postgres.NewContextDB(pool, s.settings...))
 	return s
 }
 
@@ -92,12 +91,12 @@ func (s *Store) Save(ctx context.Context, u user.User) error {
 		Name:         u.Name,
 		PasswordHash: u.PasswordHash,
 		Status:       u.Status,
-		CreatedAt:    pgkit.Timestamptz(u.CreatedAt),
-		UpdatedAt:    pgkit.Timestamptz(u.UpdatedAt),
+		CreatedAt:    postgres.Timestamptz(u.CreatedAt),
+		UpdatedAt:    postgres.Timestamptz(u.UpdatedAt),
 		PoolID:       scope.Pool(ctx),
 	})
 	if err != nil {
-		if pgerr.IsUniqueViolation(err) {
+		if postgres.IsUniqueViolation(err) {
 			return user.ErrEmailTaken
 		}
 		return fmt.Errorf("postgres: save user: %w", err)
@@ -119,19 +118,19 @@ func (s *Store) Update(ctx context.Context, u user.User) error {
 		TotpSecret:   u.TOTPSecret,
 		TotpEnabled:  u.TOTPEnabled,
 		Status:       u.Status,
-		PendingEmail: pgkit.OptText(u.PendingEmail),
+		PendingEmail: postgres.OptText(u.PendingEmail),
 
 		MustChangePassword:  u.MustChangePassword,
-		PasswordRecheckedAt: pgkit.OptTimestamptz(u.PasswordRecheckedAt),
-		UpdatedAt:           pgkit.Timestamptz(u.UpdatedAt),
-		DeletedAt:           pgkit.OptTimestamptz(u.DeletedAt),
+		PasswordRecheckedAt: postgres.OptTimestamptz(u.PasswordRecheckedAt),
+		UpdatedAt:           postgres.Timestamptz(u.UpdatedAt),
+		DeletedAt:           postgres.OptTimestamptz(u.DeletedAt),
 
-		SuspendedAt:     pgkit.OptTimestamptz(suspensionAt(u.Suspension)),
-		SuspendedUntil:  pgkit.OptTimestamptz(suspensionUntil(u.Suspension)),
-		SuspendedReason: pgkit.OptText(suspensionReason(u.Suspension)),
-		SuspendedBy:     pgkit.OptText(suspensionBy(u.Suspension)),
+		SuspendedAt:     postgres.OptTimestamptz(suspensionAt(u.Suspension)),
+		SuspendedUntil:  postgres.OptTimestamptz(suspensionUntil(u.Suspension)),
+		SuspendedReason: postgres.OptText(suspensionReason(u.Suspension)),
+		SuspendedBy:     postgres.OptText(suspensionBy(u.Suspension)),
 	}); err != nil {
-		if pgerr.IsUniqueViolation(err) {
+		if postgres.IsUniqueViolation(err) {
 			return user.ErrEmailTaken
 		}
 		return fmt.Errorf("postgres: update user: %w", err)
@@ -146,7 +145,7 @@ func (s *Store) FindByID(ctx context.Context, id string) (user.User, error) {
 	}
 	row, err := s.q.FindUserByID(ctx, udb.FindUserByIDParams{ID: id, PoolID: scope.Pool(ctx)})
 	if err != nil {
-		return user.User{}, pgkit.MapNoRows(err, user.ErrNotFound, "postgres: find user by id")
+		return user.User{}, postgres.MapNoRows(err, user.ErrNotFound, "postgres: find user by id")
 	}
 	return rowToUser(row)
 }
@@ -161,7 +160,7 @@ func (s *Store) FindByEmail(ctx context.Context, email string) (user.User, error
 		udb.FindUserByEmailParams{Email: strings.ToLower(email), PoolID: scope.Pool(ctx)},
 	)
 	if err != nil {
-		return user.User{}, pgkit.MapNoRows(err, user.ErrNotFound, "postgres: find user by email")
+		return user.User{}, postgres.MapNoRows(err, user.ErrNotFound, "postgres: find user by email")
 	}
 	return rowToUser(row)
 }
@@ -176,7 +175,7 @@ func (s *Store) FindByIDs(ctx context.Context, ids []string) ([]user.User, error
 	// dropped here.
 	valid := make([]string, 0, len(ids))
 	for _, id := range ids {
-		if pgkit.UUID(id).Valid {
+		if postgres.UUID(id).Valid {
 			valid = append(valid, id)
 		}
 	}
@@ -197,7 +196,7 @@ func (s *Store) ListUsers(ctx context.Context, limit int, after user.Cursor) ([]
 	}
 	rows, err := s.q.ListUsers(ctx, udb.ListUsersParams{
 		AfterCreatedAt: pgtype.Timestamptz{Time: after.CreatedAt, Valid: !after.CreatedAt.IsZero()},
-		AfterID:        pgkit.UUID(after.ID),
+		AfterID:        postgres.UUID(after.ID),
 		PageLimit:      int32(limit),
 		PoolID:         scope.Pool(ctx),
 	})
@@ -223,9 +222,9 @@ func (s *Store) ListFiltered(
 		Status:             status,
 		ExpiredSuspensions: filter.ExpiredSuspensions,
 		SuspendedStatus:    user.StatusSuspended,
-		Now:                pgkit.Timestamptz(time.Now()),
+		Now:                postgres.Timestamptz(time.Now()),
 		AfterCreatedAt:     pgtype.Timestamptz{Time: after.CreatedAt, Valid: !after.CreatedAt.IsZero()},
-		AfterID:            pgkit.UUID(after.ID),
+		AfterID:            postgres.UUID(after.ID),
 		PageLimit:          int32(limit),
 	})
 	if err != nil {
@@ -343,13 +342,13 @@ func rowToUser(r udb.User) (user.User, error) {
 		TOTPSecret:   r.TotpSecret,
 		TOTPEnabled:  r.TotpEnabled,
 		Status:       r.Status,
-		PendingEmail: pgkit.TextPtr(r.PendingEmail),
+		PendingEmail: postgres.TextPtr(r.PendingEmail),
 
 		MustChangePassword:  r.MustChangePassword,
-		PasswordRecheckedAt: pgkit.TimePtr(r.PasswordRecheckedAt),
+		PasswordRecheckedAt: postgres.TimePtr(r.PasswordRecheckedAt),
 		CreatedAt:           r.CreatedAt.Time,
 		UpdatedAt:           r.UpdatedAt.Time,
-		DeletedAt:           pgkit.TimePtr(r.DeletedAt),
+		DeletedAt:           postgres.TimePtr(r.DeletedAt),
 		Suspension:          suspensionFrom(r.SuspendedAt, r.SuspendedUntil, r.SuspendedReason, r.SuspendedBy),
 	}, nil
 }
@@ -360,11 +359,11 @@ func suspensionFrom(at, until pgtype.Timestamptz, reason, by pgtype.Text) *user.
 	if !at.Valid {
 		return nil
 	}
-	s := &user.Suspension{At: at.Time, Until: pgkit.TimePtr(until)}
-	if r := pgkit.TextPtr(reason); r != nil {
+	s := &user.Suspension{At: at.Time, Until: postgres.TimePtr(until)}
+	if r := postgres.TextPtr(reason); r != nil {
 		s.Reason = *r
 	}
-	if b := pgkit.TextPtr(by); b != nil {
+	if b := postgres.TextPtr(by); b != nil {
 		s.By = *b
 	}
 
@@ -410,7 +409,7 @@ func (s *Store) SetPasswordHash(ctx context.Context, id, hash string, now time.T
 	}
 	n, err := s.q.SetUserPasswordHash(ctx, udb.SetUserPasswordHashParams{
 		PoolID: scope.Pool(ctx),
-		ID:     id, PasswordHash: hash, UpdatedAt: pgkit.Timestamptz(now),
+		ID:     id, PasswordHash: hash, UpdatedAt: postgres.Timestamptz(now),
 	})
 	return affected(n, err, user.ErrNotFound, "set password hash")
 }
@@ -422,7 +421,7 @@ func (s *Store) SwapPasswordHash(ctx context.Context, id, expected, hash string,
 	}
 	n, err := s.q.SwapUserPasswordHash(ctx, udb.SwapUserPasswordHashParams{
 		PoolID: scope.Pool(ctx),
-		ID:     id, ExpectedHash: expected, NewHash: hash, UpdatedAt: pgkit.Timestamptz(now),
+		ID:     id, ExpectedHash: expected, NewHash: hash, UpdatedAt: postgres.Timestamptz(now),
 	})
 	return affected(n, err, user.ErrStateConflict, "swap password hash")
 }
@@ -441,8 +440,8 @@ func (s *Store) SetPasswordRecheck(
 		PoolID:      scope.Pool(ctx),
 		ID:          id,
 		Compromised: compromised,
-		RecheckedAt: pgkit.Timestamptz(recheckedAt),
-		UpdatedAt:   pgkit.Timestamptz(recheckedAt),
+		RecheckedAt: postgres.Timestamptz(recheckedAt),
+		UpdatedAt:   postgres.Timestamptz(recheckedAt),
 	})
 	return affected(n, err, user.ErrNotFound, "set password recheck")
 }
@@ -454,7 +453,7 @@ func (s *Store) SetName(ctx context.Context, id, name string, now time.Time) err
 	}
 	n, err := s.q.SetUserName(ctx, udb.SetUserNameParams{
 		PoolID: scope.Pool(ctx),
-		ID:     id, Name: name, UpdatedAt: pgkit.Timestamptz(now),
+		ID:     id, Name: name, UpdatedAt: postgres.Timestamptz(now),
 	})
 	return affected(n, err, user.ErrNotFound, "set name")
 }
@@ -466,7 +465,7 @@ func (s *Store) SetStatus(ctx context.Context, id string, from, to user.Status, 
 	}
 	n, err := s.q.SetUserStatus(ctx, udb.SetUserStatusParams{
 		PoolID: scope.Pool(ctx),
-		ID:     id, ExpectedStatus: from, NextStatus: to, UpdatedAt: pgkit.Timestamptz(now),
+		ID:     id, ExpectedStatus: from, NextStatus: to, UpdatedAt: postgres.Timestamptz(now),
 	})
 	return affected(n, err, user.ErrStateConflict, "set status")
 }
@@ -479,12 +478,12 @@ func (s *Store) SetSuspension(ctx context.Context, id string, details user.Suspe
 	n, err := s.q.SetUserSuspension(ctx, udb.SetUserSuspensionParams{
 		PoolID:          scope.Pool(ctx),
 		ID:              id,
-		Now:             pgkit.Timestamptz(now),
+		Now:             postgres.Timestamptz(now),
 		SuspendedStatus: user.StatusSuspended,
 		ActiveStatus:    user.StatusActive,
-		SuspendedUntil:  pgkit.OptTimestamptz(details.Until),
-		SuspendedReason: pgkit.OptText(&details.Reason),
-		SuspendedBy:     pgkit.OptText(&details.By),
+		SuspendedUntil:  postgres.OptTimestamptz(details.Until),
+		SuspendedReason: postgres.OptText(&details.Reason),
+		SuspendedBy:     postgres.OptText(&details.By),
 	})
 	return affected(n, err, user.ErrStateConflict, "set suspension")
 }
@@ -496,7 +495,7 @@ func (s *Store) ReactivateExpired(ctx context.Context, now time.Time) (int, erro
 	}
 	n, err := s.q.ReactivateExpiredSuspensions(ctx, udb.ReactivateExpiredSuspensionsParams{
 		NextStatus: user.StatusActive,
-		Now:        pgkit.Timestamptz(now),
+		Now:        postgres.Timestamptz(now),
 		PoolID:     scope.Pool(ctx),
 		FromStatus: user.StatusSuspended,
 	})
@@ -514,7 +513,7 @@ func (s *Store) SetDeleted(ctx context.Context, id string, now time.Time) error 
 	n, err := s.q.SetUserDeleted(ctx, udb.SetUserDeletedParams{
 		PoolID:        scope.Pool(ctx),
 		ID:            id,
-		Now:           pgkit.Timestamptz(now),
+		Now:           postgres.Timestamptz(now),
 		DeletedStatus: user.StatusDeleted,
 	})
 	return affected(n, err, user.ErrNotFound, "set deleted")
@@ -527,7 +526,7 @@ func (s *Store) SetTOTPSecret(ctx context.Context, id, secret string, now time.T
 	}
 	n, err := s.q.SetUserTOTPSecret(ctx, udb.SetUserTOTPSecretParams{
 		PoolID: scope.Pool(ctx),
-		ID:     id, TotpSecret: secret, UpdatedAt: pgkit.Timestamptz(now),
+		ID:     id, TotpSecret: secret, UpdatedAt: postgres.Timestamptz(now),
 	})
 	return affected(n, err, user.ErrStateConflict, "set totp secret")
 }
@@ -539,7 +538,7 @@ func (s *Store) EnableTOTP(ctx context.Context, id string, now time.Time) error 
 	}
 	n, err := s.q.EnableUserTOTP(
 		ctx,
-		udb.EnableUserTOTPParams{PoolID: scope.Pool(ctx), ID: id, UpdatedAt: pgkit.Timestamptz(now)},
+		udb.EnableUserTOTPParams{PoolID: scope.Pool(ctx), ID: id, UpdatedAt: postgres.Timestamptz(now)},
 	)
 	return affected(n, err, user.ErrStateConflict, "enable totp")
 }
@@ -551,7 +550,7 @@ func (s *Store) ClearTOTP(ctx context.Context, id string, now time.Time) error {
 	}
 	n, err := s.q.ClearUserTOTP(
 		ctx,
-		udb.ClearUserTOTPParams{PoolID: scope.Pool(ctx), ID: id, UpdatedAt: pgkit.Timestamptz(now)},
+		udb.ClearUserTOTPParams{PoolID: scope.Pool(ctx), ID: id, UpdatedAt: postgres.Timestamptz(now)},
 	)
 	return affected(n, err, user.ErrNotFound, "clear totp")
 }
@@ -563,7 +562,7 @@ func (s *Store) SetPendingEmail(ctx context.Context, id, pending string, now tim
 	}
 	n, err := s.q.SetUserPendingEmail(ctx, udb.SetUserPendingEmailParams{
 		PoolID: scope.Pool(ctx),
-		ID:     id, PendingEmail: pgkit.OptText(&pending), UpdatedAt: pgkit.Timestamptz(now),
+		ID:     id, PendingEmail: postgres.OptText(&pending), UpdatedAt: postgres.Timestamptz(now),
 	})
 	return affected(n, err, user.ErrNotFound, "set pending email")
 }
@@ -575,9 +574,9 @@ func (s *Store) ConfirmPendingEmail(ctx context.Context, id string, now time.Tim
 	}
 	n, err := s.q.ConfirmUserPendingEmail(ctx, udb.ConfirmUserPendingEmailParams{
 		PoolID: scope.Pool(ctx),
-		ID:     id, UpdatedAt: pgkit.Timestamptz(now),
+		ID:     id, UpdatedAt: postgres.Timestamptz(now),
 	})
-	if err != nil && pgerr.IsUniqueViolation(err) {
+	if err != nil && postgres.IsUniqueViolation(err) {
 		return user.ErrEmailTaken
 	}
 	return affected(n, err, user.ErrStateConflict, "confirm pending email")

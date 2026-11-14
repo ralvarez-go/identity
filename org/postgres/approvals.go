@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"go.ralva.dev/pgkit"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/org"
 	tdb "go.ralva.dev/identity/v3/org/postgres/db"
@@ -21,12 +21,12 @@ func (s *Store) CreateApproval(ctx context.Context, a org.Approval) (org.Approva
 		ID:                a.ID,
 		PoolID:            a.PoolID,
 		Operation:         string(a.Operation),
-		TargetID:          pgkit.OptUUID(target),
+		TargetID:          postgres.OptUUID(target),
 		FromValue:         a.FromValue,
 		ToValue:           a.ToValue,
 		RequestedBy:       a.RequestedBy,
 		RequiredApprovals: int32(a.RequiredApprovals),
-		ExpiresAt:         pgkit.Timestamptz(a.ExpiresAt),
+		ExpiresAt:         postgres.Timestamptz(a.ExpiresAt),
 	})
 	if err != nil {
 		return org.Approval{}, fmt.Errorf("postgres: create approval: %w", err)
@@ -89,7 +89,7 @@ func (s *Store) DecideApproval(
 	ctx context.Context, id, poolID string, status org.ApprovalStatus, at time.Time,
 ) error {
 	n, err := s.q.DecideApproval(ctx, tdb.DecideApprovalParams{
-		ID: id, PoolID: poolID, Status: string(status), DecidedAt: pgkit.Timestamptz(at),
+		ID: id, PoolID: poolID, Status: string(status), DecidedAt: postgres.Timestamptz(at),
 	})
 	if err != nil {
 		return fmt.Errorf("postgres: decide approval: %w", err)

@@ -5,8 +5,7 @@ import (
 	"fmt"
 	"uuid"
 
-	"go.ralva.dev/pgkit"
-	"go.ralva.dev/pgkit/pgerr"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/org"
 	tdb "go.ralva.dev/identity/v3/org/postgres/db"
@@ -116,7 +115,7 @@ func (s *Store) createTenant(ctx context.Context, tenant org.Tenant) (org.Tenant
 		ID: tenant.ID, Code: tenant.Code, Name: tenant.Name,
 		MaxPools: int32(tenant.MaxPools), MaxApplications: int32(tenant.MaxApplications),
 	}); err != nil {
-		if pgerr.IsUniqueViolation(err) {
+		if postgres.IsUniqueViolation(err) {
 			return org.Tenant{}, org.ErrTenantCodeTaken
 		}
 
@@ -138,12 +137,12 @@ func (s *Store) createTenant(ctx context.Context, tenant org.Tenant) (org.Tenant
 		ID:                uuid.NewV7().String(),
 		Code:              org.TenantConsoleCode(tenant.Code),
 		Name:              tenant.Name + " console",
-		Description:       pgkit.Text(""),
+		Description:       postgres.Text(""),
 		PoolID:            adminID,
 		RequireMembership: false,
 		IsRoot:            false,
 	}); err != nil {
-		if pgerr.IsUniqueViolation(err) {
+		if postgres.IsUniqueViolation(err) {
 			return org.Tenant{}, org.ErrApplicationCodeTaken
 		}
 
@@ -151,7 +150,7 @@ func (s *Store) createTenant(ctx context.Context, tenant org.Tenant) (org.Tenant
 	}
 
 	row, err := s.q.SetTenantPools(ctx, tdb.SetTenantPoolsParams{
-		ID: tenant.ID, AdminPoolID: pgkit.UUID(adminID), DefaultPoolID: pgkit.UUID(defaultID),
+		ID: tenant.ID, AdminPoolID: postgres.UUID(adminID), DefaultPoolID: postgres.UUID(defaultID),
 	})
 	if err != nil {
 		return org.Tenant{}, fmt.Errorf("postgres: set tenant pools: %w", err)
@@ -170,7 +169,7 @@ func (s *Store) insertTenantPool(ctx context.Context, id, code, label string, te
 		ID: id, Code: code, Name: tenant.Name + " (" + label + ")", TenantID: tenant.ID,
 	})
 	if err != nil {
-		if pgerr.IsUniqueViolation(err) {
+		if postgres.IsUniqueViolation(err) {
 			return org.ErrPoolCodeTaken
 		}
 
@@ -284,10 +283,10 @@ func (s *Store) RenameTenant(ctx context.Context, id, name string) error {
 // leaves a tenant that has them alone.
 func (s *Store) NameTenantPools(ctx context.Context, id, adminPoolID, defaultPoolID string) error {
 	n, err := s.q.NameTenantPools(ctx, tdb.NameTenantPoolsParams{
-		ID: id, AdminPoolID: pgkit.UUID(adminPoolID), DefaultPoolID: pgkit.UUID(defaultPoolID),
+		ID: id, AdminPoolID: postgres.UUID(adminPoolID), DefaultPoolID: postgres.UUID(defaultPoolID),
 	})
 	if err != nil {
-		if pgerr.IsForeignKeyViolation(err) {
+		if postgres.IsForeignKeyViolation(err) {
 			return org.ErrPoolNotFound
 		}
 

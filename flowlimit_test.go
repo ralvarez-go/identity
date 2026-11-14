@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"go.ralva.dev/ratelimit"
-	"go.ralva.dev/ratelimit/memory"
+	"go.ralva.dev/lib/ratelimit"
+	"go.ralva.dev/lib/ratelimit/memory"
 
 	"go.ralva.dev/identity/v3"
 	"go.ralva.dev/identity/v3/auth"

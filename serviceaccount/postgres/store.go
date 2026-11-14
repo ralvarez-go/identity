@@ -13,8 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"go.ralva.dev/pgkit"
-	"go.ralva.dev/pgkit/pgerr"
+	"go.ralva.dev/lib/db/postgres"
 
 	"go.ralva.dev/identity/v3/serviceaccount"
 	sdb "go.ralva.dev/identity/v3/serviceaccount/postgres/db"
@@ -30,7 +29,7 @@ var (
 // Store implements serviceaccount.Repository.
 type Store struct {
 	q        *sdb.Queries
-	settings []pgkit.Setting
+	settings []postgres.Setting
 	required bool
 }
 
@@ -47,7 +46,7 @@ func WithRequiredPool() Option { return func(s *Store) { s.required = true } }
 // identity/migrations/rls read, on every call and transaction it runs. Use it once
 // those policies are enabled; without them it only costs the extra statement.
 func WithRowLevelSecurity() Option {
-	return func(s *Store) { s.settings = []pgkit.Setting{scope.PoolSetting, scope.TenantSetting} }
+	return func(s *Store) { s.settings = []postgres.Setting{scope.PoolSetting, scope.TenantSetting} }
 }
 
 // pool returns the pool the call acts in: the one on its context, or the default
@@ -67,7 +66,7 @@ func NewStore(pool *pgxpool.Pool, opts ...Option) *Store {
 	for _, opt := range opts {
 		opt(s)
 	}
-	s.q = sdb.New(pgkit.NewContextDB(pool, s.settings...))
+	s.q = sdb.New(postgres.NewContextDB(pool, s.settings...))
 
 	return s
 }
@@ -89,7 +88,7 @@ func (s *Store) Insert(ctx context.Context, rec serviceaccount.Record) (servicea
 		PoolID:     pool,
 	})
 	if err != nil {
-		if pgerr.IsForeignKeyViolation(err) {
+		if postgres.IsForeignKeyViolation(err) {
 			return serviceaccount.Account{}, serviceaccount.ErrUnknownApplication
 		}
 
@@ -110,7 +109,7 @@ func (s *Store) GetByClientID(ctx context.Context, clientID string) (serviceacco
 		sdb.GetServiceAccountByClientIDParams{ClientID: clientID, PoolID: pool},
 	)
 	if err != nil {
-		return serviceaccount.Record{}, pgkit.MapNoRows(
+		return serviceaccount.Record{}, postgres.MapNoRows(
 			err,
 			serviceaccount.ErrNotFound,
 			"postgres: get service account",
@@ -120,9 +119,9 @@ func (s *Store) GetByClientID(ctx context.Context, clientID string) (serviceacco
 	return serviceaccount.Record{
 		SecretHash:         row.SecretHash,
 		PreviousSecretHash: row.PreviousSecretHash.String,
-		PreviousUntil:      pgkit.TimePtr(row.PreviousSecretUntil),
+		PreviousUntil:      postgres.TimePtr(row.PreviousSecretUntil),
 		LegacyClientID:     row.LegacyClientID.String,
-		LegacyUntil:        pgkit.TimePtr(row.LegacyUntil),
+		LegacyUntil:        postgres.TimePtr(row.LegacyUntil),
 		Account: toAccount(
 			row.ID,
 			row.ClientID,
@@ -142,7 +141,7 @@ func (s *Store) SetSecretHashKeepPrevious(ctx context.Context, id, newHash strin
 		return err
 	}
 	n, err := s.q.SetServiceAccountSecretHashKeepPrevious(ctx, sdb.SetServiceAccountSecretHashKeepPreviousParams{
-		ID: id, SecretHash: newHash, PreviousUntil: pgkit.Timestamptz(until), PoolID: pool,
+		ID: id, SecretHash: newHash, PreviousUntil: postgres.Timestamptz(until), PoolID: pool,
 	})
 	if err != nil {
 		return fmt.Errorf("postgres: rotate service account secret with overlap: %w", err)
@@ -202,7 +201,7 @@ func (s *Store) SetClientID(ctx context.Context, id, oldClientID, newClientID st
 	}
 	n, err := s.q.SetServiceAccountClientID(ctx, sdb.SetServiceAccountClientIDParams{
 		ID: id, OldClientID: oldClientID, NewClientID: newClientID,
-		LegacyUntil: pgkit.Timestamptz(legacyUntil), PoolID: pool,
+		LegacyUntil: postgres.Timestamptz(legacyUntil), PoolID: pool,
 	})
 	if err != nil {
 		return fmt.Errorf("postgres: set service account client id: %w", err)
@@ -282,7 +281,7 @@ func (s *Store) TouchLastUsed(ctx context.Context, id string, at time.Time) erro
 		return err
 	}
 	if err := s.q.TouchServiceAccountLastUsed(ctx, sdb.TouchServiceAccountLastUsedParams{
-		ID: id, At: pgkit.Timestamptz(at), PoolID: pool,
+		ID: id, At: postgres.Timestamptz(at), PoolID: pool,
 	}); err != nil {
 		return fmt.Errorf("postgres: touch service account: %w", err)
 	}
@@ -300,7 +299,7 @@ func toAccount(
 		Name:       name,
 		AppID:      appID,
 		CreatedAt:  created.Time.UTC(),
-		LastUsedAt: pgkit.TimePtr(lastUsed),
-		RevokedAt:  pgkit.TimePtr(revoked),
+		LastUsedAt: postgres.TimePtr(lastUsed),
+		RevokedAt:  postgres.TimePtr(revoked),
 	}
 }

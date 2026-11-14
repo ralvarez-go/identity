@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"go.ralva.dev/ratelimit"
+	"go.ralva.dev/lib/ratelimit"
 
 	"go.ralva.dev/identity/v3/scope"
 )

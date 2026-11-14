@@ -8,7 +8,7 @@ import (
 	"context"
 	"fmt"
 
-	"go.ralva.dev/outbox"
+	"go.ralva.dev/lib/outbox"
 
 	"go.ralva.dev/identity/v3"
 )
