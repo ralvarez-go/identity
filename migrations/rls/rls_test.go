@@ -2,6 +2,7 @@ package rls_test
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"os"
 	"slices"
@@ -53,6 +54,12 @@ var covered = []string{
 }
 
 func TestMain(m *testing.M) {
+	flag.Parse()
+	if testing.Short() {
+		// Container-backed package: the unit tier (-short) runs without Docker.
+		fmt.Fprintln(os.Stderr, "skipping: container-backed tests need -short off")
+		os.Exit(0)
+	}
 	pool, cleanup, err := testhelper.StartPostgres()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

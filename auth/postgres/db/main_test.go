@@ -1,6 +1,7 @@
 package db
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"testing"
@@ -16,6 +17,12 @@ import (
 var testPool *pgxpool.Pool
 
 func TestMain(m *testing.M) {
+	flag.Parse()
+	if testing.Short() {
+		// Container-backed package: the unit tier (-short) runs without Docker.
+		fmt.Fprintln(os.Stderr, "skipping: container-backed tests need -short off")
+		os.Exit(0)
+	}
 	pool, cleanup, err := testhelper.StartPostgres()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

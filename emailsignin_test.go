@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/pquerna/otp/totp"
@@ -180,34 +181,46 @@ func TestEmailSignIn_NeverSkipsTwoFactor(t *testing.T) {
 	}
 }
 
-func TestEmailSignIn_TheIntervalsAreConfigurable(t *testing.T) {
+func TestEmailSignIn_ExpiredLinkIsRejected(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
-
-	// A short link TTL expires the link.
-	short := newEmailRig(t, func(c *identity.EmailSignInConfig) { c.MagicLinkTTL = 30 * time.Millisecond })
-	short.CreateUser(t, meEmail)
-	token := requestLink(t, short, meEmail)
-	time.Sleep(80 * time.Millisecond)
-	if _, err := short.FinishMagicLink(ctx, token, auth.DeviceInfo{}); !errors.Is(err, auth.ErrTokenExpired) {
-		t.Errorf("link past its TTL: err = %v, want ErrTokenExpired", err)
-	}
-
-	// A short code TTL expires the code, and the length is the configured one.
-	codes := newEmailRig(t, func(c *identity.EmailSignInConfig) {
-		c.EmailCodeTTL, c.EmailCodeLength = 30*time.Millisecond, 8
+	// The bubble's clock is virtual: the link ages past its TTL without the
+	// test waiting on the wall clock.
+	synctest.Test(t, func(t *testing.T) {
+		ctx := context.Background()
+		short := newEmailRig(t, func(c *identity.EmailSignInConfig) { c.MagicLinkTTL = 30 * time.Millisecond })
+		short.CreateUser(t, meEmail)
+		token := requestLink(t, short, meEmail)
+		time.Sleep(80 * time.Millisecond)
+		if _, err := short.FinishMagicLink(ctx, token, auth.DeviceInfo{}); !errors.Is(err, auth.ErrTokenExpired) {
+			t.Errorf("link past its TTL: err = %v, want ErrTokenExpired", err)
+		}
 	})
+}
+
+func TestEmailSignIn_ExpiredCodeIsRejected(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		ctx := context.Background()
+		codes := newEmailRig(t, func(c *identity.EmailSignInConfig) {
+			c.EmailCodeTTL, c.EmailCodeLength = 30*time.Millisecond, 8
+		})
+		codes.CreateUser(t, meEmail)
+		code := requestCode(t, codes, meEmail)
+		time.Sleep(80 * time.Millisecond)
+		if _, err := codes.FinishEmailCode(ctx, meEmail, code, auth.DeviceInfo{}); !errors.Is(err, auth.ErrTokenExpired) {
+			t.Errorf("code past its TTL: err = %v, want ErrTokenExpired", err)
+		}
+	})
+}
+
+func TestEmailSignIn_CodeLengthIsConfigurable(t *testing.T) {
+	t.Parallel()
+	// A configured length is honoured; the defaults apply when nothing is set.
+	codes := newEmailRig(t, func(c *identity.EmailSignInConfig) { c.EmailCodeLength = 8 })
 	codes.CreateUser(t, meEmail)
-	code := requestCode(t, codes, meEmail)
-	if len(code) != 8 {
+	if code := requestCode(t, codes, meEmail); len(code) != 8 {
 		t.Errorf("code %q has %d digits, want the configured 8", code, len(code))
 	}
-	time.Sleep(80 * time.Millisecond)
-	if _, err := codes.FinishEmailCode(ctx, meEmail, code, auth.DeviceInfo{}); !errors.Is(err, auth.ErrTokenExpired) {
-		t.Errorf("code past its TTL: err = %v, want ErrTokenExpired", err)
-	}
-
-	// The defaults apply when nothing is set.
 	def := newEmailRig(t, nil)
 	def.CreateUser(t, meEmail)
 	if got := requestCode(t, def, meEmail); len(got) != identity.DefaultEmailCodeLength {

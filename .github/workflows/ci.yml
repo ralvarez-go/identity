@@ -1,16 +1,18 @@
 name: ci
-
 # Manual-dispatch only, deliberately: push/PR/tag triggers are off so nothing
 # runs on a billed GitHub-hosted runner. The same workflow runs locally instead
 # (`task ci:local`), and workflow_dispatch stays so it can still be run by hand
 # from the Actions tab when needed.
+#
+# Two tiers: `unit` runs without Docker and gates the job in minutes, and
+# `integration` starts the Postgres and Valkey containers for the packages whose
+# TestMain exits early under -short.
 on:
   workflow_dispatch:
-
 jobs:
-  test:
+  lint:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
@@ -22,4 +24,25 @@ jobs:
       - run: ./scripts/check-no-oneline-functions.sh .
       - run: ./scripts/check-no-separator-comments.sh .
       - run: ./scripts/check-no-anonymous-interfaces.sh .
+  unit:
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go test -race -short ./...
+  integration:
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          cache: true
       - run: go test -race ./...
