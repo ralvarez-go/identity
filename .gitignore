@@ -6,3 +6,4 @@ docs/internal/
 
 # Task state and the throwaway module cache used by deps:check
 .task/
+.opencode/skills/
