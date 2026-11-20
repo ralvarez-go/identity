@@ -4,6 +4,7 @@ pinned = ["docs-architect", "observability-architect", "secrets-architect", "ci-
 
 [skills]
   adhd-mode = "*"
+  blast-radius-reviewer = "*"
   ci-cd-architect = "*"
   cli-tool-architect = "*"
   commit-author = "*"
@@ -12,6 +13,7 @@ pinned = ["docs-architect", "observability-architect", "secrets-architect", "ci-
   docs-architect = "*"
   go-architect = "*"
   grpc-architect = "*"
+  guardrail-builder = "*"
   hexagonal-architecture = "*"
   logic-cleaner = "*"
   observability-architect = "*"
@@ -22,3 +24,4 @@ pinned = ["docs-architect", "observability-architect", "secrets-architect", "ci-
   sql-architect = "*"
   test-designer = "*"
   token-economy = "*"
+  unslop = "*"
