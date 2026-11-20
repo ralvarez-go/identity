@@ -58,6 +58,33 @@ func TestRevocationTokenAndEpoch(t *testing.T) {
 	}
 }
 
+func TestServiceAccountEpochHasItsOwnFamily(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	rev := NewRevocation(testClient, time.Minute)
+	id := uniqueKey(t)
+
+	if epoch, err := rev.ServiceAccountInvalidBefore(ctx, id); err != nil || !epoch.IsZero() {
+		t.Fatalf("fresh account epoch=%v err=%v", epoch, err)
+	}
+	at := time.Now().UTC().Truncate(time.Second)
+	if err := rev.RevokeServiceAccountInvalidBefore(ctx, id, at); err != nil {
+		t.Fatal(err)
+	}
+	if epoch, err := rev.ServiceAccountInvalidBefore(ctx, id); err != nil || !epoch.Equal(at) {
+		t.Fatalf("account epoch=%v want %v err=%v", epoch, at, err)
+	}
+
+	// The same id read as a user has no epoch: the families do not overlap.
+	if epoch, err := rev.InvalidBefore(ctx, id); err != nil || !epoch.IsZero() {
+		t.Fatalf("a service account's epoch must not be a user's: epoch=%v err=%v", epoch, err)
+	}
+	if got := revokedServiceAccountEpochKey("x"); got != "revoked:sa:x:invalid_before" {
+		t.Fatalf("key layout changed: %s", got)
+	}
+}
+
 func (s *countingStore) SaveAccessToken(context.Context, auth.AccessToken) error {
 	return nil
 }

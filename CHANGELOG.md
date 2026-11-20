@@ -6,6 +6,14 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **A service-account epoch in the revocation projection.** `auth/valkey.Revocation` gains
+  `RevokeServiceAccountInvalidBefore` and `ServiceAccountInvalidBefore`, over a new key family
+  `revoked:sa:<account id>:invalid_before` (same value and TTL rules as `revoked:user:<id>:invalid_before`, its own prefix
+  so an id is never read as the wrong kind of subject). identity writes it on a secret rotation and on revoking the
+  account, so a verifier that checks service tokens locally honours both the way it honours a sign-out-everywhere. Additive:
+  `auth.RevocationChecker` is unchanged, and a verifier that does not read the new family behaves as before.
+
 ### Changed
 - **The auth sentinels live in `auth/errors.go`.** The 39 sentinel errors were declared at the top of `auth/auth.go`,
   between the package doc and the ports; they now have their own file, as `org/errors.go` already did, so a caller

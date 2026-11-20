@@ -29,6 +29,11 @@ const (
 	revokedTokenPrefix = "revoked:jti:"
 	revokedUserPrefix  = "revoked:user:"
 	revokedUserSuffix  = ":invalid_before"
+
+	// revokedServiceAccountPrefix keys a service account's invalidation epoch. It shares the user epoch's
+	// suffix and semantics (every token issued before the instant is dead) and its own family, so an id
+	// can never be read as the wrong kind of subject.
+	revokedServiceAccountPrefix = "revoked:sa:"
 )
 
 // ceremonyKey is a WebAuthn ceremony record keyed by its one-time id.
@@ -69,4 +74,9 @@ func revokedTokenKey(tokenID string) string {
 // revokedUserEpochKey is a user's invalidation epoch ("sign out everywhere").
 func revokedUserEpochKey(userID string) string {
 	return revokedUserPrefix + userID + revokedUserSuffix
+}
+
+// revokedServiceAccountEpochKey is a service account's invalidation epoch, written on rotation and revocation.
+func revokedServiceAccountEpochKey(accountID string) string {
+	return revokedServiceAccountPrefix + accountID + revokedUserSuffix
 }

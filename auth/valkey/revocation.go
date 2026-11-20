@@ -58,6 +58,13 @@ func (r *Revocation) RevokeUserInvalidBefore(ctx context.Context, userID string,
 	return r.set(ctx, revokedUserEpochKey(userID), strconv.FormatInt(at.UTC().Unix(), 10))
 }
 
+// RevokeServiceAccountInvalidBefore records that every access token of the service account accountID issued
+// before at is invalid: its secret was rotated, or the account was revoked. A verifier that checks service
+// tokens locally reads it with ServiceAccountInvalidBefore, the way it reads a user's epoch.
+func (r *Revocation) RevokeServiceAccountInvalidBefore(ctx context.Context, accountID string, at time.Time) error {
+	return r.set(ctx, revokedServiceAccountEpochKey(accountID), strconv.FormatInt(at.UTC().Unix(), 10))
+}
+
 func (r *Revocation) set(ctx context.Context, key, value string) error {
 	cmd := r.client.B().Set().Key(key).Value(value).Ex(r.ttl).Build()
 	if err := r.client.Do(ctx, cmd).Error(); err != nil {
@@ -82,7 +89,18 @@ func (r *Revocation) IsTokenRevoked(ctx context.Context, tokenID string) (bool, 
 // InvalidBefore implements auth.RevocationChecker. A missing key means the user
 // has no epoch.
 func (r *Revocation) InvalidBefore(ctx context.Context, userID string) (time.Time, error) {
-	cmd := r.client.B().Get().Key(revokedUserEpochKey(userID)).Build()
+	return r.epoch(ctx, revokedUserEpochKey(userID))
+}
+
+// ServiceAccountInvalidBefore returns the service account's epoch: tokens issued before it are dead. A missing
+// key means the account has no epoch.
+func (r *Revocation) ServiceAccountInvalidBefore(ctx context.Context, accountID string) (time.Time, error) {
+	return r.epoch(ctx, revokedServiceAccountEpochKey(accountID))
+}
+
+// epoch reads one invalidation epoch; a missing key is the zero time.
+func (r *Revocation) epoch(ctx context.Context, key string) (time.Time, error) {
+	cmd := r.client.B().Get().Key(key).Build()
 	raw, err := r.client.Do(ctx, cmd).ToString()
 	if err != nil {
 		if valkey.IsValkeyNil(err) {
