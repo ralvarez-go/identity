@@ -7,3 +7,6 @@ docs/internal/
 # Task state and the throwaway module cache used by deps:check
 .task/
 .opencode/skills/
+
+# rsk skill links (generated)
+.opencode/
