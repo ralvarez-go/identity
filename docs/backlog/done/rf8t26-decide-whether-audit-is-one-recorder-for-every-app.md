@@ -13,3 +13,10 @@ Options:
 3. Keep the deferral and record it in the identity design with the measured sizes, so it is not rediscovered a third time.
 
 Exit: one option recorded, and the two consumer items point at it. Related: wm3ytk, ralvapass g7a2bn, ralvafi rsef01, ralvagym swp3rg.
+
+### Decided 2026-11-21
+Option 3, with option 1 as the target shape: defer until `ralvapass#g7a2bn` unifies
+`identity/{audit,appaudit}`, then extract `identity/audit` with an app-supplied `Mapper` so the
+framework does not import `contracts`. The reasoning, the measured sizes and the rank-rule conflict
+are in [audit ownership](../../designs/2026-11-21-audit-ownership.md). The extraction is `9a4xvj`;
+`ralvafi` and `ralvagym` stay blocked on it rather than on their own deferral.
