@@ -12,7 +12,7 @@ require (
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
 	github.com/valkey-io/valkey-go v1.0.79
-	go.ralva.dev/lib/db/postgres v0.14.0
+	go.ralva.dev/lib/db/postgres v0.14.1
 	go.ralva.dev/lib/email v0.8.0
 	go.ralva.dev/lib/outbox v0.6.0
 	go.ralva.dev/lib/ratelimit v0.9.0
