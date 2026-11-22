@@ -1,8 +1,12 @@
-version = 1
+version = 2
 tools = ["claude-code", "opencode"]
 pinned = ["docs-architect", "observability-architect", "secrets-architect", "ci-cd-architect", "rsk-guide", "commit-author", "token-economy", "repo-tooling-architect", "adhd-mode", "test-designer"]
 
 [skills]
+  "@ralvarezdev/skills/go-cli-house" = "*"
+  "@ralvarezdev/skills/go-estate-surfaces" = "*"
+  "@ralvarezdev/skills/go-house-libs" = "*"
+  "@ralvarezdev/skills/go-library-builder" = "*"
   adhd-mode = "*"
   blast-radius-reviewer = "*"
   ci-cd-architect = "*"
