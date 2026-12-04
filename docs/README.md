@@ -34,6 +34,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-29 | [A tenant above the pool: the customer boundary and delegated administration](adr/0009-tenants-above-pools.md) | accepted |
 | 2026-10-30 | [Implementing the tenant layer: the root's identity, the bootstrap, and measuring before constraining](adr/0010-tenant-layer-implementation-decisions.md) | accepted |
 | 2026-11-01 | [The outbox kit as built: Relay and Queue, and where it departs from ADR 0003](adr/0011-outbox-as-built.md) | proposed |
+| 2026-12-03 | [Crypto agility and post-quantum adoption](adr/0012-crypto-agility-and-post-quantum-adoption.md) | proposed |
 
 ## archive/
 
@@ -173,6 +174,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-29 | [Operating identity with more than one pool](guides/multi-pool-operations.md) | active |
 | 2026-10-29 | [Operating identity with row-level security](guides/row-level-security.md) | active |
 | 2026-10-30 | [The privilege model: root, system, platform and the database roles](guides/privilege-model.md) | active |
+| 2026-12-03 | [Post-quantum cryptography and AI risk to cryptography](guides/post-quantum-and-ai-cryptography-risk.md) | active |
 
 ## ideas/
 
@@ -195,6 +197,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-29 | [Multi-pool hardening: execution plan](plans/2026-10-29-multi-pool-hardening.md) | draft |
 | 2026-11-01 | [`obs` kit: extraction and adoption plan](plans/2026-11-01-obs-kit-extraction.md) | draft |
 | 2026-11-01 | [`audit` kit: extraction and adoption plan](plans/2026-11-01-audit-kit-extraction.md) | draft |
+| 2026-12-04 | [Security and post-quantum roadmap](plans/2026-12-04-security-and-post-quantum-roadmap.md) | active |
 
 ## reviews/
 
