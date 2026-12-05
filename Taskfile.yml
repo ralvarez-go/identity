@@ -151,8 +151,14 @@ tasks:
       - task: align:check
       - task: sqlc:check
       - task: diagrams:check
+      - task: arch:check
       - task: check:style
       - task: scan
+
+  arch:check:
+    desc: Fail on a forbidden import edge or a new crypto import outside the crypto packages
+    cmds:
+      - go test -count=1 ./internal/archtest/
 
   # Style guards (go-architect): no one-line bodies, no separator comments, no anonymous
   # interfaces. golangci-lint has no linter for them, so they are scripts under scripts/.

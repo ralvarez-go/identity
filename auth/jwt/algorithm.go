@@ -101,7 +101,9 @@ func ParseAlgorithms(list string) ([]Algorithm, error) {
 }
 
 // String returns the JOSE name.
-func (a Algorithm) String() string { return string(a) }
+func (a Algorithm) String() string {
+	return string(a)
+}
 
 // UnmarshalText implements encoding.TextUnmarshaler, so a configuration decoder
 // rejects a name outside the list.

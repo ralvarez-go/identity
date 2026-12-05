@@ -309,7 +309,9 @@ func (d Dir) writeKey(signer jwt.Signer) error {
 	return nil
 }
 
-func (d Dir) manifest() string { return filepath.Join(d.Path, jwt.KeyDirManifest) }
+func (d Dir) manifest() string {
+	return filepath.Join(d.Path, jwt.KeyDirManifest)
+}
 
 func (d Dir) now() time.Time {
 	if d.Now != nil {

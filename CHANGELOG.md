@@ -7,6 +7,9 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Crypto imports are gated** (`internal/archtest`, `task arch:check`, now part of `task check`): outside the crypto
+  packages only the recorded imports are allowed, and the list may only shrink. One conformance suite holds every
+  algorithm of `jwt.Algorithms`.
 - **`identity crypto preflight`** checks that every listed consumer accepts a new algorithm before the issuer switches.
   Consumers serve `jwt.PreflightHandler`; the test token (`Signer.PreflightToken`) is already expired and names no
   user, so it grants nothing. New: `PreflightVerifier`, `PreflightReport`, `PreflightSubject`,

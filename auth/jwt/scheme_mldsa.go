@@ -44,7 +44,9 @@ func init() { //nolint:gochecknoinits // golang-jwt only resolves algorithms fro
 }
 
 // Alg implements gojwt.SigningMethod: the parameter set's name is the JOSE name.
-func (m mldsaMethod) Alg() string { return m.params.String() }
+func (m mldsaMethod) Alg() string {
+	return m.params.String()
+}
 
 // Sign implements gojwt.SigningMethod.
 func (m mldsaMethod) Sign(signingString string, key any) ([]byte, error) {

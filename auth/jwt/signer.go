@@ -23,6 +23,11 @@ var (
 	_ VerificationKeySource = (*JWKSClient)(nil)
 )
 
+// comparableKey is the equality every standard library public key implements.
+type comparableKey interface {
+	Equal(other crypto.PublicKey) bool
+}
+
 // Signer is a private signing key of any vetted algorithm, bound to that one
 // algorithm by its key type. It is the algorithm-neutral form of SigningKey; set
 // KeyedConfig.Signer to issue with it. The zero value holds no key.
@@ -145,13 +150,19 @@ func (k SigningKey) Signer() (Signer, error) {
 }
 
 // IsZero reports whether s holds no key.
-func (s Signer) IsZero() bool { return s.key == nil }
+func (s Signer) IsZero() bool {
+	return s.key == nil
+}
 
 // Algorithm is the algorithm s signs with.
-func (s Signer) Algorithm() Algorithm { return s.alg }
+func (s Signer) Algorithm() Algorithm {
+	return s.alg
+}
 
 // KID is the key id written to the header of what s signs.
-func (s Signer) KID() string { return s.kid }
+func (s Signer) KID() string {
+	return s.kid
+}
 
 // VerificationKey returns the public half of s; the zero value for no key.
 func (s Signer) VerificationKey() VerificationKey {
@@ -199,7 +210,9 @@ func (s Signer) String() string {
 }
 
 // GoString is String, for the %#v verb.
-func (s Signer) GoString() string { return s.String() }
+func (s Signer) GoString() string {
+	return s.String()
+}
 
 // NewVerificationKey wraps a public key: an ed25519.PublicKey or an
 // *mldsa.PublicKey. The algorithm follows the key. An empty kid means the key's
@@ -261,7 +274,7 @@ func (k VerificationKey) validate() error {
 
 // publicKeyEqual reports whether a and b are the same public key.
 func publicKeyEqual(a, b crypto.PublicKey) bool {
-	key, ok := a.(interface{ Equal(crypto.PublicKey) bool })
+	key, ok := a.(comparableKey)
 
 	return ok && key.Equal(b)
 }
