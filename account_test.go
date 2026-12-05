@@ -39,6 +39,10 @@ func (f *acctUsers) SetPasswordHash(_ context.Context, _, hash string) error {
 	return nil
 }
 
+func (f *acctAuthn) VerifyPasswordThrottled(_ context.Context, _, plain, hash string) error {
+	return f.VerifyPassword(plain, hash)
+}
+
 func (f *acctAuthn) VerifyPassword(string, string) error {
 	return nil
 }

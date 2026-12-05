@@ -478,7 +478,10 @@ func TestStaleOTTRevocation_IsBestEffort(t *testing.T) {
 	}
 	// An authenticator without the capability at all is fine too.
 	k := newFlowKit(Config{})
-	k.app.authn = struct{ auth.Authenticator }{k.authn}
+	k.app.authn = struct {
+		auth.Authenticator
+		passwordThrottle
+	}{k.authn, k.authn}
 	u := k.seedUser(t, "r2@example.com", user.StatusActive)
 	if err := k.app.ChangePassword(ctx, u.ID, "password1", "brandnew1", ""); err != nil {
 		t.Errorf("ChangePassword without revoker = %v", err)

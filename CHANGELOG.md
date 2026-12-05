@@ -7,6 +7,9 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Security
+- **BREAKING behaviour: `ChangePassword` is throttled.** Wrong current passwords are counted per user by the attempt
+  limiter (`auth.Service.VerifyPasswordThrottled`); a spent budget is `auth.ErrLockedOut`. A custom `Authenticator`
+  without that method gets `ErrUnsupported`.
 - **BREAKING behaviour: the service accounts of a suspended pool are refused.** `ServiceToken` and `AuthenticateCaller`
   check the pool. `ServiceTokensConfig.Pools` (`PoolStateReader`) names the reader; left nil it is `Applications` when
   that can read pools, as `org.Service` does, and otherwise `NewServiceTokens` fails with `ErrMissingDependency`.

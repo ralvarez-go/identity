@@ -274,6 +274,10 @@ func (f *flowAuthn) HashPassword(p string) (string, error) {
 	return "h:" + p, nil
 }
 
+func (f *flowAuthn) VerifyPasswordThrottled(_ context.Context, _, plain, hash string) error {
+	return f.VerifyPassword(plain, hash)
+}
+
 func (f *flowAuthn) VerifyPassword(plain, hash string) error {
 	if "h:"+plain != hash {
 		return auth.ErrInvalidCredentials

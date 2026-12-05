@@ -33,6 +33,36 @@ func (s *Service) CheckAttempts(ctx context.Context, email, ip string) error {
 	return &LockedOutError{Wait: wait}
 }
 
+// VerifyPasswordThrottled is VerifyPassword under the attempt limiter, for a
+// caller who is already signed in and re-proves the password. subject names the
+// budget, apart from the sign-in counters of any address. Attempts of one subject
+// run one at a time, failures are counted and a success clears them. A spent
+// budget is ErrLockedOut without verifying; a limiter that cannot be asked or
+// written is an error.
+func (s *Service) VerifyPasswordThrottled(ctx context.Context, subject, plain, hash string) error {
+	key := "reauth:" + loginKey(ctx, subject, "")
+	release, err := s.logins.acquire(ctx, key)
+	if err != nil {
+		return fmt.Errorf("auth: wait for the password slot: %w", err)
+	}
+	defer release()
+
+	if err = s.limiter.Check(ctx, key); err != nil {
+		return fmt.Errorf("auth: check attempts: %w", err)
+	}
+	if verifyErr := s.VerifyPassword(plain, hash); verifyErr != nil {
+		if recordErr := s.limiter.RecordFailure(ctx, key); recordErr != nil {
+			return fmt.Errorf("auth: record failure: %w", recordErr)
+		}
+
+		return verifyErr
+	}
+	// A counter left behind only costs the user budget.
+	_ = s.limiter.Reset(ctx, key)
+
+	return nil
+}
+
 // RecordFailure implements Authenticator.
 func (s *Service) RecordFailure(ctx context.Context, email, ip string) error {
 	if err := s.limiter.RecordFailure(ctx, loginKey(ctx, email, ip)); err != nil {

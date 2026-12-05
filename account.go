@@ -10,6 +10,9 @@ import (
 	"go.ralva.dev/identity/v3/user"
 )
 
+// passwordChangeSubject prefixes the attempt budget of ChangePassword.
+const passwordChangeSubject = "password-change:"
+
 // SuspendOptions are the details SuspendAccountFor records with a suspension.
 type SuspendOptions struct {
 	// Until is when the suspension ends; the zero value is open-ended. It must be
@@ -24,12 +27,22 @@ type SuspendOptions struct {
 	By string
 }
 
+// passwordThrottle is the capability of the Authenticator to re-check a signed-in
+// user's password under the attempt limiter. *auth.Service provides it.
+type passwordThrottle interface {
+	VerifyPasswordThrottled(ctx context.Context, subject, plain, hash string) error
+}
+
 // ChangePassword verifies currentPassword, sets newPassword, and revokes every
 // other session and any personal access tokens. The caller's own session,
 // identified by currentRefreshToken (its raw refresh token), stays alive, but
 // all access tokens are revoked — the caller must Refresh to get a new pair.
 // When currentRefreshToken is empty or does not resolve to one of userID's
 // active sessions, every session is revoked instead.
+//
+// Wrong current passwords are counted per user by the attempt limiter; a spent
+// budget is auth.ErrLockedOut. An Authenticator that cannot throttle the check is
+// auth.ErrUnsupported.
 func (a *Service) ChangePassword(
 	ctx context.Context,
 	userID, currentPassword, newPassword, currentRefreshToken string,
@@ -42,6 +55,7 @@ func (a *Service) ChangePassword(
 	// Verify current password and validate new password policy.
 	if err := a.verifyAndValidatePassword(
 		ctx,
+		userID,
 		currentPassword,
 		newPassword,
 		u.PasswordHash,
@@ -89,9 +103,14 @@ func (a *Service) cancelEmailChange(ctx context.Context, userID string) error {
 // verifyAndValidatePassword checks the current password and validates the new one.
 func (a *Service) verifyAndValidatePassword(
 	ctx context.Context,
-	currentPassword, newPassword, storedHash, emailAddr, name string,
+	userID, currentPassword, newPassword, storedHash, emailAddr, name string,
 ) error {
-	if err := a.authn.VerifyPassword(currentPassword, storedHash); err != nil {
+	throttle, ok := a.authn.(passwordThrottle)
+	if !ok {
+		return auth.ErrUnsupported
+	}
+	subject := passwordChangeSubject + userID
+	if err := throttle.VerifyPasswordThrottled(ctx, subject, currentPassword, storedHash); err != nil {
 		return fmt.Errorf("app: verify password: %w", err)
 	}
 	if err := a.checkNewPassword(ctx, newPassword, emailAddr, name); err != nil {
