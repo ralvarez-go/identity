@@ -395,7 +395,7 @@ func (o *oauthRuntime) takeCeremony(
 // The sign-in is a first factor: a user with TOTP enabled gets NeedsTwoFA and
 // a pre-auth token. A provider failure is auth.ErrOAuthExchangeFailed, its cause
 // wrapped for logs only. FlowOAuthCallback, when limited, is charged once the
-// state and binding check out, per provider.
+// state and binding check out, per provider and client address.
 func (a *Service) FinishOAuth(
 	ctx context.Context,
 	provider, code, state, binding string,
@@ -417,7 +417,7 @@ func (a *Service) FinishOAuth(
 	if err != nil {
 		return OAuthOutcome{}, err
 	}
-	if err = a.allowFlow(ctx, FlowOAuthCallback, provider); err != nil {
+	if err = a.allowFlow(ctx, FlowOAuthCallback, oauthLimitSubject(provider, device.IP)); err != nil {
 		return OAuthOutcome{}, fmt.Errorf("app: finish oauth: %w", err)
 	}
 	identity, err := p.Exchange(ctx, code, ceremony.Verifier, o.redirectURI(provider), ceremony.Nonce)
@@ -445,6 +445,12 @@ func (a *Service) FinishOAuth(
 	}
 
 	return OAuthOutcome{Result: result, ReturnTo: ceremony.ReturnTo, Created: created, Linked: linked}, nil
+}
+
+// oauthLimitSubject keys FlowOAuthCallback by provider and client, so one client
+// cannot exhaust another's budget.
+func oauthLimitSubject(provider, clientIP string) string {
+	return provider + "|" + clientIP
 }
 
 // finishOAuthLink links the identity to the user the link flow was started for.

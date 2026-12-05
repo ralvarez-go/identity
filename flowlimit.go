@@ -30,9 +30,11 @@ const (
 	FlowMagicLink Flow = "magic-link"
 	// FlowEmailCode limits RequestEmailCode, per email address.
 	FlowEmailCode Flow = "email-code"
-	// FlowOAuthCallback limits FinishOAuth, per provider: a cap on the code
-	// exchanges the service makes to that provider. It is charged once the state
-	// and binding check out, so a request with a made-up state cannot spend it.
+	// FlowOAuthCallback limits FinishOAuth, per provider and client address
+	// (DeviceInfo.IP): a cap on the code exchanges one client makes the service
+	// send to that provider, so no client can spend another's budget. Calls with
+	// no address share one budget per provider. It is charged once the state and
+	// binding check out, so a request with a made-up state cannot spend it.
 	FlowOAuthCallback Flow = "oauth-callback"
 	// FlowServiceToken is the service-account token exchange, keyed by client id.
 	FlowServiceToken Flow = "service-token"

@@ -7,6 +7,9 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Security
+- **BREAKING behaviour: `FlowOAuthCallback` is keyed by provider and client address.** One client can no longer exhaust
+  social sign-in for the rest. The limit is no longer a global cap per provider; a transport must fill `DeviceInfo.IP`,
+  or its calls share one budget per provider.
 - **A canceled caller no longer aborts the JWKS refresh.** `JWKSClient.Key` runs one refresh at a time, outside its lock
   and detached from the caller's context (30s ceiling). A caller that gives up is answered from the cache, and a token
   with a fresh cached key no longer waits behind a slow fetch.
