@@ -70,7 +70,7 @@ func newValidateCommand(opts *options) *cobra.Command {
 	flags.BoolVar(&v.keysOnly, "keys-only", false,
 		"check only the key material (no DSN needed)")
 	flags.StringVar(&v.jwtKey, "jwt-key", "",
-		"path to the Ed25519 PKCS#8 PEM that signs access tokens")
+		"path to the PKCS#8 PEM that signs access tokens (any vetted algorithm)")
 	flags.StringVar(&v.secretbox, "secretbox-key", "",
 		"base64 16, 24 or 32-byte AES key of the TOTP SecretBox")
 	flags.StringVar(&v.pepper, "pepper", "",
@@ -228,12 +228,14 @@ func checkJWTKey(file string) deploycheck.Result {
 	if err != nil {
 		return deploycheck.Result{Name: name, Status: checkFailed, Detail: err.Error()}
 	}
-	key, err := jwt.ParsePrivateKeyPEM(data)
+	key, err := jwt.ParseSignerPEM(data)
 	if err != nil {
 		return deploycheck.Result{Name: name, Status: checkFailed, Detail: err.Error()}
 	}
 
-	return deploycheck.Result{Name: name, Status: checkOK, Detail: "kid=" + key.KID}
+	detail := fmt.Sprintf("kid=%s alg=%s", key.KID(), key.Algorithm())
+
+	return deploycheck.Result{Name: name, Status: checkOK, Detail: detail}
 }
 
 // checkSecretBoxKey builds the TOTP SecretBox and seals and opens a probe, so a

@@ -56,7 +56,7 @@ type JWKSClient struct {
 	fetchedAt  time.Time
 	lastOK     time.Time
 	now        func() time.Time
-	keys       map[string]ed25519.PublicKey
+	keys       StaticVerificationKeys
 	inflight   chan struct{} // closed when the running refresh ends; nil when idle
 	client     *http.Client
 	url        string
@@ -95,15 +95,28 @@ func NewJWKSClient(cfg JWKSClientConfig) (*JWKSClient, error) {
 	}, nil
 }
 
-// Key returns the public key for kid, refreshing the cached set when it is
-// stale or does not contain kid (subject to MinRefresh). A fetch failure with a
-// cached set falls back to the cache, so a brief issuer outage does not log
-// everyone out, but only until MaxStale has passed since the last successful
-// fetch: after that the cache is no longer trusted and Key reports no key.
+// Key returns the Ed25519 public key for kid; a kid of another algorithm is not
+// reported. See VerificationKey.
+func (c *JWKSClient) Key(ctx context.Context, kid string) (ed25519.PublicKey, bool) {
+	key, ok := c.VerificationKey(ctx, kid)
+	if !ok {
+		return nil, false
+	}
+	pub, ok := key.Key.(ed25519.PublicKey)
+
+	return pub, ok
+}
+
+// VerificationKey returns the key of any vetted algorithm for kid, refreshing the
+// cached set when it is stale or does not contain kid (subject to MinRefresh). A
+// fetch failure with a cached set falls back to the cache, so a brief issuer
+// outage does not log everyone out, but only until MaxStale has passed since the
+// last successful fetch: after that the cache is no longer trusted and no key is
+// reported.
 //
 // One refresh runs at a time, detached from ctx: a caller that gives up stops
 // waiting and is answered from the cache, and the refresh goes on for the rest.
-func (c *JWKSClient) Key(ctx context.Context, kid string) (ed25519.PublicKey, bool) {
+func (c *JWKSClient) VerificationKey(ctx context.Context, kid string) (VerificationKey, bool) {
 	key, ok, wait := c.lookup(ctx, kid)
 	if wait == nil {
 		return key, ok
@@ -123,7 +136,7 @@ func (c *JWKSClient) Key(ctx context.Context, kid string) (ed25519.PublicKey, bo
 // wait for, starting one when it is due.
 func (c *JWKSClient) lookup(
 	ctx context.Context, kid string,
-) (key ed25519.PublicKey, ok bool, wait <-chan struct{}) {
+) (key VerificationKey, ok bool, wait <-chan struct{}) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -139,7 +152,7 @@ func (c *JWKSClient) lookup(
 		go c.refresh(context.WithoutCancel(ctx), c.inflight)
 	}
 	if c.inflight != nil {
-		return nil, false, c.inflight
+		return VerificationKey{}, false, c.inflight
 	}
 	key, ok = c.cached(kid)
 
@@ -148,10 +161,10 @@ func (c *JWKSClient) lookup(
 
 // cached returns kid from the cache unless the cache is too stale. c.mu must be
 // held.
-func (c *JWKSClient) cached(kid string) (ed25519.PublicKey, bool) {
+func (c *JWKSClient) cached(kid string) (VerificationKey, bool) {
 	key, ok := c.keys[kid]
 	if ok && c.tooStale(c.now()) {
-		return nil, false
+		return VerificationKey{}, false
 	}
 
 	return key, ok
@@ -186,7 +199,7 @@ func (c *JWKSClient) refresh(ctx context.Context, done chan struct{}) {
 }
 
 // fetch downloads and parses the JWKS.
-func (c *JWKSClient) fetch(ctx context.Context) (map[string]ed25519.PublicKey, error) {
+func (c *JWKSClient) fetch(ctx context.Context) (StaticVerificationKeys, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.url, http.NoBody)
 	if err != nil {
 		return nil, fmt.Errorf("jwt: build jwks request: %w", err)
@@ -207,15 +220,10 @@ func (c *JWKSClient) fetch(ctx context.Context) (map[string]ed25519.PublicKey, e
 		return nil, fmt.Errorf("jwt: read jwks: %w", err)
 	}
 
-	parsed, err := ParseJWKS(body)
+	parsed, err := ParseVerificationKeys(body)
 	if err != nil {
 		return nil, err
 	}
 
-	keys := make(map[string]ed25519.PublicKey, len(parsed))
-	for _, key := range parsed {
-		keys[key.KID] = key.Key
-	}
-
-	return keys, nil
+	return NewStaticVerificationKeys(parsed...), nil
 }

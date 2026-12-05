@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"go.ralva.dev/identity/v3/auth/jwt"
 	"go.ralva.dev/identity/v3/internal/cli"
 )
@@ -161,4 +163,27 @@ func TestValidateRequiresDSN(t *testing.T) {
 	if _, err := run(t, "validate"); err == nil || !strings.Contains(err.Error(), "DSN") {
 		t.Fatalf("err = %v, want the DSN error", err)
 	}
+}
+
+// The algorithm of a signing key is chosen at generation and read back from the
+// key file.
+func TestKeysGenerateJWT_chosenAlgorithm(t *testing.T) {
+	t.Parallel()
+	for _, alg := range jwt.Algorithms() {
+		out, err := run(t, "keys", "generate", "jwt", "--alg", alg.String())
+		require.NoError(t, err)
+		_, rest, ok := strings.Cut(out, "PRIVATE_KEY_PEM<<EOF\n")
+		require.True(t, ok)
+		private, _, ok := strings.Cut(rest, "EOF\n")
+		require.True(t, ok)
+
+		file := filepath.Join(t.TempDir(), "jwt.pem")
+		require.NoError(t, os.WriteFile(file, []byte(private), 0o600))
+		report, err := run(t, "validate", "--keys-only", "--jwt-key", file)
+		require.NoError(t, err)
+		require.Contains(t, report, "alg="+alg.String())
+	}
+
+	_, err := run(t, "keys", "generate", "jwt", "--alg", "RS256")
+	require.ErrorIs(t, err, jwt.ErrUnknownAlgorithm)
 }

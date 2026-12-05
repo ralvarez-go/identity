@@ -20,7 +20,7 @@ flowchart TD
         pgthrottle["auth/postgres Throttle"]
         valkey["auth/valkey<br/>PermCache, PreAuth, Ceremonies,<br/>TOTPReplay, Throttle"]
         mem["auth/memory<br/>PermCache, PreAuth, Ceremonies"]
-        jwt["auth/jwt<br/>Issuer (HS256), KeyedIssuer (EdDSA),<br/>Verifier, JWKSClient, StaticKeys"]
+        jwt["auth/jwt<br/>Issuer (HS256), KeyedIssuer (EdDSA, ML-DSA),<br/>Verifier, JWKSClient, StaticKeys"]
         pw["auth/password Hasher"]
         totp["auth/totp Adapter, SecretBox"]
         wa["auth/webauthn Adapter"]

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"errors"
+	"slices"
 	"time"
 
 	gojwt "github.com/golang-jwt/jwt/v5"
@@ -27,8 +28,15 @@ type StaticKeys map[string]ed25519.PublicKey
 
 // VerifierConfig configures a Verifier.
 type VerifierConfig struct {
-	// Keys resolves verification keys: StaticKeys, or a *JWKSClient.
+	// Keys resolves verification keys: StaticKeys, StaticVerificationKeys, or a
+	// *JWKSClient. A source that is also a VerificationKeySource resolves keys of
+	// any vetted algorithm.
 	Keys KeySource
+	// Accept is the algorithm allow-list. Empty means EdDSA only: accepting
+	// another algorithm is a deployment's choice, never the token's. List two
+	// while an issuer moves from one to the other. ParseAlgorithms reads it from
+	// configuration.
+	Accept []Algorithm
 	// Issuer is required on validation when non-empty.
 	Issuer string
 	// Audience is required on validation when non-empty; an application sets it
@@ -76,12 +84,17 @@ func NewVerifier(cfg VerifierConfig) (*Verifier, error) {
 	if cfg.Keys == nil {
 		return nil, ErrNoKeySource
 	}
+	accept, err := allowList(cfg.Accept, []Algorithm{AlgorithmEdDSA})
+	if err != nil {
+		return nil, err
+	}
 
 	return &Verifier{
 		keys: cfg.Keys,
 		rules: claimRules{
 			issuer:   cfg.Issuer,
 			audience: append([]string(nil), cfg.Audience...),
+			accept:   accept,
 			leeway:   cfg.Leeway,
 		},
 		requireApplication: cfg.RequireApplication,
@@ -100,8 +113,29 @@ func (v *Verifier) RequiresApplication() bool {
 	return v.requireApplication
 }
 
-// ValidateAccess verifies an EdDSA access token. HS256 and "none" tokens are
-// always rejected here; revocation is not checked.
+// AcceptedAlgorithms is the allow-list the verifier applies; report it so an
+// issuer can check it before switching algorithms.
+func (v *Verifier) AcceptedAlgorithms() []Algorithm {
+	return slices.Clone(v.rules.accept)
+}
+
+// keyFor resolves kid through the configured source.
+func (v *Verifier) keyFor(ctx context.Context) func(kid string) (VerificationKey, bool) {
+	return func(kid string) (VerificationKey, bool) {
+		if source, ok := v.keys.(VerificationKeySource); ok {
+			return source.VerificationKey(ctx, kid)
+		}
+		pub, ok := v.keys.Key(ctx, kid)
+		if !ok {
+			return VerificationKey{}, false
+		}
+
+		return PublicKey{KID: kid, Key: pub}.VerificationKey(), true
+	}
+}
+
+// ValidateAccess verifies an access token signed with an allowed algorithm. HS256
+// and "none" tokens are always rejected here; revocation is not checked.
 //
 // When the context is scoped to an application, the token must carry that
 // application's code as an audience and that application's id as client_id: a token
@@ -118,9 +152,7 @@ func (v *Verifier) ValidateAccess(ctx context.Context, raw string) (auth.Claims,
 		rules.audience = nil
 	}
 
-	jc, err := rules.parse(raw, func(kid string) (ed25519.PublicKey, bool) {
-		return v.keys.Key(ctx, kid)
-	})
+	jc, err := rules.parse(raw, v.keyFor(ctx))
 	if err != nil {
 		return auth.Claims{}, err
 	}
@@ -144,9 +176,7 @@ func (v *Verifier) ValidateAccessFor(ctx context.Context, raw, audience string) 
 	rules := v.rules
 	rules.audience = []string{audience}
 
-	jc, err := rules.parse(raw, func(kid string) (ed25519.PublicKey, bool) {
-		return v.keys.Key(ctx, kid)
-	})
+	jc, err := rules.parse(raw, v.keyFor(ctx))
 	if err != nil {
 		return auth.Claims{}, err
 	}
@@ -190,9 +220,7 @@ func (v *Verifier) ValidateAccessForApplication(
 	rules := v.rules
 	rules.audience = nil
 
-	jc, err := rules.parse(raw, func(kid string) (ed25519.PublicKey, bool) {
-		return v.keys.Key(ctx, kid)
-	})
+	jc, err := rules.parse(raw, v.keyFor(ctx))
 	if err != nil {
 		return auth.Claims{}, err
 	}

@@ -154,7 +154,7 @@ flowchart TD
         pgthrottle["auth/postgres Throttle"]
         valkey["auth/valkey<br/>PermCache, PreAuth, Ceremonies,<br/>TOTPReplay, Throttle"]
         mem["auth/memory<br/>PermCache, PreAuth, Ceremonies"]
-        jwt["auth/jwt<br/>Issuer (HS256), KeyedIssuer (EdDSA),<br/>Verifier, JWKSClient, StaticKeys"]
+        jwt["auth/jwt<br/>Issuer (HS256), KeyedIssuer (EdDSA, ML-DSA),<br/>Verifier, JWKSClient, StaticKeys"]
         pw["auth/password Hasher"]
         totp["auth/totp Adapter, SecretBox"]
         wa["auth/webauthn Adapter"]
@@ -571,7 +571,7 @@ sequenceDiagram
 
 ### Verify-only service via JWKS
 
-A service holding only a `Verifier` checks EdDSA tokens against the issuer's published keys. HS256 tokens are rejected on both sides.
+A service holding only a `Verifier` checks tokens against the issuer's published keys, with the algorithms it allows (EdDSA unless configured). HS256 tokens are rejected on both sides.
 
 <!-- diagram: docs/diagrams/jwks-verify.mmd -->
 ```mermaid
@@ -586,14 +586,14 @@ sequenceDiagram
 
     C->>R: request with Bearer access token
     R->>V: ValidateAccessFor(ctx, raw, audience)
-    V->>V: parse header, allow only EdDSA
-    V->>J: Key(ctx, kid)
+    V->>V: parse header, allow only VerifierConfig.Accept (default EdDSA)
+    V->>J: VerificationKey(ctx, kid)
     alt kid cached and within TTL
-        J-->>V: ed25519.PublicKey
+        J-->>V: key bound to its algorithm
     else unknown kid (key rotation)
         J->>K: GET JWKS URL (rate-limited by MinRefresh)
         K-->>J: JWKS JSON
-        J-->>V: ed25519.PublicKey, or false
+        J-->>V: key, or false
     end
     V->>V: verify signature, exp, nbf, iss, aud
     alt valid
@@ -605,6 +605,28 @@ sequenceDiagram
     end
 ```
 <!-- /diagram -->
+
+### Choosing the signing algorithm
+
+The vetted list is in code (`jwt.Algorithms()`): `EdDSA`, `ML-DSA-65`, `ML-DSA-44` (ADR 0012). A deployment selects
+by configuration and cannot define its own suite. Every key is bound to one algorithm.
+
+| What is chosen | Configuration |
+|---|---|
+| What the issuer signs with | the key file: `identity keys generate jwt --alg ML-DSA-65`, read with `jwt.ParseSignerPEM` |
+| What else the issuer publishes and verifies | `KeyedConfig.Published` (`jwt.ParsePublicKeyPEM`) and `Retired` |
+| What the issuer accepts | `KeyedConfig.Accept`; empty means the algorithms of its keys |
+| What a verifier accepts | `VerifierConfig.Accept`; **empty means EdDSA only** |
+
+```go
+signer, err := jwt.ParseSignerPEM(keyPEM)       // the algorithm follows the key
+accept, err := jwt.ParseAlgorithms(acceptList)  // "EdDSA,ML-DSA-65"; "" is the default
+issuer, err := jwt.NewKeyedIssuer(jwt.KeyedConfig{Signer: signer, Accept: accept /* ... */})
+verifier, err := jwt.NewVerifier(jwt.VerifierConfig{Keys: jwksClient, Accept: accept /* ... */})
+```
+
+To move from one algorithm to another: list both in every verifier's `Accept`, publish the new key, make it the
+`Signer`, wait out the access-token lifetime, then drop the old key and the old name.
 
 ## Tenants and multi-pool
 

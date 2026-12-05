@@ -2,7 +2,6 @@ package jwt
 
 import (
 	"context"
-	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"slices"
@@ -18,17 +17,27 @@ import (
 type claimRules struct {
 	issuer   string
 	audience []string
-	leeway   time.Duration
+	// accept is the algorithm allow-list. Empty means EdDSA only.
+	accept []Algorithm
+	leeway time.Duration
 }
 
 // parse verifies raw against rules. keyFor resolves the verification key for
 // a parsed token.
 func (r claimRules) parse(
 	raw string,
-	keyFor func(kid string) (ed25519.PublicKey, bool),
+	keyFor func(kid string) (VerificationKey, bool),
 ) (*jwtClaims, error) {
+	accept := r.accept
+	if len(accept) == 0 {
+		accept = []Algorithm{AlgorithmEdDSA}
+	}
+	methods := make([]string, len(accept))
+	for i, alg := range accept {
+		methods[i] = string(alg)
+	}
 	opts := []gojwt.ParserOption{
-		gojwt.WithValidMethods([]string{AlgEdDSA}),
+		gojwt.WithValidMethods(methods),
 		gojwt.WithExpirationRequired(),
 	}
 	if r.issuer != "" {
@@ -42,20 +51,20 @@ func (r claimRules) parse(
 	}
 
 	token, err := gojwt.ParseWithClaims(raw, &jwtClaims{}, func(token *gojwt.Token) (any, error) {
-		// The key type follows the token's algorithm, never the other way
-		// round, so a public key can never be used as an HMAC secret.
-		switch token.Method.Alg() {
-		case AlgEdDSA:
-			kid, _ := token.Header["kid"].(string)
-			key, ok := keyFor(kid)
-			if !ok {
-				return nil, auth.ErrTokenInvalid
-			}
-
-			return key, nil
-		default:
+		// The allow-list decides what is accepted, and the key decides which
+		// algorithm it verifies; the token header only has to agree with both,
+		// so a public key can never be used under another algorithm.
+		alg := Algorithm(token.Method.Alg())
+		if !slices.Contains(accept, alg) {
 			return nil, auth.ErrTokenInvalid
 		}
+		kid, _ := token.Header["kid"].(string)
+		key, ok := keyFor(kid)
+		if !ok || key.Algorithm != alg {
+			return nil, auth.ErrTokenInvalid
+		}
+
+		return key.Key, nil
 	}, opts...)
 	if err != nil {
 		if errors.Is(err, gojwt.ErrTokenExpired) {

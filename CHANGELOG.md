@@ -6,6 +6,16 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Signing algorithms are selected by configuration** (ADR 0012). `auth/jwt` has a vetted list (`Algorithm`,
+  `Algorithms`, `ParseAlgorithm`, `ParseAlgorithms`: `EdDSA`, `ML-DSA-44`, `ML-DSA-65`) and algorithm-neutral keys
+  (`Signer`, `VerificationKey`, `VerificationKeySource`, `StaticVerificationKeys`, `GenerateSigner`, `NewSigner`,
+  `ParseSignerPEM`, `NewVerificationKey`, `ParsePublicKeyPEM`, `NewVerificationJWKS`, `ParseVerificationKeys`).
+  New: `KeyedConfig.Signer`, `Published`, `Accept`; `VerifierConfig.Accept`; `KeyedIssuer.SigningAlgorithm`,
+  `SigningKeyID`, `AcceptedAlgorithms`; `Verifier.AcceptedAlgorithms`; `JWKSClient.VerificationKey`; `JWK.Pub`.
+  Existing configurations are unchanged: a `Verifier` without `Accept` takes EdDSA only. Unkeyed `JWK` literals no
+  longer compile. `identity keys generate jwt` takes `--alg`, and `validate --jwt-key` reads any vetted algorithm.
+
 ### Security
 - **Sealed secrets are bound to their owner.** TOTP secrets and stored OAuth tokens are sealed with purpose, pool and
   user as additional data, under the labelled scheme `enc:v<N>:gcm-aad:` (ADR 0012). Unlabelled values are still read;

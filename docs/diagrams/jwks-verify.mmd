@@ -9,14 +9,14 @@ sequenceDiagram
 
     C->>R: request with Bearer access token
     R->>V: ValidateAccessFor(ctx, raw, audience)
-    V->>V: parse header, allow only EdDSA
-    V->>J: Key(ctx, kid)
+    V->>V: parse header, allow only VerifierConfig.Accept (default EdDSA)
+    V->>J: VerificationKey(ctx, kid)
     alt kid cached and within TTL
-        J-->>V: ed25519.PublicKey
+        J-->>V: key bound to its algorithm
     else unknown kid (key rotation)
         J->>K: GET JWKS URL (rate-limited by MinRefresh)
         K-->>J: JWKS JSON
-        J-->>V: ed25519.PublicKey, or false
+        J-->>V: key, or false
     end
     V->>V: verify signature, exp, nbf, iss, aud
     alt valid

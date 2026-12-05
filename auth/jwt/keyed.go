@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 	"uuid"
 
@@ -29,8 +30,20 @@ var (
 
 // KeyedConfig configures a KeyedIssuer.
 type KeyedConfig struct {
-	// Active signs every new access token.
+	// Active signs every new access token with Ed25519. Leave it zero and set
+	// Signer to choose the algorithm by key.
 	Active SigningKey
+	// Signer signs every new access token with its own algorithm. Setting both
+	// Signer and Active is an error.
+	Signer Signer
+	// Published are further keys of any vetted algorithm that verify and appear
+	// in the JWKS without signing: the next key before it is activated, and a
+	// former one until its tokens expire.
+	Published []VerificationKey
+	// Accept is the algorithm allow-list for validation. Empty means the
+	// algorithms of the configured keys; otherwise every configured key must use
+	// a listed algorithm.
+	Accept []Algorithm
 	// Retired are former signing keys, kept so tokens signed before a rotation
 	// still verify and so the JWKS keeps publishing them until they expire.
 	Retired []PublicKey
@@ -48,14 +61,15 @@ type KeyedConfig struct {
 	NotBefore bool
 }
 
-// KeyedIssuer implements auth.TokenIssuer with EdDSA access tokens carrying a
-// "kid" header. Rotating means constructing a new issuer with the new Active
-// key and the old one moved to Retired.
+// KeyedIssuer implements auth.TokenIssuer with asymmetric access tokens carrying
+// a "kid" header, signed with the algorithm of the active key. Rotating means
+// constructing a new issuer with the new key active and the old one moved to
+// Retired or Published.
 type KeyedIssuer struct {
-	keys       map[string]ed25519.PublicKey
+	keys       StaticVerificationKeys
 	issuer     string
-	active     SigningKey
-	published  []PublicKey
+	active     Signer
+	published  []VerificationKey
 	audience   []string
 	rules      claimRules
 	accessTTL  time.Duration
@@ -69,29 +83,30 @@ type KeyedIssuer struct {
 
 // NewKeyedIssuer validates cfg and returns the issuer.
 func NewKeyedIssuer(cfg KeyedConfig) (*KeyedIssuer, error) {
-	if len(cfg.Active.Private) == 0 {
-		return nil, ErrNoSigningKey
+	active, err := activeSigner(cfg)
+	if err != nil {
+		return nil, err
 	}
-	if err := cfg.Active.validate(); err != nil {
+	keys, published, err := keyRing(active, cfg)
+	if err != nil {
 		return nil, err
 	}
 
-	active := cfg.Active
-	if active.KID == "" {
-		active.KID = KeyID(active.Public().Key)
+	used := make([]Algorithm, 0, len(published))
+	for _, key := range published {
+		if !slices.Contains(used, key.Algorithm) {
+			used = append(used, key.Algorithm)
+		}
 	}
-
-	published := []PublicKey{active.Public()}
-	keys := map[string]ed25519.PublicKey{active.KID: active.Public().Key}
-	for _, retired := range cfg.Retired {
-		if retired.KID == "" || len(retired.Key) != ed25519.PublicKeySize {
-			return nil, fmt.Errorf("%w: a retired key needs a kid and a public key", ErrInvalidKey)
+	accept, err := allowList(cfg.Accept, used)
+	if err != nil {
+		return nil, err
+	}
+	for _, key := range published {
+		if !slices.Contains(accept, key.Algorithm) {
+			return nil, fmt.Errorf("%w: key %q uses %s, allowed %s",
+				ErrAlgorithmNotAllowed, key.KID, key.Algorithm, joinAlgorithms(accept))
 		}
-		if _, dup := keys[retired.KID]; dup {
-			continue
-		}
-		keys[retired.KID] = retired.Key
-		published = append(published, retired)
 	}
 
 	return &KeyedIssuer{
@@ -101,6 +116,7 @@ func NewKeyedIssuer(cfg KeyedConfig) (*KeyedIssuer, error) {
 		rules: claimRules{
 			issuer:   cfg.Issuer,
 			audience: append([]string(nil), cfg.Audience...),
+			accept:   accept,
 			leeway:   cfg.Leeway,
 		},
 		audience:   append([]string(nil), cfg.Audience...),
@@ -111,12 +127,76 @@ func NewKeyedIssuer(cfg KeyedConfig) (*KeyedIssuer, error) {
 	}, nil
 }
 
-// JWKS returns the public keys to serve from the issuer's JWKS endpoint.
-func (i *KeyedIssuer) JWKS() JWKS {
-	return NewJWKS(i.published...)
+// activeSigner is the key cfg signs with: Signer, or Active as a signer.
+func activeSigner(cfg KeyedConfig) (Signer, error) {
+	switch {
+	case !cfg.Signer.IsZero() && len(cfg.Active.Private) != 0:
+		return Signer{}, fmt.Errorf("%w: set Signer or Active, not both", ErrInvalidKey)
+	case !cfg.Signer.IsZero():
+		return cfg.Signer, nil
+	case len(cfg.Active.Private) == 0:
+		return Signer{}, ErrNoSigningKey
+	default:
+		return cfg.Active.Signer()
+	}
 }
 
-// IssueAccess signs a new EdDSA JWT whose header carries the active key's id.
+// keyRing indexes every key that verifies, in the order the JWKS publishes them:
+// the active one, the retired ones, then the published ones. A key id names one
+// key and so one algorithm.
+func keyRing(active Signer, cfg KeyedConfig) (StaticVerificationKeys, []VerificationKey, error) {
+	first := active.VerificationKey()
+	published := []VerificationKey{first}
+	keys := StaticVerificationKeys{first.KID: first}
+	for _, retired := range cfg.Retired {
+		if retired.KID == "" || len(retired.Key) != ed25519.PublicKeySize {
+			return nil, nil, fmt.Errorf("%w: a retired key needs a kid and a public key", ErrInvalidKey)
+		}
+		if _, dup := keys[retired.KID]; dup {
+			continue
+		}
+		keys[retired.KID] = retired.VerificationKey()
+		published = append(published, keys[retired.KID])
+	}
+	for _, key := range cfg.Published {
+		if err := key.validate(); err != nil {
+			return nil, nil, err
+		}
+		if known, dup := keys[key.KID]; dup {
+			if known.Algorithm != key.Algorithm || !publicKeyEqual(known.Key, key.Key) {
+				return nil, nil, fmt.Errorf("%w: kid %q names two keys", ErrInvalidKey, key.KID)
+			}
+
+			continue
+		}
+		keys[key.KID] = key
+		published = append(published, key)
+	}
+
+	return keys, published, nil
+}
+
+// JWKS returns the public keys to serve from the issuer's JWKS endpoint.
+func (i *KeyedIssuer) JWKS() JWKS {
+	return NewVerificationJWKS(i.published...)
+}
+
+// SigningAlgorithm is the algorithm new tokens are signed with.
+func (i *KeyedIssuer) SigningAlgorithm() Algorithm {
+	return i.active.Algorithm()
+}
+
+// SigningKeyID is the key id new tokens carry.
+func (i *KeyedIssuer) SigningKeyID() string {
+	return i.active.KID()
+}
+
+// AcceptedAlgorithms is the allow-list ValidateAccess applies.
+func (i *KeyedIssuer) AcceptedAlgorithms() []Algorithm {
+	return slices.Clone(i.rules.accept)
+}
+
+// IssueAccess signs a new JWT whose header carries the active key's id.
 func (i *KeyedIssuer) IssueAccess(ctx context.Context, subject string, claims auth.Claims) (auth.AccessToken, error) {
 	return i.issueAccess(ctx, subject, claims, i.accessTTL)
 }
@@ -131,7 +211,7 @@ func (i *KeyedIssuer) IssueAccessFor(
 	return i.issueAccess(ctx, subject, claims, cappedTTL(ttl, i.accessTTL))
 }
 
-// issueAccess signs one EdDSA JWT for the application on ctx.
+// issueAccess signs one JWT for the application on ctx.
 func (i *KeyedIssuer) issueAccess(
 	ctx context.Context,
 	subject string,
@@ -182,7 +262,7 @@ func (i *KeyedIssuer) IssueServiceToken(
 	return i.sign(ServiceSubjectPrefix+clientID, "", "", time.Time{}, []string{appCode}, appID, i.accessTTL)
 }
 
-// sign mints one EdDSA access token carrying the active key's id.
+// sign mints one access token carrying the active key's id.
 func (i *KeyedIssuer) sign(
 	subject, userID, actor string,
 	authTime time.Time,
@@ -210,9 +290,7 @@ func (i *KeyedIssuer) sign(
 		jc.NotBefore = gojwt.NewNumericDate(now)
 	}
 
-	token := gojwt.NewWithClaims(gojwt.SigningMethodEdDSA, jc)
-	token.Header["kid"] = i.active.KID
-	raw, err := token.SignedString(i.active.Private)
+	raw, err := i.active.sign(jc)
 	if err != nil {
 		return auth.AccessToken{}, fmt.Errorf("jwt: sign access token: %w", err)
 	}
@@ -236,7 +314,8 @@ func (i *KeyedIssuer) IssueRefresh(
 	return newRefreshToken(userID, device, i.refreshTTL)
 }
 
-// ValidateAccess verifies an EdDSA token against the active or a retired key.
+// ValidateAccess verifies a token against the active, a retired or a published
+// key, under the allow-list.
 // It does not check revocation.
 //
 // When the context is scoped to an application, the token's audience must be
@@ -256,10 +335,8 @@ func (i *KeyedIssuer) ValidateAccess(ctx context.Context, raw string) (auth.Clai
 		rules.audience = nil
 	}
 
-	jc, err := rules.parse(raw, func(kid string) (ed25519.PublicKey, bool) {
-		key, ok := i.keys[kid]
-
-		return key, ok
+	jc, err := rules.parse(raw, func(kid string) (VerificationKey, bool) {
+		return i.keys.VerificationKey(ctx, kid)
 	})
 	if err != nil {
 		return auth.Claims{}, err
