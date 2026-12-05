@@ -138,6 +138,18 @@ type WebAuthnPort interface {
 	WebAuthnLoginCeremony
 }
 
+// VerifiedLoginPort is an OPTIONAL capability of a WebAuthnPort: finishing a
+// login and saying whether the authenticator verified the user (PIN or
+// biometric). Without it every email-first assertion counts as unverified, so a
+// user with TOTP is asked for it. auth/webauthn implements it.
+type VerifiedLoginPort interface {
+	// FinishLoginVerified is WebAuthnLoginCeremony.FinishLogin also reporting the
+	// user-verification flag of the verified assertion.
+	FinishLoginVerified(
+		ctx context.Context, ceremony LoginCeremony, credentials []Credential, assertionResponse []byte,
+	) (credentialID string, newSignCount uint32, userVerified bool, err error)
+}
+
 // UserHandleResolver finds, for the user handle an authenticator returned in a
 // discoverable (usernameless) assertion, the user it names and that user's
 // credentials. The handle is the WebAuthn user id the credential was registered

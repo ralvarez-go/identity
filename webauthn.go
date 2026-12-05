@@ -103,7 +103,11 @@ func (a *Service) FinishWebAuthnLoginFor(
 	if err != nil {
 		return auth.Result{}, fmt.Errorf("app: finish webauthn login: %w", err)
 	}
-	a.fireAfterLogin(ctx, result, "", device, false)
+	// A result that still owes the second factor is not a login yet: CompleteTwoFA
+	// fires the hooks.
+	if !result.NeedsTwoFA {
+		a.fireAfterLogin(ctx, result, "", device, false)
+	}
 
 	return result, nil
 }

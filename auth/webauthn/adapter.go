@@ -3,6 +3,7 @@
 package webauthn
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -197,30 +198,53 @@ func (a *Adapter) FinishLogin(
 	credentials []auth.Credential,
 	assertionResponse []byte,
 ) (credentialID string, newSignCount uint32, err error) {
+	credentialID, newSignCount, _, err = a.finishLogin(ceremony, credentials, assertionResponse)
+
+	return credentialID, newSignCount, err
+}
+
+// FinishLoginVerified implements auth.VerifiedLoginPort.
+func (a *Adapter) FinishLoginVerified(
+	_ context.Context,
+	ceremony auth.LoginCeremony,
+	credentials []auth.Credential,
+	assertionResponse []byte,
+) (credentialID string, newSignCount uint32, userVerified bool, err error) {
+	return a.finishLogin(ceremony, credentials, assertionResponse)
+}
+
+// finishLogin validates the assertion. userVerified is read from the
+// authenticator data the signature covers.
+func (a *Adapter) finishLogin(
+	ceremony auth.LoginCeremony,
+	credentials []auth.Credential,
+	assertionResponse []byte,
+) (credentialID string, newSignCount uint32, userVerified bool, err error) {
 	var session webauthn.SessionData
 	if err = json.Unmarshal(ceremony.State, &session); err != nil {
-		return "", 0, fmt.Errorf("%w: decode ceremony state: %w", auth.ErrWebAuthnVerificationFailed, err)
+		return "", 0, false, fmt.Errorf("%w: decode ceremony state: %w", auth.ErrWebAuthnVerificationFailed, err)
 	}
 
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(assertionResponse)
 	if err != nil {
-		return "", 0, fmt.Errorf("%w: parse assertion: %w", auth.ErrWebAuthnVerificationFailed, err)
+		return "", 0, false, fmt.Errorf("%w: parse assertion: %w", auth.ErrWebAuthnVerificationFailed, err)
 	}
 
 	libCreds, err := toLibraryCredentials(credentials)
 	if err != nil {
-		return "", 0, fmt.Errorf("%w: %w", auth.ErrWebAuthnVerificationFailed, err)
+		return "", 0, false, fmt.Errorf("%w: %w", auth.ErrWebAuthnVerificationFailed, err)
 	}
 	u := ceremonyUser{id: ceremony.UserID, credentials: libCreds}
 	cred, err := a.wan.ValidateLogin(u, session, parsed)
 	if err != nil {
-		return "", 0, fmt.Errorf("%w: %w", auth.ErrWebAuthnVerificationFailed, err)
+		return "", 0, false, fmt.Errorf("%w: %w", auth.ErrWebAuthnVerificationFailed, err)
 	}
 	if cred.Authenticator.CloneWarning {
-		return "", 0, fmt.Errorf("%w: %w", auth.ErrWebAuthnVerificationFailed, auth.ErrWebAuthnCloneDetected)
+		return "", 0, false, fmt.Errorf("%w: %w", auth.ErrWebAuthnVerificationFailed, auth.ErrWebAuthnCloneDetected)
 	}
 
-	return encodeCredentialID(cred.ID), cred.Authenticator.SignCount, nil
+	return encodeCredentialID(cred.ID), cred.Authenticator.SignCount,
+		parsed.Response.AuthenticatorData.Flags.HasUserVerified(), nil
 }
 
 // BeginDiscoverableLogin implements auth.DiscoverableLoginPort. User

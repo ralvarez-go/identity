@@ -138,6 +138,19 @@ func (r *Router) FinishLoginCtx(
 	return r.finishLogin(ctx, ceremony, credentials, assertionResponse)
 }
 
+// FinishLoginVerified implements auth.VerifiedLoginPort with the context's
+// relying party.
+func (r *Router) FinishLoginVerified(
+	ctx context.Context, ceremony auth.LoginCeremony, credentials []auth.Credential, assertionResponse []byte,
+) (credentialID string, newSignCount uint32, userVerified bool, err error) {
+	rp, err := r.pick(ctx)
+	if err != nil {
+		return "", 0, false, err
+	}
+
+	return rp.FinishLoginVerified(ctx, ceremony, credentials, assertionResponse)
+}
+
 // BeginDiscoverableLogin implements auth.DiscoverableLoginPort with the default
 // relying party. A context-scoped caller cannot use it; a deployment that wants
 // usernameless passkeys per application serves it from its own tenant-resolved

@@ -57,14 +57,17 @@ var ErrPasskey = errors.New("identitytest: passkey")
 // Passkey is a software authenticator for tests: it makes the registration and
 // assertion responses a browser would, so a flow can be driven end to end
 // against the real WebAuthn verification, with no browser and no hardware. It
-// holds one discoverable credential, always signs with user verification, and
-// uses a "none" attestation. It is not for production and not safe for
+// holds one discoverable credential, signs with user verification unless
+// SkipUserVerification is set, and uses a "none" attestation. It is not for production and not safe for
 // concurrent use.
 type Passkey struct {
 	key          *ecdsa.PrivateKey
 	credentialID []byte
 	userHandle   []byte
 	signCount    uint32
+	// SkipUserVerification makes Assert answer as a touch-only security key: the
+	// user is present but was not verified.
+	SkipUserVerification bool
 }
 
 // responseJSON is the response member of a PublicKeyCredential: the attestation
@@ -178,7 +181,11 @@ func (p *Passkey) AssertAs(options, userHandle []byte) ([]byte, error) {
 	}
 	p.signCount++
 
-	authData := append(rpIDHash(opts.PublicKey.RPID), flagUserPresent|flagUserVerified)
+	flags := byte(flagUserPresent | flagUserVerified)
+	if p.SkipUserVerification {
+		flags = flagUserPresent
+	}
+	authData := append(rpIDHash(opts.PublicKey.RPID), flags)
 	authData = binary.BigEndian.AppendUint32(authData, p.signCount)
 	clientData, err := clientData("webauthn.get", opts.PublicKey.Challenge)
 	if err != nil {

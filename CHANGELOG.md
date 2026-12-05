@@ -7,6 +7,10 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Security
+- **BREAKING behaviour: an email-first passkey login without user verification asks for TOTP.** A user with TOTP gets
+  `NeedsTwoFA` and a pre-auth token, to finish with `CompleteTwoFA`; the After-login hooks wait for it. The adapter
+  reports the flag through the new optional `auth.VerifiedLoginPort`; a `WebAuthnPort` without it counts every assertion
+  as unverified. `identitytest.Passkey` gains `SkipUserVerification`.
 - **Adding a sign-in method can require a fresh session.** New `GenerateTOTPFresh`, `EnableTOTPFresh`,
   `BeginWebAuthnRegistrationFresh`, `FinishWebAuthnRegistrationFresh` and `Config.FreshAgeEnrollment`; they refuse stale,
   impersonated and personal-access-token callers. The gin passkey routes use them. The user-id variants are unchanged:

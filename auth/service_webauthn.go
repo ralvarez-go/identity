@@ -288,12 +288,23 @@ func (s *Service) finishWebAuthnLogin(
 		return Result{}, fmt.Errorf("auth: list credentials for login: %w", err)
 	}
 
-	credentialID, newSignCount, err := s.finishLogin(ctx, ceremony, credentials, assertionResponse)
+	credentialID, newSignCount, userVerified, err := s.verifyLogin(ctx, ceremony, credentials, assertionResponse)
 	if err != nil {
 		return Result{}, fmt.Errorf("auth: finish webauthn login: %w", err)
 	}
 	if err = s.credentials.UpdateCredentialSignCount(ctx, credentialID, newSignCount); err != nil {
 		return Result{}, fmt.Errorf("auth: update credential sign count: %w", err)
+	}
+
+	// A touch alone proves possession of the authenticator, one factor: a user
+	// with TOTP still owes it.
+	if identity.TOTPEnabled && !userVerified {
+		preAuthToken, issueErr := s.issuePreAuth(ctx, identity.ID)
+		if issueErr != nil {
+			return Result{}, fmt.Errorf("auth: finish webauthn login: %w", issueErr)
+		}
+
+		return Result{PreAuthToken: preAuthToken, NeedsTwoFA: true, User: userInfoFrom(identity)}, nil
 	}
 
 	pair, err := s.IssueTokenPair(ctx, ceremony.UserID, device)

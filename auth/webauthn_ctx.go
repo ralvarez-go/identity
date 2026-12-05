@@ -89,6 +89,21 @@ func (s *Service) beginLogin(
 	return s.webauthn.BeginLogin(userID, credentials)
 }
 
+// verifyLogin finishes an assertion and reports whether it verified the user,
+// which only a VerifiedLoginPort can say.
+//
+//nolint:wrapcheck // the port's error is returned to the caller unchanged
+func (s *Service) verifyLogin(
+	ctx context.Context, ceremony LoginCeremony, credentials []Credential, assertionResponse []byte,
+) (credentialID string, newSignCount uint32, userVerified bool, err error) {
+	if p, ok := s.webauthn.(VerifiedLoginPort); ok {
+		return p.FinishLoginVerified(ctx, ceremony, credentials, assertionResponse)
+	}
+	credentialID, newSignCount, err = s.finishLogin(ctx, ceremony, credentials, assertionResponse)
+
+	return credentialID, newSignCount, false, err
+}
+
 // finishLogin calls the context-aware port when there is one.
 //
 //nolint:wrapcheck // the port's error is returned to the caller unchanged
