@@ -7,6 +7,9 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Security
+- **A canceled caller no longer aborts the JWKS refresh.** `JWKSClient.Key` runs one refresh at a time, outside its lock
+  and detached from the caller's context (30s ceiling). A caller that gives up is answered from the cache, and a token
+  with a fresh cached key no longer waits behind a slow fetch.
 - **BREAKING behaviour: `ChangePassword` is throttled.** Wrong current passwords are counted per user by the attempt
   limiter (`auth.Service.VerifyPasswordThrottled`); a spent budget is `auth.ErrLockedOut`. A custom `Authenticator`
   without that method gets `ErrUnsupported`.

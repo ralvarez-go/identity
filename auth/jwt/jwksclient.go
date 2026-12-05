@@ -16,6 +16,11 @@ const maxJWKSBytes = 1 << 20
 // defaultJWKSTimeout bounds one JWKS fetch when no HTTP client is supplied.
 const defaultJWKSTimeout = 5 * time.Second
 
+// jwksRefreshTimeout is the ceiling of one refresh. It runs apart from the
+// callers waiting for it, so something else must end it; an HTTPClient timeout
+// shorter than this still applies.
+const jwksRefreshTimeout = 30 * time.Second
+
 // defaultJWKSMaxStale is how long a cached set keeps verifying tokens while the
 // issuer cannot be reached, when JWKSClientConfig.MaxStale is zero.
 const defaultJWKSMaxStale = 24 * time.Hour
@@ -52,6 +57,7 @@ type JWKSClient struct {
 	lastOK     time.Time
 	now        func() time.Time
 	keys       map[string]ed25519.PublicKey
+	inflight   chan struct{} // closed when the running refresh ends; nil when idle
 	client     *http.Client
 	url        string
 	ttl        time.Duration
@@ -94,20 +100,56 @@ func NewJWKSClient(cfg JWKSClientConfig) (*JWKSClient, error) {
 // cached set falls back to the cache, so a brief issuer outage does not log
 // everyone out, but only until MaxStale has passed since the last successful
 // fetch: after that the cache is no longer trusted and Key reports no key.
+//
+// One refresh runs at a time, detached from ctx: a caller that gives up stops
+// waiting and is answered from the cache, and the refresh goes on for the rest.
 func (c *JWKSClient) Key(ctx context.Context, kid string) (ed25519.PublicKey, bool) {
+	key, ok, wait := c.lookup(ctx, kid)
+	if wait == nil {
+		return key, ok
+	}
+	select {
+	case <-wait:
+	case <-ctx.Done():
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.cached(kid)
+}
+
+// lookup answers from a fresh cache, or returns the channel of the refresh to
+// wait for, starting one when it is due.
+func (c *JWKSClient) lookup(
+	ctx context.Context, kid string,
+) (key ed25519.PublicKey, ok bool, wait <-chan struct{}) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	now := c.now()
+	key, ok = c.keys[kid]
+	if ok && now.Sub(c.fetchedAt) < c.ttl && !c.tooStale(now) {
+		return key, true, nil
+	}
+	if c.inflight == nil && now.Sub(c.fetchedAt) >= c.minRefresh {
+		// The attempt time is recorded up front so failures are rate-limited too.
+		c.fetchedAt = now
+		c.inflight = make(chan struct{})
+		go c.refresh(context.WithoutCancel(ctx), c.inflight)
+	}
+	if c.inflight != nil {
+		return nil, false, c.inflight
+	}
+	key, ok = c.cached(kid)
+
+	return key, ok, nil
+}
+
+// cached returns kid from the cache unless the cache is too stale. c.mu must be
+// held.
+func (c *JWKSClient) cached(kid string) (ed25519.PublicKey, bool) {
 	key, ok := c.keys[kid]
-	fresh := now.Sub(c.fetchedAt) < c.ttl
-	if ok && fresh && !c.tooStale(now) {
-		return key, true
-	}
-	if now.Sub(c.fetchedAt) >= c.minRefresh {
-		c.refresh(ctx)
-		key, ok = c.keys[kid]
-	}
 	if ok && c.tooStale(c.now()) {
 		return nil, false
 	}
@@ -122,13 +164,18 @@ func (c *JWKSClient) tooStale(now time.Time) bool {
 	return c.failing && c.maxStale > 0 && now.Sub(c.lastOK) > c.maxStale
 }
 
-// refresh replaces the cached set; on failure the previous set stays. It
-// records the attempt time either way so failures are rate-limited too, and the
-// time of the last success so a long outage can fail closed.
-func (c *JWKSClient) refresh(ctx context.Context) {
-	c.fetchedAt = c.now()
-
+// refresh fetches the set and replaces the cache, then closes done; on failure
+// the previous set stays. It records the time of the last success so a long
+// outage can fail closed.
+func (c *JWKSClient) refresh(ctx context.Context, done chan struct{}) {
+	ctx, cancel := context.WithTimeout(ctx, jwksRefreshTimeout)
+	defer cancel()
 	keys, err := c.fetch(ctx)
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	defer close(done)
+	c.inflight = nil
 	if err != nil {
 		c.failing = true
 		return
