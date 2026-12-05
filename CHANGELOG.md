@@ -7,6 +7,10 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Security
+- **Adding a sign-in method can require a fresh session.** New `GenerateTOTPFresh`, `EnableTOTPFresh`,
+  `BeginWebAuthnRegistrationFresh`, `FinishWebAuthnRegistrationFresh` and `Config.FreshAgeEnrollment`; they refuse stale,
+  impersonated and personal-access-token callers. The gin passkey routes use them. The user-id variants are unchanged:
+  a consumer with its own TOTP routes must switch.
 - **BREAKING behaviour: a personal access token passes the application entry gate.** With `Deps.Entry` wired and an
   application on the context, `AuthenticatePAT` refuses an owner who may not enter with `auth.ErrNotMember`, and the gin
   middleware answers it with 401. Before, a pool-scoped token admitted a user to an invite-only application.

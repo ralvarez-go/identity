@@ -34,6 +34,21 @@ type PasskeyEnrollment interface {
 	) error
 }
 
+// PasskeyFreshEnrollment is what PasskeyRoutes also asks of its Enrollment: the
+// registration that takes the caller's claims and refuses a stale session.
+// *identity.Service satisfies it.
+type PasskeyFreshEnrollment interface {
+	BeginWebAuthnRegistrationFresh(
+		ctx context.Context, claims identityauth.Claims,
+	) ([]byte, identityauth.RegistrationCeremony, error)
+	FinishWebAuthnRegistrationFresh(
+		ctx context.Context,
+		claims identityauth.Claims,
+		ceremony identityauth.RegistrationCeremony,
+		attestationResponse []byte,
+	) error
+}
+
 // PasskeyManagement lists and deletes the signed-in user's passkeys.
 // *identity.Service satisfies it.
 type PasskeyManagement interface {
@@ -66,12 +81,15 @@ type passkeysBody struct {
 // manage sign-in methods), RejectImpersonation and RequireSameOrigin: adding or
 // removing a passkey changes how the account signs in. The browser passes the
 // options to navigator.credentials.create() and posts the credential it got
-// back with the ceremony. Deleting the last way in is a 409
+// back with the ceremony. Registering needs a fresh session: a stale one is a 401
+// (auth.ErrStaleSession) and the front end asks the user to sign in again.
+// Deleting the last way in is a 409
 // (auth.ErrLastSignInMethod); a credential of another user is a 401
 // (auth.ErrWebAuthnVerificationFailed). Errors go through AbortError with
 // Options.
 type PasskeyRoutes struct {
-	// Enrollment registers a new passkey.
+	// Enrollment registers a new passkey. It must also implement
+	// PasskeyFreshEnrollment, which is what the routes call.
 	Enrollment PasskeyEnrollment
 	// Management lists and deletes the registered ones.
 	Management PasskeyManagement
@@ -80,18 +98,22 @@ type PasskeyRoutes struct {
 }
 
 // Register mounts the four routes on g. It fails with ErrRoutesConfig when
-// either service is missing.
+// either service is missing, or the enrollment cannot require a fresh session.
 func (r PasskeyRoutes) Register(g gin.IRoutes) error {
 	if r.Enrollment == nil {
 		return fmt.Errorf("%w: no passkey enrollment service", ErrRoutesConfig)
+	}
+	fresh, ok := r.Enrollment.(PasskeyFreshEnrollment)
+	if !ok {
+		return fmt.Errorf("%w: the passkey enrollment service cannot require a fresh session", ErrRoutesConfig)
 	}
 	if r.Management == nil {
 		return fmt.Errorf("%w: no passkey management service", ErrRoutesConfig)
 	}
 	g.GET(PathPasskeys, r.list)
 	g.DELETE(PathPasskey, r.delete)
-	g.POST(PathPasskeyRegistration, r.begin)
-	g.POST(PathPasskeyRegistrationFinish, r.finish)
+	g.POST(PathPasskeyRegistration, r.begin(fresh))
+	g.POST(PathPasskeyRegistrationFinish, r.finish(fresh))
 
 	return nil
 }
@@ -133,12 +155,24 @@ func (r PasskeyRoutes) delete(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-func (r PasskeyRoutes) begin(c *gin.Context) {
+func (r PasskeyRoutes) begin(fresh PasskeyFreshEnrollment) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		r.beginRegistration(c, fresh)
+	}
+}
+
+func (r PasskeyRoutes) finish(fresh PasskeyFreshEnrollment) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		r.finishRegistration(c, fresh)
+	}
+}
+
+func (r PasskeyRoutes) beginRegistration(c *gin.Context, fresh PasskeyFreshEnrollment) {
 	claims, ok := sessionClaims(c, r.Options)
 	if !ok {
 		return
 	}
-	options, ceremony, err := r.Enrollment.BeginWebAuthnRegistration(c.Request.Context(), claims.UserID)
+	options, ceremony, err := fresh.BeginWebAuthnRegistrationFresh(c.Request.Context(), claims)
 	if err != nil {
 		AbortError(c, err, r.Options...)
 
@@ -153,7 +187,7 @@ func (r PasskeyRoutes) begin(c *gin.Context) {
 	})
 }
 
-func (r PasskeyRoutes) finish(c *gin.Context) {
+func (r PasskeyRoutes) finishRegistration(c *gin.Context, fresh PasskeyFreshEnrollment) {
 	claims, ok := sessionClaims(c, r.Options)
 	if !ok {
 		return
@@ -172,7 +206,7 @@ func (r PasskeyRoutes) finish(c *gin.Context) {
 		ID: body.Ceremony.ID, State: body.Ceremony.State,
 		ExpiresAt: body.Ceremony.ExpiresAt, Signature: body.Ceremony.Signature,
 	}
-	err := r.Enrollment.FinishWebAuthnRegistrationFor(c.Request.Context(), claims.UserID, ceremony, body.Credential)
+	err := fresh.FinishWebAuthnRegistrationFresh(c.Request.Context(), claims, ceremony, body.Credential)
 	if err != nil {
 		AbortError(c, err, r.Options...)
 

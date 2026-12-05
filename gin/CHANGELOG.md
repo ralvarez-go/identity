@@ -6,6 +6,12 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Security
+- **BREAKING: passkey registration needs a fresh session.** `PasskeyRoutes.Register` requires its `Enrollment` to
+  implement `PasskeyFreshEnrollment` (identity after `v3.6.0`) and fails with `ErrRoutesConfig` otherwise. A stale session
+  is a 401.
+- `RequireAuth` answers a personal access token refused by the application entry gate (`auth.ErrNotMember`) with 401.
+
 ## [0.11.0] - 2026-11-10
 
 ### Added

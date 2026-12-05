@@ -84,6 +84,12 @@ type Config struct {
 	FreshAgeTOTPDisable   time.Duration
 	FreshAgeEmailChange   time.Duration
 	FreshAgeDeleteAccount time.Duration
+	// FreshAgeEnrollment is the window of the *Fresh methods that add a sign-in
+	// method (TOTP setup and enable, passkey registration). It inherits
+	// FreshSessionAge like the other windows. A negative value disables the age
+	// check only: those methods still refuse an impersonation and a credential
+	// that never records an authentication, such as a personal access token.
+	FreshAgeEnrollment time.Duration
 	// PATMaxTTL caps how long a personal access token may live. When positive,
 	// CreatePAT rejects a nil expiry and any expiry further out than PATMaxTTL
 	// with ErrPATTTLExceeded. Zero means unlimited (today's behavior).
@@ -197,6 +203,7 @@ func (c *Config) setDefaults() {
 	c.FreshAgeTOTPDisable = inheritWindow(c.FreshAgeTOTPDisable, c.FreshSessionAge)
 	c.FreshAgeEmailChange = inheritWindow(c.FreshAgeEmailChange, c.FreshSessionAge)
 	c.FreshAgeDeleteAccount = inheritWindow(c.FreshAgeDeleteAccount, c.FreshSessionAge)
+	c.FreshAgeEnrollment = inheritWindow(c.FreshAgeEnrollment, c.FreshSessionAge)
 	if c.AdminRole == "" {
 		c.AdminRole = DefaultAdminRole
 	}
