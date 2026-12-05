@@ -38,14 +38,20 @@ func (s *Service) SealTOTPSecret(secret string) (string, error) {
 	return NewTOTPSealer(s.box).Seal(secret)
 }
 
-// openTOTPSecret reverses SealTOTPSecret; unprefixed secrets are plaintext.
+// openTOTPSecret reverses SealTOTPSecret; unprefixed secrets are plaintext. A
+// secret bound to its owner does not open here: see openTOTPSecretFor.
 func (s *Service) openTOTPSecret(stored string) (string, error) {
 	return NewTOTPSealer(s.box).Open(stored)
 }
 
+// openTOTPSecretFor opens userID's stored secret, bound or not.
+func (s *Service) openTOTPSecretFor(ctx context.Context, userID, stored string) (string, error) {
+	return NewTOTPSealer(s.box).OpenFor(totpBinding(ctx, userID), stored)
+}
+
 // ValidateTOTPCode implements Authenticator. It does not apply replay
 // protection (no user is known); use VerifyTOTPCode for that. An undecryptable
-// sealed secret validates as false.
+// sealed secret validates as false, and so does one bound to its owner.
 func (s *Service) ValidateTOTPCode(secret, code string) bool {
 	code, ok := normalizeTOTPCode(code)
 	if !ok {
@@ -86,7 +92,7 @@ func (s *Service) VerifyTOTPCode(ctx context.Context, userID, secret, code strin
 	if !ok {
 		return false, nil
 	}
-	plain, err := s.openTOTPSecret(secret)
+	plain, err := s.openTOTPSecretFor(ctx, userID, secret)
 	if err != nil {
 		return false, err
 	}

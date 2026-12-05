@@ -7,6 +7,13 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Security
+- **Sealed secrets are bound to their owner.** TOTP secrets and stored OAuth tokens are sealed with purpose, pool and
+  user as additional data, under the labelled scheme `enc:v<N>:gcm-aad:` (ADR 0012). Unlabelled values are still read;
+  `TOTPSealer.ResealFor` moves them. New: `auth.SecretBinding`, `auth.BoundSecretBox`, `auth.TOTPSecretBinder`,
+  `TOTPSealer.SealFor`, `OpenFor`, `ResealFor`, `ErrSecretBindingRequired`. **BREAKING:** `TOTPSealer.Open` and
+  `ValidateTOTPCode` do not read a bound value (use `OpenFor`, `VerifyTOTPCode`); releases before this one cannot read
+  it, so upgrade every reader first and do not roll back past it; moving a user to another pool needs the secret
+  resealed. A custom `SecretBox` without `BoundSecretBox` keeps sealing unbound.
 - **A signed stateless ceremony verifies only in the scope it was begun in.** With `Config.CeremonySigningKey(s)` and no
   `CeremonyStore`, the MAC covers the pool and application on the context, so a transport need not carry them. Ceremonies
   signed before the upgrade are refused; they live for `Config.CeremonyTTL`.

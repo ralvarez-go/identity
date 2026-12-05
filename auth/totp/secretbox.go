@@ -15,7 +15,8 @@ import (
 // tampered input.
 var ErrInvalidCiphertext = errors.New("totp: invalid sealed secret")
 
-// SecretBox implements auth.SecretBox and auth.KeyedSecretBox with AES-GCM.
+// SecretBox implements auth.SecretBox, auth.KeyedSecretBox and
+// auth.BoundSecretBox with AES-GCM.
 // The output is base64url(nonce || ciphertext || tag) with a fresh random
 // nonce per Seal; the key version is not in the output, the stored prefix
 // (enc:v<N>:) carries it.
@@ -66,12 +67,17 @@ func (b *SecretBox) CurrentVersion() int {
 
 // Seal encrypts plain with the current key.
 func (b *SecretBox) Seal(plain string) (string, error) {
+	return b.SealBound(plain, nil)
+}
+
+// SealBound implements auth.BoundSecretBox.
+func (b *SecretBox) SealBound(plain string, aad []byte) (string, error) {
 	aead := b.keys[b.current]
 	nonce := make([]byte, aead.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
 		return "", fmt.Errorf("totp: secretbox nonce: %w", err)
 	}
-	out := aead.Seal(nonce, nonce, []byte(plain), nil)
+	out := aead.Seal(nonce, nonce, []byte(plain), aad)
 	return base64.RawURLEncoding.EncodeToString(out), nil
 }
 
@@ -83,6 +89,11 @@ func (b *SecretBox) Open(sealed string) (string, error) {
 // OpenVersion decrypts a value sealed with the given key version. It returns
 // auth.ErrUnknownKeyVersion when the box holds no such version.
 func (b *SecretBox) OpenVersion(version int, sealed string) (string, error) {
+	return b.OpenBound(version, sealed, nil)
+}
+
+// OpenBound implements auth.BoundSecretBox.
+func (b *SecretBox) OpenBound(version int, sealed string, aad []byte) (string, error) {
 	aead, ok := b.keys[version]
 	if !ok {
 		return "", fmt.Errorf("totp: secretbox version %d: %w", version, auth.ErrUnknownKeyVersion)
@@ -92,7 +103,7 @@ func (b *SecretBox) OpenVersion(version int, sealed string) (string, error) {
 	if err != nil || len(raw) < n {
 		return "", ErrInvalidCiphertext
 	}
-	plain, err := aead.Open(nil, raw[:n], raw[n:], nil)
+	plain, err := aead.Open(nil, raw[:n], raw[n:], aad)
 	if err != nil {
 		return "", ErrInvalidCiphertext
 	}

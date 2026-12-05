@@ -53,6 +53,8 @@ func (t *TOTPSealer) Seal(secret string) (string, error) {
 // Open returns the plain secret from its stored form: a sealed value is decrypted with the key
 // version its prefix names, a plain one is returned as it is. An unknown or retired version fails
 // with ErrUnknownKeyVersion.
+//
+// A value sealed for an owner is ErrSecretBindingRequired: use OpenFor.
 func (t *TOTPSealer) Open(stored string) (string, error) {
 	if !IsSealedTOTPSecret(stored) {
 		return stored, nil
@@ -63,6 +65,9 @@ func (t *TOTPSealer) Open(stored string) (string, error) {
 	version, rest, err := splitSealedSecret(stored)
 	if err != nil {
 		return "", err
+	}
+	if _, _, bound := splitBoundSecret(stored); bound {
+		return "", ErrSecretBindingRequired
 	}
 	var plain string
 	if keyed, ok := t.box.(KeyedSecretBox); ok {

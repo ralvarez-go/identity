@@ -28,7 +28,13 @@ func (a *Service) GenerateTOTP(ctx context.Context, userID string) (auth.TOTPSet
 		return auth.TOTPSetup{}, fmt.Errorf("app: generate TOTP: %w", err)
 	}
 
-	// Persist the sealed form: it equals Secret unless a SecretBox is configured.
+	// Persist the sealed form, bound to this user when the authenticator can: it
+	// equals Secret unless a SecretBox is configured.
+	if binder, ok := a.authn.(auth.TOTPSecretBinder); ok {
+		if setup.SealedSecret, err = binder.SealTOTPSecretFor(ctx, userID, setup.Secret); err != nil {
+			return auth.TOTPSetup{}, fmt.Errorf("app: generate TOTP: %w", err)
+		}
+	}
 	if err := a.users.SetTOTPSecret(ctx, userID, setup.SealedSecret); err != nil {
 		return auth.TOTPSetup{}, fmt.Errorf("app: generate TOTP: set secret: %w", err)
 	}

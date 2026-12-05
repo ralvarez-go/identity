@@ -611,7 +611,8 @@ func (a *Service) linkOAuthAccount(ctx context.Context, userID, provider string,
 		if err != nil {
 			return fmt.Errorf("app: finish oauth: encode tokens: %w", err)
 		}
-		if acct.SealedTokens, err = o.sealer.Seal(string(raw)); err != nil {
+		owner := auth.SecretBinding{Purpose: auth.PurposeOAuthTokens, PoolID: scope.Pool(ctx), UserID: userID}
+		if acct.SealedTokens, err = o.sealer.SealFor(owner, string(raw)); err != nil {
 			return fmt.Errorf("app: finish oauth: %w", err)
 		}
 	}

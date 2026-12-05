@@ -23,3 +23,9 @@ After a run, status reports nothing on old key versions; an interrupted run resu
 ## Source
 
 identity ADR 0012 (crypto agility and post-quantum adoption, proposed).
+
+## Progress 2026-12-04
+
+Sealed secrets are now bound to their owner (`xqa8fc`). Moving existing values is left here: the command
+must use `auth.TOTPSealer.ResealFor` with the pool and user of each row (and `PurposeOAuthTokens` for
+linked accounts), never `Reseal`, which neither reads nor writes the bound scheme.

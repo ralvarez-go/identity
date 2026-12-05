@@ -16,6 +16,7 @@ import (
 	"go.ralva.dev/identity/v3"
 	"go.ralva.dev/identity/v3/auth"
 	"go.ralva.dev/identity/v3/identitytest"
+	"go.ralva.dev/identity/v3/scope"
 	"go.ralva.dev/identity/v3/user"
 )
 
@@ -440,7 +441,8 @@ func TestOAuth_StoresProviderTokensSealedOnlyWhenAsked(t *testing.T) {
 		strings.Contains(sealed, "refresh-1") {
 		t.Fatalf("SealedTokens = %q, want an enc:v<N>: value with no plaintext token", sealed)
 	}
-	plain, err := auth.NewTOTPSealer(box).Open(sealed)
+	owner := auth.SecretBinding{Purpose: auth.PurposeOAuthTokens, PoolID: scope.DefaultPoolID, UserID: u.ID}
+	plain, err := auth.NewTOTPSealer(box).OpenFor(owner, sealed)
 	if err != nil || !strings.Contains(plain, "access-1") || !strings.Contains(plain, "refresh-1") {
 		t.Errorf("opened = %q, %v", plain, err)
 	}
