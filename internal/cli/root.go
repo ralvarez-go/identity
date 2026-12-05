@@ -1,4 +1,4 @@
-// Package cli implements the identity command: migrate, keys, validate, service-accounts and
+// Package cli implements the identity command: migrate, keys, crypto, validate, service-accounts and
 // audit. ensure-admin is not one of them: it needs a full service, so each deployment runs
 // identity.Service.EnsureRootAdmin at start-up instead (ADR 0010).
 package cli
@@ -52,7 +52,7 @@ func NewRootCommand() *cobra.Command {
 		"optional schema slice as name=dir (repeatable; the dir holds the goose files)")
 	cmd.AddCommand(
 		newMigrateCommand(opts), newKeysCommand(), newValidateCommand(opts), newServiceAccountsCommand(opts),
-		newAuditCommand(opts),
+		newAuditCommand(opts), newCryptoCommand(opts),
 	)
 
 	return cmd

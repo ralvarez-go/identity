@@ -7,6 +7,9 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **`identity crypto status`** counts, per pool, password hashes, sealed TOTP secrets, stored OAuth tokens, backup
+  codes and live token digests by scheme and key version, and describes signing keys given as files or a JWKS, in
+  table or JSON (`-o`). It refuses a database role that row-level security filters.
 - **Stored digests name their scheme** (ADR 0012): `tokenhash.Scheme`, `SHA256`, `SchemeOf`, `Matches`,
   `ErrUnknownScheme`. A value without a label is SHA-256, which is still what is written. Service-account secrets are
   compared under the scheme their stored digest names.
