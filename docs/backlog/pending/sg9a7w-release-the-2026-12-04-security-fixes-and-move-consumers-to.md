@@ -27,6 +27,10 @@ requires `v3.6.0`: with it `PasskeyRoutes.Register` fails, and gin tests pass on
 
 Users: email-change links and signed stateless ceremonies issued before the upgrade are refused.
 
+The same release carries algorithm selection (`jwt.Algorithm`, `crypto status|reseal|preflight`,
+`keys rotate`; see CHANGELOG Unreleased). It builds with Go 1.27.3 or later and switches nothing by itself;
+the consumer work for a switch is `a1nyk5` and `rhh8ys`. Unkeyed `jwt.JWK` literals no longer compile.
+
 ## Done when
 
 Root and `gin` are tagged and each consumer builds and passes against them.

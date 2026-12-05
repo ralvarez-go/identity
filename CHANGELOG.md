@@ -7,6 +7,7 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Crypto rotation and migration runbook**: `docs/guides/crypto-rotation-and-migration.md`.
 - **Crypto imports are gated** (`internal/archtest`, `task arch:check`, now part of `task check`): outside the crypto
   packages only the recorded imports are allowed, and the list may only shrink. One conformance suite holds every
   algorithm of `jwt.Algorithms`.
@@ -32,6 +33,8 @@ to [Semantic Versioning](https://semver.org/).
   `ParseSignerPEM`, `NewVerificationKey`, `ParsePublicKeyPEM`, `NewVerificationJWKS`, `ParseVerificationKeys`).
   New: `KeyedConfig.Signer`, `Published`, `Accept`; `VerifierConfig.Accept`; `KeyedIssuer.SigningAlgorithm`,
   `SigningKeyID`, `AcceptedAlgorithms`; `Verifier.AcceptedAlgorithms`; `JWKSClient.VerificationKey`; `JWK.Pub`.
+  `ParseJWKS` now skips an Ed25519 key whose `alg` names something other than `EdDSA`, and fails on a malformed
+  `AKP` key.
   Existing configurations are unchanged: a `Verifier` without `Accept` takes EdDSA only. Unkeyed `JWK` literals no
   longer compile. `identity keys generate jwt` takes `--alg`, and `validate --jwt-key` reads any vetted algorithm.
 - **ML-DSA access tokens** (RFC 9964, over `crypto/mldsa`), checked against the RFC examples. A prototype: nothing

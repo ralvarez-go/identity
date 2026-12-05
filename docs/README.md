@@ -175,6 +175,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-29 | [Operating identity with more than one pool](guides/multi-pool-operations.md) | active |
 | 2026-10-29 | [Operating identity with row-level security](guides/row-level-security.md) | active |
 | 2026-10-30 | [The privilege model: root, system, platform and the database roles](guides/privilege-model.md) | active |
+| 2026-12-04 | [Crypto rotation and migration runbook](guides/crypto-rotation-and-migration.md) | active |
 | 2026-12-03 | [Post-quantum cryptography and AI risk to cryptography](guides/post-quantum-and-ai-cryptography-risk.md) | active |
 
 ## ideas/

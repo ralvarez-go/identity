@@ -36,6 +36,14 @@ Out: deprecated repositories, and anything listed as not covered by the review.
 6. **Passkeys and upkeep** — `8159p3`, quarterly review of standards and cryptanalysis news, repeat
    the security review starting with what it did not cover.
 
+## Progress 2026-12-04
+
+Identity side of phases 4 and 5, in the identity repository and unreleased: `zm4976`, `dzzktp`, `tmn3yq`,
+`nmzeng`, `fcd2mj`, `45s2j8`, `y28swe`, `2f5bb5` and the `xrr4qa` prototype are done. Nothing is switched:
+EdDSA stays the default. How to use it is in the
+[runbook](../guides/crypto-rotation-and-migration.md). Next: release identity (`sg9a7w`), then the
+consumers (`a1nyk5`, `rhh8ys`) before any switch.
+
 ## Exit criteria
 
 - [ ] No default or committed credential works on a reachable host
