@@ -187,3 +187,33 @@ func TestKeysGenerateJWT_chosenAlgorithm(t *testing.T) {
 	_, err := run(t, "keys", "generate", "jwt", "--alg", "RS256")
 	require.ErrorIs(t, err, jwt.ErrUnknownAlgorithm)
 }
+
+// A rotation to another algorithm through the command, with no private key on
+// the output.
+func TestKeysRotate(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), "keys")
+	step := func(args ...string) string {
+		out, err := run(t, append([]string{"keys", "rotate", "--dir", dir}, args...)...)
+		require.NoError(t, err, out)
+		require.NotContains(t, out, "PRIVATE")
+
+		return out
+	}
+	step("init", "--alg", "EdDSA")
+	require.Contains(t, step("publish", "--alg", "ML-DSA-65", "--token-ttl", "1h"), "stage: published")
+	_, err := run(t, "keys", "rotate", "--dir", dir, "activate")
+	require.ErrorContains(t, err, "too early")
+	require.Contains(t, step("activate", "--min-published", "0s"), "stage: activated")
+	_, err = run(t, "keys", "rotate", "--dir", dir, "retire")
+	require.ErrorContains(t, err, "too early")
+	require.Contains(t, step("rollback"), "stage: published")
+	require.Contains(t, step("show", "-o", "json"), `"algorithm": "ML-DSA-65"`)
+
+	keys, err := jwt.LoadKeyDir(dir)
+	require.NoError(t, err)
+	require.Equal(t, jwt.AlgorithmEdDSA, keys.Signer.Algorithm())
+
+	_, err = run(t, "keys", "rotate", "--dir", dir, "init")
+	require.Error(t, err)
+}

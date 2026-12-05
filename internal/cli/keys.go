@@ -43,7 +43,7 @@ func newKeysCommand() *cobra.Command {
 	}
 	generate.Flags().StringVar(&algorithm, "alg", jwt.AlgEdDSA,
 		"signing algorithm of a jwt key: "+algorithmNames())
-	cmd.AddCommand(generate)
+	cmd.AddCommand(generate, newKeysRotate())
 
 	return cmd
 }

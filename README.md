@@ -615,6 +615,7 @@ by configuration and cannot define its own suite. Every key is bound to one algo
 |---|---|
 | What the issuer signs with | the key file: `identity keys generate jwt --alg ML-DSA-65`, read with `jwt.ParseSignerPEM` |
 | What else the issuer publishes and verifies | `KeyedConfig.Published` (`jwt.ParsePublicKeyPEM`) and `Retired` |
+| Both of the above, as one path | a key directory: `identity keys rotate`, read with `jwt.LoadKeyDir` |
 | What the issuer accepts | `KeyedConfig.Accept`; empty means the algorithms of its keys |
 | What a verifier accepts | `VerifierConfig.Accept`; **empty means EdDSA only** |
 

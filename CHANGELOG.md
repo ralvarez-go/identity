@@ -7,6 +7,9 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **`identity keys rotate`** (`init`, `publish`, `activate`, `retire`, `rollback`, `show`) rotates the signing key, or
+  changes its algorithm, in a key directory that `jwt.LoadKeyDir` reads (`jwt.KeyDir`, `jwt.KeyDirManifest`). A key
+  that may have signed a live token cannot be unpublished; private keys are mode 600, never printed or deleted.
 - **`identity crypto reseal`** moves every stored TOTP secret and OAuth token to the current key version, bound to its
   owner, with `--dry-run`. It opens every value first and writes nothing if one cannot be read; it rewrites only what
   has not moved, by compare-and-swap, so it resumes and does not overwrite a concurrent write.
