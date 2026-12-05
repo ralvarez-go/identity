@@ -241,3 +241,23 @@ func TestAuthenticateCaller_refusals(t *testing.T) {
 	_, _, err = r.tokens.AuthenticateCaller(ctx, good.Token.Raw)
 	require.ErrorIs(t, err, auth.ErrTokenInvalid, "a revoked account's token must stop at the next request")
 }
+
+func TestServiceTokens_refuseASuspendedPool(t *testing.T) {
+	t.Parallel()
+	r := newSTRig(t, nil)
+	acc, secret := r.create(t, stPoolA, stAppA)
+	ctx := context.Background()
+	minted, err := r.tokens.ServiceToken(ctx, acc.ClientID, secret)
+	require.NoError(t, err)
+
+	require.NoError(t, r.orgs.SuspendPool(ctx, stPoolA, "unpaid"))
+
+	_, err = r.tokens.ServiceToken(ctx, acc.ClientID, secret)
+	require.ErrorIs(t, err, serviceaccount.ErrInvalidCredentials)
+	_, _, err = r.tokens.AuthenticateCaller(ctx, minted.Token.Raw)
+	require.ErrorIs(t, err, auth.ErrTokenInvalid)
+
+	require.NoError(t, r.orgs.ResumePool(ctx, stPoolA))
+	_, _, err = r.tokens.AuthenticateCaller(ctx, minted.Token.Raw)
+	require.NoError(t, err)
+}

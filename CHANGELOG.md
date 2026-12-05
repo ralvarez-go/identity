@@ -7,6 +7,9 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Security
+- **BREAKING behaviour: the service accounts of a suspended pool are refused.** `ServiceToken` and `AuthenticateCaller`
+  check the pool. `ServiceTokensConfig.Pools` (`PoolStateReader`) names the reader; left nil it is `Applications` when
+  that can read pools, as `org.Service` does, and otherwise `NewServiceTokens` fails with `ErrMissingDependency`.
 - **BREAKING behaviour: an email-first passkey login without user verification asks for TOTP.** A user with TOTP gets
   `NeedsTwoFA` and a pre-auth token, to finish with `CompleteTwoFA`; the After-login hooks wait for it. The adapter
   reports the flag through the new optional `auth.VerifiedLoginPort`; a `WebAuthnPort` without it counts every assertion

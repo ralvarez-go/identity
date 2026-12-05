@@ -34,6 +34,12 @@ type ApplicationReader interface {
 	GetApplication(ctx context.Context, id string) (org.Application, error)
 }
 
+// PoolStateReader reads a pool, to refuse the service accounts of a suspended
+// one. org.Service satisfies it.
+type PoolStateReader interface {
+	GetPool(ctx context.Context, id string) (org.Pool, error)
+}
+
 // ServiceTokenIssuer signs the token of the service-account exchange: subject
 // "sa:<client id>", audience the application's code, client_id its id. The keyed JWT issuer
 // satisfies it.
@@ -62,12 +68,16 @@ type Caller struct {
 }
 
 // ServiceTokensConfig groups what the service-account exchange needs. Accounts,
-// Applications, Issuer and Verifier are required; Audit and Limiter are optional.
+// Applications, Issuer and Verifier are required, and so are the pools: Pools, or
+// an Applications that is also a PoolStateReader. Audit and Limiter are optional.
 type ServiceTokensConfig struct {
 	Accounts     *serviceaccount.Service
 	Applications ApplicationReader
-	Issuer       ServiceTokenIssuer
-	Verifier     CallerVerifier
+	// Pools says whether an account's pool is suspended. Nil uses Applications
+	// when it is a PoolStateReader.
+	Pools    PoolStateReader
+	Issuer   ServiceTokenIssuer
+	Verifier CallerVerifier
 	// Audit receives one event per exchange and per refused caller. It is best-effort.
 	Audit auth.AuditRecorder
 	// Limiter rate-limits the exchange by client id (FlowServiceToken). A limiter failure
@@ -101,6 +111,13 @@ func NewServiceTokens(cfg ServiceTokensConfig) (*ServiceTokens, error) {
 		return nil, fmt.Errorf("%w: ServiceTokensConfig.Issuer", ErrMissingDependency)
 	case cfg.Verifier == nil:
 		return nil, fmt.Errorf("%w: ServiceTokensConfig.Verifier", ErrMissingDependency)
+	}
+	if cfg.Pools == nil {
+		pools, ok := cfg.Applications.(PoolStateReader)
+		if !ok {
+			return nil, fmt.Errorf("%w: ServiceTokensConfig.Pools", ErrMissingDependency)
+		}
+		cfg.Pools = pools
 	}
 	if cfg.Limiter != nil {
 		cfg.Limiter = ratelimit.FailOpen(cfg.Limiter, func(ctx context.Context, _ string, err error) {
@@ -150,6 +167,15 @@ func (s *ServiceTokens) ServiceToken(ctx context.Context, clientID, secret strin
 
 		return ServiceTokenResult{}, err //nolint:wrapcheck // the sentinel is the contract
 	}
+	if err = s.checkPool(ctx, pool); err != nil {
+		s.record(ctx, auditServiceTokenDenied, auth.AuditDenied, authn.Account.ID,
+			map[string]any{detailReason: "pool"})
+		if errors.Is(err, org.ErrPoolSuspended) || errors.Is(err, org.ErrPoolNotFound) {
+			return ServiceTokenResult{}, serviceaccount.ErrInvalidCredentials
+		}
+
+		return ServiceTokenResult{}, fmt.Errorf("identity: service token: %w", err)
+	}
 	app, err := s.cfg.Applications.GetApplication(ctx, authn.Account.AppID)
 	if err != nil {
 		s.record(
@@ -181,7 +207,7 @@ func (s *ServiceTokens) ServiceToken(ctx context.Context, clientID, secret strin
 
 // AuthenticateCaller verifies the token of a service caller and returns the caller and a
 // context scoped to its pool and application. It refuses a user token, a token whose
-// account is gone or revoked, whose application was removed, or whose audience or client_id
+// account is gone or revoked, whose pool is suspended, whose application was removed, or whose audience or client_id
 // is not the account's current application. Every refusal is auth.ErrTokenInvalid.
 func (s *ServiceTokens) AuthenticateCaller(ctx context.Context, raw string) (Caller, context.Context, error) {
 	clientID, pool, ok := s.subject(raw)
@@ -190,6 +216,9 @@ func (s *ServiceTokens) AuthenticateCaller(ctx context.Context, raw string) (Cal
 	}
 	ctx = scope.WithPool(ctx, pool)
 
+	if err := s.checkPool(ctx, pool); err != nil {
+		return s.refuse(ctx, "pool", err)
+	}
 	account, err := s.cfg.Accounts.Lookup(ctx, clientID)
 	if err != nil {
 		return s.refuse(ctx, "account", err)
@@ -212,6 +241,19 @@ func (s *ServiceTokens) AuthenticateCaller(ctx context.Context, raw string) (Cal
 	}
 
 	return caller, scope.WithApplication(ctx, app.ID, app.Code), nil
+}
+
+// checkPool refuses a pool that is suspended, or whose state cannot be read.
+func (s *ServiceTokens) checkPool(ctx context.Context, poolID string) error {
+	pool, err := s.cfg.Pools.GetPool(ctx, poolID)
+	if err != nil {
+		return fmt.Errorf("read pool: %w", err)
+	}
+	if pool.Suspended() {
+		return org.ErrPoolSuspended
+	}
+
+	return nil
 }
 
 // subject reads the claimed client id and the pool it routes to from an unverified token.
