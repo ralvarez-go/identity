@@ -3,7 +3,6 @@ package serviceaccount
 import (
 	"context"
 	"crypto/rand"
-	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -144,11 +143,11 @@ func (s *Service) AuthenticateDetailed(ctx context.Context, clientID, secret str
 	}
 
 	now := s.now()
-	presented := tokenhash.Sum(secret)
 	// Both digests are always compared, so the time does not say whether an overlap is open.
-	currentOK := subtle.ConstantTimeCompare([]byte(presented), []byte(rec.SecretHash)) == 1
-	previousOK := subtle.ConstantTimeCompare([]byte(presented), []byte(rec.PreviousSecretHash)) == 1 &&
-		rec.PreviousSecretHash != "" && rec.PreviousUntil != nil && now.Before(*rec.PreviousUntil)
+	// Each is read under the scheme it names.
+	currentOK := tokenhash.Matches(secret, rec.SecretHash)
+	previousOK := tokenhash.Matches(secret, rec.PreviousSecretHash) &&
+		rec.PreviousUntil != nil && now.Before(*rec.PreviousUntil)
 	usedLegacy := clientID != rec.ClientID
 	legacyOK := !usedLegacy || (rec.LegacyUntil != nil && now.Before(*rec.LegacyUntil))
 	if (!currentOK && !previousOK) || rec.RevokedAt != nil || !legacyOK {
@@ -179,7 +178,7 @@ func (s *Service) routable(ctx context.Context, clientID string) bool {
 // burn spends a constant-time comparison, so a refused id costs about what a wrong
 // secret does.
 func burn(secret string) {
-	_ = subtle.ConstantTimeCompare([]byte(tokenhash.Sum(secret)), []byte(tokenhash.Sum("")))
+	_ = tokenhash.Matches(secret, tokenhash.Sum(""))
 }
 
 // RotateSecret replaces the account's secret and returns the new one. The old

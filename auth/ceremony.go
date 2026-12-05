@@ -24,7 +24,9 @@ const (
 // starts with. A signature without it is a bare HMAC-SHA256 of
 // ceremonyMACLen bytes, signed with Config.CeremonySigningKey; the two lengths
 // tell them apart, so the version rides in Signature and the ceremony types
-// do not change.
+// do not change. Both are the first scheme, HMAC-SHA256, which names itself by
+// carrying no label (ADR 0012); a later scheme must carry one, and any other
+// length is refused.
 const (
 	ceremonyVersionLen = 4
 	ceremonyMACLen     = sha256.Size

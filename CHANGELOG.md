@@ -7,6 +7,9 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Stored digests name their scheme** (ADR 0012): `tokenhash.Scheme`, `SHA256`, `SchemeOf`, `Matches`,
+  `ErrUnknownScheme`. A value without a label is SHA-256, which is still what is written. Service-account secrets are
+  compared under the scheme their stored digest names.
 - **Signing algorithms are selected by configuration** (ADR 0012). `auth/jwt` has a vetted list (`Algorithm`,
   `Algorithms`, `ParseAlgorithm`, `ParseAlgorithms`: `EdDSA`, `ML-DSA-44`, `ML-DSA-65`) and algorithm-neutral keys
   (`Signer`, `VerificationKey`, `VerificationKeySource`, `StaticVerificationKeys`, `GenerateSigner`, `NewSigner`,
