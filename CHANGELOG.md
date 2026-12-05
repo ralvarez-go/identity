@@ -15,6 +15,9 @@ to [Semantic Versioning](https://semver.org/).
   `SigningKeyID`, `AcceptedAlgorithms`; `Verifier.AcceptedAlgorithms`; `JWKSClient.VerificationKey`; `JWK.Pub`.
   Existing configurations are unchanged: a `Verifier` without `Accept` takes EdDSA only. Unkeyed `JWK` literals no
   longer compile. `identity keys generate jwt` takes `--alg`, and `validate --jwt-key` reads any vetted algorithm.
+- **ML-DSA access tokens** (RFC 9964, over `crypto/mldsa`), checked against the RFC examples. A prototype: nothing
+  selects it by default, and an ML-DSA-65 token (4.9 KB) does not fit a cookie. Sizes and cost in
+  `docs/designs/2026-12-04-ml-dsa-token-prototype.md`.
 
 ### Security
 - **Sealed secrets are bound to their owner.** TOTP secrets and stored OAuth tokens are sealed with purpose, pool and

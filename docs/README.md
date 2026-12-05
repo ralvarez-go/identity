@@ -164,6 +164,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-11-01 | [River or our own Queue for the notifier's job queue](designs/2026-11-01-river-vs-own-queue.md) | draft |
 | 2026-11-01 | [Identity domain events through `outbox`](designs/2026-11-01-identity-events-through-outbox.md) | draft |
 | 2026-11-01 | [Identity durable mail through `outbox.Queue`](designs/2026-11-01-identity-durable-mail-through-outbox.md) | draft |
+| 2026-12-04 | [ML-DSA access tokens: prototype and measurements](designs/2026-12-04-ml-dsa-token-prototype.md) | active |
 
 ## guides/
 
