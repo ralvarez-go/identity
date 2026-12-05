@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"math"
 	"time"
+
+	"go.ralva.dev/identity/v3/scope"
 )
 
 // Ceremony kinds bound into the signature so a login ceremony cannot be
@@ -153,20 +155,23 @@ func (s *Service) ceremonyExpiry() time.Time {
 // signCeremony signs with the current key: the keyring's current version when
 // one is configured, else Config.CeremonySigningKey. A keyring signature is
 // version (4 bytes, big endian) followed by the MAC, and the MAC covers the
-// version too.
-func (s *Service) signCeremony(kind, userID string, state []byte, expiresAt time.Time) []byte {
+// version too. The MAC also covers the pool and application on ctx, so the
+// signature verifies only in the scope the ceremony was begun in.
+func (s *Service) signCeremony(ctx context.Context, kind, userID string, state []byte, expiresAt time.Time) []byte {
 	if key := s.currentCeremonyKey(); key != nil {
 		version := uint32(s.cfg.CeremonySigningKeyVersion)
 		prefix := binary.BigEndian.AppendUint32(nil, version)
-		return append(prefix, ceremonyMAC(key, prefix, kind, userID, state, expiresAt)...)
+		return append(prefix, ceremonyMAC(ctx, key, prefix, kind, userID, state, expiresAt)...)
 	}
-	return ceremonyMAC(s.cfg.CeremonySigningKey, nil, kind, userID, state, expiresAt)
+	return ceremonyMAC(ctx, s.cfg.CeremonySigningKey, nil, kind, userID, state, expiresAt)
 }
 
 // ceremonyMAC is HMAC-SHA256 over the length-prefixed version (only for a
-// versioned signature, so legacy MACs are unchanged), kind, user, state and
-// expiry, so fields cannot be shifted into one another.
-func ceremonyMAC(key, version []byte, kind, userID string, state []byte, expiresAt time.Time) []byte {
+// versioned signature), kind, user, state, expiry, pool and application, so
+// fields cannot be shifted into one another.
+func ceremonyMAC(
+	ctx context.Context, key, version []byte, kind, userID string, state []byte, expiresAt time.Time,
+) []byte {
 	mac := hmac.New(sha256.New, key)
 	writeField := func(b []byte) {
 		var n [8]byte
@@ -183,6 +188,8 @@ func ceremonyMAC(key, version []byte, kind, userID string, state []byte, expires
 	var exp [8]byte
 	binary.BigEndian.PutUint64(exp[:], uint64(expiresAt.Unix()))
 	writeField(exp[:])
+	writeField([]byte(scope.Pool(ctx)))
+	writeField([]byte(scope.ApplicationID(ctx)))
 	return mac.Sum(nil)
 }
 
@@ -207,13 +214,15 @@ func (s *Service) ceremonyKeyFor(sig []byte) (key, version, mac []byte, ok bool)
 }
 
 // verifyCeremony checks signature and expiry of caller-held ceremony state,
-// with the key the signature names.
-func (s *Service) verifyCeremony(kind, userID string, state []byte, expiresAt time.Time, sig []byte) error {
+// with the key the signature names, in the scope on ctx.
+func (s *Service) verifyCeremony(
+	ctx context.Context, kind, userID string, state []byte, expiresAt time.Time, sig []byte,
+) error {
 	key, version, got, ok := s.ceremonyKeyFor(sig)
 	if !ok {
 		return errCeremonyTampered("unknown signing key")
 	}
-	if !hmac.Equal(got, ceremonyMAC(key, version, kind, userID, state, expiresAt)) {
+	if !hmac.Equal(got, ceremonyMAC(ctx, key, version, kind, userID, state, expiresAt)) {
 		return errCeremonyTampered("bad signature")
 	}
 	if s.now().Unix() > expiresAt.Unix() {

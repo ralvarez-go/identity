@@ -7,6 +7,9 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Security
+- **A signed stateless ceremony verifies only in the scope it was begun in.** With `Config.CeremonySigningKey(s)` and no
+  `CeremonyStore`, the MAC covers the pool and application on the context, so a transport need not carry them. Ceremonies
+  signed before the upgrade are refused; they live for `Config.CeremonyTTL`.
 - **BREAKING behaviour: `FlowOAuthCallback` is keyed by provider and client address.** One client can no longer exhaust
   social sign-in for the rest. The limit is no longer a global cap per provider; a transport must fill `DeviceInfo.IP`,
   or its calls share one budget per provider.

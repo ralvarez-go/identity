@@ -39,7 +39,13 @@ func (s *Service) BeginWebAuthnRegistration(
 		}
 	} else if s.ceremonySigningActive() {
 		ceremony.ExpiresAt = s.ceremonyExpiry()
-		ceremony.Signature = s.signCeremony(ceremonyKindRegister, ceremony.UserID, ceremony.State, ceremony.ExpiresAt)
+		ceremony.Signature = s.signCeremony(
+			ctx,
+			ceremonyKindRegister,
+			ceremony.UserID,
+			ceremony.State,
+			ceremony.ExpiresAt,
+		)
 	}
 	return options, ceremony, nil
 }
@@ -130,7 +136,7 @@ func (s *Service) finishWebAuthnRegistration(
 		ceremony.PoolID, ceremony.AppID = poolID, appID
 	} else if s.ceremonySigningActive() {
 		if err := s.verifyCeremony(
-			ceremonyKindRegister, ceremony.UserID, ceremony.State, ceremony.ExpiresAt, ceremony.Signature,
+			ctx, ceremonyKindRegister, ceremony.UserID, ceremony.State, ceremony.ExpiresAt, ceremony.Signature,
 		); err != nil {
 			return err
 		}
@@ -217,7 +223,7 @@ func (s *Service) BeginWebAuthnLogin(ctx context.Context, email string) ([]byte,
 		}
 	} else if s.ceremonySigningActive() {
 		ceremony.ExpiresAt = s.ceremonyExpiry()
-		ceremony.Signature = s.signCeremony(ceremonyKindLogin, ceremony.UserID, ceremony.State, ceremony.ExpiresAt)
+		ceremony.Signature = s.signCeremony(ctx, ceremonyKindLogin, ceremony.UserID, ceremony.State, ceremony.ExpiresAt)
 	}
 	return options, ceremony, nil
 }
@@ -260,7 +266,7 @@ func (s *Service) finishWebAuthnLogin(
 		ceremony.PoolID, ceremony.AppID = poolID, appID
 	} else if s.ceremonySigningActive() {
 		if err := s.verifyCeremony(
-			ceremonyKindLogin, ceremony.UserID, ceremony.State, ceremony.ExpiresAt, ceremony.Signature,
+			ctx, ceremonyKindLogin, ceremony.UserID, ceremony.State, ceremony.ExpiresAt, ceremony.Signature,
 		); err != nil {
 			return Result{}, err
 		}
@@ -339,7 +345,7 @@ func (s *Service) BeginDiscoverableWebAuthnLogin(ctx context.Context) ([]byte, L
 		}
 	} else if s.ceremonySigningActive() {
 		ceremony.ExpiresAt = s.ceremonyExpiry()
-		ceremony.Signature = s.signCeremony(ceremonyKindLogin, "", ceremony.State, ceremony.ExpiresAt)
+		ceremony.Signature = s.signCeremony(ctx, ceremonyKindLogin, "", ceremony.State, ceremony.ExpiresAt)
 	}
 
 	return options, ceremony, nil
@@ -417,7 +423,7 @@ func (s *Service) openDiscoverableCeremony(ctx context.Context, ceremony *LoginC
 		ceremony.PoolID, ceremony.AppID = poolID, appID
 	} else if s.ceremonySigningActive() {
 		if err := s.verifyCeremony(
-			ceremonyKindLogin, ceremony.UserID, ceremony.State, ceremony.ExpiresAt, ceremony.Signature,
+			ctx, ceremonyKindLogin, ceremony.UserID, ceremony.State, ceremony.ExpiresAt, ceremony.Signature,
 		); err != nil {
 			return err
 		}
