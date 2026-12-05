@@ -7,6 +7,10 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **`identity crypto preflight`** checks that every listed consumer accepts a new algorithm before the issuer switches.
+  Consumers serve `jwt.PreflightHandler`; the test token (`Signer.PreflightToken`) is already expired and names no
+  user, so it grants nothing. New: `PreflightVerifier`, `PreflightReport`, `PreflightSubject`,
+  `Verifier.CheckPreflight`, `KeyedIssuer.CheckPreflight`.
 - **`identity keys rotate`** (`init`, `publish`, `activate`, `retire`, `rollback`, `show`) rotates the signing key, or
   changes its algorithm, in a key directory that `jwt.LoadKeyDir` reads (`jwt.KeyDir`, `jwt.KeyDirManifest`). A key
   that may have signed a live token cannot be unpublished; private keys are mode 600, never printed or deleted.

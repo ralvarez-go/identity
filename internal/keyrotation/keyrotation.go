@@ -195,6 +195,27 @@ func (d Dir) Rollback() (State, error) {
 	return d.save(state)
 }
 
+// Next returns the published key that does not sign yet.
+func (d Dir) Next() (jwt.Signer, error) {
+	state, err := d.Load()
+	if err != nil {
+		return jwt.Signer{}, err
+	}
+	if state.Stage != StagePublished {
+		return jwt.Signer{}, fmt.Errorf("no next key at %q: %w", state.Stage, ErrStage)
+	}
+	data, err := os.ReadFile(filepath.Join(d.Path, filepath.Base(state.Other)))
+	if err != nil {
+		return jwt.Signer{}, fmt.Errorf("read the next key: %w", err)
+	}
+	signer, err := jwt.ParseSignerPEM(data)
+	if err != nil {
+		return jwt.Signer{}, fmt.Errorf("the next key: %w", err)
+	}
+
+	return signer, nil
+}
+
 // Load reads the manifest.
 func (d Dir) Load() (State, error) {
 	data, err := os.ReadFile(d.manifest())

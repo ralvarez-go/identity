@@ -71,7 +71,7 @@ type keyFlags struct {
 
 func newCryptoCommand(opts *options) *cobra.Command {
 	cmd := &cobra.Command{Use: "crypto", Short: "Inspect and move the deployment's keys and sealed data"}
-	cmd.AddCommand(newCryptoStatus(opts), newCryptoReseal(opts))
+	cmd.AddCommand(newCryptoStatus(opts), newCryptoReseal(opts), newCryptoPreflight())
 
 	return cmd
 }
@@ -326,9 +326,14 @@ func readJWKS(ctx context.Context, source string) ([]jwt.VerificationKey, error)
 
 // fetch reads one document over HTTP.
 func fetch(ctx context.Context, url string) ([]byte, error) {
+	return request(ctx, http.MethodGet, url, "")
+}
+
+// request sends body, if any, and reads the answer, which must be a 200.
+func request(ctx context.Context, method, url, body string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
+	req, err := http.NewRequestWithContext(ctx, method, url, strings.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("build request: %w", err)
 	}
