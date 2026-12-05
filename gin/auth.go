@@ -258,6 +258,7 @@ func isRejection(err error) bool {
 		identityauth.ErrTokenExpired,
 		identityauth.ErrTokenRevoked,
 		identityauth.ErrUserInactive,
+		identityauth.ErrNotMember,
 		pat.ErrNotFound,
 		pat.ErrRevoked,
 		pat.ErrExpired,

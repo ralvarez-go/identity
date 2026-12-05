@@ -240,8 +240,14 @@ func (a *Service) RevokePAT(ctx context.Context, id, userID string) error {
 
 // AuthenticatePAT resolves a raw personal access token to the same auth.Claims
 // a cookie session yields, so downstream authorization runs unchanged. Treat
-// pat.ErrNotFound, pat.ErrRevoked, pat.ErrExpired and auth.ErrUserInactive as
-// "reject the request" (401); any other error is an infrastructure failure.
+// pat.ErrNotFound, pat.ErrRevoked, pat.ErrExpired, auth.ErrUserInactive and
+// auth.ErrNotMember as "reject the request" (401); any other error is an
+// infrastructure failure.
+//
+// With a membership gate wired (Deps.Entry) and an application on the context,
+// the owner must pass it, as at every sign-in and refresh: a pool-scoped token
+// does not admit a user to an application they may not enter. The gate fails
+// closed, so a failure it cannot classify is auth.ErrNotMember too.
 //
 // Unlike ValidateAccessToken, which never consults the user's status and
 // relies on SuspendAccount revoking sessions, PATs are not touched by
@@ -276,6 +282,9 @@ func (a *Service) AuthenticatePAT(ctx context.Context, raw string) (auth.Claims,
 	if owner.Status != user.StatusActive {
 		return auth.Claims{}, auth.ErrUserInactive
 	}
+	if err := a.patEntry(ctx, rec.UserID); err != nil {
+		return auth.Claims{}, fmt.Errorf("app: authenticate pat: %w", err)
+	}
 
 	if rec.RateLimit > 0 && a.cfg.PATRateLimiter != nil {
 		allowed, limitErr := a.cfg.PATRateLimiter.Allow(ctx, rec.ID, rec.RateLimit)
@@ -302,4 +311,18 @@ func (a *Service) AuthenticatePAT(ctx context.Context, raw string) (auth.Claims,
 	}
 
 	return claims, nil
+}
+
+// patEntry runs the membership gate for a token's owner when one is wired and the
+// call acts for an application, as the sign-in and refresh paths do.
+func (a *Service) patEntry(ctx context.Context, userID string) error {
+	gate := a.cfg.AuthExtensions.Entry
+	if gate == nil || !scope.HasApplication(ctx) {
+		return nil
+	}
+	if err := gate.CanEnter(ctx, userID, scope.Pool(ctx), scope.ApplicationID(ctx)); err != nil {
+		return fmt.Errorf("%w: %w", auth.ErrNotMember, err)
+	}
+
+	return nil
 }

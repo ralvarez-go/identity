@@ -6,6 +6,11 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+- **BREAKING behaviour: a personal access token passes the application entry gate.** With `Deps.Entry` wired and an
+  application on the context, `AuthenticatePAT` refuses an owner who may not enter with `auth.ErrNotMember`, and the gin
+  middleware answers it with 401. Before, a pool-scoped token admitted a user to an invite-only application.
+
 ### Added
 - **A service-account epoch in the revocation projection.** `auth/valkey.Revocation` gains
   `RevokeServiceAccountInvalidBefore` and `ServiceAccountInvalidBefore`, over a new key family
