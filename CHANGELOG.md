@@ -10,6 +10,14 @@ to [Semantic Versioning](https://semver.org/).
 - **BREAKING behaviour: a personal access token passes the application entry gate.** With `Deps.Entry` wired and an
   application on the context, `AuthenticatePAT` refuses an owner who may not enter with `auth.ErrNotMember`, and the gin
   middleware answers it with 401. Before, a pool-scoped token admitted a user to an invite-only application.
+- **BREAKING behaviour: an email-change token confirms only the address it was mailed to.** The token carries the digest
+  of the address (`auth.Service.IssueBoundOTT`, `auth.OTTBoundTo`), and the write is guarded
+  (`user.PendingEmailManager`, `user.PendingEmailFieldUpdater`). Links issued before the upgrade stop working: request
+  the change again. A custom `Accounts`, `Authenticator` or `user.FieldUpdater` without the new methods gets
+  `ErrUnsupported`.
+- **A new password cancels a pending email change.** Password change, password reset and the OAuth claim of a pending
+  account clear the pending address and revoke the unused email-change, magic-link and email-code tokens. A confirmed
+  email change also revokes the links mailed to the old address.
 
 ### Added
 - **A service-account epoch in the revocation projection.** `auth/valkey.Revocation` gains

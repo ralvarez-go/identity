@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"time"
 
 	"go.ralva.dev/identity/v3/auth"
 )
@@ -13,6 +14,14 @@ import (
 // OTT store supports revocation (auth.ErrUnsupported otherwise).
 type ottRevoker interface {
 	RevokeOTTs(ctx context.Context, userID string, kind auth.OTTKind) error
+}
+
+// boundOTTIssuer is the capability of the Authenticator to issue a one-time token
+// bound to a value (see auth.OTTBoundTo). *auth.Service provides it.
+type boundOTTIssuer interface {
+	IssueBoundOTT(
+		ctx context.Context, userID string, kind auth.OTTKind, ttl time.Duration, bound string,
+	) (string, error)
 }
 
 // revokeOTTs invalidates userID's earlier unused one-time tokens of the given

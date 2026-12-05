@@ -575,6 +575,9 @@ func (a *Service) claimPendingUser(ctx context.Context, userID string) error {
 	if err := a.users.SetPasswordHash(ctx, userID, ""); err != nil {
 		return fmt.Errorf("app: finish oauth: clear password: %w", err)
 	}
+	if err := a.cancelEmailChange(ctx, userID); err != nil {
+		return fmt.Errorf("app: finish oauth: %w", err)
+	}
 	if err := a.revokeAllCredentials(ctx, userID); err != nil {
 		return fmt.Errorf("app: finish oauth: revoke sessions: %w", err)
 	}

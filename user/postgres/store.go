@@ -582,6 +582,33 @@ func (s *Store) ConfirmPendingEmail(ctx context.Context, id string, now time.Tim
 	return affected(n, err, user.ErrStateConflict, "confirm pending email")
 }
 
+// ConfirmPendingEmailIf implements user.PendingEmailFieldUpdater.
+func (s *Store) ConfirmPendingEmailIf(ctx context.Context, id, expected string, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
+	n, err := s.q.ConfirmUserPendingEmailIf(ctx, udb.ConfirmUserPendingEmailIfParams{
+		PoolID: scope.Pool(ctx),
+		ID:     id, Expected: expected, UpdatedAt: postgres.Timestamptz(now),
+	})
+	if err != nil && postgres.IsUniqueViolation(err) {
+		return user.ErrEmailTaken
+	}
+	return affected(n, err, user.ErrStateConflict, "confirm pending email")
+}
+
+// ClearPendingEmail implements user.PendingEmailFieldUpdater.
+func (s *Store) ClearPendingEmail(ctx context.Context, id string, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
+	n, err := s.q.ClearUserPendingEmail(ctx, udb.ClearUserPendingEmailParams{
+		PoolID: scope.Pool(ctx),
+		ID:     id, UpdatedAt: postgres.Timestamptz(now),
+	})
+	return affected(n, err, user.ErrNotFound, "clear pending email")
+}
+
 // affected maps an :execrows result to an error: a driver error is wrapped,
 // and zero affected rows becomes none.
 func affected(n int64, err, none error, op string) error {

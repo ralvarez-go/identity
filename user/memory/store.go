@@ -453,7 +453,45 @@ func (s *Store) ConfirmPendingEmail(ctx context.Context, id string, now time.Tim
 	if !ok || u.DeletedAt != nil || u.PoolID != scope.Pool(ctx) || u.PendingEmail == nil {
 		return user.ErrStateConflict
 	}
-	if s.emailTaken(u.PoolID, *u.PendingEmail, id) {
+
+	return s.applyPending(u, now)
+}
+
+// ConfirmPendingEmailIf implements user.PendingEmailFieldUpdater.
+func (s *Store) ConfirmPendingEmailIf(ctx context.Context, id, expected string, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	u, ok := s.users[id]
+	if !ok || u.DeletedAt != nil || u.PoolID != scope.Pool(ctx) ||
+		u.PendingEmail == nil || *u.PendingEmail != expected {
+		return user.ErrStateConflict
+	}
+
+	return s.applyPending(u, now)
+}
+
+// ClearPendingEmail implements user.PendingEmailFieldUpdater.
+func (s *Store) ClearPendingEmail(ctx context.Context, id string, now time.Time) error {
+	if err := s.guard(ctx); err != nil {
+		return err
+	}
+	return s.mutate(ctx, id, user.ErrNotFound, func(u *user.User) bool {
+		if u.PendingEmail != nil {
+			u.PendingEmail = nil
+			u.UpdatedAt = now
+		}
+
+		return true
+	})
+}
+
+// applyPending swaps u's pending address into the live one. s.mu must be held.
+func (s *Store) applyPending(u user.User, now time.Time) error {
+	if s.emailTaken(u.PoolID, *u.PendingEmail, u.ID) {
 		return user.ErrEmailTaken
 	}
 	email, err := user.NewEmail(*u.PendingEmail)
@@ -463,7 +501,7 @@ func (s *Store) ConfirmPendingEmail(ctx context.Context, id string, now time.Tim
 	u.Email = email
 	u.PendingEmail = nil
 	u.UpdatedAt = now
-	s.users[id] = u
+	s.users[u.ID] = u
 
 	return nil
 }

@@ -62,6 +62,21 @@ type ProfileFieldUpdater interface {
 	ConfirmPendingEmail(ctx context.Context, id string, now time.Time) error
 }
 
+// PendingEmailFieldUpdater is an optional UserStore capability for the guarded
+// writes of an email change. Service requires it of a FieldUpdater store to
+// confirm a change for one address (ConfirmEmailChangeTo). user/postgres.Store
+// and user/memory.Store implement it.
+type PendingEmailFieldUpdater interface {
+	// ConfirmPendingEmailIf is ConfirmPendingEmail only while the pending address
+	// still equals expected. Returns ErrStateConflict otherwise, and
+	// ErrEmailTaken when the address is now in use.
+	ConfirmPendingEmailIf(ctx context.Context, id, expected string, now time.Time) error
+
+	// ClearPendingEmail drops a pending change; with none pending it does
+	// nothing. Returns ErrNotFound when the user is absent or deleted.
+	ClearPendingEmail(ctx context.Context, id string, now time.Time) error
+}
+
 // TOTPFieldUpdater writes the TOTP secret and enablement flag.
 type TOTPFieldUpdater interface {
 	// SetTOTPSecret stores a not-yet-active secret while TOTP is disabled.

@@ -112,6 +112,19 @@ type TOTPManager interface {
 	ClearTOTP(ctx context.Context, id string) error
 }
 
+// PendingEmailManager is what an Accounts adds so an email change can be
+// confirmed for one address and canceled. It is separate from Accounts to keep
+// that port unchanged; *Service implements it, and identity refuses to start or
+// confirm a change with an Accounts that does not.
+type PendingEmailManager interface {
+	// ConfirmEmailChangeTo confirms the pending change only while the pending
+	// address is expected. Returns ErrStateConflict otherwise.
+	ConfirmEmailChangeTo(ctx context.Context, id, expected string) error
+
+	// CancelEmailChange drops a pending change, if any.
+	CancelEmailChange(ctx context.Context, id string) error
+}
+
 // SecurityCredentials groups the email-change and TOTP-credential flows.
 type SecurityCredentials interface {
 	EmailChangeManager
@@ -474,6 +487,53 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, id string) error {
 		return fmt.Errorf("user: confirm email change: update: %w", err)
 	}
 	return nil
+}
+
+// ConfirmEmailChangeTo is ConfirmEmailChange only while the pending address is
+// still expected, so a token mailed to one address cannot confirm another. It
+// returns ErrStateConflict when the pending address differs or there is none, and
+// ErrUnsupported when the store is a FieldUpdater without
+// PendingEmailFieldUpdater. A plain Store is check-then-write.
+func (s *Service) ConfirmEmailChangeTo(ctx context.Context, id, expected string) error {
+	if guarded, ok := s.store.(PendingEmailFieldUpdater); ok {
+		if err := guarded.ConfirmPendingEmailIf(ctx, id, expected, time.Now()); err != nil {
+			return fmt.Errorf("user: confirm email change: update: %w", err)
+		}
+		return nil
+	}
+	if s.fields != nil {
+		return fmt.Errorf("user: confirm email change: %w", ErrUnsupported)
+	}
+	u, err := s.store.FindByID(ctx, id)
+	if err != nil {
+		return fmt.Errorf("user: confirm email change: find user: %w", err)
+	}
+	if u.PendingEmail == nil || *u.PendingEmail != expected {
+		return fmt.Errorf("user: confirm email change: %w", ErrStateConflict)
+	}
+	if err := s.applyPendingEmailChange(&u); err != nil {
+		return fmt.Errorf("user: confirm email change: apply: %w", err)
+	}
+	u.UpdatedAt = time.Now()
+	if err := s.store.Update(ctx, u); err != nil {
+		return fmt.Errorf("user: confirm email change: update: %w", err)
+	}
+	return nil
+}
+
+// CancelEmailChange drops a pending email change; with none pending it does
+// nothing.
+func (s *Service) CancelEmailChange(ctx context.Context, id string) error {
+	now := time.Now()
+	if guarded, ok := s.store.(PendingEmailFieldUpdater); ok {
+		if err := guarded.ClearPendingEmail(ctx, id, now); err != nil {
+			return fmt.Errorf("user: cancel email change: %w", err)
+		}
+		return nil
+	}
+	return s.mutateUser(ctx, id, "cancel email change", now, func(u *User) {
+		u.PendingEmail = nil
+	})
 }
 
 // applyPendingEmailChange validates the pending email exists and swaps it into the live field.

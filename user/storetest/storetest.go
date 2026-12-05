@@ -88,6 +88,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		{plaintextTOTPSecrets, "PlaintextTOTPSecrets"},
 		{statusGuard, "StatusGuard"},
 		{pendingEmail, "PendingEmail"},
+		{guardedPendingEmail, "GuardedPendingEmail"},
 		{totpFlow, "TOTPFlow"},
 		{setDeletedScrubs, "SetDeletedScrubs"},
 		{suspensionDetails, "SuspensionDetails"},
@@ -441,6 +442,43 @@ func pendingEmail(t *testing.T, h Harness) {
 		t.Fatalf("SetPendingEmail: %v", err)
 	}
 	wantErr(t, "Confirm onto a taken address", h.Store.ConfirmPendingEmail(ctx, u.ID, now()), user.ErrEmailTaken)
+}
+
+// guardedPendingEmail covers user.PendingEmailFieldUpdater on a store that
+// implements it.
+func guardedPendingEmail(t *testing.T, h Harness) {
+	t.Helper()
+	guarded, ok := any(h.Store).(user.PendingEmailFieldUpdater)
+	if !ok {
+		t.Skip("the store has no guarded email-change writes")
+	}
+	u := newUser(t, uuid.New().String()+"@example.com", now())
+	mustSave(t, h, ctx, u)
+
+	next := uuid.New().String() + "@example.com"
+	if err := h.Store.SetPendingEmail(ctx, u.ID, next, now()); err != nil {
+		t.Fatalf("SetPendingEmail: %v", err)
+	}
+	wantErr(t, "Confirm another address",
+		guarded.ConfirmPendingEmailIf(ctx, u.ID, "other@example.com", now()), user.ErrStateConflict)
+	if err := guarded.ConfirmPendingEmailIf(ctx, u.ID, next, now()); err != nil {
+		t.Fatalf("ConfirmPendingEmailIf: %v", err)
+	}
+
+	if err := h.Store.SetPendingEmail(ctx, u.ID, "later@example.com", now()); err != nil {
+		t.Fatalf("SetPendingEmail: %v", err)
+	}
+	for range 2 {
+		if err := guarded.ClearPendingEmail(ctx, u.ID, now()); err != nil {
+			t.Fatalf("ClearPendingEmail: %v", err)
+		}
+	}
+	got, err := h.Store.FindByID(ctx, u.ID)
+	if err != nil || got.Email.String() != next || got.PendingEmail != nil {
+		t.Errorf("after clear: email %q pending %v err %v, want %q and nil", got.Email, got.PendingEmail, err, next)
+	}
+	wantErr(t, "Clear a missing user",
+		guarded.ClearPendingEmail(ctx, uuid.New().String(), now()), user.ErrNotFound)
 }
 
 func totpFlow(t *testing.T, h Harness) {

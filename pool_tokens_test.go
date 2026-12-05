@@ -186,7 +186,10 @@ func TestConfirmEmailChange_AnotherPoolsTokenIsAsGoodAsUnknown(t *testing.T) {
 	k := newPoolKit(t)
 	const newAddr = "alice-new@example.com"
 	require.NoError(t, k.app.users.RequestEmailChange(k.inA(), k.alice.ID, newAddr))
-	raw := k.issue(t, auth.OTTEmailChange)
+	issuer, ok := k.app.authn.(boundOTTIssuer)
+	require.True(t, ok)
+	raw, err := issuer.IssueBoundOTT(k.inA(), k.alice.ID, auth.OTTEmailChange, time.Hour, newAddr)
+	require.NoError(t, err)
 
 	unknown := k.app.ConfirmEmailChange(k.inB(), "never-issued")
 	cross := k.app.ConfirmEmailChange(k.inB(), raw)

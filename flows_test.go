@@ -16,6 +16,7 @@ import (
 
 	"go.ralva.dev/identity/v3/auth"
 	"go.ralva.dev/identity/v3/pat"
+	"go.ralva.dev/identity/v3/tokenhash"
 	"go.ralva.dev/identity/v3/user"
 )
 
@@ -292,6 +293,22 @@ func (f *flowAuthn) IssueOTT(_ context.Context, userID string, kind auth.OTTKind
 	f.otts[raw] = flowOTT{userID: userID, kind: kind}
 	f.issued = append(f.issued, kind)
 	return raw, nil
+}
+
+func (f *flowAuthn) IssueBoundOTT(
+	ctx context.Context, userID string, kind auth.OTTKind, ttl time.Duration, bound string,
+) (string, error) {
+	raw, err := f.IssueOTT(ctx, userID, kind, ttl)
+	if err != nil {
+		return "", err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	full := raw + "." + tokenhash.Sum(bound)
+	f.otts[full] = f.otts[raw]
+	delete(f.otts, raw)
+
+	return full, nil
 }
 
 func (f *flowAuthn) ConsumeOTT(_ context.Context, raw string, kind auth.OTTKind) (string, error) {

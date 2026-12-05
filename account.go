@@ -56,14 +56,33 @@ func (a *Service) ChangePassword(
 		return err
 	}
 
-	// A reset link mailed before the change must not outlive it.
-	a.revokeOTTs(ctx, userID, auth.OTTPasswordReset)
+	// An email change someone else started must not survive the new password.
+	if err := a.cancelEmailChange(ctx, userID); err != nil {
+		return fmt.Errorf("app: change password: %w", err)
+	}
+
+	// Links mailed before the change must not outlive it.
+	a.revokeOTTs(ctx, userID, auth.OTTPasswordReset, auth.OTTEmailChange, auth.OTTMagicLink, auth.OTTEmailCode)
 	a.revokeTrustedDevices(ctx, userID)
 
 	// Revoke every other session; the caller's own survives.
 	if err := a.revokeOtherCredentials(ctx, userID, currentRefreshToken); err != nil {
 		return fmt.Errorf("app: change password: logout others: %w", err)
 	}
+	return nil
+}
+
+// cancelEmailChange drops userID's pending email change. An Accounts without
+// user.PendingEmailManager has nothing to protect: ConfirmEmailChange refuses it.
+func (a *Service) cancelEmailChange(ctx context.Context, userID string) error {
+	pending, ok := a.users.(user.PendingEmailManager)
+	if !ok {
+		return nil
+	}
+	if err := pending.CancelEmailChange(ctx, userID); err != nil {
+		return fmt.Errorf("cancel pending email change: %w", err)
+	}
+
 	return nil
 }
 
@@ -123,6 +142,13 @@ func (a *Service) requestEmailChange(ctx context.Context, userID, newEmailAddr s
 		return fmt.Errorf("app: request email change: get user: %w", err)
 	}
 
+	// The confirmation token is bound to the address, and confirming it needs a
+	// guarded write: refuse before recording a change that could never land.
+	_, issuer, err := a.emailChangePorts()
+	if err != nil {
+		return fmt.Errorf("app: request email change: %w", err)
+	}
+
 	// Record the pending email change in the user account.
 	if err := a.users.RequestEmailChange(ctx, userID, newEmailAddr); err != nil {
 		return fmt.Errorf("app: request email change: record pending: %w", err)
@@ -137,7 +163,7 @@ func (a *Service) requestEmailChange(ctx context.Context, userID, newEmailAddr s
 		a.emailChangeRequestedBuilder(ctx))
 
 	// Issue a one-time token for email verification.
-	rawOTT, err := a.issueEmailChangeToken(ctx, userID)
+	rawOTT, err := a.issueEmailChangeToken(ctx, issuer, userID, newEmailAddr)
 	if err != nil {
 		return err
 	}
@@ -158,9 +184,25 @@ func (a *Service) noticeOldAddress(ctx context.Context, op, oldAddress, newAddre
 	}
 }
 
-// issueEmailChangeToken generates a one-time token for email verification.
-func (a *Service) issueEmailChangeToken(ctx context.Context, userID string) (string, error) {
-	rawOTT, err := a.authn.IssueOTT(ctx, userID, auth.OTTEmailChange, a.cfg.EmailChangeTTL)
+// emailChangePorts returns the guarded writes and the bound-token issuer an email
+// change needs, or auth.ErrUnsupported when a configured port lacks them.
+//
+//nolint:ireturn // the optional ports are interfaces by nature
+func (a *Service) emailChangePorts() (user.PendingEmailManager, boundOTTIssuer, error) {
+	pending, hasPending := a.users.(user.PendingEmailManager)
+	issuer, hasIssuer := a.authn.(boundOTTIssuer)
+	if !hasPending || !hasIssuer {
+		return nil, nil, auth.ErrUnsupported
+	}
+
+	return pending, issuer, nil
+}
+
+// issueEmailChangeToken generates a one-time token that confirms newEmail only.
+func (a *Service) issueEmailChangeToken(
+	ctx context.Context, issuer boundOTTIssuer, userID, newEmail string,
+) (string, error) {
+	rawOTT, err := issuer.IssueBoundOTT(ctx, userID, auth.OTTEmailChange, a.cfg.EmailChangeTTL, newEmail)
 	if err != nil {
 		return "", fmt.Errorf("app: request email change: issue OTT: %w", err)
 	}
@@ -169,7 +211,14 @@ func (a *Service) issueEmailChangeToken(ctx context.Context, userID string) (str
 
 // ConfirmEmailChange validates the OTT, swaps the pending email into the live
 // email field, and revokes all sessions (new email = new identity assertion).
+// The token confirms only the address it was mailed to: when the pending address
+// is another one, or the change was canceled, it is auth.ErrTokenInvalid.
 func (a *Service) ConfirmEmailChange(ctx context.Context, rawToken string) error {
+	pending, _, err := a.emailChangePorts()
+	if err != nil {
+		return fmt.Errorf("app: confirm email change: %w", err)
+	}
+
 	// Validate token and extract the user ID.
 	userID, err := a.authn.ConsumeOTT(ctx, rawToken, auth.OTTEmailChange)
 	if err != nil {
@@ -182,23 +231,33 @@ func (a *Service) ConfirmEmailChange(ctx context.Context, rawToken string) error
 		return fmt.Errorf("app: confirm email change: get user: %w", err)
 	}
 
+	if u.PendingEmail == nil || !auth.OTTBoundTo(rawToken, *u.PendingEmail) {
+		return fmt.Errorf("app: confirm email change: %w", auth.ErrTokenInvalid)
+	}
+
 	// Apply the pending email change and revoke all sessions.
-	if err := a.completeEmailChange(ctx, userID); err != nil {
+	if err := a.completeEmailChange(ctx, pending, userID, *u.PendingEmail); err != nil {
 		return err
 	}
-	if u.PendingEmail != nil {
-		a.noticeOldAddress(ctx, "email changed notice", u.Email.String(), *u.PendingEmail, a.emailChangedBuilder(ctx))
-	}
+	a.noticeOldAddress(ctx, "email changed notice", u.Email.String(), *u.PendingEmail, a.emailChangedBuilder(ctx))
 
 	return nil
 }
 
 // completeEmailChange updates the user's email and revokes all sessions.
-func (a *Service) completeEmailChange(ctx context.Context, userID string) error {
-	if err := a.users.ConfirmEmailChange(ctx, userID); err != nil {
+func (a *Service) completeEmailChange(
+	ctx context.Context, pending user.PendingEmailManager, userID, newEmail string,
+) error {
+	if err := pending.ConfirmEmailChangeTo(ctx, userID, newEmail); err != nil {
+		if errors.Is(err, user.ErrStateConflict) {
+			// The pending address moved between the check and the write.
+			return fmt.Errorf("app: confirm email change: %w: %w", auth.ErrTokenInvalid, err)
+		}
+
 		return fmt.Errorf("app: confirm email change: %w", err)
 	}
-	a.revokeOTTs(ctx, userID, auth.OTTEmailChange)
+	// Links mailed to the replaced address die with it.
+	a.revokeOTTs(ctx, userID, auth.OTTEmailChange, auth.OTTMagicLink, auth.OTTEmailCode, auth.OTTPasswordReset)
 	if err := a.revokeAllCredentials(ctx, userID); err != nil {
 		return fmt.Errorf("app: confirm email change: logout all: %w", err)
 	}

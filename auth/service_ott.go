@@ -4,15 +4,26 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 	"uuid"
 
 	"go.ralva.dev/identity/v3/tokenhash"
 )
 
+// boundSeparator splits the random part of a bound one-time token from the digest
+// of its value. It is not in the base64url alphabet.
+const boundSeparator = "."
+
 // IssueOTT implements Authenticator.
 func (s *Service) IssueOTT(ctx context.Context, userID string, kind OTTKind, ttl time.Duration) (string, error) {
-	raw := generateToken(TokenLength)
+	return s.saveNewOTT(ctx, userID, kind, ttl, generateToken(TokenLength))
+}
+
+// saveNewOTT stores the digest of raw as an unused token of userID.
+func (s *Service) saveNewOTT(
+	ctx context.Context, userID string, kind OTTKind, ttl time.Duration, raw string,
+) (string, error) {
 	id := uuid.NewV7()
 	t := OneTimeToken{
 		ID:        id.String(),
@@ -27,6 +38,24 @@ func (s *Service) IssueOTT(ctx context.Context, userID string, kind OTTKind, ttl
 		return "", fmt.Errorf("auth: save OTT: %w", err)
 	}
 	return raw, nil
+}
+
+// IssueBoundOTT is IssueOTT for a token that confirms one particular value, such
+// as the address of an email change. The digest of bound is part of the raw token
+// and so of its stored hash: altering it makes the token unknown. The consumer
+// checks it with OTTBoundTo after ConsumeOTT.
+func (s *Service) IssueBoundOTT(
+	ctx context.Context, userID string, kind OTTKind, ttl time.Duration, bound string,
+) (string, error) {
+	return s.saveNewOTT(ctx, userID, kind, ttl, generateToken(TokenLength)+boundSeparator+tokenhash.Sum(bound))
+}
+
+// OTTBoundTo reports whether raw was issued by IssueBoundOTT for bound. It proves
+// nothing about a token that has not been accepted by ConsumeOTT.
+func OTTBoundTo(raw, bound string) bool {
+	_, digest, ok := strings.Cut(raw, boundSeparator)
+
+	return ok && digest == tokenhash.Sum(bound)
 }
 
 // RevokeOTTs marks every unused one-time token of userID and kind as used, so
