@@ -1,6 +1,7 @@
 package cli_test
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -140,4 +141,34 @@ func TestCryptoStatus_countsEverySchemeAndKeyVersion(t *testing.T) {
 	table, err := run(t, "crypto", "status", "--dsn", dsn)
 	require.NoError(t, err)
 	require.True(t, strings.HasPrefix(table, "KIND"), table)
+}
+
+func TestCryptoReseal_requiresKeysFromFiles(t *testing.T) {
+	t.Parallel()
+	_, err := run(t, "crypto", "reseal", "--dsn", "postgres://invalid")
+	require.ErrorContains(t, err, "--secretbox-key-file")
+	_, err = run(t, "crypto", "reseal", "--secretbox-key-file", "bm90LWEtZmlsZQ==")
+	require.ErrorContains(t, err, "<version>=<file>")
+}
+
+//nolint:paralleltest // it starts a database
+func TestCryptoReseal_movesAPlainSecret(t *testing.T) {
+	pool, cleanup, err := testhelper.StartPostgres()
+	require.NoError(t, err)
+	defer cleanup()
+	dsn := pool.Config().ConnString()
+	insertUser(t, pool, "reseal@example.test", "x", "JBSWY3DPEHPK3PXP")
+	key := filepath.Join(t.TempDir(), "secretbox")
+	require.NoError(t, os.WriteFile(key, []byte(base64.StdEncoding.EncodeToString(make([]byte, 32))+"\n"), 0o600))
+	args := []string{"crypto", "reseal", "--dsn", dsn, "--secretbox-key-file", "1=" + key}
+
+	out, err := run(t, append(args, "--dry-run")...)
+	require.NoError(t, err)
+	require.Regexp(t, `totp-secret\s+1\s+1\s+0\s+0`, out)
+	out, err = run(t, args...)
+	require.NoError(t, err)
+	require.Regexp(t, `totp-secret\s+1\s+1\s+1\s+0`, out)
+	out, err = run(t, args...)
+	require.NoError(t, err)
+	require.Regexp(t, `totp-secret\s+1\s+0\s+0\s+0`, out)
 }

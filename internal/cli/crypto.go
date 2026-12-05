@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.ralva.dev/identity/v3/auth/jwt"
+	"go.ralva.dev/identity/v3/auth/totp"
 	"go.ralva.dev/identity/v3/internal/cryptoops"
 )
 
@@ -52,6 +53,15 @@ type signingKey struct {
 	Role      string        `json:"role"`
 }
 
+// resealFlags are the flags of "crypto reseal".
+type resealFlags struct {
+	format  string
+	keys    []string
+	current int
+	batch   int
+	dryRun  bool
+}
+
 // keyFlags names the signing keys a command reads.
 type keyFlags struct {
 	jwks      string
@@ -61,7 +71,7 @@ type keyFlags struct {
 
 func newCryptoCommand(opts *options) *cobra.Command {
 	cmd := &cobra.Command{Use: "crypto", Short: "Inspect and move the deployment's keys and sealed data"}
-	cmd.AddCommand(newCryptoStatus(opts))
+	cmd.AddCommand(newCryptoStatus(opts), newCryptoReseal(opts))
 
 	return cmd
 }
@@ -110,6 +120,116 @@ func newCryptoStatus(opts *options) *cobra.Command {
 	registerOutput(cmd, &format)
 
 	return cmd
+}
+
+func newCryptoReseal(opts *options) *cobra.Command {
+	var f resealFlags
+	cmd := &cobra.Command{
+		Use:   "reseal",
+		Short: "Move sealed TOTP secrets and OAuth tokens to the current key, bound to their owner",
+		Long: "Reseal every stored TOTP secret and OAuth token, in every pool, under the current key version and\n" +
+			"bound to its owner. Plain TOTP secrets are sealed. Every value is opened first: a missing or wrong\n" +
+			"key stops the run before anything is written. Only values not yet moved are rewritten, so an\n" +
+			"interrupted run resumes by being run again, and a value the service changed meanwhile is left alone.\n\n" +
+			"Every running service must already hold the new key and read the bound scheme. It uses the\n" +
+			"SecretBox of auth/totp; a deployment with its own SecretBox reseals with auth.TOTPSealer.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runReseal(cmd, opts, f)
+		},
+	}
+	flags := cmd.Flags()
+	flags.StringArrayVar(&f.keys, "secretbox-key-file", nil,
+		"<version>=<file holding the base64 AES key> (repeatable; every version in use)")
+	flags.IntVar(&f.current, "secretbox-version", 0, "key version to seal with (default the highest given)")
+	flags.IntVar(&f.batch, "batch", cryptoops.DefaultBatch, "rows read at a time")
+	flags.BoolVar(&f.dryRun, "dry-run", false, "open every value and report what would move, writing nothing")
+	registerOutput(cmd, &f.format)
+
+	return cmd
+}
+
+// runReseal builds the keyring, runs the reseal and prints what it did, also
+// when it stopped part way.
+func runReseal(cmd *cobra.Command, opts *options, f resealFlags) error {
+	output, err := parseOutput(f.format)
+	if err != nil {
+		return err
+	}
+	box, err := readKeyring(f.keys, f.current)
+	if err != nil {
+		return err
+	}
+	db, err := opts.openDB(cmd.Context())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+
+	results, runErr := cryptoops.Reseal(cmd.Context(), db,
+		cryptoops.ResealOptions{Box: box, Batch: f.batch, DryRun: f.dryRun})
+	if err := printReseal(cmd.OutOrStdout(), output, results); err != nil {
+		return err
+	}
+	if runErr != nil {
+		return fmt.Errorf("reseal: %w", runErr)
+	}
+
+	return nil
+}
+
+// readKeyring builds the SecretBox from "<version>=<file>" flags. The keys are
+// read from files, so none appears in a process list.
+func readKeyring(specs []string, current int) (*totp.SecretBox, error) {
+	if len(specs) == 0 {
+		return nil, errors.New("--secretbox-key-file <version>=<file> is required")
+	}
+	keys := make(map[int][]byte, len(specs))
+	highest := 0
+	for _, spec := range specs {
+		number, file, ok := strings.Cut(spec, "=")
+		version, err := strconv.Atoi(number)
+		if !ok || err != nil || version < 1 || file == "" {
+			return nil, errors.New("--secretbox-key-file: want <version>=<file>, with a positive version")
+		}
+		if _, dup := keys[version]; dup {
+			return nil, fmt.Errorf("--secretbox-key-file: version %d given twice", version)
+		}
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return nil, fmt.Errorf("read key version %d: %w", version, err)
+		}
+		if keys[version], err = decodeKey(string(data)); err != nil {
+			return nil, fmt.Errorf("key version %d: %w", version, err)
+		}
+		highest = max(highest, version)
+	}
+	if current == 0 {
+		current = highest
+	}
+	box, err := totp.NewKeyringSecretBox(current, keys)
+	if err != nil {
+		return nil, fmt.Errorf("build the keyring: %w", err)
+	}
+
+	return box, nil
+}
+
+// printReseal writes the result of a reseal.
+func printReseal(out io.Writer, format outputFormat, results []cryptoops.ResealResult) error {
+	if format == outputJSON {
+		return printJSON(out, results)
+	}
+	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(w, "KIND\tEXAMINED\tSTALE\tRESEALED\tCHANGED MEANWHILE")
+	for _, r := range results {
+		_, _ = fmt.Fprintf(w, "%s\t%d\t%d\t%d\t%d\n", r.Kind, r.Examined, r.Stale, r.Resealed, r.Changed)
+	}
+	if err := w.Flush(); err != nil {
+		return fmt.Errorf("write the report: %w", err)
+	}
+
+	return nil
 }
 
 // register adds the key flags to cmd.

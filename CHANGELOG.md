@@ -7,6 +7,9 @@ to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **`identity crypto reseal`** moves every stored TOTP secret and OAuth token to the current key version, bound to its
+  owner, with `--dry-run`. It opens every value first and writes nothing if one cannot be read; it rewrites only what
+  has not moved, by compare-and-swap, so it resumes and does not overwrite a concurrent write.
 - **`identity crypto status`** counts, per pool, password hashes, sealed TOTP secrets, stored OAuth tokens, backup
   codes and live token digests by scheme and key version, and describes signing keys given as files or a JWKS, in
   table or JSON (`-o`). It refuses a database role that row-level security filters.
