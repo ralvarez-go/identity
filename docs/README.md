@@ -34,7 +34,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-29 | [A tenant above the pool: the customer boundary and delegated administration](adr/0009-tenants-above-pools.md) | accepted |
 | 2026-10-30 | [Implementing the tenant layer: the root's identity, the bootstrap, and measuring before constraining](adr/0010-tenant-layer-implementation-decisions.md) | accepted |
 | 2026-11-01 | [The outbox kit as built: Relay and Queue, and where it departs from ADR 0003](adr/0011-outbox-as-built.md) | proposed |
-| 2026-12-03 | [Crypto agility and post-quantum adoption](adr/0012-crypto-agility-and-post-quantum-adoption.md) | proposed |
+| 2026-12-03 | [Crypto agility and post-quantum adoption](adr/0012-crypto-agility-and-post-quantum-adoption.md) | accepted |
 
 ## archive/
 
