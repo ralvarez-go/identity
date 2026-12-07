@@ -1,6 +1,6 @@
 version = 2
 tools = ["claude-code", "opencode"]
-pinned = ["docs-architect", "observability-architect", "secrets-architect", "ci-cd-architect", "rsk-guide", "commit-author", "token-economy", "repo-tooling-architect", "adhd-mode", "test-designer"]
+pinned = ["docs-architect", "observability-architect", "secrets-architect", "ci-cd-architect", "rsk-guide", "commit-author", "token-economy", "repo-tooling-architect", "adhd-mode", "test-designer", "comment-hygiene"]
 
 [skills]
   "@ralvarezdev/skills/go-cli-house" = "*"
@@ -11,6 +11,7 @@ pinned = ["docs-architect", "observability-architect", "secrets-architect", "ci-
   blast-radius-reviewer = "*"
   ci-cd-architect = "*"
   cli-tool-architect = "*"
+  comment-hygiene = "*"
   commit-author = "*"
   ddd-architect = "*"
   docker-architect = "*"
