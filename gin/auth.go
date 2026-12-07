@@ -305,8 +305,8 @@ func authenticate(
 		return claims, method, true, err
 	}
 
-	cookie, err := c.Cookie(cfg.accessCookie)
-	if err != nil || cookie == "" {
+	cookie := joinedCookie(c, cfg.accessCookie)
+	if cookie == "" {
 		return identityauth.Claims{}, MethodNone, false, errNoCredential
 	}
 	claims, err = a.ValidateAccessToken(ctx, cookie)

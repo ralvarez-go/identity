@@ -244,6 +244,11 @@ func (r OAuthRoutes) callback(c *gin.Context) {
 
 		return
 	default:
+		if err := r.Cookies.CheckAccessToken(out.Result.Pair.Access); err != nil {
+			r.redirectError(c, err)
+
+			return
+		}
 		r.Cookies.Set(c, *out.Result.Pair)
 	}
 	c.Redirect(http.StatusFound, dest)

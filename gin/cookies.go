@@ -35,9 +35,25 @@ const (
 	HostPrefix = "__Host-"
 )
 
+const (
+	// maxCookieBytes is the most a browser keeps for one cookie's name and value
+	// together; it drops a larger one without an error (RFC 6265bis).
+	maxCookieBytes = 4096
+	// accessSecondSuffix names the cookie holding the rest of an access token
+	// that does not fit in one.
+	accessSecondSuffix = ".1"
+	// maxEscapeGap is the most a full first part falls short of maxCookieBytes,
+	// when the next byte escapes to three.
+	maxEscapeGap = 2
+)
+
 // ErrCookiesConfig is returned, wrapped, by Cookies.Validate for a
 // combination of settings browsers would reject or silently downgrade.
 var ErrCookiesConfig = errors.New("identitygin: invalid cookies config")
+
+// ErrAccessTokenTooLarge is returned, wrapped, for an access token that does not
+// fit the two access cookies.
+var ErrAccessTokenTooLarge = errors.New("identitygin: access token too large for its cookies")
 
 // Cookies writes and clears the access/refresh token cookies. Both are
 // HttpOnly and SameSite=Strict. The zero value is usable for clearing; set the
@@ -183,10 +199,11 @@ func (k Cookies) logger() *slog.Logger {
 	return k.Logger
 }
 
-// Set writes both token cookies from a freshly issued pair.
+// Set writes both token cookies from a freshly issued pair. An access token that
+// does not fit is handled as in SetAccess.
 func (k Cookies) Set(c *gin.Context, pair identityauth.TokenPair) {
 	k.warnInsecure(c)
-	k.write(c, k.AccessName(), pair.Access, k.AccessTTL, AccessCookiePath)
+	k.writeAccess(c, pair.Access, k.AccessTTL)
 	k.write(c, k.RefreshName(), pair.Refresh, k.RefreshTTL, k.refreshPath())
 }
 
@@ -194,7 +211,7 @@ func (k Cookies) Set(c *gin.Context, pair identityauth.TokenPair) {
 // caller's session as a side effect (logout, password change, ...), or the
 // browser keeps sending a token identity has already revoked.
 func (k Cookies) Clear(c *gin.Context) {
-	k.write(c, k.AccessName(), "", -1, AccessCookiePath)
+	k.ClearAccess(c)
 	k.write(c, k.RefreshName(), "", -1, k.refreshPath())
 	if k.RefreshPrefix {
 		k.write(c, RefreshCookieName, "", -1, k.refreshPath()) // the name used before the prefix
@@ -222,12 +239,98 @@ func RefreshToken(c *gin.Context) string {
 // the refresh cookie alone. An impersonation uses it: the administrator's own
 // refresh cookie stays, so leaving the impersonation (ClearAccess) lets the next
 // refresh bring the administrator's session back.
+//
+// A token too large for one cookie is split over two; read it with AccessToken.
+// One too large for both is not written: the access cookies are expired, the
+// error is logged and added to c.Errors. CheckAccessToken reports it beforehand.
 func (k Cookies) SetAccess(c *gin.Context, token string, maxAge int) {
 	k.warnInsecure(c)
-	k.write(c, k.AccessName(), token, maxAge, AccessCookiePath)
+	k.writeAccess(c, token, maxAge)
 }
 
-// ClearAccess expires only the access cookie.
+// ClearAccess expires only the access cookies.
 func (k Cookies) ClearAccess(c *gin.Context) {
 	k.write(c, k.AccessName(), "", -1, AccessCookiePath)
+	k.write(c, k.AccessName()+accessSecondSuffix, "", -1, AccessCookiePath)
+}
+
+// AccessToken returns the access token from the request's cookies, joining the
+// two parts of a split one, or "" when there is none. Use it instead of reading
+// the cookie named by AccessName.
+func (k Cookies) AccessToken(c *gin.Context) string {
+	return joinedCookie(c, k.AccessName())
+}
+
+// CheckAccessToken reports, wrapping ErrAccessTokenTooLarge, a token that Set
+// and SetAccess cannot write.
+func (k Cookies) CheckAccessToken(token string) error {
+	_, _, err := splitToken(k.AccessName(), token)
+
+	return err
+}
+
+// writeAccess writes token to one or two access cookies, expiring the second
+// when one is enough.
+func (k Cookies) writeAccess(c *gin.Context, token string, maxAge int) {
+	first, second, err := splitToken(k.AccessName(), token)
+	if err != nil {
+		k.ClearAccess(c)
+		k.logger().ErrorContext(c.Request.Context(), "identitygin: access cookie not written",
+			slog.Any("error", err))
+		_ = c.Error(err) // c.Error returns the value it recorded
+
+		return
+	}
+
+	k.write(c, k.AccessName(), first, maxAge, AccessCookiePath)
+	if second == "" {
+		k.write(c, k.AccessName()+accessSecondSuffix, "", -1, AccessCookiePath)
+
+		return
+	}
+	k.write(c, k.AccessName()+accessSecondSuffix, second, maxAge, AccessCookiePath)
+}
+
+// splitToken cuts token so that each part, escaped as write sends it, fits the
+// cookie that carries it. second is "" when one cookie is enough.
+func splitToken(name, token string) (first, second string, err error) {
+	cut := fittingPrefix(token, maxCookieBytes-len(name))
+	first, second = token[:cut], token[cut:]
+	if len(url.QueryEscape(second)) > maxCookieBytes-len(name+accessSecondSuffix) {
+		return "", "", fmt.Errorf("%w: %d bytes", ErrAccessTokenTooLarge, len(token))
+	}
+
+	return first, second, nil
+}
+
+// fittingPrefix is the length of the longest prefix of s that escapes to at most
+// room bytes.
+func fittingPrefix(s string, room int) int {
+	for i := range len(s) {
+		room -= len(url.QueryEscape(s[i : i+1]))
+		if room < 0 {
+			return i
+		}
+	}
+
+	return len(s)
+}
+
+// joinedCookie reads the access token held in name and, when name is full, in
+// the second cookie. A second cookie beside a part that is not full is left over
+// from an earlier token and is ignored.
+func joinedCookie(c *gin.Context, name string) string {
+	first, err := c.Cookie(name)
+	if err != nil {
+		return ""
+	}
+	if len(name)+len(url.QueryEscape(first)) < maxCookieBytes-maxEscapeGap {
+		return first
+	}
+	second, err := c.Cookie(name + accessSecondSuffix)
+	if err != nil {
+		return first
+	}
+
+	return first + second
 }

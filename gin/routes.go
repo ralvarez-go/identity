@@ -85,6 +85,11 @@ func respondSignIn(c *gin.Context, cookies Cookies, res identityauth.Result, opt
 
 		return
 	}
+	if err := cookies.CheckAccessToken(res.Pair.Access); err != nil {
+		AbortError(c, err, opts...)
+
+		return
+	}
 	cookies.Set(c, *res.Pair)
 	body := signInResponse{}
 	if res.User != nil {

@@ -123,6 +123,11 @@ func (r ImpersonationRoutes) start(c *gin.Context) {
 		return
 	}
 	SetAuditDetail(c, "token_id", imp.TokenID)
+	if err := r.Cookies.CheckAccessToken(imp.Access); err != nil {
+		AbortError(c, err, r.Options...)
+
+		return
+	}
 	r.Cookies.SetAccess(c, imp.Access, secondsUntil(imp.ExpiresAt))
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, impersonationBody{UserID: body.UserID, ExpiresAt: imp.ExpiresAt})

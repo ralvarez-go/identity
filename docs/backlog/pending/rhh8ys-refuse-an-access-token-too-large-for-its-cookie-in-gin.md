@@ -24,3 +24,6 @@ Tests cover one part, two parts, a stale or missing part, clearing and an oversi
 ## Source
 
 ML-DSA prototype, 2026-12-04; ADR 0013.
+
+Progress 2026-12-07: implemented in `gin` with tests (split, join, stale part, clear, too large). Left: commit, release
+`gin` (needs the owner's OK), then the consumer items `ralvafi#43fmp8`, `ralvagym#4c60kt`, `ralvapass#scsva1`.
