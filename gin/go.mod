@@ -4,7 +4,7 @@ go 1.27.3
 
 require (
 	github.com/gin-gonic/gin v1.12.0
-	go.ralva.dev/identity/v3 v3.6.0
+	go.ralva.dev/identity/v3 v3.7.0
 	go.ralva.dev/lib/http/gin v0.20.1
 	go.ralva.dev/lib/http/rest v0.21.2
 )
@@ -29,7 +29,7 @@ require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/elastic/go-sysinfo v1.15.5 // indirect
 	github.com/elastic/go-windows v1.0.2 // indirect
-	github.com/fxamacker/cbor/v2 v2.9.6 // indirect
+	github.com/fxamacker/cbor/v2 v2.10.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
 	github.com/gin-contrib/sse v1.2.1 // indirect
 	github.com/go-faster/city v1.0.1 // indirect
@@ -40,7 +40,7 @@ require (
 	github.com/go-sql-driver/mysql v1.10.2 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
 	github.com/go-webauthn/webauthn v0.18.2 // indirect
-	github.com/go-webauthn/x v0.3.1 // indirect
+	github.com/go-webauthn/x v0.4.1 // indirect
 	github.com/goccy/go-json v0.12.0 // indirect
 	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/golang-jwt/jwt/v4 v4.5.2 // indirect
@@ -97,12 +97,12 @@ require (
 	go.mongodb.org/mongo-driver/v2 v2.10.1 // indirect
 	go.opentelemetry.io/otel v1.47.0 // indirect
 	go.opentelemetry.io/otel/trace v1.47.0 // indirect
-	go.ralva.dev/lib/db/postgres v0.14.0 // indirect
+	go.ralva.dev/lib/db/postgres v0.16.1 // indirect
 	go.ralva.dev/lib/email v0.9.0 // indirect
 	go.ralva.dev/lib/errkind v0.7.0 // indirect
 	go.ralva.dev/lib/http/nethttp v0.2.0 // indirect
 	go.ralva.dev/lib/lifecycle v0.6.1 // indirect
-	go.ralva.dev/lib/outbox v0.6.0 // indirect
+	go.ralva.dev/lib/outbox v0.6.1 // indirect
 	go.ralva.dev/lib/ratelimit v0.10.0 // indirect
 	go.ralva.dev/lib/tick v0.4.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect

@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-07
+
 ### Security
 - **BREAKING: passkey registration needs a fresh session.** `PasskeyRoutes.Register` requires its `Enrollment` to
   implement `PasskeyFreshEnrollment` (identity after `v3.6.0`) and fails with `ErrRoutesConfig` otherwise. A stale session
