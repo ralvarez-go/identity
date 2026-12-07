@@ -59,6 +59,9 @@ application code and other claims small (about 350 bytes of room), or opaque ses
 
 No algorithm is switched by this work: the default stays EdDSA.
 
+Later: [ADR 0013](../adr/0013-split-the-ml-dsa-access-token-over-two-cookies.md) splits an ML-DSA-65 token
+over two cookies, which replaces the ML-DSA-44 or opaque session advice above.
+
 ## Risks
 
 - A cookie transport given ML-DSA-65 loses the cookie in the browser without a server error — the table

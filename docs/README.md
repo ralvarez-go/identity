@@ -35,7 +35,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-30 | [Implementing the tenant layer: the root's identity, the bootstrap, and measuring before constraining](adr/0010-tenant-layer-implementation-decisions.md) | accepted |
 | 2026-11-01 | [The outbox kit as built: Relay and Queue, and where it departs from ADR 0003](adr/0011-outbox-as-built.md) | proposed |
 | 2026-12-03 | [Crypto agility and post-quantum adoption](adr/0012-crypto-agility-and-post-quantum-adoption.md) | accepted |
-| 2026-12-07 | [Browser cookies carry an opaque session, not a post-quantum token](adr/0013-browser-cookies-carry-an-opaque-session.md) | proposed |
+| 2026-12-07 | [Split the ML-DSA-65 access token over two cookies](adr/0013-split-the-ml-dsa-access-token-over-two-cookies.md) | accepted |
 
 ## archive/
 
@@ -47,6 +47,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 
 | Date | Doc | Status |
 |---|---|---|
+| 2026-12-07 | [Post-quantum cookie and transport decisions](changes/2026-12-07-post-quantum-cookie-and-transport-decisions.md) | done |
 | 2026-11-02 | [Personal access tokens with permission scopes](changes/2026-11-02-pat-permission-scopes.md) | active |
 | 2026-11-02 | [Domain events through the outbox: the v1 catalog](changes/2026-11-02-identity-events-through-outbox.md) | active |
 | 2026-11-01 | [A freshness window per sensitive action](changes/2026-11-01-fresh-windows.md) | done |

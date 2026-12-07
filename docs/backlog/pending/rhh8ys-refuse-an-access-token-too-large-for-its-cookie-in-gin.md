@@ -1,5 +1,5 @@
 ---
-title: Refuse an access token too large for its cookie in gin
+title: Split a large access token over two cookies in gin
 priority: p2
 section: identity
 topics:
@@ -8,16 +8,19 @@ topics:
 ---
 ## Why
 
-An ML-DSA-65 access token is about 4.9 KB (`docs/designs/2026-12-04-ml-dsa-token-prototype.md`); browsers drop a cookie over 4096 bytes without telling the server.
+An ML-DSA-65 access token is about 4.9 KB and browsers drop a cookie over 4096 bytes without telling the server
+([ADR 0013](../../adr/0013-split-the-ml-dsa-access-token-over-two-cookies.md)).
 
 ## Work
 
-In `gin`, refuse at construction or at write time an access cookie that would pass the limit, and bump to the identity release with algorithm selection.
+In `gin`: write a token that does not fit as `<name>` and `<name>.1`, join them when reading, expire the second
+cookie on a one-part write and on clear, and return an error for a token that does not fit two. Release it before
+any issuer signs with ML-DSA-65.
 
 ## Done when
 
-A cookie transport given a token too large fails loudly, covered by a test.
+Tests cover one part, two parts, a stale or missing part, clearing and an oversized token.
 
 ## Source
 
-ML-DSA prototype, 2026-12-04.
+ML-DSA prototype, 2026-12-04; ADR 0013.

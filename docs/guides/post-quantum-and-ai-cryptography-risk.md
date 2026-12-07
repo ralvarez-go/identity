@@ -87,6 +87,9 @@ Also reported:
   and endorsed hybrid X25519MLKEM768, that the UK NCSC urged urgent migration, and that Cloudflare
   moved its post-quantum target from 2029 to 2027.
 
+What followed, and the choice of parameter set, are in
+[Sessions, tokens and hybrid encryption](sessions-tokens-and-hybrid-encryption.md).
+
 **Reading it:** nothing deployed is publicly known to be broken. The uncertainty has grown for both
 families: lattices are newer and now under AI-assisted study, and classical public-key schemes
 already have a known quantum break. The practical answer is to avoid depending on a single
