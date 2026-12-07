@@ -35,6 +35,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-30 | [Implementing the tenant layer: the root's identity, the bootstrap, and measuring before constraining](adr/0010-tenant-layer-implementation-decisions.md) | accepted |
 | 2026-11-01 | [The outbox kit as built: Relay and Queue, and where it departs from ADR 0003](adr/0011-outbox-as-built.md) | proposed |
 | 2026-12-03 | [Crypto agility and post-quantum adoption](adr/0012-crypto-agility-and-post-quantum-adoption.md) | accepted |
+| 2026-12-07 | [Browser cookies carry an opaque session, not a post-quantum token](adr/0013-browser-cookies-carry-an-opaque-session.md) | proposed |
 
 ## archive/
 
@@ -177,6 +178,7 @@ Check: `python3 <skill>/scripts/docs_lint.py docs`
 | 2026-10-30 | [The privilege model: root, system, platform and the database roles](guides/privilege-model.md) | active |
 | 2026-12-04 | [Crypto rotation and migration runbook](guides/crypto-rotation-and-migration.md) | active |
 | 2026-12-03 | [Post-quantum cryptography and AI risk to cryptography](guides/post-quantum-and-ai-cryptography-risk.md) | active |
+| 2026-12-07 | [Sessions, tokens and hybrid encryption](guides/sessions-tokens-and-hybrid-encryption.md) | active |
 
 ## ideas/
 
