@@ -201,7 +201,7 @@ func (r errorBatchResults) QueryRow() pgx.Row {
 
 // Close implements pgx.BatchResults.
 // Tx returns the transaction a batch began, which this stub never has.
-func (r errorBatchResults) Tx() pgx.Tx { return nil }
+func (r errorBatchResults) Tx() pgx.Tx { return nil } //nolint:ireturn // pgx exposes the interface, not a concrete type
 
 func (r errorBatchResults) Close() error {
 	return r.err

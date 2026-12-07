@@ -16,11 +16,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"go.ralva.dev/lib/http/rest/problem"
+
 	identity "go.ralva.dev/identity/v3"
 	identityauth "go.ralva.dev/identity/v3/auth"
 	"go.ralva.dev/identity/v3/pat"
 	"go.ralva.dev/identity/v3/scope"
-	"go.ralva.dev/lib/http/rest/problem"
 
 	identitygin "go.ralva.dev/identity/gin"
 )

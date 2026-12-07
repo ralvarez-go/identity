@@ -46,7 +46,11 @@ func (s *Store) GetPermissionByCode(ctx context.Context, code string) (auth.Perm
 		Code: code, AppID: scope.ApplicationID(ctx), PoolID: scope.Pool(ctx),
 	})
 	if err != nil {
-		return auth.Permission{}, postgres.MapNoRows(err, auth.ErrPermissionNotFound, "postgres: get permission by code")
+		return auth.Permission{}, postgres.MapNoRows(
+			err,
+			auth.ErrPermissionNotFound,
+			"postgres: get permission by code",
+		)
 	}
 	return auth.Permission{ID: row.ID, Code: row.Code, Description: postgres.TextPtr(row.Description)}, nil
 }

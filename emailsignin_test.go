@@ -207,7 +207,15 @@ func TestEmailSignIn_ExpiredCodeIsRejected(t *testing.T) {
 		codes.CreateUser(t, meEmail)
 		code := requestCode(t, codes, meEmail)
 		time.Sleep(80 * time.Millisecond)
-		if _, err := codes.FinishEmailCode(ctx, meEmail, code, auth.DeviceInfo{}); !errors.Is(err, auth.ErrTokenExpired) {
+		if _, err := codes.FinishEmailCode(
+			ctx,
+			meEmail,
+			code,
+			auth.DeviceInfo{},
+		); !errors.Is(
+			err,
+			auth.ErrTokenExpired,
+		) {
 			t.Errorf("code past its TTL: err = %v, want ErrTokenExpired", err)
 		}
 	})
@@ -215,7 +223,7 @@ func TestEmailSignIn_ExpiredCodeIsRejected(t *testing.T) {
 
 func TestEmailSignIn_CodeLengthIsConfigurable(t *testing.T) {
 	t.Parallel()
-	// A configured length is honoured; the defaults apply when nothing is set.
+	// A configured length is honored; the defaults apply when nothing is set.
 	codes := newEmailRig(t, func(c *identity.EmailSignInConfig) { c.EmailCodeLength = 8 })
 	codes.CreateUser(t, meEmail)
 	if code := requestCode(t, codes, meEmail); len(code) != 8 {

@@ -11,6 +11,7 @@ sqlc = "1.31.1"
 "go:github.com/dkorunic/betteralign/cmd/betteralign" = "0.16.1"
 trivy = "0.72.0"
 "go:golang.org/x/tools/cmd/goimports" = "0.53.0"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.10.0"
 
 [env]
 # Private modules: skip the public proxy and checksum DB (implies GONOPROXY and GONOSUMDB).
