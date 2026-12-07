@@ -17,3 +17,5 @@ Check each public endpoint, each cross-host link and each proxy to origin for `X
 ## Done when
 
 The result per endpoint is recorded and every gap has an item.
+
+Progress 2026-12-07 (deploy): ralvapass and ralvasend are deployed; ralvafi is not. No public endpoint or proxy has been checked.
