@@ -6,6 +6,11 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-07
+
+### Changed
+- Bump `go.ralva.dev/identity/v3` to `v3.7.0`.
+
 ## [0.2.0] - 2026-11-07
 
 ### Changed
