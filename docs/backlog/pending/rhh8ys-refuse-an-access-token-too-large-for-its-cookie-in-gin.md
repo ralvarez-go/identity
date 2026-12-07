@@ -1,6 +1,6 @@
 ---
 title: Split a large access token over two cookies in gin
-priority: p2
+priority: p1
 section: identity
 topics:
     - security
