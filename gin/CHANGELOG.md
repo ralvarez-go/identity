@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-07
+
 ### Added
 - An access token too large for one cookie is split over two, `<name>` and `<name>.1`, so ML-DSA-65 tokens work in
   browsers (identity ADR 0013). `Cookies.AccessToken` reads it back; application code that read the access cookie itself
