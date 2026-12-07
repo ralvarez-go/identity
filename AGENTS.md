@@ -31,8 +31,8 @@ public API and the use-case layer.
   both run.
 - `scope/` — the pool and application a call acts in, carried on the context; not a slice
 - `tokenhash/` — the stored digest of a bearer secret, imported by `auth`, `pat` and consumers
-- `cmd/identity/` and `internal/cli/` — the cobra CLI (`migrate`, `keys generate`, `validate`,
-  `service-accounts`, `audit`; the bootstrap `EnsureRootAdmin` is the deployment's start-up, not a
+- `cmd/identity/` and `internal/cli/` — the cobra CLI (`migrate`, `keys generate|rotate`, `validate`,
+  `crypto reseal|preflight`, `service-accounts`, `audit`; the bootstrap `EnsureRootAdmin` is the deployment's start-up, not a
   command — ADR 0010); `migrate/` and `migrations/` — goose migrations; `sqlc.yaml` + `generate.go` for generated code;
   `cmd/gen` is the generator; `internal/testhelper` is test-only
 - `identitytest/` — test support: `NewTestService`, `CreateUser` and `LoginAs` over the in-memory
