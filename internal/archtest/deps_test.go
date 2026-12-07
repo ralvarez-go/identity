@@ -101,9 +101,9 @@ func TestImportDirection(t *testing.T) {
 func externalViolation(from, imp string) string {
 	// The outbox kit is imported by one adapter only: the root names its own
 	// EventWriter port, so every consumer does not inherit the kit.
-	if strings.HasPrefix(imp, "go.ralva.dev/outbox") &&
+	if strings.HasPrefix(imp, "go.ralva.dev/lib/outbox") &&
 		from != "outboxevents" && from != testSupport && !strings.HasPrefix(from, testSupport+"/") {
-		return "only outboxevents (and test support) may import go.ralva.dev/outbox"
+		return "only outboxevents (and test support) may import go.ralva.dev/lib/outbox"
 	}
 	if !isSliceRoot(from) && from != "tokenhash" {
 		return ""
