@@ -34,3 +34,5 @@ the consumer work for a switch is `a1nyk5` and `rhh8ys`. Unkeyed `jwt.JWK` liter
 ## Done when
 
 Root and `gin` are tagged and each consumer builds and passes against them.
+
+Progress 2026-12-07: nothing can be tagged yet because `task check` is red on main for reasons that predate this work (`ct109z`: 25 lint findings, three check scripts at mode 644, no pinned `govulncheck`). Proposed version: `v3.7.0` (minor; the API stays additive), then `gin/v0.12.0`. Order after the tag: ralvapass `client/` and server, then the consumers (`a1nyk5` is only the algorithm switch). The per-repo deploy actions are drafted in `~/Dev/security-night/RELEASE.md`.
