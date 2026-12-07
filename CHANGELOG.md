@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.7.0] - 2026-12-07
+
 ### Added
 - **Crypto rotation and migration runbook**: `docs/guides/crypto-rotation-and-migration.md`.
 - **Crypto imports are gated** (`internal/archtest`, `task arch:check`, now part of `task check`): outside the crypto
