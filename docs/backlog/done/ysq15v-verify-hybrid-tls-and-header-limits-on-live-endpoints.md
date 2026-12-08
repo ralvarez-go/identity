@@ -19,3 +19,7 @@ Check each public endpoint, each cross-host link and each proxy to origin for `X
 The result per endpoint is recorded and every gap has an item.
 
 Progress 2026-12-07 (deploy): ralvapass and ralvasend are deployed; ralvafi is not. No public endpoint or proxy has been checked.
+
+Result 2026-12-08: every endpoint that answers on 443 takes `X25519MLKEM768`, and the origins that are up accept 5 KB of
+cookies or bearer token. The table per endpoint is in the homelab guide `docs/guides/where-tls-is-used.md`. Gaps with an
+item: ralvagym and repuestos origins (homelab `jy35bv`), uns WireGuard (uns `d5dypy`).
