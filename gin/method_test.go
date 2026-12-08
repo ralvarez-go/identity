@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -34,16 +35,16 @@ type claimsAuth struct{ actor string }
 
 type stubAuth struct {
 	patErr, sessErr     error
-	patCalls, sessCalls int
+	patCalls, sessCalls atomic.Int32
 }
 
 func (s *stubAuth) AuthenticatePAT(context.Context, string) (identityauth.Claims, error) {
-	s.patCalls++
+	s.patCalls.Add(1)
 	return identityauth.Claims{UserID: "u"}, s.patErr
 }
 
 func (s *stubAuth) ValidateAccessToken(context.Context, string) (identityauth.Claims, error) {
-	s.sessCalls++
+	s.sessCalls.Add(1)
 	return identityauth.Claims{UserID: "u"}, s.sessErr
 }
 
@@ -193,9 +194,9 @@ func TestBearerSession(t *testing.T) {
 		http.MethodGet,
 		"/x",
 		hdr,
-	); a.sessCalls != 0 ||
+	); a.sessCalls.Load() != 0 ||
 		w.Body.String() != "pat" {
-		t.Errorf("default: sessCalls = %d method = %q", a.sessCalls, w.Body)
+		t.Errorf("default: sessCalls = %d method = %q", a.sessCalls.Load(), w.Body)
 	}
 
 	// On: valid session JWT is a session.
@@ -207,8 +208,8 @@ func TestBearerSession(t *testing.T) {
 		"/x",
 		hdr,
 	); w.Body.String() != "session" ||
-		a.patCalls != 0 {
-		t.Errorf("valid jwt: method = %q patCalls = %d", w.Body, a.patCalls)
+		a.patCalls.Load() != 0 {
+		t.Errorf("valid jwt: method = %q patCalls = %d", w.Body, a.patCalls.Load())
 	}
 
 	// On: not a valid JWT falls back to PAT.
@@ -232,8 +233,8 @@ func TestBearerSession(t *testing.T) {
 		"/x",
 		hdr,
 	); w.Code != http.StatusUnauthorized ||
-		a.patCalls != 0 {
-		t.Errorf("revoked: status = %d patCalls = %d", w.Code, a.patCalls)
+		a.patCalls.Load() != 0 {
+		t.Errorf("revoked: status = %d patCalls = %d", w.Code, a.patCalls.Load())
 	}
 
 	// On: a plain PAT is never tried as a JWT.
@@ -245,7 +246,7 @@ func TestBearerSession(t *testing.T) {
 		"/x",
 		map[string]string{"Authorization": "Bearer pat_abc"},
 	)
-	if a.sessCalls != 0 {
+	if a.sessCalls.Load() != 0 {
 		t.Error("non-JWT bearer must not be validated as a session token")
 	}
 }
@@ -517,8 +518,8 @@ func TestBearerParsing_FirstHeaderOnly(t *testing.T) {
 	a := &stubAuth{}
 	w := httptest.NewRecorder()
 	engine(identitygin.RequireAuth(a)).ServeHTTP(w, req)
-	if w.Code != http.StatusOK || a.patCalls != 1 {
-		t.Errorf("status = %d patCalls = %d", w.Code, a.patCalls)
+	if w.Code != http.StatusOK || a.patCalls.Load() != 1 {
+		t.Errorf("status = %d patCalls = %d", w.Code, a.patCalls.Load())
 	}
 }
 

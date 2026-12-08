@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -18,18 +19,18 @@ var errRejected = identityauth.ErrTokenInvalid
 // fakeAuth accepts exactly one PAT and one cookie token, and records which
 // path was taken.
 type fakeAuth struct {
-	patCalls, cookieCalls int
+	patCalls, cookieCalls atomic.Int32
 }
 
 // fakePerms resolves a fixed permission set per user and counts calls.
 type fakePerms struct {
 	byUser map[string][]string
 	err    error
-	calls  int
+	calls  atomic.Int32
 }
 
 func (f *fakeAuth) AuthenticatePAT(_ context.Context, raw string) (identityauth.Claims, error) {
-	f.patCalls++
+	f.patCalls.Add(1)
 	if raw == "good-pat" {
 		return identityauth.Claims{UserID: "pat-user", Subject: "pat-user"}, nil
 	}
@@ -37,7 +38,7 @@ func (f *fakeAuth) AuthenticatePAT(_ context.Context, raw string) (identityauth.
 }
 
 func (f *fakeAuth) ValidateAccessToken(_ context.Context, raw string) (identityauth.Claims, error) {
-	f.cookieCalls++
+	f.cookieCalls.Add(1)
 	if raw == "good-cookie" {
 		return identityauth.Claims{UserID: "cookie-user", Subject: "cookie-user", TokenID: "jti"}, nil
 	}
@@ -84,7 +85,7 @@ func TestRequireAuth_ValidBearerPAT(t *testing.T) {
 	if claims.UserID != "pat-user" {
 		t.Errorf("claims.UserID = %q, want pat-user", claims.UserID)
 	}
-	if a.cookieCalls != 0 {
+	if a.cookieCalls.Load() != 0 {
 		t.Error("cookie validation must not run for a Bearer request")
 	}
 }
@@ -100,7 +101,7 @@ func TestRequireAuth_ValidCookie(t *testing.T) {
 	if w.Code != http.StatusOK || claims.UserID != "cookie-user" || claims.TokenID != "jti" {
 		t.Fatalf("status = %d claims = %+v, want 200 with the cookie session's claims", w.Code, claims)
 	}
-	if a.patCalls != 0 {
+	if a.patCalls.Load() != 0 {
 		t.Error("PAT authentication must not run for a cookie request")
 	}
 }
@@ -117,7 +118,7 @@ func TestRequireAuth_BearerIsAuthoritative_BadPATNotMaskedByGoodCookie(t *testin
 	if w.Code != http.StatusUnauthorized || reached {
 		t.Fatalf("status = %d reached = %v, want 401 and not reached", w.Code, reached)
 	}
-	if a.cookieCalls != 0 {
+	if a.cookieCalls.Load() != 0 {
 		t.Error("a Bearer header must not fall back to the cookie")
 	}
 }
@@ -188,7 +189,7 @@ func TestClaims_AbsentOutsideRequireAuth(t *testing.T) {
 }
 
 func (f *fakePerms) GetUserPermissions(_ context.Context, userID string) ([]string, error) {
-	f.calls++
+	f.calls.Add(1)
 	return f.byUser[userID], f.err
 }
 
@@ -393,8 +394,8 @@ func TestRequirePermission_WorksBehindRequireAuth(t *testing.T) {
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, hr)
 
-	if w.Code != http.StatusOK || perms.calls != 1 {
-		t.Fatalf("status = %d resolver calls = %d, want 200 and 1", w.Code, perms.calls)
+	if w.Code != http.StatusOK || perms.calls.Load() != 1 {
+		t.Fatalf("status = %d resolver calls = %d, want 200 and 1", w.Code, perms.calls.Load())
 	}
 }
 
