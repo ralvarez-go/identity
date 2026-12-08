@@ -17,3 +17,5 @@ Make the counter atomic, or give each subtest its own fake.
 ## Done when
 
 `go test -race -count=20 ./...` passes in `gin`.
+
+Done 2026-12-08: the call counters of the three fakes are atomic; `go test -race -count=20 ./...` passes in `gin`.
