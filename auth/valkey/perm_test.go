@@ -80,7 +80,10 @@ func TestPermCache_Expiry(t *testing.T) {
 		t.Fatalf("failed to set perms: %v", err)
 	}
 
-	time.Sleep(1500 * time.Millisecond)
+	awaitGone(t, "perms still cached after their ttl", func() bool {
+		_, ok, err := cache.Get(ctx, userID)
+		return err == nil && !ok
+	})
 
 	_, ok, err := cache.Get(ctx, userID)
 	if err != nil {
