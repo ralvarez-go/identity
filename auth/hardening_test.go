@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -460,25 +461,29 @@ func TestConfigWarnings_LoggedOncePerService(t *testing.T) { //nolint:parallelte
 
 func TestAuthenticate_ParallelWrongPasswordsStopAtTheLimit(t *testing.T) {
 	t.Parallel()
-	r := newRig(Config{}, activeUser("u1"))
-	r.hasher.delay = 20 * time.Millisecond
-	var wg sync.WaitGroup
-	var locked atomic.Int32
-	const guesses = 40
-	for range guesses {
-		wg.Go(func() {
-			if _, err := r.svc.Authenticate(ctx, "u1@x.io", "nope", DeviceInfo{}); errors.Is(err, ErrLockedOut) {
-				locked.Add(1)
-			}
-		})
-	}
-	wg.Wait()
-	if r.hasher.verifies != r.limiter.max {
-		t.Errorf("%d guesses reached the hasher, want exactly the limit of %d", r.hasher.verifies, r.limiter.max)
-	}
-	if got := int(locked.Load()); got != guesses-r.limiter.max {
-		t.Errorf("locked out = %d, want %d", got, guesses-r.limiter.max)
-	}
+	// The fake hasher sleeps to widen the race window; the bubble's clock
+	// is virtual, so the overlap costs no wall time.
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(Config{}, activeUser("u1"))
+		r.hasher.delay = 20 * time.Millisecond
+		var wg sync.WaitGroup
+		var locked atomic.Int32
+		const guesses = 40
+		for range guesses {
+			wg.Go(func() {
+				if _, err := r.svc.Authenticate(ctx, "u1@x.io", "nope", DeviceInfo{}); errors.Is(err, ErrLockedOut) {
+					locked.Add(1)
+				}
+			})
+		}
+		wg.Wait()
+		if r.hasher.verifies != r.limiter.max {
+			t.Errorf("%d guesses reached the hasher, want exactly the limit of %d", r.hasher.verifies, r.limiter.max)
+		}
+		if got := int(locked.Load()); got != guesses-r.limiter.max {
+			t.Errorf("locked out = %d, want %d", got, guesses-r.limiter.max)
+		}
+	})
 }
 
 func TestAuthenticate_InactiveAccountWithTheRightPasswordIsNotAFailure(t *testing.T) {

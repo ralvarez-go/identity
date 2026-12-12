@@ -5,6 +5,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -14,41 +15,45 @@ import (
 // ErrLockedOut. Only failures count now.
 func TestConcurrentCorrectSignInsAreNotRefused(t *testing.T) {
 	t.Parallel()
+	// The fake hasher sleeps to widen the race window; the bubble's clock
+	// is virtual, so the overlap costs no wall time.
+	synctest.Test(t, func(t *testing.T) {
 
-	r := newRig(Config{}, activeUser("u1")) //nolint:exhaustruct // defaults for the rest
-	r.limiter.max = 5
-	// Overlap the hashes: without the per-key slot the burst would trip the
-	// counter the way it does in production.
-	r.hasher.delay = 2 * time.Millisecond
+		r := newRig(Config{}, activeUser("u1")) //nolint:exhaustruct // defaults for the rest
+		r.limiter.max = 5
+		// Overlap the hashes: without the per-key slot the burst would trip the
+		// counter the way it does in production.
+		r.hasher.delay = 2 * time.Millisecond
 
-	const clients = 16
+		const clients = 16
 
-	var (
-		wg       sync.WaitGroup
-		refused  atomic.Int32
-		firstErr atomic.Value
-	)
-	for range clients {
-		wg.Go(func() {
-			//nolint:exhaustruct // only the address and the IP matter
-			if _, err := r.svc.Authenticate(t.Context(), "u1@x.io", "pw", DeviceInfo{IP: "203.0.113.7"}); err != nil {
-				refused.Add(1)
-				firstErr.CompareAndSwap(nil, err)
-			}
-		})
-	}
-	wg.Wait()
+		var (
+			wg       sync.WaitGroup
+			refused  atomic.Int32
+			firstErr atomic.Value
+		)
+		for range clients {
+			wg.Go(func() {
+				//nolint:exhaustruct // only the address and the IP matter
+				if _, err := r.svc.Authenticate(t.Context(), "u1@x.io", "pw", DeviceInfo{IP: "203.0.113.7"}); err != nil {
+					refused.Add(1)
+					firstErr.CompareAndSwap(nil, err)
+				}
+			})
+		}
+		wg.Wait()
 
-	if n := refused.Load(); n != 0 {
-		t.Fatalf("%d of %d correct sign-ins were refused (first: %v)", n, clients, firstErr.Load())
-	}
-	attempts, err := r.limiter.Attempts(t.Context(), loginKey(t.Context(), "u1@x.io", "203.0.113.7"))
-	if err != nil {
-		t.Fatalf("attempts: %v", err)
-	}
-	if attempts != 0 {
-		t.Fatalf("the budget holds %d after successful sign-ins, want 0", attempts)
-	}
+		if n := refused.Load(); n != 0 {
+			t.Fatalf("%d of %d correct sign-ins were refused (first: %v)", n, clients, firstErr.Load())
+		}
+		attempts, err := r.limiter.Attempts(t.Context(), loginKey(t.Context(), "u1@x.io", "203.0.113.7"))
+		if err != nil {
+			t.Fatalf("attempts: %v", err)
+		}
+		if attempts != 0 {
+			t.Fatalf("the budget holds %d after successful sign-ins, want 0", attempts)
+		}
+	})
 }
 
 // TestConcurrentWrongGuessesStopAtTheMaximum is the other half: serializing the
@@ -56,50 +61,54 @@ func TestConcurrentCorrectSignInsAreNotRefused(t *testing.T) {
 // record-first gate provided does not disappear with it.
 func TestConcurrentWrongGuessesStopAtTheMaximum(t *testing.T) {
 	t.Parallel()
+	// The fake hasher sleeps to widen the race window; the bubble's clock
+	// is virtual, so the overlap costs no wall time.
+	synctest.Test(t, func(t *testing.T) {
 
-	r := newRig(Config{}, activeUser("u1")) //nolint:exhaustruct // defaults for the rest
-	r.limiter.max = 5
-	r.hasher.delay = time.Millisecond
+		r := newRig(Config{}, activeUser("u1")) //nolint:exhaustruct // defaults for the rest
+		r.limiter.max = 5
+		r.hasher.delay = time.Millisecond
 
-	const (
-		guesses = 20
-		limit   = 5
-	)
+		const (
+			guesses = 20
+			limit   = 5
+		)
 
-	var (
-		wg       sync.WaitGroup
-		mu       sync.Mutex
-		wrong    int
-		locked   int
-		unexpect []error
-	)
-	for range guesses {
-		wg.Go(func() {
-			//nolint:exhaustruct // only the address and the IP matter
-			_, err := r.svc.Authenticate(t.Context(), "u1@x.io", "not-the-password", DeviceInfo{IP: "203.0.113.7"})
-			mu.Lock()
-			defer mu.Unlock()
-			switch {
-			case errors.Is(err, ErrInvalidCredentials):
-				wrong++
-			case errors.Is(err, ErrLockedOut):
-				locked++
-			default:
-				unexpect = append(unexpect, err)
-			}
-		})
-	}
-	wg.Wait()
+		var (
+			wg       sync.WaitGroup
+			mu       sync.Mutex
+			wrong    int
+			locked   int
+			unexpect []error
+		)
+		for range guesses {
+			wg.Go(func() {
+				//nolint:exhaustruct // only the address and the IP matter
+				_, err := r.svc.Authenticate(t.Context(), "u1@x.io", "not-the-password", DeviceInfo{IP: "203.0.113.7"})
+				mu.Lock()
+				defer mu.Unlock()
+				switch {
+				case errors.Is(err, ErrInvalidCredentials):
+					wrong++
+				case errors.Is(err, ErrLockedOut):
+					locked++
+				default:
+					unexpect = append(unexpect, err)
+				}
+			})
+		}
+		wg.Wait()
 
-	if len(unexpect) != 0 {
-		t.Fatalf("unexpected failures: %v", unexpect)
-	}
-	if wrong != limit {
-		t.Fatalf("%d guesses were verified, want exactly %d: the burst went past the limit", wrong, limit)
-	}
-	if locked != guesses-limit {
-		t.Fatalf("%d refusals, want %d", locked, guesses-limit)
-	}
+		if len(unexpect) != 0 {
+			t.Fatalf("unexpected failures: %v", unexpect)
+		}
+		if wrong != limit {
+			t.Fatalf("%d guesses were verified, want exactly %d: the burst went past the limit", wrong, limit)
+		}
+		if locked != guesses-limit {
+			t.Fatalf("%d refusals, want %d", locked, guesses-limit)
+		}
+	})
 }
 
 // TestASpentBudgetRefusesEvenTheRightPassword keeps the lockout meaningful: once
