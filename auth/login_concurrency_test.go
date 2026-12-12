@@ -35,7 +35,9 @@ func TestConcurrentCorrectSignInsAreNotRefused(t *testing.T) {
 		for range clients {
 			wg.Go(func() {
 				//nolint:exhaustruct // only the address and the IP matter
-				if _, err := r.svc.Authenticate(t.Context(), "u1@x.io", "pw", DeviceInfo{IP: "203.0.113.7"}); err != nil {
+				if _, err := r.svc.Authenticate(
+					t.Context(), "u1@x.io", "pw", DeviceInfo{IP: "203.0.113.7"},
+				); err != nil {
 					refused.Add(1)
 					firstErr.CompareAndSwap(nil, err)
 				}

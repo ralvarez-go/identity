@@ -14,6 +14,10 @@ import (
 	"go.ralva.dev/lib/ratelimit/valkeytest"
 )
 
+// expiryCeiling bounds how long a test waits for Valkey to expire a key. It is
+// a failure bound only: the wait ends as soon as the key is gone.
+const expiryCeiling = 10 * time.Second
+
 // testClient is shared by every test in this package: TestMain starts one
 // Valkey container for the whole run. Each test uses uuid-derived keys to
 // avoid colliding with other tests sharing the same container.
@@ -37,10 +41,6 @@ func TestMain(m *testing.M) {
 	cleanup()
 	os.Exit(code)
 }
-
-// expiryCeiling bounds how long a test waits for Valkey to expire a key. It is
-// a failure bound only: the wait ends as soon as the key is gone.
-const expiryCeiling = 10 * time.Second
 
 // awaitGone polls gone until it reports true, so a test waits for the server to
 // expire a key instead of sleeping for a guessed TTL.
