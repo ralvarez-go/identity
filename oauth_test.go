@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/pquerna/otp/totp"
@@ -380,24 +381,28 @@ func TestOAuth_StateIsSingleUseAndBoundToTheBrowser(t *testing.T) {
 
 func TestOAuth_StateExpires(t *testing.T) {
 	t.Parallel()
-	r := newOAuthRig(t, func(c *identity.OAuthConfig) { c.StateTTL = 20 * time.Millisecond })
-	begin, err := r.BeginOAuth(context.Background(), "fake", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(60 * time.Millisecond)
+	// The bubble's clock is virtual: the state ages past its TTL without the
+	// test waiting on the wall clock.
+	synctest.Test(t, func(t *testing.T) {
+		r := newOAuthRig(t, func(c *identity.OAuthConfig) { c.StateTTL = 20 * time.Millisecond })
+		begin, err := r.BeginOAuth(context.Background(), "fake", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(60 * time.Millisecond)
 
-	_, err = r.FinishOAuth(
-		context.Background(),
-		"fake",
-		identitytest.FakeOAuthCode,
-		begin.State,
-		begin.Binding,
-		auth.DeviceInfo{},
-	)
-	if !errors.Is(err, auth.ErrOAuthStateInvalid) {
-		t.Errorf("err = %v, want ErrOAuthStateInvalid for an expired flow", err)
-	}
+		_, err = r.FinishOAuth(
+			context.Background(),
+			"fake",
+			identitytest.FakeOAuthCode,
+			begin.State,
+			begin.Binding,
+			auth.DeviceInfo{},
+		)
+		if !errors.Is(err, auth.ErrOAuthStateInvalid) {
+			t.Errorf("err = %v, want ErrOAuthStateInvalid for an expired flow", err)
+		}
+	})
 }
 
 func TestOAuth_ExchangeFailureIsWrappedForLogsOnly(t *testing.T) {
