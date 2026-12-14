@@ -1,6 +1,6 @@
 # identity
 
-A reusable Go module owning a single bounded context: who a user is and how they prove it. It covers user accounts, authentication, sessions, TOTP/2FA, WebAuthn, RBAC and the tenant layer above the pools (ADR 0009). The gin adapter lives in [`identitygin`](https://github.com/ralvarezdev/identitygin).
+A reusable Go module owning a single bounded context: who a user is and how they prove it. It covers user accounts, authentication, sessions, TOTP/2FA, WebAuthn, RBAC and the tenant layer above the pools (ADR 0009). The gin and OpenTelemetry adapters live in this repository as [`gin`](gin/README.md) (`go.ralva.dev/identity/gin`) and [`otel`](otel/README.md) (`go.ralva.dev/identity/otel`).
 
 ---
 
@@ -39,11 +39,10 @@ slice's own `migrations` package (which holds only the embedded SQL) and pass th
 core always runs first and the slices follow in dependency order:
 
 ```go
-import orgmigrations "go.ralva.dev/identity/v3/org/migrations"
-
-org := migrate.Slice{Name: "org", FS: orgmigrations.FS}
+// Build each slice from its own embedded migrations package.
+org := migrate.Slice{Name: "org", FS: orgMigrationsFS}
 if err := migrate.Up(ctx, db, org); err != nil { ... }
-// or: migrate.Up(ctx, db, org, migrate.Slice{Name: "teams", FS: teamsmigrations.FS, After: []string{"org"}})
+// or: migrate.Up(ctx, db, org, migrate.Slice{Name: "teams", FS: teamsMigrationsFS, After: []string{"org"}})
 ```
 
 A slice's tables may hold foreign keys into core tables, never into another slice's (cross-slice
@@ -844,7 +843,7 @@ HTTP handlers and middleware stay in the consuming app. See [docs/designs/2026-0
 
 ## Development
 
-`email` (`go.ralva.dev/email`) is a published module, so a plain `go build` resolves it like any other dependency; set `GOPRIVATE` for the `ralvarezdev` modules if they are not public. To develop against a local checkout of `email` (or another sibling module), use a `go.work`, which is never committed:
+`email` (`go.ralva.dev/lib/email`) is a published module, so a plain `go build` resolves it like any other dependency; set `GOPRIVATE` for the `ralvarezdev` modules if they are not public. To develop against a local checkout of `lib/email` (or another sibling module), use a `go.work`, which is never committed:
 
 ```bash
 cd ~/dev
@@ -856,7 +855,7 @@ Tasks (test, lint, migrate, sqlc generate, diagrams) are defined in `Taskfile.ym
 
 ## Related repositories
 
-- [`identitygin`](https://github.com/ralvarezdev/identitygin) — Gin adapter for identity.
+- `gin` (`go.ralva.dev/identity/gin`) — Gin adapter for identity (in this repository).
 - [`connect-auth`](https://github.com/ralvarezdev/connect-auth) — Connect (RPC) implementation of the microservice.
 
 ## Acknowledgements
