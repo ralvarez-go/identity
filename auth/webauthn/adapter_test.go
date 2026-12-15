@@ -2,17 +2,37 @@ package webauthn
 
 import (
 	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/mldsa"
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/go-webauthn/webauthn/protocol/webauthncbor"
+
 	"go.ralva.dev/identity/v3/auth"
 )
 
 var goodID = base64.RawURLEncoding.EncodeToString([]byte("credential-id"))
+
+type testCredentialOptions struct {
+	PublicKey struct {
+		Challenge string `json:"challenge"`
+	} `json:"publicKey"`
+}
+
+type testAttestationObject struct {
+	AttStmt  map[string]any `cbor:"attStmt"`
+	Fmt      string         `cbor:"fmt"`
+	AuthData []byte         `cbor:"authData"`
+}
 
 func newAdapter(t *testing.T, requireUV bool) *Adapter {
 	t.Helper()
@@ -249,4 +269,219 @@ func TestFinishDiscoverableLogin_InvalidInputIsVerificationFailure(t *testing.T)
 	) {
 		t.Errorf("user-bound ceremony = %v", err)
 	}
+}
+
+func TestOfferMLDSA_AddsPostQuantumAlgorithmsAheadOfClassical(t *testing.T) {
+	t.Parallel()
+	classical, _, err := newAdapter(t, false).BeginRegistration("u", "n", "d", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(classical, []byte(`-48`)) {
+		t.Errorf("default options already request ML-DSA: %s", classical)
+	}
+	a, err := New(Config{
+		RPID: "localhost", RPDisplayName: "T", RPOrigins: []string{"http://localhost"}, OfferMLDSA: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts, _, err := a.BeginRegistration("u", "n", "d", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []string{"-48", "-49", "-50"} {
+		if !bytes.Contains(opts, []byte(tc)) {
+			t.Errorf("OfferMLDSA options %s lack ML-DSA algorithm %s", opts, tc)
+		}
+	}
+}
+
+func TestOfferMLDSA_RegistrationAndLoginMLDSA65AndClassicalFallback(t *testing.T) {
+	t.Parallel()
+	adapter, err := New(Config{
+		RPID:                    "localhost",
+		RPDisplayName:           "Test",
+		RPOrigins:               []string{"http://localhost"},
+		RequireUserVerification: true,
+		OfferMLDSA:              true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mlKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mlCOSE, err := webauthncbor.Marshal(map[int]any{
+		1:  7,
+		3:  -49,
+		-1: mlKey.PublicKey().Bytes(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ecKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ecBytes := make([]byte, 32)
+	ecYBytes := make([]byte, 32)
+	ecKey.X.FillBytes(ecBytes)
+	ecKey.Y.FillBytes(ecYBytes)
+	ecCOSE, err := webauthncbor.Marshal(map[int]any{
+		1:  2,
+		3:  -7,
+		-1: 1,
+		-2: ecBytes,
+		-3: ecYBytes,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	signMLDSA := func(msg []byte) ([]byte, error) {
+		return mlKey.SignDeterministic(msg, &mldsa.Options{})
+	}
+	signES256 := func(msg []byte) ([]byte, error) {
+		sum := sha256.Sum256(msg)
+		return ecdsa.SignASN1(rand.Reader, ecKey, sum[:])
+	}
+
+	for _, tc := range []struct {
+		sign   func([]byte) ([]byte, error)
+		name   string
+		credID []byte
+		cose   []byte
+	}{
+		{name: "ML-DSA-65", credID: []byte("mldsa-65-cred-id"), cose: mlCOSE, sign: signMLDSA},
+		{name: "ES256-fallback", credID: []byte("es256-cred-id"), cose: ecCOSE, sign: signES256},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			regOpts, regCer, err := adapter.BeginRegistration("user-1", "u@example.com", "User One", nil)
+			if err != nil {
+				t.Fatalf("BeginRegistration: %v", err)
+			}
+			attBody := buildTestAttestation(t, regOpts, tc.credID, tc.cose)
+			cred, err := adapter.FinishRegistration(regCer, attBody)
+			if err != nil {
+				t.Fatalf("FinishRegistration: %v", err)
+			}
+			if len(cred.PublicKey) != len(tc.cose) {
+				t.Fatalf("stored public key len = %d, want %d", len(cred.PublicKey), len(tc.cose))
+			}
+
+			loginOpts, loginCer, err := adapter.BeginLogin("user-1", []auth.Credential{cred})
+			if err != nil {
+				t.Fatalf("BeginLogin: %v", err)
+			}
+			assertBody := buildTestAssertion(t, loginOpts, tc.credID, 1, tc.sign)
+			matchedID, signCount, err := adapter.FinishLogin(loginCer, []auth.Credential{cred}, assertBody)
+			if err != nil {
+				t.Fatalf("FinishLogin: %v", err)
+			}
+			if matchedID != cred.ID || signCount != 1 {
+				t.Fatalf("FinishLogin = (%q, %d), want (%q, 1)", matchedID, signCount, cred.ID)
+			}
+		})
+	}
+}
+
+func buildTestAttestation(t *testing.T, optsJSON, credID, coseKey []byte) []byte {
+	t.Helper()
+	var opts testCredentialOptions
+	if err := json.Unmarshal(optsJSON, &opts); err != nil {
+		t.Fatal(err)
+	}
+	clientData, err := json.Marshal(map[string]any{
+		"type":        "webauthn.create",
+		"challenge":   opts.PublicKey.Challenge,
+		"origin":      "http://localhost",
+		"crossOrigin": false,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rpHash := sha256.Sum256([]byte("localhost"))
+	authData := make([]byte, 0, 32+1+4+16+2+len(credID)+len(coseKey))
+	authData = append(authData, rpHash[:]...)
+	authData = append(authData, 0x45) // UP | UV | AT
+	authData = binary.BigEndian.AppendUint32(authData, 0)
+	authData = append(authData, make([]byte, 16)...)
+	authData = binary.BigEndian.AppendUint16(authData, uint16(len(credID)))
+	authData = append(authData, credID...)
+	authData = append(authData, coseKey...)
+
+	attObj, err := webauthncbor.Marshal(testAttestationObject{
+		Fmt:      "none",
+		AttStmt:  map[string]any{},
+		AuthData: authData,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	encID := base64.RawURLEncoding.EncodeToString(credID)
+	body, err := json.Marshal(map[string]any{
+		"id":    encID,
+		"rawId": encID,
+		"type":  "public-key",
+		"response": map[string]any{
+			"clientDataJSON":    base64.RawURLEncoding.EncodeToString(clientData),
+			"attestationObject": base64.RawURLEncoding.EncodeToString(attObj),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return body
+}
+
+func buildTestAssertion(
+	t *testing.T,
+	optsJSON, credID []byte,
+	signCount uint32,
+	sign func([]byte) ([]byte, error),
+) []byte {
+	t.Helper()
+	var opts testCredentialOptions
+	if err := json.Unmarshal(optsJSON, &opts); err != nil {
+		t.Fatal(err)
+	}
+	clientData, err := json.Marshal(map[string]any{
+		"type":        "webauthn.get",
+		"challenge":   opts.PublicKey.Challenge,
+		"origin":      "http://localhost",
+		"crossOrigin": false,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rpHash := sha256.Sum256([]byte("localhost"))
+	clientHash := sha256.Sum256(clientData)
+	authData := make([]byte, 0, 37)
+	authData = append(authData, rpHash[:]...)
+	authData = append(authData, 0x05) // UP | UV
+	authData = binary.BigEndian.AppendUint32(authData, signCount)
+
+	sig, err := sign(append(append([]byte{}, authData...), clientHash[:]...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	encID := base64.RawURLEncoding.EncodeToString(credID)
+	body, err := json.Marshal(map[string]any{
+		"id":    encID,
+		"rawId": encID,
+		"type":  "public-key",
+		"response": map[string]any{
+			"clientDataJSON":    base64.RawURLEncoding.EncodeToString(clientData),
+			"authenticatorData": base64.RawURLEncoding.EncodeToString(authData),
+			"signature":         base64.RawURLEncoding.EncodeToString(sig),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return body
 }

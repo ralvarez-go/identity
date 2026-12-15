@@ -91,7 +91,9 @@ func TestThrottle_WindowExpiry(t *testing.T) {
 		t.Fatalf("expected ErrLockedOut before window expiry, got: %v", err)
 	}
 
-	time.Sleep(1500 * time.Millisecond)
+	awaitGone(t, "throttle window still locked after its ttl", func() bool {
+		return throttle.Check(ctx, key) == nil
+	})
 
 	if err := throttle.Check(ctx, key); err != nil {
 		t.Fatalf("expected no error after window expiry, got: %v", err)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -11,40 +12,41 @@ import (
 // overlap: the second waits until the first releases.
 func TestKeyLockSerializesOneKey(t *testing.T) {
 	t.Parallel()
+	// synctest.Wait returns once every goroutine in the bubble is durably
+	// blocked, so "the second caller is queued" is observed, not waited for.
+	synctest.Test(t, func(t *testing.T) {
+		var l keyLock
+		ctx := t.Context()
 
-	var l keyLock
-	ctx := t.Context()
-
-	release, err := l.acquire(ctx, "k")
-	if err != nil {
-		t.Fatalf("acquire: %v", err)
-	}
-
-	second := make(chan struct{})
-	go func() {
-		other, err := l.acquire(ctx, "k")
+		release, err := l.acquire(ctx, "k")
 		if err != nil {
-			t.Errorf("second acquire: %v", err)
-			close(second)
-
-			return
+			t.Fatalf("acquire: %v", err)
 		}
-		close(second)
-		other()
-	}()
 
-	select {
-	case <-second:
-		t.Fatal("the second holder ran while the first held the key")
-	case <-time.After(20 * time.Millisecond):
-	}
+		second := make(chan struct{})
+		go func() {
+			other, err := l.acquire(ctx, "k")
+			if err != nil {
+				t.Errorf("second acquire: %v", err)
+				close(second)
 
-	release()
-	select {
-	case <-second:
-	case <-time.After(time.Second):
-		t.Fatal("the second holder never ran after the release")
-	}
+				return
+			}
+			close(second)
+			other()
+		}()
+
+		synctest.Wait()
+		select {
+		case <-second:
+			t.Fatal("the second holder ran while the first held the key")
+		default:
+		}
+
+		release()
+		// A release that never wakes the waiter is a deadlock in the bubble.
+		<-second
+	})
 }
 
 // TestKeyLockDoesNotSerializeDifferentKeys keeps unrelated sign-ins parallel.

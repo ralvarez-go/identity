@@ -52,6 +52,7 @@ var cryptoExceptions = []string{
 	"identitytest golang.org/x/crypto/bcrypt",
 	"internal/cli crypto/ed25519",
 	"internal/cli crypto/rand",
+	"oauth crypto/rand",
 	"pat crypto/rand",
 	"serviceaccount crypto/rand",
 }

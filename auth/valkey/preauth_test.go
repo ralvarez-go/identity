@@ -78,7 +78,10 @@ func TestPreAuth_Expiry(t *testing.T) {
 		t.Fatalf("failed to set pre-auth token: %v", err)
 	}
 
-	time.Sleep(1500 * time.Millisecond)
+	awaitGone(t, "pre-auth token still present after its ttl", func() bool {
+		_, ok, err := store.Get(ctx, token)
+		return err == nil && !ok
+	})
 
 	_, ok, err := store.Get(ctx, token)
 	if err != nil {

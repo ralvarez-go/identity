@@ -6,6 +6,34 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.9.0] - 2026-12-15
+
+### Added
+- **`auth/jwt.Signer.SignOAuthAccess`**: issues signed OAuth 2.1 access tokens with client audience and resource claims without exposing internal `golang-jwt` dependencies to callers.
+- **`identitytest.NewOAuthServer`**: self-contained OAuth 2.1 in-memory fake (`identitytest/oauth_server.go`) supporting `PKCE S256`, consent, authorization code exchange, and rotating refresh tokens.
+- **`oauth.ExampleNewService`**: runnable `oauth` slice example (`oauth/example_test.go`) demonstrating `oauth/migrations.FS`, `oauth/memory`, `oauth/cimd`, and authorize/consent wiring.
+- **ML-DSA WebAuthn ceremony test**: `auth/webauthn/adapter_test.go` verifies end-to-end `BeginRegistration`/`FinishRegistration` and `BeginLogin`/`FinishLogin` with `crypto/mldsa` (`ML-DSA-65`) and classical `ES256` fallback under `OfferMLDSA: true`.
+
+## [3.8.1] - 2026-12-15
+
+### Changed
+- OAuth slice exports scope names (`Scope*`), error codes (`ErrorCode*`), `TokenTypeBearer` and endpoint path constants; the service uses them with shared error helpers instead of inline literals.
+
+## [3.8.0] - 2026-12-15
+
+### Added
+- **OAuth 2.1 authorization server slice** (`oauth`): MCP-focused OAuth 2.1
+  with PKCE `S256`, RFC 8414 metadata, RFC 8707 resource binding, RFC 9207
+  `iss`, pre-registered clients, SSRF-hardened CIMD (`oauth/cimd`), rotating
+  refresh tokens with family reuse revocation, consent, and memory/Postgres
+  stores (`oauth/memory`, `oauth/postgres`, `oauth/migrations`).
+- **`auth/jwt.Signer.SignClaims`** mints a JWS with the signer's algorithm and
+  key id, so OAuth tokens use the same algorithm allow-list as access tokens.
+- **`tokenhash.SumBase64URL` and `tokenhash.Equal`** for PKCE `S256`
+  verification and constant-time comparisons.
+- **Opt-in ML-DSA passkeys**: `webauthn.Config.OfferMLDSA` requests the
+  ML-DSA-44/65/87 credential algorithms ahead of the classical fallback list.
+
 ## [3.7.0] - 2026-12-07
 
 ### Added

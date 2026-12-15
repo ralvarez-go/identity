@@ -6,6 +6,8 @@ package tokenhash
 
 import (
 	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
 	"encoding/hex"
 )
 
@@ -14,4 +16,16 @@ import (
 func Sum(raw string) string {
 	h := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(h[:])
+}
+
+// SumBase64URL returns the unpadded base64url SHA-256 digest of raw, the
+// transform PKCE S256 applies to a code verifier.
+func SumBase64URL(raw string) string {
+	h := sha256.Sum256([]byte(raw))
+	return base64.RawURLEncoding.EncodeToString(h[:])
+}
+
+// Equal compares two strings in constant time.
+func Equal(a, b string) bool {
+	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }

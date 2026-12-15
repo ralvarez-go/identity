@@ -277,6 +277,12 @@ func TestJWKSClient_picksUpARotationAndSurvivesAnOutage(t *testing.T) {
 	) //nolint:exhaustruct // optional fields default
 	require.NoError(t, err)
 
+	// The rate limit reads the clock: each step moves it past MinRefresh
+	// instead of waiting on the wall clock.
+	var elapsed atomic.Int64
+	base := time.Now()
+	client.SetClock(func() time.Time { return base.Add(time.Duration(elapsed.Load())) })
+
 	_, ok := client.Key(t.Context(), first.KID)
 	require.True(t, ok)
 	_, ok = client.Key(t.Context(), first.KID)
@@ -286,13 +292,13 @@ func TestJWKSClient_picksUpARotationAndSurvivesAnOutage(t *testing.T) {
 	// Rotation: the issuer now publishes a new key; an unknown kid refreshes.
 	rotated := jwt.NewJWKS(second.Public(), first.Public())
 	current.Store(&rotated)
-	time.Sleep(5 * time.Millisecond)
+	elapsed.Add(int64(time.Second))
 	_, ok = client.Key(t.Context(), second.KID)
 	require.True(t, ok, "an unknown kid triggers a refresh")
 
 	// Outage: the cached set keeps serving known keys.
 	down.Store(true)
-	time.Sleep(5 * time.Millisecond)
+	elapsed.Add(int64(time.Second))
 	_, ok = client.Key(t.Context(), "unknown")
 	require.False(t, ok)
 	_, ok = client.Key(t.Context(), second.KID)

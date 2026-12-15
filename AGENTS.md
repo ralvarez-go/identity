@@ -22,7 +22,7 @@ public API and the use-case layer.
 
 - `.` (`package identity`) — the use cases that sequence across slices (`identity.New`,
   `*identity.Service`, `identity.Config`); `doc.go` is the package overview
-- `user/`, `auth/`, `pat/`, `org/`, `serviceaccount/` — vertical slices: model, ports and use
+- `user/`, `auth/`, `pat/`, `org/`, `serviceaccount/`, `oauth/` — vertical slices: model, ports and use
   cases in the root package, adapters as sibling packages named for the technology (`auth/{postgres,
   memory,valkey,jwt,password,totp,webauthn,argon2id,hibp,denylist}`, `user/{postgres,memory}`, `pat/{postgres,memory}`,
   `org/{postgres,memory}`, `serviceaccount/postgres`; generated sqlc code under `db/`). A slice

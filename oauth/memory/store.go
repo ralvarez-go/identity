@@ -1,0 +1,273 @@
+// Package memory implements oauth.Store in memory for tests and no-DSN mode.
+package memory
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"sync"
+	"time"
+
+	"go.ralva.dev/identity/v3/oauth"
+)
+
+var _ oauth.Store = (*Store)(nil)
+
+type consentKey struct {
+	userID   string
+	clientID string
+	appID    string
+}
+
+// Store is a thread-safe in-memory oauth.Store.
+type Store struct {
+	resources map[string]oauth.Resource
+	clients   map[string]oauth.Client
+	codes     map[string]oauth.AuthCode
+	refresh   map[string]oauth.RefreshToken
+	consents  map[consentKey]oauth.Consent
+	mu        sync.Mutex
+}
+
+// New returns an empty in-memory Store.
+func New() *Store {
+	return &Store{
+		resources: make(map[string]oauth.Resource),
+		clients:   make(map[string]oauth.Client),
+		codes:     make(map[string]oauth.AuthCode),
+		refresh:   make(map[string]oauth.RefreshToken),
+		consents:  make(map[consentKey]oauth.Consent),
+	}
+}
+
+// UpsertResource saves or updates a resource mapping.
+func (s *Store) UpsertResource(_ context.Context, res oauth.Resource) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	res.AllowedScopes = slices.Clone(res.AllowedScopes)
+	s.resources[res.URI] = res
+
+	return nil
+}
+
+// GetResource returns the resource for uri or oauth.ErrNotFound.
+func (s *Store) GetResource(_ context.Context, uri string) (oauth.Resource, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	res, ok := s.resources[uri]
+	if !ok {
+		return oauth.Resource{}, oauth.ErrNotFound
+	}
+	res.AllowedScopes = slices.Clone(res.AllowedScopes)
+
+	return res, nil
+}
+
+// ListResources returns all registered resources sorted by URI.
+func (s *Store) ListResources(_ context.Context) ([]oauth.Resource, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	out := make([]oauth.Resource, 0, len(s.resources))
+	for _, res := range s.resources {
+		res.AllowedScopes = slices.Clone(res.AllowedScopes)
+		out = append(out, res)
+	}
+	slices.SortFunc(out, func(a, b oauth.Resource) int {
+		if a.URI < b.URI {
+			return -1
+		}
+		if a.URI > b.URI {
+			return 1
+		}
+
+		return 0
+	})
+
+	return out, nil
+}
+
+// UpsertClient saves or updates a pre-registered OAuth client.
+func (s *Store) UpsertClient(_ context.Context, client oauth.Client) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	client.RedirectURIs = slices.Clone(client.RedirectURIs)
+	client.AllowedResources = slices.Clone(client.AllowedResources)
+	client.AllowedScopes = slices.Clone(client.AllowedScopes)
+	s.clients[client.ID] = client
+
+	return nil
+}
+
+// GetClient returns the pre-registered client or oauth.ErrNotFound.
+func (s *Store) GetClient(_ context.Context, clientID string) (oauth.Client, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	client, ok := s.clients[clientID]
+	if !ok {
+		return oauth.Client{}, oauth.ErrNotFound
+	}
+	client.RedirectURIs = slices.Clone(client.RedirectURIs)
+	client.AllowedResources = slices.Clone(client.AllowedResources)
+	client.AllowedScopes = slices.Clone(client.AllowedScopes)
+
+	return client, nil
+}
+
+// ListClients returns all pre-registered clients sorted by ID.
+func (s *Store) ListClients(_ context.Context) ([]oauth.Client, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	out := make([]oauth.Client, 0, len(s.clients))
+	for _, c := range s.clients {
+		c.RedirectURIs = slices.Clone(c.RedirectURIs)
+		c.AllowedResources = slices.Clone(c.AllowedResources)
+		c.AllowedScopes = slices.Clone(c.AllowedScopes)
+		out = append(out, c)
+	}
+	slices.SortFunc(out, func(a, b oauth.Client) int {
+		if a.ID < b.ID {
+			return -1
+		}
+		if a.ID > b.ID {
+			return 1
+		}
+
+		return 0
+	})
+
+	return out, nil
+}
+
+// CreateAuthCode stores a single-use authorization code.
+func (s *Store) CreateAuthCode(_ context.Context, code oauth.AuthCode) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	code.Scopes = slices.Clone(code.Scopes)
+	s.codes[code.CodeHash] = code
+
+	return nil
+}
+
+// ConsumeAuthCode marks codeHash used atomically if unexpired and unused.
+func (s *Store) ConsumeAuthCode(_ context.Context, codeHash string, now time.Time) (oauth.AuthCode, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	code, ok := s.codes[codeHash]
+	if !ok || code.UsedAt != nil || !code.ExpiresAt.After(now) {
+		return oauth.AuthCode{}, oauth.ErrCodeInvalid
+	}
+	used := now
+	code.UsedAt = &used
+	s.codes[codeHash] = code
+	code.Scopes = slices.Clone(code.Scopes)
+
+	return code, nil
+}
+
+// CreateRefreshToken stores a new rotating refresh token.
+func (s *Store) CreateRefreshToken(_ context.Context, tok oauth.RefreshToken) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	tok.Scopes = slices.Clone(tok.Scopes)
+	s.refresh[tok.TokenHash] = tok
+
+	return nil
+}
+
+// RotateRefreshToken consumes oldHash and inserts next. Presenting an
+// already-revoked token revokes the entire token family.
+func (s *Store) RotateRefreshToken(
+	_ context.Context, oldHash string, next oauth.RefreshToken, now time.Time,
+) (oauth.RefreshToken, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	prev, ok := s.refresh[oldHash]
+	if !ok {
+		return oauth.RefreshToken{}, oauth.ErrRefreshInvalid
+	}
+	if prev.RevokedAt != nil {
+		for k, v := range s.refresh {
+			if v.FamilyID == prev.FamilyID && v.RevokedAt == nil {
+				revoked := now
+				v.RevokedAt = &revoked
+				s.refresh[k] = v
+			}
+		}
+
+		return oauth.RefreshToken{}, fmt.Errorf("%w: family %s revoked", oauth.ErrRefreshReused, prev.FamilyID)
+	}
+	if !prev.ExpiresAt.After(now) {
+		return oauth.RefreshToken{}, oauth.ErrRefreshInvalid
+	}
+
+	revoked := now
+	prev.RevokedAt = &revoked
+	s.refresh[oldHash] = prev
+
+	next.FamilyID = prev.FamilyID
+	next.ClientID = prev.ClientID
+	next.ApplicationID = prev.ApplicationID
+	next.UserID = prev.UserID
+	next.Resource = prev.Resource
+	next.Scopes = slices.Clone(prev.Scopes)
+	next.AuthTime = prev.AuthTime
+	s.refresh[next.TokenHash] = next
+
+	prev.Scopes = slices.Clone(prev.Scopes)
+
+	return prev, nil
+}
+
+// GetConsent returns the user's saved consent for client+app or ErrNotFound.
+func (s *Store) GetConsent(_ context.Context, userID, clientID, appID string) (oauth.Consent, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	c, ok := s.consents[consentKey{userID: userID, clientID: clientID, appID: appID}]
+	if !ok {
+		return oauth.Consent{}, oauth.ErrNotFound
+	}
+	c.Scopes = slices.Clone(c.Scopes)
+
+	return c, nil
+}
+
+// SaveConsent records or replaces the user's consent for client+app.
+func (s *Store) SaveConsent(_ context.Context, consent oauth.Consent) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	consent.Scopes = slices.Clone(consent.Scopes)
+	s.consents[consentKey{userID: consent.UserID, clientID: consent.ClientID, appID: consent.ApplicationID}] = consent
+
+	return nil
+}
+
+// PruneExpired removes codes and refresh tokens expired before before.
+func (s *Store) PruneExpired(_ context.Context, before time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for k, v := range s.codes {
+		if v.ExpiresAt.Before(before) {
+			delete(s.codes, k)
+		}
+	}
+	for k, v := range s.refresh {
+		if v.ExpiresAt.Before(before) {
+			delete(s.refresh, k)
+		}
+	}
+
+	return nil
+}

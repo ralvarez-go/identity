@@ -1,0 +1,38 @@
+package oauth
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+// Store errors.
+var (
+	ErrNotFound       = errors.New("oauth: not found")
+	ErrCodeInvalid    = errors.New("oauth: authorization code invalid, expired, or used")
+	ErrRefreshInvalid = errors.New("oauth: refresh token invalid or expired")
+	ErrRefreshReused  = errors.New("oauth: refresh token reuse detected")
+)
+
+// Store persists OAuth 2.1 resources, pre-registered clients, codes,
+// rotating refresh tokens, and user consents.
+type Store interface { //nolint:interfacebloat // resources, clients, codes, refresh tokens and consents are one persistence port
+	UpsertResource(ctx context.Context, res Resource) error
+	GetResource(ctx context.Context, uri string) (Resource, error)
+	ListResources(ctx context.Context) ([]Resource, error)
+
+	UpsertClient(ctx context.Context, client Client) error
+	GetClient(ctx context.Context, clientID string) (Client, error)
+	ListClients(ctx context.Context) ([]Client, error)
+
+	CreateAuthCode(ctx context.Context, code AuthCode) error
+	ConsumeAuthCode(ctx context.Context, codeHash string, now time.Time) (AuthCode, error)
+
+	CreateRefreshToken(ctx context.Context, tok RefreshToken) error
+	RotateRefreshToken(ctx context.Context, oldHash string, next RefreshToken, now time.Time) (RefreshToken, error)
+
+	GetConsent(ctx context.Context, userID, clientID, appID string) (Consent, error)
+	SaveConsent(ctx context.Context, consent Consent) error
+
+	PruneExpired(ctx context.Context, before time.Time) error
+}

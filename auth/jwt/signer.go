@@ -7,6 +7,8 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"time"
+	"uuid"
 
 	gojwt "github.com/golang-jwt/jwt/v5"
 )
@@ -22,6 +24,25 @@ var (
 	_ VerificationKeySource = StaticVerificationKeys(nil)
 	_ VerificationKeySource = (*JWKSClient)(nil)
 )
+
+// OAuthAccessInput carries the claims needed to sign an OAuth 2.1 access token.
+type OAuthAccessInput struct {
+	AuthTime time.Time
+	Now      time.Time
+	JTI      string
+	UserID   string
+	Issuer   string
+	Scope    string
+	Audience []string
+	TTL      time.Duration
+}
+
+type oauthAccessClaims struct {
+	AuthTime *gojwt.NumericDate `json:"auth_time,omitempty"`
+	Scope    string             `json:"scope,omitempty"`
+	gojwt.RegisteredClaims
+	UserID string `json:"uid"`
+}
 
 // comparableKey is the equality every standard library public key implements.
 type comparableKey interface {
@@ -185,6 +206,48 @@ func (s Signer) MarshalPEM() ([]byte, error) {
 	}
 
 	return pem.EncodeToMemory(&pem.Block{Type: privateKeyBlock, Bytes: der}), nil
+}
+
+// SignOAuthAccess signs an OAuth 2.1 JWT access token carrying uid, aud, scope, and optional auth_time.
+func (s Signer) SignOAuthAccess(in OAuthAccessInput) (string, error) {
+	if s.IsZero() {
+		return "", ErrNoSigningKey
+	}
+	now := in.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	jti := in.JTI
+	if jti == "" {
+		jti = uuid.New().String()
+	}
+	reg := gojwt.RegisteredClaims{
+		ID:        jti,
+		Subject:   in.UserID,
+		Issuer:    in.Issuer,
+		Audience:  append([]string(nil), in.Audience...),
+		IssuedAt:  gojwt.NewNumericDate(now),
+		ExpiresAt: gojwt.NewNumericDate(now.Add(in.TTL)),
+	}
+	claims := oauthAccessClaims{
+		Scope:            in.Scope,
+		UserID:           in.UserID,
+		RegisteredClaims: reg,
+	}
+	if !in.AuthTime.IsZero() {
+		claims.AuthTime = gojwt.NewNumericDate(in.AuthTime)
+	}
+
+	return s.sign(claims)
+}
+
+// SignClaims writes claims as a compact JWS carrying s's key id and algorithm.
+func (s Signer) SignClaims(claims gojwt.Claims) (string, error) {
+	if s.IsZero() {
+		return "", ErrNoSigningKey
+	}
+
+	return s.sign(claims)
 }
 
 // sign writes claims as a compact JWS carrying the key id.

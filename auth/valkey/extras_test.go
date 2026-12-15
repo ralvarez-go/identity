@@ -203,7 +203,10 @@ func TestCeremonies_SingleUse(t *testing.T) {
 	if err = c.SaveCeremony(ctx, id, "u", nil, time.Second); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(1200 * time.Millisecond)
+	awaitGone(t, "expired ceremony key still present", func() bool {
+		n, err := testClient.Do(ctx, testClient.B().Exists().Key(ceremonyKey(id)).Build()).AsInt64()
+		return err == nil && n == 0
+	})
 	if _, _, ok, _ = c.TakeCeremony(ctx, id); ok {
 		t.Error("expired ceremony returned")
 	}
