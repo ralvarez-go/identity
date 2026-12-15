@@ -28,6 +28,6 @@ Crypto agility work, 2026-12-04.
 ## Progress 2026-12-15
 
 - `ralvapass` reads `IDENTITY_ACCEPT_ALGORITHMS` into `VerifierConfig.Accept`, mounts `jwt.PreflightHandler` at `/preflight`, signs OAuth access tokens through `auth/jwt.Signer.SignClaims`, and now also supports `IDENTITY_SIGNING_KEY_DIR` (`jwt.LoadKeyDir`, `ralvapass#k7m2qd`).
-- `ralvasend` upgraded to `identity/v3 v3.8.1`, unwraps `serviceauth.WithRevocation` for `jwt.PreflightVerifier`, and mounts `jwt.PreflightHandler` at `/preflight` (`NewHTTPHandler`).
-- `ralvadocket` upgraded to `identity/v3 v3.8.1`, reads `REPORTS_MCP_IDENTITY_ACCEPT_ALGORITHMS`, and mounts `jwt.PreflightHandler` at `/preflight` (`internal/reportsmcp`).
-- `ralvapass/client` upgraded to `identity/v3 v3.8.1` and exposes `Client.PreflightVerifier()`; `ralvafi` and `ralvagym` already wire `AcceptAlgorithms` into `identityclient.Config.Accept` and await a tagged `ralvapass/client` release to mount `/preflight`.
+- `ralvasend` (`v0.5.0-rc.7`) upgraded to `identity/v3 v3.8.1`, unwraps `serviceauth.WithRevocation` for `jwt.PreflightVerifier`, mounts `jwt.PreflightHandler` at `/preflight` (`NewHTTPHandler`), and published `localhost:5000/ralvasend:v0.5.0-rc.7`.
+- `ralvadocket` (`v0.1.0-rc.3`) upgraded to `identity/v3 v3.8.1`, reads `REPORTS_MCP_IDENTITY_ACCEPT_ALGORITHMS`, and mounts `jwt.PreflightHandler` at `/preflight` (`internal/reportsmcp`).
+- `ralvapass/client` (`client/v0.30.0`, tagged & pushed) upgraded to `identity/v3 v3.9.0` and exposes `Client.PreflightVerifier()`, unblocking `ralvafi` and `ralvagym` `/preflight` wiring.
