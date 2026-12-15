@@ -62,6 +62,13 @@ type Config struct {
 	// login a true multi-factor proof. False keeps the library default
 	// ("preferred").
 	RequireUserVerification bool
+
+	// OfferMLDSA lists the ML-DSA-44, ML-DSA-65 and ML-DSA-87 credential
+	// algorithms ahead of EdDSA, ES256 and RS256 at registration, so an
+	// authenticator that supports a post-quantum scheme creates a post-quantum
+	// passkey while classical authenticators still enroll. False keeps the
+	// library default list.
+	OfferMLDSA bool
 }
 
 // ResidentKeyRequirement is how strongly registration asks for a discoverable
@@ -73,6 +80,7 @@ type Adapter struct {
 	wan         *webauthn.WebAuthn
 	residentKey ResidentKeyRequirement
 	requireUV   bool
+	offerMLDSA  bool
 }
 
 // ceremonyUser adapts a plain userID/credential set to webauthn.User for the
@@ -105,7 +113,12 @@ func New(cfg Config) (*Adapter, error) {
 	default:
 		return nil, fmt.Errorf("%w: ResidentKey %q", ErrConfig, cfg.ResidentKey)
 	}
-	return &Adapter{wan: wan, requireUV: cfg.RequireUserVerification, residentKey: cfg.ResidentKey}, nil
+	return &Adapter{
+		wan:         wan,
+		requireUV:   cfg.RequireUserVerification,
+		residentKey: cfg.ResidentKey,
+		offerMLDSA:  cfg.OfferMLDSA,
+	}, nil
 }
 
 // BeginRegistration implements auth.WebAuthnPort.
@@ -132,6 +145,9 @@ func (a *Adapter) BeginRegistration(
 	opts := []webauthn.RegistrationOption{webauthn.WithExclusions(exclusions)}
 	if a.residentKey != "" {
 		opts = append(opts, webauthn.WithResidentKeyRequirement(protocol.ResidentKeyRequirement(a.residentKey)))
+	}
+	if a.offerMLDSA {
+		opts = append(opts, webauthn.WithCredentialParameters(webauthn.CredentialParametersPQCRecommendedL3()))
 	}
 	creation, session, err := a.wan.BeginRegistration(u, opts...)
 	if err != nil {

@@ -250,3 +250,29 @@ func TestFinishDiscoverableLogin_InvalidInputIsVerificationFailure(t *testing.T)
 		t.Errorf("user-bound ceremony = %v", err)
 	}
 }
+
+func TestOfferMLDSA_AddsPostQuantumAlgorithmsAheadOfClassical(t *testing.T) {
+	t.Parallel()
+	classical, _, err := newAdapter(t, false).BeginRegistration("u", "n", "d", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(classical, []byte(`-48`)) {
+		t.Errorf("default options already request ML-DSA: %s", classical)
+	}
+	a, err := New(Config{
+		RPID: "localhost", RPDisplayName: "T", RPOrigins: []string{"http://localhost"}, OfferMLDSA: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts, _, err := a.BeginRegistration("u", "n", "d", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, alg := range []string{`-48`, `-49`, `-50`} {
+		if !bytes.Contains(opts, []byte(alg)) {
+			t.Errorf("OfferMLDSA options %s lack ML-DSA algorithm %s", opts, alg)
+		}
+	}
+}

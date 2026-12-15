@@ -6,6 +6,19 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **OAuth 2.1 authorization server slice** (`oauth`): MCP-focused OAuth 2.1
+  with PKCE `S256`, RFC 8414 metadata, RFC 8707 resource binding, RFC 9207
+  `iss`, pre-registered clients, SSRF-hardened CIMD (`oauth/cimd`), rotating
+  refresh tokens with family reuse revocation, consent, and memory/Postgres
+  stores (`oauth/memory`, `oauth/postgres`, `oauth/migrations`).
+- **`auth/jwt.Signer.SignClaims`** mints a JWS with the signer's algorithm and
+  key id, so OAuth tokens use the same algorithm allow-list as access tokens.
+- **`tokenhash.SumBase64URL` and `tokenhash.Equal`** for PKCE `S256`
+  verification and constant-time comparisons.
+- **Opt-in ML-DSA passkeys**: `webauthn.Config.OfferMLDSA` requests the
+  ML-DSA-44/65/87 credential algorithms ahead of the classical fallback list.
+
 ## [3.7.0] - 2026-12-07
 
 ### Added

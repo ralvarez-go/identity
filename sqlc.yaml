@@ -135,3 +135,16 @@ sql:
         overrides:
           - db_type: "uuid"
             go_type: "string"
+
+  - engine: "postgresql"
+    schema:
+      - oauth/migrations/001_oauth_authorization.sql
+    queries: "oauth/postgres/queries/"
+    gen:
+      go:
+        package: "db"
+        out: "oauth/postgres/db"
+        sql_package: "pgx/v5"
+        overrides:
+          - db_type: "timestamptz"
+            go_type: "time.Time"

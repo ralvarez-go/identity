@@ -20,6 +20,7 @@ A reusable Go module owning a single bounded context: who a user is and how they
 - **`org/`** — tenants (the customer boundary), their pools, applications (the OIDC clients and token audiences), the host map and invite-only memberships. `org.Service` carries the tenant lifecycle, the quotas, the permission catalog, the platform audit and the pool suspension.
 - **`serviceaccount/`** — an application backend's machine credentials (client id and secret, rotation, revocation).
 - **`scope/`** — the pool, the tenant and the application a call acts in, carried on the context and read by the row-level-security policies (`app.pool_id`, `app.tenant_id`).
+- **`oauth/`** — MCP-facing OAuth 2.1 authorization server: PKCE `S256`, pre-registered clients + CIMD (`oauth/cimd`), RFC 8707 resource binding, rotating refresh tokens, and optional `oauth/migrations`.
 - **`pat/`** — Personal Access Tokens: long-lived Bearer credentials that resolve to the same `auth.Claims` as a cookie session.
 - **the module root (`package identity`)** — cross-domain use cases (Register, Login, ResetPassword, CreatePAT, AuthenticatePAT, ...), built with `identity.New`.
 - **`tokenhash/`** — the digest persisted for a bearer secret (`tokenhash.Sum`).

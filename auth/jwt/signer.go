@@ -187,6 +187,15 @@ func (s Signer) MarshalPEM() ([]byte, error) {
 	return pem.EncodeToMemory(&pem.Block{Type: privateKeyBlock, Bytes: der}), nil
 }
 
+// SignClaims writes claims as a compact JWS carrying s's key id and algorithm.
+func (s Signer) SignClaims(claims gojwt.Claims) (string, error) {
+	if s.IsZero() {
+		return "", ErrNoSigningKey
+	}
+
+	return s.sign(claims)
+}
+
 // sign writes claims as a compact JWS carrying the key id.
 func (s Signer) sign(claims gojwt.Claims) (string, error) {
 	sc, err := schemeFor(s.alg)
