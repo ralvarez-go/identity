@@ -22,3 +22,11 @@ After the release: in each consumer, read the allow-list from configuration (`jw
 ## Source
 
 Crypto agility work, 2026-12-04.
+
+## Progress 2026-12-15
+
+ralvapass reads `IDENTITY_ACCEPT_ALGORITHMS` into `VerifierConfig.Accept`,
+mounts `jwt.PreflightHandler` at `/preflight` on its internal HTTP listener, and
+signs OAuth access tokens through `auth/jwt.Signer.SignClaims`. Its issuer still
+loads a single `IDENTITY_SIGNING_KEY_FILE` plus `IDENTITY_RETIRED_JWKS_FILE`
+rather than `jwt.LoadKeyDir`; the other consumers remain.

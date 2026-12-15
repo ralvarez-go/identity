@@ -28,6 +28,9 @@ it in `identity/oauth21` and other deployments would otherwise copy it.
   RFC 9207 `iss`, no `client_id` claim in MCP access tokens.
 - ralvapass wired to the new slice; HTTP routes and login/2FA/consent UI stay
   there as deployment surfaces.
+- Released as `v3.8.0` (slice and ML-DSA passkey opt-in); `v3.8.1` extracted
+  the exported `Scope*`, `ErrorCode*`, `TokenTypeBearer` and endpoint-path
+  constants used by consumers.
 
 Not in scope: OIDC provider (ID token/userinfo), dynamic client registration,
 token exchange or delegated `act` claims (separate item `45yqdq`/future).
