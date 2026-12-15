@@ -6,6 +6,14 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.9.0] - 2026-12-15
+
+### Added
+- **`auth/jwt.Signer.SignOAuthAccess`**: issues signed OAuth 2.1 access tokens with client audience and resource claims without exposing internal `golang-jwt` dependencies to callers.
+- **`identitytest.NewOAuthServer`**: self-contained OAuth 2.1 in-memory fake (`identitytest/oauth_server.go`) supporting `PKCE S256`, consent, authorization code exchange, and rotating refresh tokens.
+- **`oauth.ExampleNewService`**: runnable `oauth` slice example (`oauth/example_test.go`) demonstrating `oauth/migrations.FS`, `oauth/memory`, `oauth/cimd`, and authorize/consent wiring.
+- **ML-DSA WebAuthn ceremony test**: `auth/webauthn/adapter_test.go` verifies end-to-end `BeginRegistration`/`FinishRegistration` and `BeginLogin`/`FinishLogin` with `crypto/mldsa` (`ML-DSA-65`) and classical `ES256` fallback under `OfferMLDSA: true`.
+
 ## [3.8.1] - 2026-12-15
 
 ### Changed

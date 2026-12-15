@@ -6,6 +6,8 @@ topics:
     - security
     - post-quantum
     - redeploy
+related:
+    - ralvapass#k7m2qd
 ---
 ## Why
 
@@ -25,8 +27,7 @@ Crypto agility work, 2026-12-04.
 
 ## Progress 2026-12-15
 
-ralvapass reads `IDENTITY_ACCEPT_ALGORITHMS` into `VerifierConfig.Accept`,
-mounts `jwt.PreflightHandler` at `/preflight` on its internal HTTP listener, and
-signs OAuth access tokens through `auth/jwt.Signer.SignClaims`. Its issuer still
-loads a single `IDENTITY_SIGNING_KEY_FILE` plus `IDENTITY_RETIRED_JWKS_FILE`
-rather than `jwt.LoadKeyDir`; the other consumers remain.
+- `ralvapass` reads `IDENTITY_ACCEPT_ALGORITHMS` into `VerifierConfig.Accept`, mounts `jwt.PreflightHandler` at `/preflight`, signs OAuth access tokens through `auth/jwt.Signer.SignClaims`, and now also supports `IDENTITY_SIGNING_KEY_DIR` (`jwt.LoadKeyDir`, `ralvapass#k7m2qd`).
+- `ralvasend` upgraded to `identity/v3 v3.8.1`, unwraps `serviceauth.WithRevocation` for `jwt.PreflightVerifier`, and mounts `jwt.PreflightHandler` at `/preflight` (`NewHTTPHandler`).
+- `ralvadocket` upgraded to `identity/v3 v3.8.1`, reads `REPORTS_MCP_IDENTITY_ACCEPT_ALGORITHMS`, and mounts `jwt.PreflightHandler` at `/preflight` (`internal/reportsmcp`).
+- `ralvapass/client` upgraded to `identity/v3 v3.8.1` and exposes `Client.PreflightVerifier()`; `ralvafi` and `ralvagym` already wire `AcceptAlgorithms` into `identityclient.Config.Accept` and await a tagged `ralvapass/client` release to mount `/preflight`.
