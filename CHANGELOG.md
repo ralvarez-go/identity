@@ -6,6 +6,13 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.8.1] - 2026-12-15
+
+### Changed
+- OAuth slice exports scope names (`Scope*`), error codes (`ErrorCode*`), `TokenTypeBearer` and endpoint path constants; the service uses them with shared error helpers instead of inline literals.
+
+## [3.8.0] - 2026-12-15
+
 ### Added
 - **OAuth 2.1 authorization server slice** (`oauth`): MCP-focused OAuth 2.1
   with PKCE `S256`, RFC 8414 metadata, RFC 8707 resource binding, RFC 9207

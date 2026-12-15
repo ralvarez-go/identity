@@ -28,6 +28,38 @@ const (
 	AuthMethodPost         = "client_secret_post"
 )
 
+// Scope names a deployment may register for an MCP resource.
+const (
+	ScopeMCP           = "mcp"
+	ScopeMCPRead       = "mcp:read"
+	ScopeMCPWrite      = "mcp:write"
+	ScopeOfflineAccess = "offline_access"
+)
+
+// OAuth error codes returned by the protocol surface.
+const (
+	ErrorCodeInvalidRequest       = "invalid_request"
+	ErrorCodeInvalidClient        = "invalid_client"
+	ErrorCodeInvalidGrant         = "invalid_grant"
+	ErrorCodeInvalidTarget        = "invalid_target"
+	ErrorCodeInvalidScope         = "invalid_scope"
+	ErrorCodeServerError          = "server_error"
+	ErrorCodeAccessDenied         = "access_denied"
+	ErrorCodeUnsupportedGrantType = "unsupported_grant_type"
+)
+
+// TokenTypeBearer is the token type every access token this package issues has.
+const TokenTypeBearer = "Bearer"
+
+// Endpoint paths Metadata advertises.
+const (
+	PathAuthorize                   = "/oauth/authorize"
+	PathToken                       = "/oauth/token"
+	PathJWKS                        = "/.well-known/jwks.json"
+	PathAuthorizationServerMetadata = "/.well-known/oauth-authorization-server"
+	PathOpenIDConfiguration         = "/.well-known/openid-configuration"
+)
+
 // Resource maps a canonical RFC 8707 MCP resource URI (for example
 // "https://gym.ralva.app/mcp") to an application and allowed scopes.
 type Resource struct {
@@ -208,21 +240,25 @@ func InvalidClientError(desc string) *Error {
 }
 
 func invalidRequest(desc string) *Error {
-	return newOAuthError(statusBadRequest, "invalid_request", desc)
+	return newOAuthError(statusBadRequest, ErrorCodeInvalidRequest, desc)
 }
 
 func invalidClientErr(desc string) *Error {
-	return newOAuthError(statusUnauthorized, "invalid_client", desc)
+	return newOAuthError(statusUnauthorized, ErrorCodeInvalidClient, desc)
 }
 
 func invalidGrant(desc string) *Error {
-	return newOAuthError(statusBadRequest, "invalid_grant", desc)
+	return newOAuthError(statusBadRequest, ErrorCodeInvalidGrant, desc)
 }
 
 func invalidTarget(desc string) *Error {
-	return newOAuthError(statusBadRequest, "invalid_target", desc)
+	return newOAuthError(statusBadRequest, ErrorCodeInvalidTarget, desc)
 }
 
 func invalidScope(desc string) *Error {
-	return newOAuthError(statusBadRequest, "invalid_scope", desc)
+	return newOAuthError(statusBadRequest, ErrorCodeInvalidScope, desc)
+}
+
+func serverError(desc string) *Error {
+	return newOAuthError(statusServerError, ErrorCodeServerError, desc)
 }

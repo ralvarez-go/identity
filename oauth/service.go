@@ -21,6 +21,8 @@ const (
 	defaultRefreshDays = 30
 )
 
+var defaultScopes = []string{ScopeMCP, ScopeMCPRead, ScopeMCPWrite, ScopeOfflineAccess}
+
 // ApplicationLookup resolves applications by ID for OAuth scope binding.
 type ApplicationLookup interface {
 	GetPlatform(ctx context.Context, id string) (Application, error)
@@ -104,7 +106,7 @@ func NewService(cfg Config) (*Service, error) {
 	}
 	scopes := cfg.DefaultList
 	if len(scopes) == 0 {
-		scopes = []string{"mcp", "mcp:read", "mcp:write", "offline_access"}
+		scopes = defaultScopes
 	}
 
 	return &Service{
@@ -135,9 +137,9 @@ func (s *Service) Metadata(baseURL string) Metadata {
 
 	return Metadata{
 		Issuer:                            iss,
-		AuthorizationEndpoint:             base + "/oauth/authorize",
-		TokenEndpoint:                     base + "/oauth/token",
-		JWKSURI:                           base + "/.well-known/jwks.json",
+		AuthorizationEndpoint:             base + PathAuthorize,
+		TokenEndpoint:                     base + PathToken,
+		JWKSURI:                           base + PathJWKS,
 		ResponseTypesSupported:            []string{ResponseTypeCode},
 		GrantTypesSupported:               []string{GrantAuthorizationCode, GrantRefreshToken, GrantClientCredentials},
 		CodeChallengeMethodsSupported:     []string{CodeChallengeS256},
@@ -276,7 +278,7 @@ func (s *Service) AuthenticateAndCheckConsent(
 	ctx context.Context, authz ResolvedAuthorize, email, password, preAuth, totpCode, ip string,
 ) (LoginOutcome, error) {
 	if s.users == nil {
-		return LoginOutcome{}, newOAuthError(statusServerError, "server_error", "user authentication is unavailable")
+		return LoginOutcome{}, serverError("user authentication is unavailable")
 	}
 
 	app := Application{
@@ -357,7 +359,7 @@ func (s *Service) ApproveAndIssueCode(
 // DenyRedirect builds an access_denied redirect back to the validated
 // redirect_uri with RFC 9207 iss.
 func (s *Service) DenyRedirect(authz ResolvedAuthorize) string {
-	return s.errorRedirect(authz.RedirectURI, "access_denied", "user denied access", authz.State)
+	return s.errorRedirect(authz.RedirectURI, ErrorCodeAccessDenied, "user denied access", authz.State)
 }
 
 // ExchangeCode redeems an authorization_code with PKCE and RFC 8707 checks.
@@ -454,16 +456,16 @@ func (s *Service) rotateAndIssue(
 
 	app, err := s.apps.GetPlatform(ctx, prev.ApplicationID)
 	if err != nil {
-		return TokenResult{}, newOAuthError(statusServerError, "server_error", "application lookup failed")
+		return TokenResult{}, serverError("application lookup failed")
 	}
 	access, ttl, err := s.signer.SignAccess(prev.UserID, app.Code, targetResource, scopes, prev.AuthTime)
 	if err != nil {
-		return TokenResult{}, newOAuthError(statusServerError, "server_error", "token signing failed")
+		return TokenResult{}, serverError("token signing failed")
 	}
 
 	return TokenResult{
 		AccessToken:  access,
-		TokenType:    "Bearer",
+		TokenType:    TokenTypeBearer,
 		ExpiresIn:    int64(ttl.Seconds()),
 		RefreshToken: nextRaw,
 		Scope:        strings.Join(scopes, " "),
@@ -475,11 +477,11 @@ func (s *Service) issueTokenPair(
 ) (TokenResult, error) {
 	app, err := s.apps.GetPlatform(ctx, appID)
 	if err != nil {
-		return TokenResult{}, newOAuthError(statusServerError, "server_error", "application lookup failed")
+		return TokenResult{}, serverError("application lookup failed")
 	}
 	access, ttl, err := s.signer.SignAccess(userID, app.Code, resource, scopes, authTime)
 	if err != nil {
-		return TokenResult{}, newOAuthError(statusServerError, "server_error", "token signing failed")
+		return TokenResult{}, serverError("token signing failed")
 	}
 
 	rawRefresh, err := RandomToken(refreshTokenBytes)
@@ -505,12 +507,12 @@ func (s *Service) issueTokenPair(
 		ExpiresAt:     now.Add(s.refreshTTL),
 	})
 	if err != nil {
-		return TokenResult{}, newOAuthError(statusServerError, "server_error", "failed to persist refresh token")
+		return TokenResult{}, serverError("failed to persist refresh token")
 	}
 
 	return TokenResult{
 		AccessToken:  access,
-		TokenType:    "Bearer",
+		TokenType:    TokenTypeBearer,
 		ExpiresIn:    int64(ttl.Seconds()),
 		RefreshToken: rawRefresh,
 		Scope:        strings.Join(scopes, " "),
@@ -523,7 +525,7 @@ func (s *Service) resolveClient(ctx context.Context, clientID string) (Client, e
 		return client, nil
 	}
 	if !errors.Is(err, ErrNotFound) {
-		return Client{}, newOAuthError(statusServerError, "server_error", "client lookup failed")
+		return Client{}, serverError("client lookup failed")
 	}
 	if s.cimd != nil && IsCIMDClientID(clientID) {
 		client, err := s.cimd.Fetch(ctx, clientID)
@@ -586,7 +588,7 @@ func (s *Service) resolveAuthorizeTarget(
 
 	app, err := s.apps.GetPlatform(ctx, res.ApplicationID)
 	if err != nil {
-		return Resource{}, Application{}, newOAuthError(statusServerError, "server_error", "application lookup failed")
+		return Resource{}, Application{}, serverError("application lookup failed")
 	}
 
 	return res, app, nil
