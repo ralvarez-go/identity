@@ -133,6 +133,7 @@ require (
 	go.opentelemetry.io/otel/metric v1.47.0 // indirect
 	go.opentelemetry.io/otel/trace v1.47.0 // indirect
 	go.ralva.dev/lib/errkind v0.7.0 // indirect
+	go.ralva.dev/lib/fileio v0.2.0 // indirect
 	go.ralva.dev/lib/tick v0.4.0 // indirect
 	go.ralva.dev/repokit v0.3.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect

@@ -17,6 +17,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"go.ralva.dev/lib/fileio"
+
 	"go.ralva.dev/identity/v3/auth/jwt"
 )
 
@@ -255,7 +257,7 @@ func (d Dir) wait(until time.Time, why string) error {
 }
 
 // save derives the published set from the stage, checks the result loads and
-// replaces the manifest in one rename.
+// replaces the manifest atomically through the shared fileio writer.
 func (d Dir) save(state State) (State, error) {
 	state.Published = []string{}
 	if state.Stage != StageStable {
@@ -265,12 +267,8 @@ func (d Dir) save(state State) (State, error) {
 	if err != nil {
 		return State{}, fmt.Errorf("encode %s: %w", jwt.KeyDirManifest, err)
 	}
-	next := d.manifest() + ".next"
-	if err := os.WriteFile(next, append(data, '\n'), publicMode); err != nil {
+	if err := fileio.WriteFileAtomic(d.manifest(), append(data, '\n'), publicMode); err != nil {
 		return State{}, fmt.Errorf("write %s: %w", jwt.KeyDirManifest, err)
-	}
-	if err := os.Rename(next, d.manifest()); err != nil {
-		return State{}, fmt.Errorf("replace %s: %w", jwt.KeyDirManifest, err)
 	}
 	if _, err := jwt.LoadKeyDir(d.Path); err != nil {
 		return State{}, fmt.Errorf("check the key directory: %w", err)
