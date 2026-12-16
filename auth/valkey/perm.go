@@ -61,6 +61,22 @@ type permEntry struct {
 	Perms []string `json:"p"`
 }
 
+// permReplies names the slots of a DoMulti reply from the perm cache: the
+// global epoch, the user's version and the stored entry.
+type permReplies struct {
+	epoch   valkey.ValkeyResult
+	version valkey.ValkeyResult
+	perms   valkey.ValkeyResult
+}
+
+func getWithEpochReplies(res []valkey.ValkeyResult) permReplies {
+	return permReplies{epoch: res[0], version: res[1], perms: res[2]}
+}
+
+func getReplies(res []valkey.ValkeyResult) permReplies {
+	return permReplies{epoch: res[0], perms: res[1]}
+}
+
 // NewPermCache constructs a PermCache whose invalidation version keys live
 // DefaultPermVersionTTL.
 func NewPermCache(client valkey.Client) *PermCache {
@@ -117,21 +133,21 @@ func (c *PermCache) Set(ctx context.Context, userID string, perms []string, ttl 
 // global epoch (InvalidateAll) and the user's version (Invalidate); it is
 // returned on a miss too, for SetIfEpoch.
 func (c *PermCache) GetWithEpoch(ctx context.Context, userID string) (result []string, ok bool, epoch string, _ error) {
-	res := c.client.DoMulti(ctx,
+	replies := getWithEpochReplies(c.client.DoMulti(ctx,
 		c.client.B().Get().Key(permEpochKey).Build(),
 		c.client.B().Get().Key(permVersionKey(userID)).Build(),
 		c.client.B().Get().Key(permKey(userID)).Build(),
-	)
-	global, err := res[0].ToString()
+	))
+	global, err := replies.epoch.ToString()
 	if err != nil && !valkey.IsValkeyNil(err) {
 		return nil, false, "", fmt.Errorf("valkey: get perm epoch: %w", err)
 	}
-	version, err := res[1].ToString()
+	version, err := replies.version.ToString()
 	if err != nil && !valkey.IsValkeyNil(err) {
 		return nil, false, "", fmt.Errorf("valkey: get perm version: %w", err)
 	}
 	epoch = global + permEpochSep + version
-	data, err := res[2].AsBytes()
+	data, err := replies.perms.AsBytes()
 	if err != nil {
 		if valkey.IsValkeyNil(err) {
 			return nil, false, epoch, nil
@@ -177,15 +193,15 @@ func (c *PermCache) SetIfEpoch(
 // Returns ok=false on a cache miss (including an entry written before the
 // latest InvalidateAll); never returns an error on miss.
 func (c *PermCache) Get(ctx context.Context, userID string) (result []string, ok bool, _ error) {
-	res := c.client.DoMulti(ctx,
+	replies := getReplies(c.client.DoMulti(ctx,
 		c.client.B().Get().Key(permEpochKey).Build(),
 		c.client.B().Get().Key(permKey(userID)).Build(),
-	)
-	epoch, err := res[0].ToString()
+	))
+	epoch, err := replies.epoch.ToString()
 	if err != nil && !valkey.IsValkeyNil(err) {
 		return nil, false, fmt.Errorf("valkey: get perm epoch: %w", err)
 	}
-	data, err := res[1].AsBytes()
+	data, err := replies.perms.AsBytes()
 	if err != nil {
 		if valkey.IsValkeyNil(err) {
 			return nil, false, nil

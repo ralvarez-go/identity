@@ -55,7 +55,6 @@ const (
 	maxKeyLength   = 64
 
 	bcryptMaxBytes = 72
-	phcFields      = 4 // version, parameters, salt, key
 	paramCount     = 3 // m, t and p
 	prefix         = "$argon2id$"
 )
@@ -102,6 +101,14 @@ type params struct {
 	memory      uint32
 	iterations  uint32
 	parallelism uint8
+}
+
+// phcParams are the named fields of a PHC string: version, parameters, salt and key.
+type phcParams struct {
+	version    string
+	parameters string
+	salt       string
+	key        string
 }
 
 // New builds a Hasher. It fails with ErrConfig for a parameter outside what
@@ -264,25 +271,43 @@ func decode(hash string) (p params, salt, key []byte, err error) {
 	if !strings.HasPrefix(hash, prefix) {
 		return params{}, nil, nil, fmt.Errorf("%w: not an argon2id hash", errMalformed)
 	}
-	parts := strings.Split(hash[len(prefix):], "$")
-	if len(parts) != phcFields {
-		return params{}, nil, nil, fmt.Errorf("%w: wrong number of fields", errMalformed)
+	fields, err := parsePHC(hash[len(prefix):])
+	if err != nil {
+		return params{}, nil, nil, err
 	}
-	if parts[0] != "v="+strconv.Itoa(argon2.Version) {
-		return params{}, nil, nil, fmt.Errorf("%w: unsupported version %q", errMalformed, parts[0])
+	if fields.version != "v="+strconv.Itoa(argon2.Version) {
+		return params{}, nil, nil, fmt.Errorf("%w: unsupported version %q", errMalformed, fields.version)
 	}
-	if p, err = decodeParams(parts[1]); err != nil {
+	if p, err = decodeParams(fields.parameters); err != nil {
 		return params{}, nil, nil, err
 	}
 	b64 := base64.RawStdEncoding
-	if salt, err = b64.DecodeString(parts[2]); err != nil || len(salt) < minSaltLength || len(salt) > maxSaltLength {
+	if salt, err = b64.DecodeString(fields.salt); err != nil || len(salt) < minSaltLength || len(salt) > maxSaltLength {
 		return params{}, nil, nil, fmt.Errorf("%w: salt", errMalformed)
 	}
-	if key, err = b64.DecodeString(parts[3]); err != nil || len(key) < minKeyLength || len(key) > maxKeyLength {
+	if key, err = b64.DecodeString(fields.key); err != nil || len(key) < minKeyLength || len(key) > maxKeyLength {
 		return params{}, nil, nil, fmt.Errorf("%w: key", errMalformed)
 	}
 
 	return p, salt, key, nil
+}
+
+// parsePHC splits a PHC string without a leading prefix into its named fields.
+func parsePHC(s string) (phcParams, error) {
+	version, rest, ok := strings.Cut(s, "$")
+	if !ok {
+		return phcParams{}, fmt.Errorf("%w: wrong number of fields", errMalformed)
+	}
+	parameters, rest, ok := strings.Cut(rest, "$")
+	if !ok {
+		return phcParams{}, fmt.Errorf("%w: wrong number of fields", errMalformed)
+	}
+	salt, key, ok := strings.Cut(rest, "$")
+	if !ok || strings.Contains(key, "$") {
+		return phcParams{}, fmt.Errorf("%w: wrong number of fields", errMalformed)
+	}
+
+	return phcParams{version: version, parameters: parameters, salt: salt, key: key}, nil
 }
 
 func decodeParams(s string) (params, error) {
