@@ -21,6 +21,7 @@ pinned = ["docs-architect", "observability-architect", "secrets-architect", "ci-
   guardrail-builder = "*"
   hexagonal-architecture = "*"
   logic-cleaner = "*"
+  notebook-source-writer = "*"
   observability-architect = "*"
   protobuf-architect = "*"
   repo-tooling-architect = "*"
