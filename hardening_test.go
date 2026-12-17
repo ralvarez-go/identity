@@ -21,7 +21,7 @@ func (f funcMailer) Send(ctx context.Context, msg email.Message) error {
 	return f(ctx, msg)
 }
 
-// --- EnsureAdmin ownership proof -------------------------------------------
+// EnsureAdmin ownership proof
 
 func TestEnsureAdmin_RefusesPreRegisteredAccount(t *testing.T) {
 	t.Parallel()
@@ -121,7 +121,7 @@ func TestEnsureAdmin_ActiveWithoutRoleStillNeedsPassword(t *testing.T) {
 	}
 }
 
-// --- async mail: panics and saturation --------------------------------------
+// async mail: panics and saturation
 
 func TestAsyncMail_PanicsAreContained(t *testing.T) {
 	t.Parallel()
@@ -228,7 +228,7 @@ func TestAsyncMail_SaturationIsIndistinguishable(t *testing.T) {
 	}
 }
 
-// --- revoke before write, idempotent suspend -------------------------------
+// revoke before write, idempotent suspend
 
 func TestSuspendAccount_RetryAfterFailedRevocation(t *testing.T) {
 	t.Parallel()
@@ -312,7 +312,7 @@ func TestDeleteAccount_PendingAccount(t *testing.T) {
 	}
 }
 
-// --- ProtectLastAdmin on suspend/delete --------------------------------------
+// ProtectLastAdmin on suspend/delete
 
 func TestProtectLastAdmin_SuspendAndDelete(t *testing.T) {
 	t.Parallel()
@@ -386,7 +386,7 @@ func TestProtectLastAdmin_OffByDefaultForSuspend(t *testing.T) {
 	}
 }
 
-// --- stale one-time tokens ---------------------------------------------------
+// stale one-time tokens
 
 func TestStaleOTTs_AreInvalidated(t *testing.T) {
 	t.Parallel()
@@ -488,7 +488,7 @@ func TestStaleOTTRevocation_IsBestEffort(t *testing.T) {
 	}
 }
 
-// --- LinkEmailComposer --------------------------------------------------------
+// LinkEmailComposer
 
 func TestLinkEmailComposer_TokenInFragment(t *testing.T) {
 	t.Parallel()
