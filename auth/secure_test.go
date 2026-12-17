@@ -189,7 +189,7 @@ func TestBackupCodes_ConcurrentDoubleUse(t *testing.T) {
 	}
 }
 
-// --- WebAuthn ceremonies ---
+// WebAuthn ceremonies
 
 func TestCeremony_RequireStoreFailsClosed(t *testing.T) {
 	t.Parallel()
@@ -341,7 +341,7 @@ func TestCeremony_StoreTakesPrecedenceOverSigning(t *testing.T) {
 	}
 }
 
-// --- user-bound finish ---
+// user-bound finish
 
 func TestFinishWebAuthnRegistrationFor(t *testing.T) {
 	t.Parallel()
