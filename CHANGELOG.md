@@ -6,6 +6,17 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.10.0] - 2026-12-17
+
+### Added
+- **`client`**: the identity surface an application depends on, split by capability
+  (`Authenticator`, `Sessions`, `Passwords`, `SecondFactors`, `Passkeys`, `PATs`, `Users`,
+  `Roles`) and the `Service` union. The identity service client satisfies it.
+- **`mirror`**: a `client.Service` decorator that mirrors every account it learns about into an
+  application-supplied store.
+- **`identitytest/fakehttp`** (nested module): an in-process fake identity service with the
+  OAuth2 token endpoint, the JWKS and the Connect procedures, signing real EdDSA tokens.
+
 ## [3.9.0] - 2026-12-15
 
 ### Added
