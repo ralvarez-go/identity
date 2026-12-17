@@ -25,3 +25,11 @@ Three interfaces that belong here: `Port`, the narrow surface finance (`internal
   `contracts/identity` and imports `connectrpc.com/connect`, which the framework rule forbids
   here. Its home inside identity is a nested module (as `gin/` and `otel/`), depending on this
   module and on `contracts/identity`; otherwise it stays in the apps.
+- **2026-12-17: the mirror is published too.** `go.ralva.dev/identity/v3/mirror` decorates
+  `client.Service` and overrides the shared methods (`ValidateAccessToken`, `AuthenticatePAT`,
+  `Login`, `CompleteTwoFA`, `FinishWebAuthnLoginFor`, `GetUser`, `FindUserByEmail`, `CreateUser`,
+  `AdminDeleteUser`), with `Store` app-supplied and `Unwrap` for the wrapped service. No hook:
+  ralvafi's `AuthenticateCaller` (which returns the app's `identityconnect.Caller`) stays in a
+  thin app wrapper around the library mirror. Lint and the arch test are green.
+- What is left is `identitytest/fakehttp`: a nested module depending on this module and
+  `contracts/identity`, as `gin/` and `otel/` already do.
