@@ -2,6 +2,8 @@ package gin_test
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -176,6 +178,67 @@ func TestRequireAuth_WithUnauthorized_CustomResponse(t *testing.T) {
 	if w.Code != http.StatusTeapot || w.Body.String() != "nope" || reached {
 		t.Fatalf("status = %d body = %q reached = %v, want the custom response and an aborted chain",
 			w.Code, w.Body.String(), reached)
+	}
+}
+
+// TestRequireAuth_OutageIsServiceUnavailable settles the outage contract: a
+// failure wrapping auth.ErrUnavailable is a 503 on both credential paths,
+// never a 401 and never the 500 default, so an outage never looks like a
+// logged-out user.
+func TestRequireAuth_OutageIsServiceUnavailable(t *testing.T) {
+	t.Parallel()
+
+	outage := fmt.Errorf("session store: %w", identityauth.ErrUnavailable)
+	quiet := identitygin.WithLogger(slog.New(slog.DiscardHandler))
+
+	tests := []struct {
+		req  func(*http.Request)
+		a    identitygin.Authenticator
+		name string
+	}{
+		{name: "pat", a: &stubAuth{patErr: outage}, req: func(r *http.Request) {
+			r.Header.Set("Authorization", "Bearer p")
+		}},
+		{name: "cookie", a: &stubAuth{sessErr: outage}, req: func(r *http.Request) {
+			r.AddCookie(&http.Cookie{Name: identitygin.AccessCookieName, Value: "t"})
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			w, claims, reached := serve(t, tt.a, tt.req, quiet)
+
+			if w.Code != http.StatusServiceUnavailable || reached {
+				t.Fatalf("status = %d reached = %v, want 503 and not reached", w.Code, reached)
+			}
+			if claims != (identityauth.Claims{}) {
+				t.Errorf("claims = %+v, want zero", claims)
+			}
+		})
+	}
+}
+
+// TestRequireAuth_OutageBypassesInternalError pins that the 503 answers before
+// WithInternalError runs: the hook stays for unknown failures only, so an app
+// that overrode it to recognize outages can drop the override.
+func TestRequireAuth_OutageBypassesInternalError(t *testing.T) {
+	t.Parallel()
+	a := &stubAuth{patErr: fmt.Errorf("db: %w", identityauth.ErrUnavailable)}
+	hooked := false
+	quiet := identitygin.WithLogger(slog.New(slog.DiscardHandler))
+
+	w, _, _ := serve(t, a, func(r *http.Request) {
+		r.Header.Set("Authorization", "Bearer p")
+	}, quiet, identitygin.WithInternalError(func(c *gin.Context) {
+		hooked = true
+		c.Status(http.StatusInternalServerError)
+	}))
+
+	if w.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want 503", w.Code)
+	}
+	if hooked {
+		t.Error("WithInternalError ran for an outage; the 503 must bypass it")
 	}
 }
 

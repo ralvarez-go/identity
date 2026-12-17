@@ -34,12 +34,13 @@ const (
 	methodCtxKey
 	bearerCtxKey
 
-	msgUnauthorized    = "unauthorized"
-	msgForbidden       = "forbidden"
-	msgSessionRequired = "session credential required"
-	msgInternal        = "internal server error"
-	keyStatus          = "status"
-	keyMessage         = "message"
+	msgUnauthorized        = "unauthorized"
+	msgForbidden           = "forbidden"
+	msgSessionRequired     = "session credential required"
+	msgInternal            = "internal server error"
+	msgIdentityUnavailable = "identity service temporarily unavailable"
+	keyStatus              = "status"
+	keyMessage             = "message"
 )
 
 // errNoCredential marks a request that carried no usable credential.
@@ -225,9 +226,10 @@ func WithErrorMapper(fn func(error) (problem.Problem, bool)) Option {
 // a client cannot mask a rejected token behind a session. The Bearer scheme is
 // matched case-insensitively (RFC 9110).
 //
-// Only a rejected credential is a 401. Any other failure (the database or
-// cache behind identity is down) is logged and answered with a 500, see
-// WithInternalError, so an outage never looks like a logged-out user.
+// Only a rejected credential is a 401. A failure wrapping auth.ErrUnavailable
+// (the database or cache behind identity is down) is a 503 and answers before
+// WithInternalError runs. Any other failure is logged and answered with a 500,
+// see WithInternalError, so an outage never looks like a logged-out user.
 func RequireAuth(a Authenticator, opts ...Option) gin.HandlerFunc {
 	cfg := newConfig(opts)
 
@@ -241,6 +243,10 @@ func RequireAuth(a Authenticator, opts ...Option) gin.HandlerFunc {
 			c.Next()
 		case isRejection(err):
 			cfg.deny(c, cfg.unauthorized, http.StatusUnauthorized, msgUnauthorized)
+		case errors.Is(err, identityauth.ErrUnavailable):
+			cfg.logger.ErrorContext(c.Request.Context(), "identitygin: authentication backend unavailable",
+				slog.String("path", c.Request.URL.Path), slog.Any("error", err))
+			cfg.respond(c, http.StatusServiceUnavailable, msgIdentityUnavailable)
 		default:
 			cfg.logger.ErrorContext(c.Request.Context(), "identitygin: authentication failed",
 				slog.String("path", c.Request.URL.Path), slog.Any("error", err))
