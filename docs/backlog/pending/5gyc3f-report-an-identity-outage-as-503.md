@@ -30,3 +30,6 @@ The two probes are gone and an outage is a 503 in the three applications.
   `internal/api/middleware/auth.go`. ralvagym needs no code change — it picks up the 503 from the
   bumped `gin`. Until the apps bump, the probes must stay: the pinned old client still returns the
   unwrapped sentinel, which the new `gin` cannot recognize.
+- Committed 2026-12-17: identity `18e97c7` (`feat(gin): answer 503 on an identity outage`),
+  ralvapass `d22e2a8` (`fix(client): wrap the auth unavailable sentinel`). The release chain above
+  is still the owner's.
