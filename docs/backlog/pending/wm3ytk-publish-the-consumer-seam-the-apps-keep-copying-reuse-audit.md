@@ -33,3 +33,11 @@ Three interfaces that belong here: `Port`, the narrow surface finance (`internal
   thin app wrapper around the library mirror. Lint and the arch test are green.
 - What is left is `identitytest/fakehttp`: a nested module depending on this module and
   `contracts/identity`, as `gin/` and `otel/` already do.
+- **2026-12-17: fakehttp is published; all three pieces exist.** `identitytest/fakehttp`
+  (module `go.ralva.dev/identity/identitytest/fakehttp`) is the ralvagym fake made generic: the
+  OAuth2 token endpoint, the JWKS and the Connect procedures, signing real EdDSA tokens. The
+  application code and client id/secret are `Server` fields (defaults `test-app`/`sa_test`)
+  instead of package constants, so a consumer wires its client from the running server. Three
+  smoke tests pass (token endpoint, JWKS, gate/down). It is a nested module, so the identity CI
+  matrix must add it; the parent arch test does not see it.
+- Last step: the apps import the three and delete their copies.
