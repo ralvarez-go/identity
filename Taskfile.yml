@@ -31,28 +31,23 @@ tasks:
   test:
     desc: Run tests
     cmds:
-      - go test -v -race -cover ./...
-
+      - go test -v -race -cover ./... -p 2 -parallel 2
   test:unit:
     desc: Run unit tests only
     cmds:
-      - go test -v -race -short ./...
-
+      - go test -v -race -short ./... -p 2 -parallel 2
   test:integration:
     desc: Run integration tests
     cmds:
-      - go test -v -race -run Integration ./...
-
+      - go test -v -race -run Integration ./... -p 2 -parallel 2
   test:db:run:
     desc: Run database integration tests (spins up Postgres via testcontainers-go)
     cmds:
-      - go test -v -race -cover ./auth/postgres/db/...
-
+      - go test -v -race -cover ./auth/postgres/db/... -p 2 -parallel 2
   test:coverage:
     desc: Generate test coverage report
     cmds:
-      - go test -v -race -coverprofile=coverage.out ./...
-      - go tool cover -html=coverage.out -o coverage.html
+      - go test -v -race -coverprofile=coverage.out ./... -p 2 -parallel 2      - go tool cover -html=coverage.out -o coverage.html
 
   # Downloads into a throwaway module cache so a missing GOPRIVATE or git auth
   # fails here instead of on a clean machine or CI. -modcacherw keeps the
@@ -158,8 +153,7 @@ tasks:
   arch:check:
     desc: Fail on a forbidden import edge or a new crypto import outside the crypto packages
     cmds:
-      - go test -count=1 ./internal/archtest/
-
+      - go test -count=1 ./internal/archtest/ -p 2 -parallel 2
   # Style guards (go-architect): no one-line bodies, no separator comments, no anonymous
   # interfaces. golangci-lint has no linter for them, so they are scripts under scripts/.
   check:style:oneline:
