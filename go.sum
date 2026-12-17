@@ -346,8 +346,8 @@ go.ralva.dev/lib/ratelimit/valkeytest v0.1.0 h1:HlLBYW5DvfDA1uiY9eInaNw/xWmj4LCP
 go.ralva.dev/lib/ratelimit/valkeytest v0.1.0/go.mod h1:XbtkPJi08XMTE2dz7xICAsTyuAKRsEX7aSgZrsV/vbE=
 go.ralva.dev/lib/tick v0.4.1 h1:M8JhJrbZzi1xkoiqb7PwZ7J6e0ulykPEir+edavoju8=
 go.ralva.dev/lib/tick v0.4.1/go.mod h1:f/eGLyrjHnZMYybxq1yQQxZgTZZGpfqdIxH9I17AGD4=
-go.ralva.dev/repokit v0.3.0 h1:HfdRfRvMPQFeu+enJxFWvx8p/nIRi/345us662RA5rc=
-go.ralva.dev/repokit v0.3.0/go.mod h1:qpM2w/llUUcp5FlsWAT7M2rOuFnfXooIw65b00KbIKs=
+go.ralva.dev/repokit v0.5.0 h1:JPiI38bX8JZB4ht7i+VC9W8coO73eHEq9OHjR+pPQQ0=
+go.ralva.dev/repokit v0.5.0/go.mod h1:qpM2w/llUUcp5FlsWAT7M2rOuFnfXooIw65b00KbIKs=
 go.uber.org/goleak v1.3.0 h1:2K3zAYmnTNqV73imy9J1T3WC+gmCePx2hEGkimedGto=
 go.uber.org/goleak v1.3.0/go.mod h1:CoHD4mav9JJNrW/WLlf7HGZPjdw8EucARQHekz1X6bE=
 go.uber.org/mock v0.6.0 h1:hyF9dfmbgIX5EfOdasqLsWD6xqpNZlXblLB/Dbnwv3Y=

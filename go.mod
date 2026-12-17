@@ -20,6 +20,7 @@ require (
 	go.ralva.dev/lib/outbox v0.6.2
 	go.ralva.dev/lib/ratelimit v0.10.1
 	go.ralva.dev/lib/ratelimit/valkeytest v0.1.0
+	go.ralva.dev/repokit v0.5.0
 	go.uber.org/goleak v1.3.0
 	golang.org/x/crypto v0.62.0
 	golang.org/x/oauth2 v0.38.0
@@ -134,7 +135,6 @@ require (
 	go.opentelemetry.io/otel/metric v1.48.0 // indirect
 	go.opentelemetry.io/otel/trace v1.48.0 // indirect
 	go.ralva.dev/lib/tick v0.4.1 // indirect
-	go.ralva.dev/repokit v0.3.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/exp v0.0.0-20261214193729-c46b427933ef // indirect
