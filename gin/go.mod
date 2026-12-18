@@ -1,7 +1,6 @@
 module go.ralva.dev/identity/gin
 
-go 1.27.3
-
+go 1.27.4
 require (
 	github.com/gin-gonic/gin v1.12.0
 	go.ralva.dev/identity/v3 v3.9.0
