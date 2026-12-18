@@ -33,3 +33,15 @@ The two probes are gone and an outage is a 503 in the three applications.
 - Committed 2026-12-17: identity `18e97c7` (`feat(gin): answer 503 on an identity outage`),
   ralvapass `d22e2a8` (`fix(client): wrap the auth unavailable sentinel`). The release chain above
   is still the owner's.
+
+## Progress 2026-12-18
+
+Rollout complete; both probes gone, outage is a 503 in all three applications.
+
+- Published: identity `gin/v0.14.0` (`e3db3b1`), ralgym `client/v0.30.1` (`e825099`).
+- ralvafi `36da155c` (`fix(auth): drop the identity outage probe`): `outageProbe` deleted,
+  `identitygin.RequireAuth` mounted directly; pushed.
+- repuestos-edge-insiders `0eb2b65` (same subject): `outageProbe` deleted, 503 now native;
+  the app keeps its RFC 9457 bodies via `identitygin.WithProblem()`; pushed.
+- ralgym `c502de3` (`chore(deps): bump identity gin and ralgym client`): bumped gin + client;
+  no probe existed, it picks up the 503 from the bumped gin; pushed.
