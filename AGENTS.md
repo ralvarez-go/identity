@@ -14,6 +14,7 @@ modules of finance and ralvagym.
   `task deps:check`, `task deps:graph`, `task deps:unused`
 - `task sqlc:generate`, `task generate`, `task migrate:up|status|down`, `task tag VERSION=x.y.z`
 - `task diagrams` (writes `docs/diagrams/*.mmd` into the markdown blocks that reference them), `task diagrams:check`, `task diagrams:render` (mermaid-cli; needs `npx` and Chrome)
+- `task scan:deps` — osv-scanner over every lockfile, all ecosystems (advisory; needs network).
 
 ## Layout
 
