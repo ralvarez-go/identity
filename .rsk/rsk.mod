@@ -1,12 +1,13 @@
 version = 2
 tools = ["claude-code", "opencode", "antigravity"]
-pinned = ["docs-architect", "observability-architect", "secrets-architect", "ci-cd-architect", "rsk-guide", "commit-author", "token-economy", "repo-tooling-architect", "adhd-mode", "test-designer", "comment-hygiene"]
+pinned = ["docs-architect", "observability-architect", "secrets-architect", "ci-cd-architect", "rsk-guide", "commit-author", "token-economy", "repo-tooling-architect", "adhd-mode", "test-designer", "comment-hygiene", "@ralvarezdev/skills/ralvabacklog"]
 
 [skills]
   "@ralvarezdev/skills/go-cli-house" = "*"
   "@ralvarezdev/skills/go-estate-surfaces" = "*"
   "@ralvarezdev/skills/go-house-libs" = "*"
   "@ralvarezdev/skills/go-library-builder" = "*"
+  "@ralvarezdev/skills/ralvabacklog" = "*"
   adhd-mode = "*"
   blast-radius-reviewer = "*"
   ci-cd-architect = "*"
