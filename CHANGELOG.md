@@ -6,6 +6,18 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.11.0] - 2026-12-18
+
+### Added
+- **`oauth`**: RFC 7009 refresh-token family revocation (`PathRevoke`,
+  `Metadata.RevocationEndpoint`, `Store.RevokeRefreshToken`, `Service.Revoke`),
+  implemented in `oauth/memory` and `oauth/postgres` using the existing queries.
+- **`oauth`**: `ScopeAPI` (`"api"`) constant alongside `ScopeMCP*` and
+  `ScopeOfflineAccess`.
+- **`auth/jwt`**: `IsCompactJWT` helper and native validation of `client_id`-less
+  OAuth 2.1 access tokens (accepted in `ValidateAccess` only when `aud` matches
+  and `scope` is non-empty; `ValidateAccessForApplication` stays strict).
+
 ## [3.10.0] - 2026-12-17
 
 ### Added

@@ -139,6 +139,7 @@ func (s *Service) Metadata(baseURL string) Metadata {
 		Issuer:                            iss,
 		AuthorizationEndpoint:             base + PathAuthorize,
 		TokenEndpoint:                     base + PathToken,
+		RevocationEndpoint:                base + PathRevoke,
 		JWKSURI:                           base + PathJWKS,
 		ResponseTypesSupported:            []string{ResponseTypeCode},
 		GrantTypesSupported:               []string{GrantAuthorizationCode, GrantRefreshToken, GrantClientCredentials},
@@ -413,6 +414,25 @@ func (s *Service) ExchangeRefresh(
 	}
 
 	return s.rotateAndIssue(ctx, client.ID, refreshToken, resource, requestedScope)
+}
+
+// Revoke revokes a refresh token (and its rotation family) owned by the
+// authenticated client per RFC 7009. Unknown, expired, already-revoked, or
+// foreign tokens succeed without revealing token existence.
+func (s *Service) Revoke(ctx context.Context, clientID, clientSecret, rawToken string) error {
+	client, err := s.authenticateClient(ctx, clientID, clientSecret)
+	if err != nil {
+		return err
+	}
+	trimmed := strings.TrimSpace(rawToken)
+	if trimmed == "" {
+		return nil
+	}
+	if err := s.store.RevokeRefreshToken(ctx, client.ID, HashToken(trimmed), s.now().UTC()); err != nil {
+		return serverError("token revocation failed")
+	}
+
+	return nil
 }
 
 func (s *Service) rotateAndIssue(

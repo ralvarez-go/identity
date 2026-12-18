@@ -228,6 +228,27 @@ func (s *Store) RotateRefreshToken(
 	return prev, nil
 }
 
+// RevokeRefreshToken revokes the family containing tokenHash when owned by
+// clientID. Missing, already-revoked, or foreign tokens are no-ops per RFC 7009.
+func (s *Store) RevokeRefreshToken(_ context.Context, clientID, tokenHash string, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	target, ok := s.refresh[tokenHash]
+	if !ok || target.ClientID != clientID || target.RevokedAt != nil {
+		return nil
+	}
+	for k, v := range s.refresh {
+		if v.FamilyID == target.FamilyID && v.RevokedAt == nil {
+			revoked := now
+			v.RevokedAt = &revoked
+			s.refresh[k] = v
+		}
+	}
+
+	return nil
+}
+
 // GetConsent returns the user's saved consent for client+app or ErrNotFound.
 func (s *Store) GetConsent(_ context.Context, userID, clientID, appID string) (oauth.Consent, error) {
 	s.mu.Lock()

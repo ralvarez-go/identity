@@ -304,6 +304,41 @@ func (s *Store) RotateRefreshToken(
 	}, nil
 }
 
+// RevokeRefreshToken atomically revokes the refresh token family matching
+// tokenHash when owned by clientID. Missing, already-revoked, or foreign tokens
+// are no-ops per RFC 7009.
+func (s *Store) RevokeRefreshToken(ctx context.Context, clientID, tokenHash string, now time.Time) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("postgres: begin revoke tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	q := s.q.WithTx(tx)
+	row, err := q.GetOAuthRefreshToken(ctx, tokenHash)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+
+		return fmt.Errorf("postgres: get refresh token for revoke: %w", err)
+	}
+	if row.ClientID != clientID || row.RevokedAt.Valid {
+		return nil
+	}
+	if err := q.RevokeOAuthRefreshFamily(ctx, db.RevokeOAuthRefreshFamilyParams{
+		FamilyID:  row.FamilyID,
+		RevokedAt: pgtype.Timestamptz{Time: now, Valid: true},
+	}); err != nil {
+		return fmt.Errorf("postgres: revoke refresh family: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("postgres: commit revoke tx: %w", err)
+	}
+
+	return nil
+}
+
 // GetConsent returns the saved consent for user+client+app or ErrNotFound.
 func (s *Store) GetConsent(ctx context.Context, userID, clientID, appID string) (oauth.Consent, error) {
 	row, err := s.q.GetOAuthConsent(ctx, db.GetOAuthConsentParams{

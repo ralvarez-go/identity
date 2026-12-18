@@ -30,6 +30,10 @@ type Store interface { //nolint:interfacebloat // resources, clients, codes, ref
 
 	CreateRefreshToken(ctx context.Context, tok RefreshToken) error
 	RotateRefreshToken(ctx context.Context, oldHash string, next RefreshToken, now time.Time) (RefreshToken, error)
+	// RevokeRefreshToken revokes the refresh token family matching tokenHash when
+	// owned by clientID. Unknown, already-revoked, or foreign tokens return nil
+	// per RFC 7009 so callers cannot probe token existence.
+	RevokeRefreshToken(ctx context.Context, clientID, tokenHash string, now time.Time) error
 
 	GetConsent(ctx context.Context, userID, clientID, appID string) (Consent, error)
 	SaveConsent(ctx context.Context, consent Consent) error

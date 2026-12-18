@@ -344,7 +344,7 @@ func (i *KeyedIssuer) ValidateAccess(ctx context.Context, raw string) (auth.Clai
 	if err := checkAudience(jc, appCode); err != nil {
 		return auth.Claims{}, err
 	}
-	if err := checkClientID(jc, appID); err != nil {
+	if err := checkClientIDOrOAuthScope(jc, appID); err != nil {
 		return auth.Claims{}, err
 	}
 

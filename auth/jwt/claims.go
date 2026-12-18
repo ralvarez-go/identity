@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	gojwt "github.com/golang-jwt/jwt/v5"
@@ -13,6 +14,9 @@ import (
 	"go.ralva.dev/identity/v3/scope"
 )
 
+// compactJWTDots is the number of dot separators in a compact JWS/JWT.
+const compactJWTDots = 2
+
 // claimRules are the claim checks every verifier in this package applies.
 type claimRules struct {
 	issuer   string
@@ -20,6 +24,11 @@ type claimRules struct {
 	// accept is the algorithm allow-list. Empty means EdDSA only.
 	accept []Algorithm
 	leeway time.Duration
+}
+
+// IsCompactJWT reports whether raw has the three-segment compact JWT shape.
+func IsCompactJWT(raw string) bool {
+	return strings.Count(raw, ".") == compactJWTDots
 }
 
 // parse verifies raw against rules. keyFor resolves the verification key for
@@ -123,6 +132,18 @@ func checkClientID(jc *jwtClaims, appID string) error {
 	default:
 		return nil
 	}
+}
+
+// checkClientIDOrOAuthScope accepts OAuth 2.1 access tokens that omit client_id
+// when they carry a non-empty scope claim (their application binding is
+// enforced by checkAudience). Legacy client_id-less session tokens carry no
+// scope and remain refused.
+func checkClientIDOrOAuthScope(jc *jwtClaims, appID string) error {
+	if appID != "" && jc.ClientID == "" && strings.TrimSpace(jc.Scope) != "" {
+		return nil
+	}
+
+	return checkClientID(jc, appID)
 }
 
 // checkAudience requires the token's audience to name appCode. A scoped

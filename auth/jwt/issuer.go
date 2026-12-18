@@ -43,6 +43,9 @@ type jwtClaims struct {
 	// client id in this deployment. Omitted when the token was minted outside an
 	// application (a single-pool deployment or a legacy token).
 	ClientID string `json:"client_id,omitempty"`
+	// Scope carries the space-delimited OAuth 2.1 scope string on tokens minted
+	// without client_id (bound to the application via aud).
+	Scope string `json:"scope,omitempty"`
 	gojwt.RegisteredClaims
 	UserID string `json:"uid"`
 }

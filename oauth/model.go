@@ -28,11 +28,12 @@ const (
 	AuthMethodPost         = "client_secret_post"
 )
 
-// Scope names a deployment may register for an MCP resource.
+// Scope names a deployment may register for an MCP or first-party API resource.
 const (
 	ScopeMCP           = "mcp"
 	ScopeMCPRead       = "mcp:read"
 	ScopeMCPWrite      = "mcp:write"
+	ScopeAPI           = "api"
 	ScopeOfflineAccess = "offline_access"
 )
 
@@ -55,6 +56,7 @@ const TokenTypeBearer = "Bearer"
 const (
 	PathAuthorize                   = "/oauth/authorize"
 	PathToken                       = "/oauth/token"
+	PathRevoke                      = "/oauth/revoke"
 	PathJWKS                        = "/.well-known/jwks.json"
 	PathAuthorizationServerMetadata = "/.well-known/oauth-authorization-server"
 	PathOpenIDConfiguration         = "/.well-known/openid-configuration"
@@ -138,6 +140,7 @@ type Metadata struct {
 	Issuer                                     string   `json:"issuer"`
 	AuthorizationEndpoint                      string   `json:"authorization_endpoint"`
 	TokenEndpoint                              string   `json:"token_endpoint"`
+	RevocationEndpoint                         string   `json:"revocation_endpoint,omitempty"`
 	JWKSURI                                    string   `json:"jwks_uri"`
 	ResponseTypesSupported                     []string `json:"response_types_supported"`
 	GrantTypesSupported                        []string `json:"grant_types_supported"`
