@@ -6,6 +6,16 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **`mirror`**: `New` accepts `Option`s. `WithApplication(id, code)` scopes
+  access-token validation to an application, and `WithOAuthAccessValidator`
+  supplies the unscoped validator for OAuth 2.1 access tokens, so a locally
+  validating client can back a remotely validating one. Existing calls are
+  unchanged.
+- **`identitytest/fakeidentity`** (nested module): an in-process HTTP/Connect
+  fake of the identity service with accounts, scoped PATs, service callers,
+  outages and call counts, so a consumer's tests run without a database.
+
 ## [3.11.0] - 2026-12-18
 
 ### Added

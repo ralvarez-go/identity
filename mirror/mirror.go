@@ -10,12 +10,15 @@ package mirror
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
 
 	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/auth/jwt"
 	"go.ralva.dev/identity/v3/client"
+	"go.ralva.dev/identity/v3/scope"
 	"go.ralva.dev/identity/v3/user"
 )
 
@@ -47,18 +50,62 @@ type Service struct {
 	client.Service
 
 	store Store
-	log   *slog.Logger
-	seen  sync.Map
+	// oauthAccess validates scope-bearing OAuth tokens locally when the main
+	// client is configured for remote validation.
+	oauthAccess OAuthAccessValidator
+	log         *slog.Logger
+	seen        sync.Map
+
+	// appID and appCode scope access-token validation to this application (see
+	// WithApplication).
+	appID, appCode string
 }
 
+// OAuthAccessValidator validates an OAuth 2.1 access token without an
+// application scope. The identity client built for local JWKS validation
+// satisfies it.
+type OAuthAccessValidator interface {
+	ValidateAccessToken(ctx context.Context, raw string) (auth.Claims, error)
+}
+
+// Option configures a Service.
+type Option func(*Service)
+
 // New wraps svc so the accounts it returns are mirrored into store. A nil
-// logger uses the default one.
-func New(svc client.Service, store Store, log *slog.Logger) *Service {
+// logger uses the default one. Options configure the decorator; without any it
+// behaves as before.
+func New(svc client.Service, store Store, log *slog.Logger, opts ...Option) *Service {
 	if log == nil {
 		log = slog.Default()
 	}
 
-	return &Service{Service: svc, store: store, log: log}
+	s := &Service{Service: svc, store: store, log: log}
+	for _, opt := range opts {
+		opt(s)
+	}
+
+	return s
+}
+
+// WithOAuthAccessValidator supplies the unscoped validator used for OAuth 2.1
+// access tokens (tokens without client_id). Needed when the main identity
+// client validates remotely, since the identity service's remote check is
+// scoped to this application and expects the access-token store row that OAuth
+// tokens do not have.
+func WithOAuthAccessValidator(v OAuthAccessValidator) Option {
+	return func(s *Service) { s.oauthAccess = v }
+}
+
+// WithApplication scopes every access-token validation to the application with this id and code.
+//
+// The identity library refuses a token that carries a client_id (RFC 9068, the application's id in
+// identity v0.5.0 and later) unless the request acts for an application: with no scope there is no
+// application to compare the client_id with, and the token is rejected as invalid, which the
+// middleware answers with a silent 401. The scope also makes the library require the code as the
+// token's audience and the id as its client_id, so a token minted for another application is refused.
+// An empty id leaves requests unscoped.
+func WithApplication(id, code string) Option {
+	return func(s *Service) { s.appID, s.appCode = id, code }
 }
 
 // Unwrap returns the wrapped service, so a caller can inspect optional
@@ -113,13 +160,44 @@ func (s *Service) mirrorClaims(ctx context.Context, claims auth.Claims) {
 }
 
 // ValidateAccessToken verifies the token and mirrors its account.
+//
+// auth/jwt natively validates both session JWTs (client_id) and client_id-less
+// OAuth 2.1 access tokens (matching aud + non-empty scope). When remote
+// validation is configured alongside a local OAuthAccessValidator, a rejected
+// compact JWT retries against that local validator under the same application
+// scope (remote validation expects a session row OAuth tokens lack).
 func (s *Service) ValidateAccessToken(ctx context.Context, raw string) (auth.Claims, error) {
-	claims, err := s.Service.ValidateAccessToken(ctx, raw)
+	scoped := s.scopedContext(ctx)
+	claims, err := s.Service.ValidateAccessToken(scoped, raw)
 	if err == nil {
 		s.mirrorClaims(ctx, claims)
+
+		return claims, nil
+	}
+	if s.appID == "" || s.oauthAccess == nil || !jwt.IsCompactJWT(raw) {
+		return claims, err //nolint:wrapcheck // the backend sentinels must reach the middleware untouched
+	}
+	fallback, ferr := s.oauthAccess.ValidateAccessToken(scoped, raw)
+	if ferr != nil {
+		if errors.Is(ferr, auth.ErrUnavailable) {
+			return auth.Claims{}, ferr //nolint:wrapcheck // an outage must reach the middleware
+		}
+
+		return claims, err //nolint:wrapcheck // the backend sentinels must reach the middleware untouched
+	}
+	s.mirrorClaims(ctx, fallback)
+
+	return fallback, nil
+}
+
+// scopedContext scopes access-token validation to this application when an
+// application id is configured.
+func (s *Service) scopedContext(ctx context.Context) context.Context {
+	if s.appID != "" {
+		return scope.WithApplication(ctx, s.appID, s.appCode)
 	}
 
-	return claims, err //nolint:wrapcheck // the backend sentinels must reach the middleware untouched
+	return ctx
 }
 
 // AuthenticatePAT verifies the token and mirrors its account.
