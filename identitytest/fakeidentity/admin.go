@@ -7,7 +7,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 
-	identityv1 "go.ralva.dev/contracts/identity/gen/go/ralvarezdev/identity/v1"
+	identityv1 "go.ralva.dev/contracts/identity/gen/go/proto/ralvarezdev/identity/v1"
 )
 
 // patPrefixLen is how much of a token the list shows.

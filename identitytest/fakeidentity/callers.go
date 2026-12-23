@@ -5,8 +5,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	identityv1 "go.ralva.dev/contracts/identity/gen/go/ralvarezdev/identity/v1"
-	"go.ralva.dev/contracts/identity/gen/go/ralvarezdev/identity/v1/identityv1connect"
+	identityv1 "go.ralva.dev/contracts/identity/gen/go/proto/ralvarezdev/identity/v1"
+	"go.ralva.dev/contracts/identity/gen/go/proto/ralvarezdev/identity/v1/identityv1connect"
 )
 
 var _ identityv1connect.CallerServiceHandler = callerService{}

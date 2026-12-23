@@ -22,8 +22,8 @@ import (
 	"go.ralva.dev/identity/v3/auth"
 	"go.ralva.dev/identity/v3/auth/jwt"
 
-	identityv1 "go.ralva.dev/contracts/identity/gen/go/ralvarezdev/identity/v1"
-	"go.ralva.dev/contracts/identity/gen/go/ralvarezdev/identity/v1/identityv1connect"
+	identityv1 "go.ralva.dev/contracts/identity/gen/go/proto/ralvarezdev/identity/v1"
+	"go.ralva.dev/contracts/identity/gen/go/proto/ralvarezdev/identity/v1/identityv1connect"
 )
 
 const (
