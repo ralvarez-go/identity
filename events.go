@@ -36,6 +36,14 @@ const (
 	EventImpersonationStarted = "impersonation.started"
 	// EventImpersonationEnded is that session ended: the same payload.
 	EventImpersonationEnded = "impersonation.ended"
+	// EventSecurityNewLogin is a completed sign-in: the payload is user_id and
+	// coarse device_class (never raw user-agent, IP address, or token values).
+	EventSecurityNewLogin = "security.new_login"
+	// EventTokenRevoked announces a revoked token id (jti), session id, or
+	// service-account epoch.
+	EventTokenRevoked = "token.revoked"
+	// EventRoleUpdated announces a role assignment or removal for a user.
+	EventRoleUpdated = "role.updated"
 )
 
 // ErrEventsNeedTransactor is returned by New when an EventWriter is wired
@@ -78,15 +86,21 @@ type Transactor interface {
 // eventPayload is the JSON body of every v1 event: the pool, the application
 // when the call acts for one, and the type's own fields.
 type eventPayload struct {
-	Until         *time.Time `json:"until,omitempty"`
-	UserID        string     `json:"user_id,omitempty"`
-	PoolID        string     `json:"pool_id"`
-	ApplicationID string     `json:"application_id,omitempty"`
-	ActorID       string     `json:"actor_id,omitempty"`
-	TargetID      string     `json:"target_id,omitempty"`
-	SessionID     string     `json:"session_id,omitempty"`
-	By            string     `json:"by,omitempty"`
-	ByAdmin       bool       `json:"by_admin,omitempty"`
+	Until            *time.Time `json:"until,omitempty"`
+	UserID           string     `json:"user_id,omitempty"`
+	PoolID           string     `json:"pool_id"`
+	ApplicationID    string     `json:"application_id,omitempty"`
+	ActorID          string     `json:"actor_id,omitempty"`
+	TargetID         string     `json:"target_id,omitempty"`
+	SessionID        string     `json:"session_id,omitempty"`
+	By               string     `json:"by,omitempty"`
+	DeviceClass      string     `json:"device_class,omitempty"`
+	IPRegion         string     `json:"ip_region,omitempty"`
+	JTI              string     `json:"jti,omitempty"`
+	ServiceAccountID string     `json:"service_account_id,omitempty"`
+	Reason           string     `json:"reason,omitempty"`
+	Epoch            int64      `json:"epoch,omitempty"`
+	ByAdmin          bool       `json:"by_admin,omitempty"`
 }
 
 // WithEvents announces the catalog's facts through writer. It needs

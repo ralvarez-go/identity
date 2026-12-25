@@ -87,8 +87,14 @@ func (a *Service) ListRoles(ctx context.Context) ([]auth.Role, error) {
 // AssignRoleToUser grants roleID to userID and invalidates the user's
 // permission cache so the new permissions take effect immediately.
 func (a *Service) AssignRoleToUser(ctx context.Context, userID, roleID, grantedBy string) error {
-	if err := a.uroles.AssignRoleToUser(ctx, userID, roleID, grantedBy); err != nil {
-		return fmt.Errorf("app: assign role: %w", err)
+	if err := a.withinTx(ctx, func(ctx context.Context) error {
+		if err := a.uroles.AssignRoleToUser(ctx, userID, roleID, grantedBy); err != nil {
+			return fmt.Errorf("app: assign role: %w", err)
+		}
+
+		return a.appendEvent(ctx, EventRoleUpdated, userID, eventPayload{UserID: userID})
+	}); err != nil {
+		return err
 	}
 	if err := a.authn.InvalidatePermCache(ctx, userID); err != nil {
 		return fmt.Errorf("app: assign role: invalidate cache: %w", err)
@@ -105,8 +111,14 @@ func (a *Service) RemoveRoleFromUser(ctx context.Context, userID, roleID string)
 			return fmt.Errorf("app: remove role: %w", err)
 		}
 	}
-	if err := a.uroles.RemoveRoleFromUser(ctx, userID, roleID); err != nil {
-		return fmt.Errorf("app: remove role: %w", err)
+	if err := a.withinTx(ctx, func(ctx context.Context) error {
+		if err := a.uroles.RemoveRoleFromUser(ctx, userID, roleID); err != nil {
+			return fmt.Errorf("app: remove role: %w", err)
+		}
+
+		return a.appendEvent(ctx, EventRoleUpdated, userID, eventPayload{UserID: userID})
+	}); err != nil {
+		return err
 	}
 	if err := a.authn.InvalidatePermCache(ctx, userID); err != nil {
 		return fmt.Errorf("app: remove role: invalidate cache: %w", err)

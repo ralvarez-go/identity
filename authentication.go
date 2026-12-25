@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"strings"
 	"context"
 	"fmt"
 	"log/slog"
@@ -181,8 +182,32 @@ func (a *Service) fireAfterLogin(
 	ev := LoginEvent{Email: emailAddr, Device: device, TwoFA: twoFA}
 	if result.User != nil {
 		ev.UserID, ev.Email = result.User.ID, result.User.Email
+		if a.events != nil {
+			if err := a.withinTx(ctx, func(txCtx context.Context) error {
+				return a.appendEvent(txCtx, EventSecurityNewLogin, result.User.ID, eventPayload{
+					UserID:      result.User.ID,
+					DeviceClass: coarseDeviceClass(device),
+				})
+			}); err != nil {
+				a.logger().WarnContext(ctx, "append security.new_login event failed", "error", err)
+			}
+		}
 	}
 	runAfter(ctx, a.logger(), "login", a.cfg.hooks.afterLogin, ev)
+}
+
+func coarseDeviceClass(device auth.DeviceInfo) string {
+	ua := strings.ToLower(device.UserAgent)
+	switch {
+	case ua == "":
+		return "unknown"
+	case strings.Contains(ua, "ipad") || strings.Contains(ua, "tablet"):
+		return "tablet"
+	case strings.Contains(ua, "mobile") || strings.Contains(ua, "android") || strings.Contains(ua, "iphone"):
+		return "mobile"
+	default:
+		return "desktop"
+	}
 }
 
 // ValidateAccessToken verifies the JWT signature and checks revocation status.
@@ -220,10 +245,18 @@ func (a *Service) RefreshToken(
 
 // Logout revokes the caller's current access token and refresh token.
 func (a *Service) Logout(ctx context.Context, accessTokenID, rawRefreshToken string) error {
-	if err := a.authn.Logout(ctx, accessTokenID, rawRefreshToken); err != nil {
-		return fmt.Errorf("app: logout: %w", err)
-	}
-	return nil
+	return a.withinTx(ctx, func(ctx context.Context) error {
+		if err := a.authn.Logout(ctx, accessTokenID, rawRefreshToken); err != nil {
+			return fmt.Errorf("app: logout: %w", err)
+		}
+		if accessTokenID != "" {
+			return a.appendEvent(ctx, EventTokenRevoked, accessTokenID, eventPayload{
+				JTI:    accessTokenID,
+				Reason: "logout",
+			})
+		}
+		return nil
+	})
 }
 
 // LogoutAll revokes every credential issued for userID — sessions and, when
@@ -251,10 +284,16 @@ func (a *Service) ListSessions(ctx context.Context, userID, currentRefreshToken 
 // RevokeSession remotely revokes a specific session belonging to userID.
 // Returns auth.ErrNotFound when the session does not belong to that user.
 func (a *Service) RevokeSession(ctx context.Context, userID, sessionID string) error {
-	if err := a.authn.RevokeSession(ctx, userID, sessionID); err != nil {
-		return fmt.Errorf("app: revoke session: %w", err)
-	}
-	return nil
+	return a.withinTx(ctx, func(ctx context.Context) error {
+		if err := a.authn.RevokeSession(ctx, userID, sessionID); err != nil {
+			return fmt.Errorf("app: revoke session: %w", err)
+		}
+		return a.appendEvent(ctx, EventTokenRevoked, userID, eventPayload{
+			UserID:    userID,
+			SessionID: sessionID,
+			Reason:    "session_revoked",
+		})
+	})
 }
 
 // GetUserPermissions returns the resolved set of permission codes for userID,
