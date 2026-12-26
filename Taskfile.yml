@@ -130,6 +130,23 @@ tasks:
       - find . -name '*.go' -not -path '*/db/*' -exec goimports -w -local go.ralva.dev/identity/v3 {} +
       - go fmt ./...
 
+  fmt:check:
+    desc: Fail if Go files are not formatted
+    cmds:
+      - |
+        unformatted=$(find . -name '*.go' -not -path '*/db/*' -exec goimports -l -local go.ralva.dev/identity/v3 {} +)
+        if [ -n "$unformatted" ]; then
+          echo "Unformatted files (run task fmt):" >&2
+          echo "$unformatted" >&2
+          exit 1
+        fi
+        unformatted=$(gofmt -l .)
+        if [ -n "$unformatted" ]; then
+          echo "Unformatted files (run task fmt):" >&2
+          echo "$unformatted" >&2
+          exit 1
+        fi
+
   vet:
     desc: Run go vet
     cmds:
@@ -138,9 +155,9 @@ tasks:
   # Code Quality Tasks
   check:
     aliases: [quality]
-    desc: Comprehensive quality suite (fmt, vet, lint, types, modern, doccheck, align, sqlc, diagrams, style, scan)
+    desc: Comprehensive quality suite (fmt:check, vet, lint, types, modern, doccheck, align, sqlc, diagrams, style, scan)
     cmds:
-      - task: fmt
+      - task: fmt:check
       - task: vet
       - task: lint
       - task: lint:types
@@ -156,7 +173,7 @@ tasks:
   arch:check:
     desc: Fail on a forbidden import edge or a new crypto import outside the crypto packages
     cmds:
-      - go test -count=1 ./internal/archtest/ -p {{.TEST_P | default "2"}} -parallel {{.TEST_PARALLEL | default "2"}}
+      - go test -race -count=1 ./internal/archtest/ -p {{.TEST_P | default "2"}} -parallel {{.TEST_PARALLEL | default "2"}}
   # Style guards (go-architect): no one-line bodies, no separator comments, no anonymous
   # interfaces. golangci-lint has no linter for them, so they are scripts under scripts/.
   check:style:oneline:
