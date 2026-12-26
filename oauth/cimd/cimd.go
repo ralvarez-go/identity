@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -23,9 +24,40 @@ const (
 	defaultCIMDCacheTTL = 5 * time.Minute
 	maxCIMDBodyBytes    = 64 << 10
 	maxCIMDRedirects    = 3
+	teredoServerByte    = 4
+	teredoClientByte    = 12
+	teredoClientMask    = 0xff
 )
 
-var errBlockedCIMDHost = errors.New("cimd: host resolves to a non-public address")
+var (
+	errBlockedCIMDHost = errors.New("cimd: host resolves to a non-public address")
+
+	teredoPrefix         = netip.MustParsePrefix("2001::/32")
+	sixToFourPrefix      = netip.MustParsePrefix("2002::/16")
+	nat64Prefix          = netip.MustParsePrefix("64:ff9b::/96")
+	ipv4CompatiblePrefix = netip.MustParsePrefix("::/96")
+
+	forbiddenV4Prefixes = mustParsePrefixes(
+		"0.0.0.0/8",
+		"100.64.0.0/10",
+		"192.0.0.0/24",
+		"192.0.2.0/24",
+		"192.88.99.0/24",
+		"198.18.0.0/15",
+		"198.51.100.0/24",
+		"203.0.113.0/24",
+		"240.0.0.0/4",
+	)
+
+	forbiddenV6Prefixes = mustParsePrefixes(
+		"64:ff9b:1::/48",
+		"100::/64",
+		"2001::/32",
+		"2001:db8::/32",
+		"3fff::/20",
+		"fec0::/10",
+	)
+)
 
 // cimdDocument is the subset of draft-ietf-oauth-client-id-metadata-document
 // needed to authorize a public PKCE MCP client.
@@ -221,11 +253,55 @@ func safeCIMDHTTPClient() *http.Client {
 }
 
 func isPublicAddr(addr netip.Addr) bool {
-	addr = addr.Unmap()
-	if !addr.IsValid() || addr.IsLoopback() || addr.IsPrivate() || addr.IsLinkLocalUnicast() ||
-		addr.IsLinkLocalMulticast() || addr.IsMulticast() || addr.IsUnspecified() {
+	addr = addr.WithZone("").Unmap()
+	if !addr.IsValid() || !addr.IsGlobalUnicast() || addr.IsLoopback() || addr.IsPrivate() ||
+		addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() || addr.IsMulticast() ||
+		addr.IsUnspecified() {
 		return false
+	}
+	if addr.Is4() {
+		return !inPrefixes(addr, forbiddenV4Prefixes)
+	}
+	if inPrefixes(addr, forbiddenV6Prefixes) {
+		return false
+	}
+	for _, embedded := range embeddedIPv4(addr) {
+		if !isPublicAddr(embedded) {
+			return false
+		}
 	}
 
 	return true
+}
+
+func inPrefixes(addr netip.Addr, prefixes []netip.Prefix) bool {
+	return slices.ContainsFunc(prefixes, func(p netip.Prefix) bool {
+		return p.Contains(addr)
+	})
+}
+
+func embeddedIPv4(addr netip.Addr) []netip.Addr {
+	bytes := addr.As16()
+	at := func(i int, xor byte) netip.Addr {
+		return netip.AddrFrom4([4]byte{bytes[i] ^ xor, bytes[i+1] ^ xor, bytes[i+2] ^ xor, bytes[i+3] ^ xor})
+	}
+	switch {
+	case teredoPrefix.Contains(addr):
+		return []netip.Addr{at(teredoServerByte, 0), at(teredoClientByte, teredoClientMask)}
+	case sixToFourPrefix.Contains(addr):
+		return []netip.Addr{at(2, 0)}
+	case nat64Prefix.Contains(addr), ipv4CompatiblePrefix.Contains(addr):
+		return []netip.Addr{at(teredoClientByte, 0)}
+	default:
+		return nil
+	}
+}
+
+func mustParsePrefixes(cidrs ...string) []netip.Prefix {
+	out := make([]netip.Prefix, len(cidrs))
+	for i, cidr := range cidrs {
+		out[i] = netip.MustParsePrefix(cidr)
+	}
+
+	return out
 }
