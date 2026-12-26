@@ -32,6 +32,7 @@ func (k Cookies) trustedDeviceName() string {
 // the cookie carries the same max age.
 func (k Cookies) SetTrustedDevice(c *gin.Context, token string, ttl time.Duration) {
 	k.warnInsecure(c)
+	//nolint:gosec // Secure defaults true via k.Secured(); opt-out only for local HTTP dev
 	http.SetCookie(c.Writer, &http.Cookie{
 		Name:        k.trustedDeviceName(),
 		Value:       url.QueryEscape(token),
@@ -47,6 +48,7 @@ func (k Cookies) SetTrustedDevice(c *gin.Context, token string, ttl time.Duratio
 
 // ClearTrustedDevice expires the cookie, so the next 2FA asks for a code.
 func (k Cookies) ClearTrustedDevice(c *gin.Context) {
+	//nolint:gosec // Secure defaults true via k.Secured(); opt-out only for local HTTP dev
 	http.SetCookie(c.Writer, &http.Cookie{
 		Name:     k.trustedDeviceName(),
 		Value:    "",

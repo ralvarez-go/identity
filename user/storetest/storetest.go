@@ -348,7 +348,7 @@ func plaintextTOTPSecrets(t *testing.T, h Harness) {
 	mustSave(t, h, ctx, plain)
 	mustSave(t, h, ctx, sealed)
 	for _, u := range []user.User{plain, sealed} {
-		secret := "JBSWY3DPEHPK3PXP"
+		secret := "JBSWY3DPEHPK3PXP" //nolint:gosec // static RFC 6238 test fixture
 		if u.ID == sealed.ID {
 			secret = "enc:v1:" + secret
 		}

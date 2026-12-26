@@ -161,7 +161,8 @@ func (s *Service) ceremonyExpiry() time.Time {
 // signature verifies only in the scope the ceremony was begun in.
 func (s *Service) signCeremony(ctx context.Context, kind, userID string, state []byte, expiresAt time.Time) []byte {
 	if key := s.currentCeremonyKey(); key != nil {
-		version := uint32(s.cfg.CeremonySigningKeyVersion)
+		//nolint:gosec // config validation rejects versions outside [1, math.MaxInt32]
+		version := uint32(max(s.cfg.CeremonySigningKeyVersion, 0))
 		prefix := binary.BigEndian.AppendUint32(nil, version)
 		return append(prefix, ceremonyMAC(ctx, key, prefix, kind, userID, state, expiresAt)...)
 	}
@@ -188,6 +189,7 @@ func ceremonyMAC(
 	writeField([]byte(userID))
 	writeField(state)
 	var exp [8]byte
+	//nolint:gosec // big-endian two's-complement encoding of Unix timestamp
 	binary.BigEndian.PutUint64(exp[:], uint64(expiresAt.Unix()))
 	writeField(exp[:])
 	writeField([]byte(scope.Pool(ctx)))

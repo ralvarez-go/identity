@@ -335,6 +335,7 @@ func (r OAuthRoutes) bindingTTL() int {
 // back on the provider's top-level redirect), Path=/ and no Domain, as the
 // __Host- prefix requires.
 func (r OAuthRoutes) setBinding(c *gin.Context, value string) {
+	//nolint:gosec // Secure defaults true via r.Cookies.Secured(); opt-out only for local HTTP dev
 	http.SetCookie(c.Writer, &http.Cookie{
 		Name:     r.BindingCookieName(),
 		Value:    value,
@@ -347,6 +348,7 @@ func (r OAuthRoutes) setBinding(c *gin.Context, value string) {
 }
 
 func (r OAuthRoutes) clearBinding(c *gin.Context) {
+	//nolint:gosec // Secure defaults true via r.Cookies.Secured(); opt-out only for local HTTP dev
 	http.SetCookie(c.Writer, &http.Cookie{
 		Name:     r.BindingCookieName(),
 		Path:     "/",

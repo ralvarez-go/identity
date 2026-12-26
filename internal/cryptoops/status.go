@@ -15,7 +15,7 @@ const (
 	// KindTOTPSecret is users.totp_secret.
 	KindTOTPSecret = "totp-secret"
 	// KindOAuthTokens is accounts.sealed_tokens.
-	KindOAuthTokens = "oauth-tokens"
+	KindOAuthTokens = "oauth-tokens" //nolint:gosec // column kind label, not a credential
 	// SchemePlain is a value stored unsealed.
 	SchemePlain = "plain"
 	// SchemeGCM is AES-GCM with no additional data.

@@ -7,7 +7,7 @@ package hibp
 import (
 	"bufio"
 	"context"
-	"crypto/sha1"
+	"crypto/sha1" //nolint:gosec // HIBP k-anonymity range API mandates SHA-1
 	"encoding/hex"
 	"errors"
 	"fmt"

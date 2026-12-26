@@ -24,7 +24,7 @@ const (
 // completes a login rather than starting one.
 const (
 	LoginSucceeded          LoginOutcome = "success"
-	LoginInvalidCredentials LoginOutcome = "invalid_credentials"
+	LoginInvalidCredentials LoginOutcome = "invalid_credentials" //nolint:gosec // observability outcome label, not a credential
 	LoginLockedOut          LoginOutcome = "locked_out"
 	LoginChallengeRequired  LoginOutcome = "challenge_required"
 	LoginInactive           LoginOutcome = "inactive"

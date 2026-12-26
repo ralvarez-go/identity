@@ -55,7 +55,7 @@ const TokenTypeBearer = "Bearer"
 // Endpoint paths Metadata advertises.
 const (
 	PathAuthorize                   = "/oauth/authorize"
-	PathToken                       = "/oauth/token"
+	PathToken                       = "/oauth/token" //nolint:gosec // OAuth2 endpoint path, not a credential
 	PathRevoke                      = "/oauth/revoke"
 	PathJWKS                        = "/.well-known/jwks.json"
 	PathAuthorizationServerMetadata = "/.well-known/oauth-authorization-server"

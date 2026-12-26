@@ -607,7 +607,7 @@ func (a *Service) linkOAuthAccount(ctx context.Context, userID, provider string,
 		EmailVerified: identity.EmailVerified,
 	}
 	if o.cfg.StoreTokens {
-		raw, err := json.Marshal(identity.Tokens)
+		raw, err := json.Marshal(identity.Tokens) //nolint:gosec // marshaled solely for immediate AEAD sealing
 		if err != nil {
 			return fmt.Errorf("app: finish oauth: encode tokens: %w", err)
 		}

@@ -16,7 +16,7 @@ const (
 	// PathPasskeyLogin begins a passkey sign-in with no email.
 	PathPasskeyLogin = "/passkey/login"
 	// PathPasskeyLoginFinish completes it.
-	PathPasskeyLoginFinish = "/passkey/login/finish"
+	PathPasskeyLoginFinish = "/passkey/login/finish" //nolint:gosec // HTTP route path, not a credential
 )
 
 // PasskeyLogin is the slice of identity's *Service the passkey routes need.

@@ -335,7 +335,7 @@ func (s *OAuthServer) handleToken(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(res)
+	_ = json.NewEncoder(w).Encode(res) //nolint:gosec // OAuth2 token endpoint response by protocol
 }
 
 func writeOAuthJSONError(w http.ResponseWriter, err error) {

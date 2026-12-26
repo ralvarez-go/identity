@@ -115,5 +115,5 @@ const (
 	// PasswordResetSubject is the email subject for password-reset messages.
 	PasswordResetSubject = "Reset your password"
 	// PasswordResetBody is the body prefix for password-reset messages.
-	PasswordResetBody = "Use this token to reset your password: "
+	PasswordResetBody = "Use this token to reset your password: " //nolint:gosec // email body copy, not a credential
 )

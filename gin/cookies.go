@@ -168,6 +168,7 @@ func (k Cookies) Validate() error {
 // write sets one HttpOnly, SameSite=Strict cookie, adding Partitioned, which
 // gin's SetCookie cannot express.
 func (k Cookies) write(c *gin.Context, name, value string, maxAge int, path string) {
+	//nolint:gosec // Secure defaults true via k.Secured(); opt-out only for local HTTP dev
 	http.SetCookie(c.Writer, &http.Cookie{
 		Name:        name,
 		Value:       url.QueryEscape(value),
