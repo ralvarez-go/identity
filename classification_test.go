@@ -49,6 +49,7 @@ func TestClassify(t *testing.T) {
 		{"invalid email", user.ErrInvalidEmail, identity.KindUnprocessable},
 		{"invalid pat name", pat.ErrInvalidName, identity.KindUnprocessable},
 		{"ceremony", auth.ErrCeremonyTampered, identity.KindUnprocessable},
+		{"short password", auth.ErrPasswordTooShort(12), identity.KindUnprocessable},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

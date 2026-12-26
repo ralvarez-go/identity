@@ -158,3 +158,26 @@ func TestKeyDirectoryModesAndManifest(t *testing.T) {
 	_, err = jwt.LoadKeyDir(d.dir.Path)
 	require.ErrorIs(t, err, jwt.ErrInvalidKey)
 }
+
+func TestFailedCheckLeavesPreviousManifestIntact(t *testing.T) {
+	t.Parallel()
+	d := newDeployment(t)
+	next, err := jwt.GenerateSigner(jwt.AlgorithmEdDSA)
+	require.NoError(t, err)
+	state, err := d.dir.Publish(next, ttl)
+	require.NoError(t, err)
+
+	manifestPath := filepath.Join(d.dir.Path, jwt.KeyDirManifest)
+	before, err := os.ReadFile(manifestPath)
+	require.NoError(t, err)
+
+	// Corrupt the published key file so checking the candidate manifest fails.
+	require.NoError(t, os.WriteFile(filepath.Join(d.dir.Path, state.Other), []byte("not-a-key"), 0o600))
+	d.clock = d.clock.Add(minPublished)
+	_, err = d.dir.Activate(minPublished)
+	require.Error(t, err)
+
+	after, err := os.ReadFile(manifestPath)
+	require.NoError(t, err)
+	require.Equal(t, string(before), string(after), "previous manifest must stay unchanged on failed check")
+}

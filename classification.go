@@ -137,7 +137,8 @@ func Classify(err error) Kind {
 		errors.Is(err, auth.ErrCeremonyTampered),
 		errors.Is(err, auth.ErrCeremonyUserMismatch),
 		errors.Is(err, auth.ErrTooManyCredentials),
-		errors.Is(err, auth.ErrPasswordTooLong):
+		errors.Is(err, auth.ErrPasswordTooLong),
+		errors.Is(err, auth.ErrShortPassword):
 		return KindUnprocessable
 	}
 

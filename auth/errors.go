@@ -78,6 +78,10 @@ var (
 	// (the bcrypt input limit) instead of surfacing a hasher failure.
 	ErrPasswordTooLong = errors.New("auth: password too long")
 
+	// ErrShortPassword is the matchable sentinel wrapped by ErrPasswordTooShort
+	// so callers and identity.Classify can detect minimum-length violations.
+	ErrShortPassword = errors.New("auth: password too short")
+
 	// ErrUnsupported is returned by optional Service operations whose backing
 	// port does not implement the required optional interface.
 	ErrUnsupported = errors.New("auth: operation not supported by the configured ports")

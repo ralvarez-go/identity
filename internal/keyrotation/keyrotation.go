@@ -256,8 +256,8 @@ func (d Dir) wait(until time.Time, why string) error {
 	return nil
 }
 
-// save derives the published set from the stage, checks the result loads and
-// replaces the manifest atomically through the shared fileio writer.
+// save derives the published set from the stage, checks a staged copy loads,
+// and replaces the manifest atomically through the shared fileio writer.
 func (d Dir) save(state State) (State, error) {
 	state.Published = []string{}
 	if state.Stage != StageStable {
@@ -267,14 +267,53 @@ func (d Dir) save(state State) (State, error) {
 	if err != nil {
 		return State{}, fmt.Errorf("encode %s: %w", jwt.KeyDirManifest, err)
 	}
-	if err := fileio.WriteFileAtomic(d.manifest(), append(data, '\n'), publicMode); err != nil {
-		return State{}, fmt.Errorf("write %s: %w", jwt.KeyDirManifest, err)
-	}
-	if _, err := jwt.LoadKeyDir(d.Path); err != nil {
+	data = append(data, '\n')
+	if err := d.verifyCandidate(state, data); err != nil {
 		return State{}, fmt.Errorf("check the key directory: %w", err)
+	}
+	if err := fileio.WriteFileAtomic(d.manifest(), data, publicMode); err != nil {
+		return State{}, fmt.Errorf("write %s: %w", jwt.KeyDirManifest, err)
 	}
 
 	return state, nil
+}
+
+// verifyCandidate validates the candidate manifest and its referenced key files
+// in a temporary directory before replacing the live manifest.
+func (d Dir) verifyCandidate(state State, manifest []byte) error {
+	stage, err := os.MkdirTemp("", "keyrotation-check-*")
+	if err != nil {
+		return fmt.Errorf("create staging dir: %w", err)
+	}
+	defer os.RemoveAll(stage)
+
+	if err := os.WriteFile(filepath.Join(stage, jwt.KeyDirManifest), manifest, publicMode); err != nil {
+		return fmt.Errorf("write staged %s: %w", jwt.KeyDirManifest, err)
+	}
+	files := append([]string{state.Signer}, state.Published...)
+	for _, name := range files {
+		clean := filepath.Base(name)
+		if clean == "." || clean == ".." || clean == string(filepath.Separator) {
+			return fmt.Errorf("invalid key file name %q", name)
+		}
+		raw, err := os.ReadFile(filepath.Join(d.Path, clean))
+		if err != nil {
+			return fmt.Errorf("read %s: %w", clean, err)
+		}
+		mode := publicMode
+		if filepath.Ext(clean) == privateSuffix {
+			mode = privateMode
+		}
+		dst := filepath.Join(stage, clean)
+		if err := os.WriteFile(dst, raw, mode); err != nil { //nolint:gosec // dst is in temp stage dir
+			return fmt.Errorf("stage %s: %w", clean, err)
+		}
+	}
+	if _, err := jwt.LoadKeyDir(stage); err != nil {
+		return fmt.Errorf("load staged key dir: %w", err)
+	}
+
+	return nil
 }
 
 // writeKey stores both halves of signer. A private key file that already exists

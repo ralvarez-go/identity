@@ -211,5 +211,5 @@ type (
 // minLen is checked by Service.ValidatePasswordPolicy; this error is returned
 // when the plain-text password is too short.
 func ErrPasswordTooShort(minLen int) error {
-	return fmt.Errorf("auth: password must be at least %d characters", minLen)
+	return fmt.Errorf("%w: must be at least %d characters", ErrShortPassword, minLen)
 }
