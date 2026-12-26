@@ -16,6 +16,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"math"
 	"runtime"
 	"strconv"
 	"strings"
@@ -204,8 +205,12 @@ func (h *Hasher) Verify(plain, hash string) error {
 	if err != nil {
 		return fmt.Errorf("argon2id: verify: %w", err)
 	}
+	if len(want) > math.MaxUint32 {
+		return auth.ErrInvalidCredentials
+	}
+	keyLen := uint32(min(len(want), math.MaxUint32))
 	h.acquire()
-	got := argon2.IDKey([]byte(plain), salt, p.iterations, p.memory, p.parallelism, uint32(len(want)))
+	got := argon2.IDKey([]byte(plain), salt, p.iterations, p.memory, p.parallelism, keyLen)
 	h.release()
 	if subtle.ConstantTimeCompare(got, want) != 1 {
 		return auth.ErrInvalidCredentials
@@ -243,7 +248,7 @@ func (h *Hasher) NeedsRehash(hash string) bool {
 	}
 
 	return p.memory < h.memory || p.iterations < h.iterations || p.parallelism < h.parallelism ||
-		uint32(len(salt)) < h.saltLen || uint32(len(key)) < h.keyLen
+		int64(len(salt)) < int64(h.saltLen) || int64(len(key)) < int64(h.keyLen)
 }
 
 func (h *Hasher) acquire() {

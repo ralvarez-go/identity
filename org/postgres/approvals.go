@@ -17,6 +17,10 @@ func (s *Store) CreateApproval(ctx context.Context, a org.Approval) (org.Approva
 	if a.TargetID != "" {
 		target = &a.TargetID
 	}
+	requiredApprovals, err := checkedInt32(a.RequiredApprovals, "required_approvals")
+	if err != nil {
+		return org.Approval{}, err
+	}
 	row, err := s.q.InsertApproval(ctx, tdb.InsertApprovalParams{
 		ID:                a.ID,
 		PoolID:            a.PoolID,
@@ -25,7 +29,7 @@ func (s *Store) CreateApproval(ctx context.Context, a org.Approval) (org.Approva
 		FromValue:         a.FromValue,
 		ToValue:           a.ToValue,
 		RequestedBy:       a.RequestedBy,
-		RequiredApprovals: int32(a.RequiredApprovals),
+		RequiredApprovals: requiredApprovals,
 		ExpiresAt:         postgres.Timestamptz(a.ExpiresAt),
 	})
 	if err != nil {

@@ -80,7 +80,7 @@ func (s *Store) ListMemberships(ctx context.Context, appID string, page org.Page
 		return nil, err
 	}
 	rows, err := s.q.ListMemberships(ctx, tdb.ListMembershipsParams{
-		AppID: appID, AfterID: page.After, PageLimit: int32(page.Limit), PoolID: pool,
+		AppID: appID, AfterID: page.After, PageLimit: pageLimit(page.Limit), PoolID: pool,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list memberships: %w", err)

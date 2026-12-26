@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"math"
 
 	"go.ralva.dev/lib/db/postgres"
 
@@ -15,7 +16,7 @@ func (s *Store) ListSessionsByPool(
 	ctx context.Context, poolID, afterID string, limit int,
 ) ([]auth.PoolSession, error) {
 	rows, err := s.q.ListSessionsByPool(ctx, adb.ListSessionsByPoolParams{
-		PoolID: poolID, AfterID: afterID, PageLimit: int32(limit),
+		PoolID: poolID, AfterID: afterID, PageLimit: int32(min(max(limit, 0), math.MaxInt32)),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list sessions by pool: %w", err)

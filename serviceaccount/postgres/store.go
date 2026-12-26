@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"math"
 	"time"
 
 	"go.ralva.dev/identity/v3/scope"
@@ -177,7 +178,7 @@ func (s *Store) ListUnprefixed(ctx context.Context, page serviceaccount.Page) ([
 		return nil, err
 	}
 	rows, err := s.q.ListUnprefixedServiceAccounts(ctx, sdb.ListUnprefixedServiceAccountsParams{
-		PoolID: pool, AfterID: page.After, PageLimit: int32(page.Limit),
+		PoolID: pool, AfterID: page.After, PageLimit: int32(min(max(page.Limit, 0), math.MaxInt32)),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list unprefixed service accounts: %w", err)
@@ -220,7 +221,7 @@ func (s *Store) List(ctx context.Context, appID string, page serviceaccount.Page
 		return nil, err
 	}
 	rows, err := s.q.ListServiceAccounts(ctx, sdb.ListServiceAccountsParams{
-		AppID: appID, PoolID: pool, AfterID: page.After, PageLimit: int32(page.Limit),
+		AppID: appID, PoolID: pool, AfterID: page.After, PageLimit: int32(min(max(page.Limit, 0), math.MaxInt32)),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list service accounts: %w", err)

@@ -53,7 +53,7 @@ func (s *Store) GetTenantByCode(ctx context.Context, code string) (org.Tenant, e
 func (s *Store) ListTenants(ctx context.Context, page org.Page) ([]org.Tenant, error) {
 	rows, err := s.q.ListTenants(
 		ctx,
-		tdb.ListTenantsParams{AfterID: page.After, PageLimit: int32(page.Limit)},
+		tdb.ListTenantsParams{AfterID: page.After, PageLimit: pageLimit(page.Limit)},
 	)
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list tenants: %w", err)
@@ -76,7 +76,7 @@ func (s *Store) ListPoolsByTenant(
 	ctx context.Context, tenantID string, page org.Page,
 ) ([]org.Pool, error) {
 	rows, err := s.q.ListPoolsByTenant(ctx, tdb.ListPoolsByTenantParams{
-		TenantID: tenantID, AfterID: page.After, PageLimit: int32(page.Limit),
+		TenantID: tenantID, AfterID: page.After, PageLimit: pageLimit(page.Limit),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list pools by tenant: %w", err)
@@ -111,9 +111,17 @@ func (s *Store) CreateTenant(ctx context.Context, tenant org.Tenant) (org.Tenant
 
 // createTenant inserts the tenant, its pools and its console through q.
 func (s *Store) createTenant(ctx context.Context, tenant org.Tenant) (org.Tenant, error) {
+	maxPools, err := checkedInt32(tenant.MaxPools, "max_pools")
+	if err != nil {
+		return org.Tenant{}, err
+	}
+	maxApps, err := checkedInt32(tenant.MaxApplications, "max_applications")
+	if err != nil {
+		return org.Tenant{}, err
+	}
 	if _, err := s.q.InsertTenant(ctx, tdb.InsertTenantParams{
 		ID: tenant.ID, Code: tenant.Code, Name: tenant.Name,
-		MaxPools: int32(tenant.MaxPools), MaxApplications: int32(tenant.MaxApplications),
+		MaxPools: maxPools, MaxApplications: maxApps,
 	}); err != nil {
 		if postgres.IsUniqueViolation(err) {
 			return org.Tenant{}, org.ErrTenantCodeTaken
@@ -252,8 +260,16 @@ func (s *Store) deleteTenant(ctx context.Context, id, deletedBy string) error {
 // the permission check keep the operation to the platform, and the tenants guard (migration 049)
 // refuses the write from any other role with ErrPlatformRoleRequired.
 func (s *Store) SetTenantQuotas(ctx context.Context, id string, maxPools, maxApplications int) error {
+	mp, err := checkedInt32(maxPools, "max_pools")
+	if err != nil {
+		return err
+	}
+	ma, err := checkedInt32(maxApplications, "max_applications")
+	if err != nil {
+		return err
+	}
 	n, err := s.q.SetTenantQuotas(ctx, tdb.SetTenantQuotasParams{
-		ID: id, MaxPools: int32(maxPools), MaxApplications: int32(maxApplications),
+		ID: id, MaxPools: mp, MaxApplications: ma,
 	})
 	if err != nil {
 		return platformOrWrap(err, "postgres: set tenant quotas")

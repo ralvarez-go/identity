@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -197,7 +198,7 @@ func (s *Store) ListUsers(ctx context.Context, limit int, after user.Cursor) ([]
 	rows, err := s.q.ListUsers(ctx, udb.ListUsersParams{
 		AfterCreatedAt: pgtype.Timestamptz{Time: after.CreatedAt, Valid: !after.CreatedAt.IsZero()},
 		AfterID:        postgres.UUID(after.ID),
-		PageLimit:      int32(limit),
+		PageLimit:      int32(min(max(limit, 0), math.MaxInt32)),
 		PoolID:         scope.Pool(ctx),
 	})
 	if err != nil {
@@ -225,7 +226,7 @@ func (s *Store) ListFiltered(
 		Now:                postgres.Timestamptz(time.Now()),
 		AfterCreatedAt:     pgtype.Timestamptz{Time: after.CreatedAt, Valid: !after.CreatedAt.IsZero()},
 		AfterID:            postgres.UUID(after.ID),
-		PageLimit:          int32(limit),
+		PageLimit:          int32(min(max(limit, 0), math.MaxInt32)),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list users filtered: %w", err)
@@ -294,7 +295,7 @@ func (s *Store) SearchByEmail(ctx context.Context, prefix string, limit int) ([]
 	}
 	rows, err := s.q.SearchUsersByEmail(ctx, udb.SearchUsersByEmailParams{
 		EmailPattern: likePrefix(prefix),
-		ResultLimit:  int32(limit),
+		ResultLimit:  int32(min(max(limit, 0), math.MaxInt32)),
 		PoolID:       scope.Pool(ctx),
 	})
 	if err != nil {

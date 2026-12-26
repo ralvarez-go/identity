@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"math"
 	"strings"
 
 	"go.ralva.dev/identity/v3/auth"
@@ -36,6 +37,9 @@ func (s *Store) FindCredentialsByUserID(ctx context.Context, userID string) ([]a
 	}
 	credentials := make([]auth.Credential, len(rows))
 	for i, r := range rows {
+		if r.SignCount < 0 || r.SignCount > math.MaxUint32 {
+			return nil, fmt.Errorf("postgres: credential %s sign count %d out of uint32 range", r.ID, r.SignCount)
+		}
 		credentials[i] = auth.Credential{
 			ID:              r.ID,
 			UserID:          r.UserID,

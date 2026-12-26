@@ -153,7 +153,7 @@ func (s *Store) ListApplications(ctx context.Context, page org.Page) ([]org.Appl
 	}
 	rows, err := s.q.ListApplications(
 		ctx,
-		tdb.ListApplicationsParams{AfterID: page.After, PageLimit: int32(page.Limit), PoolID: pool},
+		tdb.ListApplicationsParams{AfterID: page.After, PageLimit: pageLimit(page.Limit), PoolID: pool},
 	)
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list applications: %w", err)

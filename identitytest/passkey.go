@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"testing"
 )
 
@@ -144,7 +145,7 @@ func (p *Passkey) Register(options []byte) ([]byte, error) {
 	authData := append(rpIDHash(opts.PublicKey.RP.ID), flagUserPresent|flagUserVerified|flagAttested)
 	authData = binary.BigEndian.AppendUint32(authData, 0)
 	authData = append(authData, make([]byte, aaguidBytes)...)
-	authData = binary.BigEndian.AppendUint16(authData, uint16(len(p.credentialID)))
+	authData = binary.BigEndian.AppendUint16(authData, uint16(min(len(p.credentialID), math.MaxUint16)))
 	authData = append(authData, p.credentialID...)
 	authData = append(authData, p.coseKey()...)
 
@@ -242,12 +243,12 @@ func attestationObject(authData []byte) []byte {
 
 // cborText encodes a short text string.
 func cborText(s string) []byte {
-	return append([]byte{cborTextHeader | byte(len(s))}, s...)
+	return append([]byte{cborTextHeader | byte(len(s)&math.MaxUint8)}, s...)
 }
 
 // cborBytes encodes a byte string shorter than 256 bytes.
 func cborBytes(b []byte) []byte {
-	return append([]byte{cborBytes1Len, byte(len(b))}, b...)
+	return append([]byte{cborBytes1Len, byte(len(b) & math.MaxUint8)}, b...)
 }
 
 func marshal(v any) ([]byte, error) {

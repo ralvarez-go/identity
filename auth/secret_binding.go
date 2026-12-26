@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -16,7 +17,7 @@ const (
 	// PurposeTOTPSecret is a user's stored TOTP secret.
 	PurposeTOTPSecret = "totp-secret"
 	// PurposeOAuthTokens is a linked account's stored provider tokens.
-	PurposeOAuthTokens = "oauth-tokens"
+	PurposeOAuthTokens = "oauth-tokens" //nolint:gosec // purpose label constant, not a credential
 )
 
 const (
@@ -68,7 +69,7 @@ type TOTPSecretBinder interface {
 func (b SecretBinding) aad() []byte {
 	var out []byte
 	for _, field := range []string{sealDomain, sealSchemeBound, b.Purpose, b.PoolID, strings.ToLower(b.UserID)} {
-		out = binary.BigEndian.AppendUint32(out, uint32(len(field)))
+		out = binary.BigEndian.AppendUint32(out, uint32(min(len(field), math.MaxUint32)))
 		out = append(out, field...)
 	}
 

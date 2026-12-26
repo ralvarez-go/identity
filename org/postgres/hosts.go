@@ -78,7 +78,7 @@ func (s *Store) ResolveHost(ctx context.Context, host string) (org.ApplicationHo
 
 // ListHosts implements org.HostReader.
 func (s *Store) ListHosts(ctx context.Context, page org.Page) ([]org.ApplicationHost, error) {
-	rows, err := s.q.ListHosts(ctx, tdb.ListHostsParams{AfterHost: page.After, PageLimit: int32(page.Limit)})
+	rows, err := s.q.ListHosts(ctx, tdb.ListHostsParams{AfterHost: page.After, PageLimit: pageLimit(page.Limit)})
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list hosts: %w", err)
 	}

@@ -1,6 +1,8 @@
 package postgres
 
 import (
+	"fmt"
+	"math"
 	"time"
 	"uuid"
 
@@ -22,6 +24,19 @@ type tenantRow struct {
 	MaxApplications int32
 	AdminPoolID     pgtype.UUID
 	DefaultPoolID   pgtype.UUID
+}
+
+// pageLimit clamps a pagination limit to Postgres' non-negative int4 range.
+func pageLimit(limit int) int32 {
+	return int32(min(max(limit, 0), math.MaxInt32))
+}
+
+// checkedInt32 narrows n to Postgres' int4 column width, refusing values that overflow.
+func checkedInt32(n int, field string) (int32, error) {
+	if n < math.MinInt32 || n > math.MaxInt32 {
+		return 0, fmt.Errorf("postgres: %s %d out of int32 range", field, n)
+	}
+	return int32(n), nil
 }
 
 // toPool maps the generated columns onto the domain model.

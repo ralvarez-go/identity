@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"math"
 	"time"
 
 	"go.ralva.dev/identity/v3/scope"
@@ -103,6 +104,9 @@ func (s *Store) Insert(ctx context.Context, p pat.InsertParams) (pat.PersonalAcc
 		// The column is NOT NULL: an unscoped token stores an empty array, not
 		// NULL, so "no narrowing" and "not set" are the same row.
 		permissions = []string{}
+	}
+	if p.RateLimit < math.MinInt32 || p.RateLimit > math.MaxInt32 {
+		return pat.PersonalAccessToken{}, fmt.Errorf("postgres: rate_limit %d out of int32 range", p.RateLimit)
 	}
 	row, err := s.q.InsertPAT(ctx, patdb.InsertPATParams{
 		ID:                 p.ID,

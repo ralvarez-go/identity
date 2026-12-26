@@ -94,7 +94,7 @@ func (s *Store) GetPoolByCode(ctx context.Context, code string) (org.Pool, error
 func (s *Store) ListPools(ctx context.Context, page org.Page) ([]org.Pool, error) {
 	rows, err := s.q.ListPools(
 		ctx,
-		tdb.ListPoolsParams{AfterID: page.After, PageLimit: int32(page.Limit)},
+		tdb.ListPoolsParams{AfterID: page.After, PageLimit: pageLimit(page.Limit)},
 	)
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list pools: %w", err)
