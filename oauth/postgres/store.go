@@ -393,6 +393,72 @@ func (s *Store) RevokeRefreshToken(ctx context.Context, clientID, tokenHash stri
 	return nil
 }
 
+// ListGrantsByApplications returns one live token per refresh family bound to
+// any of appIDs, newest first.
+func (s *Store) ListGrantsByApplications(
+	ctx context.Context, appIDs []string, now time.Time,
+) ([]oauth.RefreshToken, error) {
+	rows, err := s.q.ListOAuthGrantsByApplications(ctx, db.ListOAuthGrantsByApplicationsParams{
+		Column1: appIDs, ExpiresAt: now,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("postgres: list grants by applications: %w", err)
+	}
+	out := make([]oauth.RefreshToken, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, refreshTokenFromRow(row))
+	}
+
+	return out, nil
+}
+
+// RevokeGrantFamilyInApplications revokes one live family bound to any of
+// appIDs and returns its user id.
+func (s *Store) RevokeGrantFamilyInApplications(
+	ctx context.Context, appIDs []string, familyID string, now time.Time,
+) (string, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return "", fmt.Errorf("postgres: begin revoke grant tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	q := s.q.WithTx(tx)
+	userID, err := q.GetOAuthGrantFamilyInApplications(ctx, db.GetOAuthGrantFamilyInApplicationsParams{
+		FamilyID: familyID, Column2: appIDs, ExpiresAt: now,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", oauth.ErrNotFound
+		}
+
+		return "", fmt.Errorf("postgres: find grant family: %w", err)
+	}
+	if err := q.RevokeOAuthRefreshFamily(ctx, db.RevokeOAuthRefreshFamilyParams{
+		FamilyID: familyID, RevokedAt: pgtype.Timestamptz{Time: now, Valid: true},
+	}); err != nil {
+		return "", fmt.Errorf("postgres: revoke grant family: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", fmt.Errorf("postgres: commit revoke grant tx: %w", err)
+	}
+
+	return userID, nil
+}
+
+// RevokeGrantsByApplications revokes every live family bound to any of appIDs
+// and returns how many families ended.
+func (s *Store) RevokeGrantsByApplications(ctx context.Context, appIDs []string, now time.Time) (int, error) {
+	n, err := s.q.RevokeOAuthGrantsByApplications(ctx, db.RevokeOAuthGrantsByApplicationsParams{
+		Column1: appIDs, RevokedAt: pgtype.Timestamptz{Time: now, Valid: true}, ExpiresAt: now,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("postgres: revoke grants by applications: %w", err)
+	}
+
+	return int(n), nil
+}
+
 // GetConsent returns the saved consent for user+client+app or ErrNotFound.
 func (s *Store) GetConsent(ctx context.Context, userID, clientID, appID string) (oauth.Consent, error) {
 	row, err := s.q.GetOAuthConsent(ctx, db.GetOAuthConsentParams{

@@ -138,6 +138,7 @@ type Grant struct {
 	ExpiresAt       time.Time
 	AuthTime        time.Time
 	FamilyID        string
+	UserID          string
 	ClientID        string
 	ClientName      string
 	ApplicationID   string

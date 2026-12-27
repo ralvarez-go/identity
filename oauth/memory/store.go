@@ -347,6 +347,117 @@ func (s *Store) RevokeAllUserGrants(_ context.Context, userID string, now time.T
 	return nil
 }
 
+// ListGrantsByApplications returns one live record per family bound to any of
+// appIDs, newest first.
+func (s *Store) ListGrantsByApplications(
+	_ context.Context, appIDs []string, now time.Time,
+) ([]oauth.RefreshToken, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	allowed := make(map[string]bool, len(appIDs))
+	for _, id := range appIDs {
+		allowed[id] = true
+	}
+	newest := make(map[string]oauth.RefreshToken)
+	for _, tok := range s.refresh {
+		if !allowed[tok.ApplicationID] || tok.RevokedAt != nil || !tok.ExpiresAt.After(now) {
+			continue
+		}
+		if cur, ok := newest[tok.FamilyID]; !ok || tok.ExpiresAt.After(cur.ExpiresAt) {
+			newest[tok.FamilyID] = tok
+		}
+	}
+	out := make([]oauth.RefreshToken, 0, len(newest))
+	for _, tok := range newest {
+		tok.Scopes = slices.Clone(tok.Scopes)
+		out = append(out, tok)
+	}
+	slices.SortFunc(out, func(a, b oauth.RefreshToken) int {
+		if !a.CreatedAt.Equal(b.CreatedAt) {
+			if a.CreatedAt.After(b.CreatedAt) {
+				return -1
+			}
+
+			return 1
+		}
+		if a.FamilyID < b.FamilyID {
+			return -1
+		}
+		if a.FamilyID > b.FamilyID {
+			return 1
+		}
+
+		return 0
+	})
+
+	return out, nil
+}
+
+// RevokeGrantFamilyInApplications revokes one live family bound to any of
+// appIDs and returns its user id.
+func (s *Store) RevokeGrantFamilyInApplications(
+	_ context.Context, appIDs []string, familyID string, now time.Time,
+) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	allowed := make(map[string]bool, len(appIDs))
+	for _, id := range appIDs {
+		allowed[id] = true
+	}
+	userID := ""
+	for _, tok := range s.refresh {
+		if tok.FamilyID == familyID && allowed[tok.ApplicationID] && tok.RevokedAt == nil && tok.ExpiresAt.After(now) {
+			userID = tok.UserID
+			break
+		}
+	}
+	if userID == "" {
+		return "", oauth.ErrNotFound
+	}
+	for k, tok := range s.refresh {
+		if tok.FamilyID == familyID && tok.RevokedAt == nil {
+			revoked := now
+			tok.RevokedAt = &revoked
+			s.refresh[k] = tok
+		}
+	}
+
+	return userID, nil
+}
+
+// RevokeGrantsByApplications revokes every live family bound to any of appIDs
+// and returns how many families ended.
+func (s *Store) RevokeGrantsByApplications(
+	_ context.Context, appIDs []string, now time.Time,
+) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	allowed := make(map[string]bool, len(appIDs))
+	for _, id := range appIDs {
+		allowed[id] = true
+	}
+	families := make(map[string]bool)
+	for _, tok := range s.refresh {
+		if allowed[tok.ApplicationID] && tok.RevokedAt == nil && tok.ExpiresAt.After(now) {
+			families[tok.FamilyID] = true
+		}
+	}
+	for family := range families {
+		for k, tok := range s.refresh {
+			if tok.FamilyID == family && tok.RevokedAt == nil {
+				revoked := now
+				tok.RevokedAt = &revoked
+				s.refresh[k] = tok
+			}
+		}
+	}
+
+	return len(families), nil
+}
+
 // GetConsent returns the user's saved consent for client+app or ErrNotFound.
 func (s *Store) GetConsent(_ context.Context, userID, clientID, appID string) (oauth.Consent, error) {
 	s.mu.Lock()

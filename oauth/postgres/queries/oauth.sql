@@ -104,6 +104,43 @@ SET revoked_at = $2
 WHERE user_id = $1
   AND revoked_at IS NULL;
 
+-- name: ListOAuthGrantsByApplications :many
+SELECT token_hash, family_id, client_id, application_id, user_id,
+       resource, scopes, auth_time, expires_at, revoked_at,
+       created_at, last_used_at, user_agent, ip
+FROM (
+    SELECT DISTINCT ON (family_id)
+           token_hash, family_id, client_id, application_id, user_id,
+           resource, scopes, auth_time, expires_at, revoked_at,
+           created_at, last_used_at, user_agent, ip
+    FROM oauth_refresh_tokens
+    WHERE application_id = ANY($1::text[])
+      AND revoked_at IS NULL
+      AND expires_at > $2
+    ORDER BY family_id, expires_at DESC
+) AS live_grants
+ORDER BY created_at DESC, family_id;
+
+-- name: GetOAuthGrantFamilyInApplications :one
+SELECT user_id
+FROM oauth_refresh_tokens
+WHERE family_id = $1
+  AND application_id = ANY($2::text[])
+  AND revoked_at IS NULL
+  AND expires_at > $3
+LIMIT 1;
+
+-- name: RevokeOAuthGrantsByApplications :one
+WITH revoked AS (
+    UPDATE oauth_refresh_tokens
+    SET revoked_at = $2
+    WHERE application_id = ANY($1::text[])
+      AND revoked_at IS NULL
+      AND expires_at > $3
+    RETURNING family_id
+)
+SELECT COUNT(DISTINCT family_id)::int AS families FROM revoked;
+
 -- name: RevokeOAuthRefreshToken :execrows
 UPDATE oauth_refresh_tokens
 SET revoked_at = $2

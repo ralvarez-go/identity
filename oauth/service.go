@@ -464,6 +464,60 @@ func (s *Service) RevokeAllUserGrants(ctx context.Context, userID string) error 
 	return nil
 }
 
+// ListGrantsByApplications lists live OAuth grants bound to any of appIDs,
+// newest first, for the operator console's pool session view.
+func (s *Service) ListGrantsByApplications(ctx context.Context, appIDs []string) ([]Grant, error) {
+	if len(appIDs) == 0 {
+		return []Grant{}, nil
+	}
+	rows, err := s.store.ListGrantsByApplications(ctx, appIDs, s.now().UTC())
+	if err != nil {
+		return nil, fmt.Errorf("oauth: list grants by applications: %w", err)
+	}
+	out := make([]Grant, 0, len(rows))
+	for _, tok := range rows {
+		out = append(out, s.grantFromToken(ctx, tok))
+	}
+
+	return out, nil
+}
+
+// RevokeGrantInApplications ends one live OAuth grant bound to any of appIDs,
+// returning the family's user id. Unknown or out-of-scope families are
+// ErrNotFound.
+func (s *Service) RevokeGrantInApplications(ctx context.Context, appIDs []string, familyID string) (string, error) {
+	if strings.TrimSpace(familyID) == "" {
+		return "", invalidRequest("family_id is required")
+	}
+	if len(appIDs) == 0 {
+		return "", ErrNotFound
+	}
+	userID, err := s.store.RevokeGrantFamilyInApplications(ctx, appIDs, familyID, s.now().UTC())
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return "", ErrNotFound
+		}
+
+		return "", serverError("grant revocation failed")
+	}
+
+	return userID, nil
+}
+
+// RevokeGrantsByApplications ends every live OAuth grant bound to any of appIDs
+// and returns how many families ended.
+func (s *Service) RevokeGrantsByApplications(ctx context.Context, appIDs []string) (int, error) {
+	if len(appIDs) == 0 {
+		return 0, nil
+	}
+	n, err := s.store.RevokeGrantsByApplications(ctx, appIDs, s.now().UTC())
+	if err != nil {
+		return 0, serverError("grant revocation failed")
+	}
+
+	return n, nil
+}
+
 func (s *Service) grantFromToken(ctx context.Context, tok RefreshToken) Grant {
 	grant := Grant{
 		CreatedAt:       tok.CreatedAt,
@@ -471,6 +525,7 @@ func (s *Service) grantFromToken(ctx context.Context, tok RefreshToken) Grant {
 		ExpiresAt:       tok.ExpiresAt,
 		AuthTime:        tok.AuthTime,
 		FamilyID:        tok.FamilyID,
+		UserID:          tok.UserID,
 		ClientID:        tok.ClientID,
 		ClientName:      tok.ClientID,
 		ApplicationID:   tok.ApplicationID,

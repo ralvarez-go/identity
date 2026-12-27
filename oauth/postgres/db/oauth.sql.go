@@ -178,6 +178,29 @@ func (q *Queries) GetOAuthConsent(ctx context.Context, arg GetOAuthConsentParams
 	return i, err
 }
 
+const getOAuthGrantFamilyInApplications = `-- name: GetOAuthGrantFamilyInApplications :one
+SELECT user_id
+FROM oauth_refresh_tokens
+WHERE family_id = $1
+  AND application_id = ANY($2::text[])
+  AND revoked_at IS NULL
+  AND expires_at > $3
+LIMIT 1
+`
+
+type GetOAuthGrantFamilyInApplicationsParams struct {
+	FamilyID  string
+	Column2   []string
+	ExpiresAt time.Time
+}
+
+func (q *Queries) GetOAuthGrantFamilyInApplications(ctx context.Context, arg GetOAuthGrantFamilyInApplicationsParams) (string, error) {
+	row := q.db.QueryRow(ctx, getOAuthGrantFamilyInApplications, arg.FamilyID, arg.Column2, arg.ExpiresAt)
+	var user_id string
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
 const getOAuthRefreshToken = `-- name: GetOAuthRefreshToken :one
 SELECT token_hash, family_id, client_id, application_id, user_id,
        resource, scopes, auth_time, expires_at, revoked_at,
@@ -252,6 +275,64 @@ func (q *Queries) ListOAuthClients(ctx context.Context) ([]OauthClient, error) {
 			&i.AllowedResources,
 			&i.AllowedScopes,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOAuthGrantsByApplications = `-- name: ListOAuthGrantsByApplications :many
+SELECT token_hash, family_id, client_id, application_id, user_id,
+       resource, scopes, auth_time, expires_at, revoked_at,
+       created_at, last_used_at, user_agent, ip
+FROM (
+    SELECT DISTINCT ON (family_id)
+           token_hash, family_id, client_id, application_id, user_id,
+           resource, scopes, auth_time, expires_at, revoked_at,
+           created_at, last_used_at, user_agent, ip
+    FROM oauth_refresh_tokens
+    WHERE application_id = ANY($1::text[])
+      AND revoked_at IS NULL
+      AND expires_at > $2
+    ORDER BY family_id, expires_at DESC
+) AS live_grants
+ORDER BY created_at DESC, family_id
+`
+
+type ListOAuthGrantsByApplicationsParams struct {
+	Column1   []string
+	ExpiresAt time.Time
+}
+
+func (q *Queries) ListOAuthGrantsByApplications(ctx context.Context, arg ListOAuthGrantsByApplicationsParams) ([]OauthRefreshToken, error) {
+	rows, err := q.db.Query(ctx, listOAuthGrantsByApplications, arg.Column1, arg.ExpiresAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OauthRefreshToken
+	for rows.Next() {
+		var i OauthRefreshToken
+		if err := rows.Scan(
+			&i.TokenHash,
+			&i.FamilyID,
+			&i.ClientID,
+			&i.ApplicationID,
+			&i.UserID,
+			&i.Resource,
+			&i.Scopes,
+			&i.AuthTime,
+			&i.ExpiresAt,
+			&i.RevokedAt,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+			&i.UserAgent,
+			&i.Ip,
 		); err != nil {
 			return nil, err
 		}
@@ -371,6 +452,31 @@ WHERE expires_at < $1
 func (q *Queries) PruneOAuthRefreshTokens(ctx context.Context, expiresAt time.Time) error {
 	_, err := q.db.Exec(ctx, pruneOAuthRefreshTokens, expiresAt)
 	return err
+}
+
+const revokeOAuthGrantsByApplications = `-- name: RevokeOAuthGrantsByApplications :one
+WITH revoked AS (
+    UPDATE oauth_refresh_tokens
+    SET revoked_at = $2
+    WHERE application_id = ANY($1::text[])
+      AND revoked_at IS NULL
+      AND expires_at > $3
+    RETURNING family_id
+)
+SELECT COUNT(DISTINCT family_id)::int AS families FROM revoked
+`
+
+type RevokeOAuthGrantsByApplicationsParams struct {
+	Column1   []string
+	RevokedAt pgtype.Timestamptz
+	ExpiresAt time.Time
+}
+
+func (q *Queries) RevokeOAuthGrantsByApplications(ctx context.Context, arg RevokeOAuthGrantsByApplicationsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, revokeOAuthGrantsByApplications, arg.Column1, arg.RevokedAt, arg.ExpiresAt)
+	var families int32
+	err := row.Scan(&families)
+	return families, err
 }
 
 const revokeOAuthRefreshFamily = `-- name: RevokeOAuthRefreshFamily :exec

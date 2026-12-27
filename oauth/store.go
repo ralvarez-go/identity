@@ -44,6 +44,19 @@ type Store interface { //nolint:interfacebloat // resources, clients, codes, ref
 	// RevokeAllUserGrants revokes every live refresh-token family of userID.
 	RevokeAllUserGrants(ctx context.Context, userID string, now time.Time) error
 
+	// ListGrantsByApplications returns one live record per refresh-token family
+	// bound to any of appIDs, newest first.
+	ListGrantsByApplications(ctx context.Context, appIDs []string, now time.Time) ([]RefreshToken, error)
+	// RevokeGrantFamilyInApplications revokes one live family bound to any of
+	// appIDs and returns the family's user id, or ErrNotFound when it is not live
+	// in those applications.
+	RevokeGrantFamilyInApplications(
+		ctx context.Context, appIDs []string, familyID string, now time.Time,
+	) (string, error)
+	// RevokeGrantsByApplications revokes every live family bound to any of appIDs
+	// and returns how many families ended.
+	RevokeGrantsByApplications(ctx context.Context, appIDs []string, now time.Time) (int, error)
+
 	GetConsent(ctx context.Context, userID, clientID, appID string) (Consent, error)
 	SaveConsent(ctx context.Context, consent Consent) error
 
