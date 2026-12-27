@@ -4,7 +4,7 @@ All notable changes to this module are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the module adheres
 to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [3.15.0] - 2026-12-27
 
 ### Added
 - **`mirror`**: `New` accepts `Option`s. `WithApplication(id, code)` scopes
@@ -15,6 +15,18 @@ to [Semantic Versioning](https://semver.org/).
 - **`identitytest/fakeidentity`** (nested module): an in-process HTTP/Connect
   fake of the identity service with accounts, scoped PATs, service callers,
   outages and call counts, so a consumer's tests run without a database.
+- **`oauth`**: OAuth 2.1 refresh-token families can be listed and revoked as
+  user/application-scoped grants (`Grant`, `DeviceInfo`, `ConsentView`,
+  `ListUserGrants`, `RevokeUserGrant`, `RevokeAllUserGrants`,
+  `ListGrantsByApplications`, `RevokeGrantInApplications`,
+  `RevokeGrantsByApplications`), with migration `002` adding session metadata
+  (`created_at`, `last_used_at`, `user_agent`, `ip`). `ExchangeCode` and
+  `ExchangeRefresh` accept optional `DeviceInfo`. Revoking a grant forgets its
+  remembered consent in the same transaction; `ListUserConsents` and
+  `RevokeUserConsent` expose the consent lifecycle.
+- **`auth`**: `Session` carries `SessionKind` and OAuth grant metadata
+  (`ApplicationID`, `ApplicationName`, `ClientID`, `ClientName`, `Resource`,
+  `Scopes`) so consumers receive the unified sessions list.
 
 ## [3.11.0] - 2026-12-18
 
