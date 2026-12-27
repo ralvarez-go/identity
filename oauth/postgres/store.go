@@ -247,19 +247,38 @@ func (s *Store) ListUserGrants(ctx context.Context, userID string, now time.Time
 	return out, nil
 }
 
-// RevokeUserGrantFamily revokes every live token of one family of userID.
+// RevokeUserGrantFamily revokes every live token of one family of userID and
+// forgets the consent remembered for its client and application.
 func (s *Store) RevokeUserGrantFamily(ctx context.Context, userID, familyID string, now time.Time) error {
-	n, err := s.q.RevokeOAuthUserGrantFamily(ctx, db.RevokeOAuthUserGrantFamilyParams{
-		UserID:    userID,
-		FamilyID:  familyID,
-		RevokedAt: pgtype.Timestamptz{Time: now, Valid: true},
-		ExpiresAt: now,
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("postgres: begin revoke user grant tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	q := s.q.WithTx(tx)
+	target, err := q.GetOAuthUserGrantFamilyForRevoke(ctx, db.GetOAuthUserGrantFamilyForRevokeParams{
+		UserID: userID, FamilyID: familyID, ExpiresAt: now,
 	})
 	if err != nil {
-		return fmt.Errorf("postgres: revoke user grant: %w", err)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return oauth.ErrNotFound
+		}
+
+		return fmt.Errorf("postgres: find user grant family: %w", err)
 	}
-	if n == 0 {
-		return oauth.ErrNotFound
+	if err := q.RevokeOAuthRefreshFamily(ctx, db.RevokeOAuthRefreshFamilyParams{
+		FamilyID: familyID, RevokedAt: pgtype.Timestamptz{Time: now, Valid: true},
+	}); err != nil {
+		return fmt.Errorf("postgres: revoke user grant family: %w", err)
+	}
+	if err := q.DeleteOAuthConsent(ctx, db.DeleteOAuthConsentParams{
+		UserID: userID, ClientID: target.ClientID, ApplicationID: target.ApplicationID,
+	}); err != nil {
+		return fmt.Errorf("postgres: forget grant consent: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("postgres: commit revoke user grant tx: %w", err)
 	}
 
 	return nil
@@ -424,7 +443,7 @@ func (s *Store) RevokeGrantFamilyInApplications(
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	q := s.q.WithTx(tx)
-	userID, err := q.GetOAuthGrantFamilyInApplications(ctx, db.GetOAuthGrantFamilyInApplicationsParams{
+	target, err := q.GetOAuthGrantFamilyInApplications(ctx, db.GetOAuthGrantFamilyInApplicationsParams{
 		FamilyID: familyID, Column2: appIDs, ExpiresAt: now,
 	})
 	if err != nil {
@@ -439,11 +458,14 @@ func (s *Store) RevokeGrantFamilyInApplications(
 	}); err != nil {
 		return "", fmt.Errorf("postgres: revoke grant family: %w", err)
 	}
+	if err := q.DeleteOAuthConsent(ctx, db.DeleteOAuthConsentParams(target)); err != nil {
+		return "", fmt.Errorf("postgres: forget grant consent: %w", err)
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return "", fmt.Errorf("postgres: commit revoke grant tx: %w", err)
 	}
 
-	return userID, nil
+	return target.UserID, nil
 }
 
 // RevokeGrantsByApplications revokes every live family bound to any of appIDs
@@ -494,6 +516,37 @@ func (s *Store) SaveConsent(ctx context.Context, consent oauth.Consent) error {
 	})
 	if err != nil {
 		return fmt.Errorf("postgres: save consent: %w", err)
+	}
+
+	return nil
+}
+
+// ListUserConsents returns the user's remembered consents, newest first.
+func (s *Store) ListUserConsents(ctx context.Context, userID string) ([]oauth.Consent, error) {
+	rows, err := s.q.ListOAuthConsentsByUser(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: list consents: %w", err)
+	}
+	out := make([]oauth.Consent, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, oauth.Consent{
+			UserID:        row.UserID,
+			ClientID:      row.ClientID,
+			ApplicationID: row.ApplicationID,
+			Scopes:        row.Scopes,
+			GrantedAt:     row.GrantedAt,
+		})
+	}
+
+	return out, nil
+}
+
+// DeleteConsent removes the consent for user+client+app (idempotent).
+func (s *Store) DeleteConsent(ctx context.Context, userID, clientID, appID string) error {
+	if err := s.q.DeleteOAuthConsent(ctx, db.DeleteOAuthConsentParams{
+		UserID: userID, ClientID: clientID, ApplicationID: appID,
+	}); err != nil {
+		return fmt.Errorf("postgres: delete consent: %w", err)
 	}
 
 	return nil

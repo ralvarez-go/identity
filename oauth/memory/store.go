@@ -310,10 +310,11 @@ func (s *Store) RevokeUserGrantFamily(_ context.Context, userID, familyID string
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	var target oauth.RefreshToken
 	live := false
 	for _, tok := range s.refresh {
 		if tok.UserID == userID && tok.FamilyID == familyID && tok.RevokedAt == nil && tok.ExpiresAt.After(now) {
-			live = true
+			target, live = tok, true
 			break
 		}
 	}
@@ -327,6 +328,7 @@ func (s *Store) RevokeUserGrantFamily(_ context.Context, userID, familyID string
 			s.refresh[k] = tok
 		}
 	}
+	delete(s.consents, consentKey{userID: userID, clientID: target.ClientID, appID: target.ApplicationID})
 
 	return nil
 }
@@ -406,14 +408,14 @@ func (s *Store) RevokeGrantFamilyInApplications(
 	for _, id := range appIDs {
 		allowed[id] = true
 	}
-	userID := ""
+	var target oauth.RefreshToken
 	for _, tok := range s.refresh {
 		if tok.FamilyID == familyID && allowed[tok.ApplicationID] && tok.RevokedAt == nil && tok.ExpiresAt.After(now) {
-			userID = tok.UserID
+			target = tok
 			break
 		}
 	}
-	if userID == "" {
+	if target.UserID == "" {
 		return "", oauth.ErrNotFound
 	}
 	for k, tok := range s.refresh {
@@ -423,8 +425,9 @@ func (s *Store) RevokeGrantFamilyInApplications(
 			s.refresh[k] = tok
 		}
 	}
+	delete(s.consents, consentKey{userID: target.UserID, clientID: target.ClientID, appID: target.ApplicationID})
 
-	return userID, nil
+	return target.UserID, nil
 }
 
 // RevokeGrantsByApplications revokes every live family bound to any of appIDs
@@ -479,6 +482,57 @@ func (s *Store) SaveConsent(_ context.Context, consent oauth.Consent) error {
 
 	consent.Scopes = slices.Clone(consent.Scopes)
 	s.consents[consentKey{userID: consent.UserID, clientID: consent.ClientID, appID: consent.ApplicationID}] = consent
+
+	return nil
+}
+
+// ListUserConsents returns the user's remembered consents, newest first.
+func (s *Store) ListUserConsents(_ context.Context, userID string) ([]oauth.Consent, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	out := make([]oauth.Consent, 0)
+	for key, consent := range s.consents {
+		if key.userID != userID {
+			continue
+		}
+		consent.Scopes = slices.Clone(consent.Scopes)
+		out = append(out, consent)
+	}
+	slices.SortFunc(out, func(a, b oauth.Consent) int {
+		if !a.GrantedAt.Equal(b.GrantedAt) {
+			if a.GrantedAt.After(b.GrantedAt) {
+				return -1
+			}
+
+			return 1
+		}
+		if a.ClientID != b.ClientID {
+			if a.ClientID < b.ClientID {
+				return -1
+			}
+
+			return 1
+		}
+		if a.ApplicationID < b.ApplicationID {
+			return -1
+		}
+		if a.ApplicationID > b.ApplicationID {
+			return 1
+		}
+
+		return 0
+	})
+
+	return out, nil
+}
+
+// DeleteConsent removes the consent for user+client+app (idempotent).
+func (s *Store) DeleteConsent(_ context.Context, userID, clientID, appID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	delete(s.consents, consentKey{userID: userID, clientID: clientID, appID: appID})
 
 	return nil
 }

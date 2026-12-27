@@ -130,6 +130,24 @@ func (q *Queries) CreateOAuthRefreshToken(ctx context.Context, arg CreateOAuthRe
 	return err
 }
 
+const deleteOAuthConsent = `-- name: DeleteOAuthConsent :exec
+DELETE FROM oauth_consents
+WHERE user_id = $1
+  AND client_id = $2
+  AND application_id = $3
+`
+
+type DeleteOAuthConsentParams struct {
+	UserID        string
+	ClientID      string
+	ApplicationID string
+}
+
+func (q *Queries) DeleteOAuthConsent(ctx context.Context, arg DeleteOAuthConsentParams) error {
+	_, err := q.db.Exec(ctx, deleteOAuthConsent, arg.UserID, arg.ClientID, arg.ApplicationID)
+	return err
+}
+
 const getOAuthClient = `-- name: GetOAuthClient :one
 SELECT client_id, application_id, name, client_secret_hash,
        redirect_uris, allowed_resources, allowed_scopes, created_at
@@ -179,7 +197,7 @@ func (q *Queries) GetOAuthConsent(ctx context.Context, arg GetOAuthConsentParams
 }
 
 const getOAuthGrantFamilyInApplications = `-- name: GetOAuthGrantFamilyInApplications :one
-SELECT user_id
+SELECT user_id, client_id, application_id
 FROM oauth_refresh_tokens
 WHERE family_id = $1
   AND application_id = ANY($2::text[])
@@ -194,11 +212,17 @@ type GetOAuthGrantFamilyInApplicationsParams struct {
 	ExpiresAt time.Time
 }
 
-func (q *Queries) GetOAuthGrantFamilyInApplications(ctx context.Context, arg GetOAuthGrantFamilyInApplicationsParams) (string, error) {
+type GetOAuthGrantFamilyInApplicationsRow struct {
+	UserID        string
+	ClientID      string
+	ApplicationID string
+}
+
+func (q *Queries) GetOAuthGrantFamilyInApplications(ctx context.Context, arg GetOAuthGrantFamilyInApplicationsParams) (GetOAuthGrantFamilyInApplicationsRow, error) {
 	row := q.db.QueryRow(ctx, getOAuthGrantFamilyInApplications, arg.FamilyID, arg.Column2, arg.ExpiresAt)
-	var user_id string
-	err := row.Scan(&user_id)
-	return user_id, err
+	var i GetOAuthGrantFamilyInApplicationsRow
+	err := row.Scan(&i.UserID, &i.ClientID, &i.ApplicationID)
+	return i, err
 }
 
 const getOAuthRefreshToken = `-- name: GetOAuthRefreshToken :one
@@ -250,6 +274,34 @@ func (q *Queries) GetOAuthResource(ctx context.Context, resource string) (OauthR
 	return i, err
 }
 
+const getOAuthUserGrantFamilyForRevoke = `-- name: GetOAuthUserGrantFamilyForRevoke :one
+SELECT client_id, application_id
+FROM oauth_refresh_tokens
+WHERE user_id = $1
+  AND family_id = $2
+  AND revoked_at IS NULL
+  AND expires_at > $3
+LIMIT 1
+`
+
+type GetOAuthUserGrantFamilyForRevokeParams struct {
+	UserID    string
+	FamilyID  string
+	ExpiresAt time.Time
+}
+
+type GetOAuthUserGrantFamilyForRevokeRow struct {
+	ClientID      string
+	ApplicationID string
+}
+
+func (q *Queries) GetOAuthUserGrantFamilyForRevoke(ctx context.Context, arg GetOAuthUserGrantFamilyForRevokeParams) (GetOAuthUserGrantFamilyForRevokeRow, error) {
+	row := q.db.QueryRow(ctx, getOAuthUserGrantFamilyForRevoke, arg.UserID, arg.FamilyID, arg.ExpiresAt)
+	var i GetOAuthUserGrantFamilyForRevokeRow
+	err := row.Scan(&i.ClientID, &i.ApplicationID)
+	return i, err
+}
+
 const listOAuthClients = `-- name: ListOAuthClients :many
 SELECT client_id, application_id, name, client_secret_hash,
        redirect_uris, allowed_resources, allowed_scopes, created_at
@@ -275,6 +327,39 @@ func (q *Queries) ListOAuthClients(ctx context.Context) ([]OauthClient, error) {
 			&i.AllowedResources,
 			&i.AllowedScopes,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOAuthConsentsByUser = `-- name: ListOAuthConsentsByUser :many
+SELECT user_id, client_id, application_id, scopes, granted_at
+FROM oauth_consents
+WHERE user_id = $1
+ORDER BY granted_at DESC, client_id, application_id
+`
+
+func (q *Queries) ListOAuthConsentsByUser(ctx context.Context, userID string) ([]OauthConsent, error) {
+	rows, err := q.db.Query(ctx, listOAuthConsentsByUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OauthConsent
+	for rows.Next() {
+		var i OauthConsent
+		if err := rows.Scan(
+			&i.UserID,
+			&i.ClientID,
+			&i.ApplicationID,
+			&i.Scopes,
+			&i.GrantedAt,
 		); err != nil {
 			return nil, err
 		}

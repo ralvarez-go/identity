@@ -39,7 +39,8 @@ type Store interface { //nolint:interfacebloat // resources, clients, codes, ref
 	// newest first, excluding revoked and expired families.
 	ListUserGrants(ctx context.Context, userID string, now time.Time) ([]RefreshToken, error)
 	// RevokeUserGrantFamily revokes every live token of one family owned by
-	// userID, or returns ErrNotFound when the family is not live for that user.
+	// userID and forgets the consent remembered for its client and application,
+	// or returns ErrNotFound when the family is not live for that user.
 	RevokeUserGrantFamily(ctx context.Context, userID, familyID string, now time.Time) error
 	// RevokeAllUserGrants revokes every live refresh-token family of userID.
 	RevokeAllUserGrants(ctx context.Context, userID string, now time.Time) error
@@ -49,7 +50,7 @@ type Store interface { //nolint:interfacebloat // resources, clients, codes, ref
 	ListGrantsByApplications(ctx context.Context, appIDs []string, now time.Time) ([]RefreshToken, error)
 	// RevokeGrantFamilyInApplications revokes one live family bound to any of
 	// appIDs and returns the family's user id, or ErrNotFound when it is not live
-	// in those applications.
+	// in those applications. It also forgets the family's remembered consent.
 	RevokeGrantFamilyInApplications(
 		ctx context.Context, appIDs []string, familyID string, now time.Time,
 	) (string, error)
@@ -59,6 +60,8 @@ type Store interface { //nolint:interfacebloat // resources, clients, codes, ref
 
 	GetConsent(ctx context.Context, userID, clientID, appID string) (Consent, error)
 	SaveConsent(ctx context.Context, consent Consent) error
+	ListUserConsents(ctx context.Context, userID string) ([]Consent, error)
+	DeleteConsent(ctx context.Context, userID, clientID, appID string) error
 
 	PruneExpired(ctx context.Context, before time.Time) error
 }

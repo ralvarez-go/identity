@@ -98,6 +98,15 @@ WHERE user_id = $1
   AND revoked_at IS NULL
   AND expires_at > $4;
 
+-- name: GetOAuthUserGrantFamilyForRevoke :one
+SELECT client_id, application_id
+FROM oauth_refresh_tokens
+WHERE user_id = $1
+  AND family_id = $2
+  AND revoked_at IS NULL
+  AND expires_at > $3
+LIMIT 1;
+
 -- name: RevokeOAuthUserGrants :exec
 UPDATE oauth_refresh_tokens
 SET revoked_at = $2
@@ -122,7 +131,7 @@ FROM (
 ORDER BY created_at DESC, family_id;
 
 -- name: GetOAuthGrantFamilyInApplications :one
-SELECT user_id
+SELECT user_id, client_id, application_id
 FROM oauth_refresh_tokens
 WHERE family_id = $1
   AND application_id = ANY($2::text[])
@@ -164,6 +173,18 @@ VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (user_id, client_id, application_id) DO UPDATE
 SET scopes = EXCLUDED.scopes,
     granted_at = EXCLUDED.granted_at;
+
+-- name: ListOAuthConsentsByUser :many
+SELECT user_id, client_id, application_id, scopes, granted_at
+FROM oauth_consents
+WHERE user_id = $1
+ORDER BY granted_at DESC, client_id, application_id;
+
+-- name: DeleteOAuthConsent :exec
+DELETE FROM oauth_consents
+WHERE user_id = $1
+  AND client_id = $2
+  AND application_id = $3;
 
 -- name: PruneOAuthCodes :exec
 DELETE FROM oauth_authorization_codes

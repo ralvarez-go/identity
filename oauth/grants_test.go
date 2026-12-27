@@ -67,6 +67,14 @@ func TestListAndRevokeUserGrants(t *testing.T) {
 	require.False(t, g.CreatedAt.IsZero())
 	require.False(t, g.LastUsedAt.IsZero())
 
+	consents, err := svc.ListUserConsents(ctx, "user-1")
+	require.NoError(t, err)
+	require.Len(t, consents, 1)
+	require.Equal(t, "android", consents[0].ClientID)
+	require.Equal(t, "RalvaGym Android", consents[0].ClientName)
+	require.Equal(t, "RalvaGym", consents[0].ApplicationName)
+	require.ElementsMatch(t, []string{"mcp", "offline_access"}, consents[0].Scopes)
+
 	other, err := svc.ListUserGrants(ctx, "user-2")
 	require.NoError(t, err)
 	require.Empty(t, other)
@@ -98,6 +106,9 @@ func TestListAndRevokeUserGrants(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, gone)
 	require.ErrorIs(t, svc.RevokeUserGrant(ctx, "user-1", g.FamilyID), oauth.ErrNotFound)
+	consents, err = svc.ListUserConsents(ctx, "user-1")
+	require.NoError(t, err)
+	require.Empty(t, consents, "revoking a grant forgets its consent")
 
 	// Two families: revoking all ends every one of them.
 	first := issue()
@@ -119,6 +130,9 @@ func TestListAndRevokeUserGrants(t *testing.T) {
 	userID, err := svc.RevokeGrantInApplications(ctx, []string{"app-gym"}, byApp[0].FamilyID)
 	require.NoError(t, err)
 	require.Equal(t, "user-1", userID)
+	consents, err = svc.ListUserConsents(ctx, "user-1")
+	require.NoError(t, err)
+	require.Empty(t, consents, "disconnecting a grant forgets its consent")
 	revokedCount, err := svc.RevokeGrantsByApplications(ctx, []string{"app-gym"})
 	require.NoError(t, err)
 	require.Equal(t, 1, revokedCount)
@@ -131,6 +145,22 @@ func TestListAndRevokeUserGrants(t *testing.T) {
 	require.Error(t, err)
 	_, err = svc.ExchangeRefresh(ctx, "android", "", second.RefreshToken, "https://gym.ralva.app/mcp", "")
 	require.Error(t, err)
+
+	// Forgetting a consent leaves the live grant alone; the app can ask again.
+	tok3 := issue()
+	consents, err = svc.ListUserConsents(ctx, "user-1")
+	require.NoError(t, err)
+	require.Len(t, consents, 1)
+	require.NoError(t, svc.RevokeUserConsent(ctx, "user-1", "android", "app-gym"))
+	consents, err = svc.ListUserConsents(ctx, "user-1")
+	require.NoError(t, err)
+	require.Empty(t, consents)
+	grantList, err := svc.ListUserGrants(ctx, "user-1")
+	require.NoError(t, err)
+	require.Len(t, grantList, 1)
+	rotated3, err := svc.ExchangeRefresh(ctx, "android", "", tok3.RefreshToken, "https://gym.ralva.app/mcp", "")
+	require.NoError(t, err)
+	require.NotEmpty(t, rotated3.RefreshToken)
 }
 
 func TestMemoryStoreGrantMetadataAcrossRotation(t *testing.T) {

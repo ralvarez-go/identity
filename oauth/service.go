@@ -455,6 +455,56 @@ func (s *Service) RevokeUserGrant(ctx context.Context, userID, familyID string) 
 	return nil
 }
 
+// ListUserConsents returns the user's remembered OAuth consents, newest first,
+// with client and application names resolved where available.
+func (s *Service) ListUserConsents(ctx context.Context, userID string) ([]ConsentView, error) {
+	consents, err := s.store.ListUserConsents(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("oauth: list user consents: %w", err)
+	}
+	out := make([]ConsentView, 0, len(consents))
+	for _, consent := range consents {
+		view := ConsentView{
+			GrantedAt:       consent.GrantedAt,
+			ClientID:        consent.ClientID,
+			ClientName:      consent.ClientID,
+			ApplicationID:   consent.ApplicationID,
+			ApplicationName: consent.ApplicationID,
+			Scopes:          slices.Clone(consent.Scopes),
+		}
+		if client, err := s.store.GetClient(ctx, consent.ClientID); err == nil {
+			if client.Name != "" {
+				view.ClientName = client.Name
+			}
+			if view.ApplicationID == "" {
+				view.ApplicationID = client.ApplicationID
+			}
+		}
+		if app, err := s.apps.GetPlatform(ctx, view.ApplicationID); err == nil {
+			view.ApplicationCode = app.Code
+			if app.Name != "" {
+				view.ApplicationName = app.Name
+			}
+		}
+		out = append(out, view)
+	}
+
+	return out, nil
+}
+
+// RevokeUserConsent forgets the consent remembered for client and application.
+// It is idempotent: forgetting a consent that does not exist is not an error.
+func (s *Service) RevokeUserConsent(ctx context.Context, userID, clientID, appID string) error {
+	if strings.TrimSpace(clientID) == "" || strings.TrimSpace(appID) == "" {
+		return invalidRequest("client_id and application_id are required")
+	}
+	if err := s.store.DeleteConsent(ctx, userID, clientID, appID); err != nil {
+		return serverError("consent revocation failed")
+	}
+
+	return nil
+}
+
 // RevokeAllUserGrants ends every live OAuth grant of the user.
 func (s *Service) RevokeAllUserGrants(ctx context.Context, userID string) error {
 	if err := s.store.RevokeAllUserGrants(ctx, userID, s.now().UTC()); err != nil {

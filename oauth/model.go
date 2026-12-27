@@ -157,6 +157,18 @@ type DeviceInfo struct {
 	IP        string
 }
 
+// ConsentView is one remembered OAuth consent with its client and application
+// display names resolved where available.
+type ConsentView struct {
+	GrantedAt       time.Time
+	ClientID        string
+	ClientName      string
+	ApplicationID   string
+	ApplicationCode string
+	ApplicationName string
+	Scopes          []string
+}
+
 // Consent records that a user approved a client for an application and scope set.
 type Consent struct {
 	GrantedAt     time.Time
