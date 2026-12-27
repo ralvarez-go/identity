@@ -134,13 +134,30 @@ type RefreshToken struct {
 
 // Session is the safe, user-facing projection of an active RefreshToken,
 // suitable for display in a "manage your devices" UI.
+// SessionKind tells whether a session is a platform sign-in or an OAuth grant.
+type SessionKind string
+
+const (
+	// SessionKindPlatform is a signed-in client session of an application.
+	SessionKindPlatform SessionKind = "platform"
+	// SessionKindOAuth is a connected OAuth 2.1 app (one refresh-token family).
+	SessionKindOAuth SessionKind = "oauth"
+)
+
 type Session struct {
-	CreatedAt  time.Time
-	LastUsedAt time.Time
-	ID         string
-	UserAgent  string
-	IP         string
-	Current    bool
+	CreatedAt       time.Time
+	LastUsedAt      time.Time
+	ID              string
+	UserAgent       string
+	IP              string
+	Kind            SessionKind
+	ApplicationID   string
+	ApplicationName string
+	ClientID        string
+	ClientName      string
+	Resource        string
+	Scopes          []string
+	Current         bool
 }
 
 // TokenPair holds the raw credentials returned to a client on successful auth.
