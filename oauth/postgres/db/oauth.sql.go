@@ -89,9 +89,10 @@ func (q *Queries) CreateOAuthAuthorizationCode(ctx context.Context, arg CreateOA
 const createOAuthRefreshToken = `-- name: CreateOAuthRefreshToken :exec
 INSERT INTO oauth_refresh_tokens (
     token_hash, family_id, client_id, application_id, user_id,
-    resource, scopes, auth_time, expires_at
+    resource, scopes, auth_time, expires_at,
+    created_at, last_used_at, user_agent, ip
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 `
 
 type CreateOAuthRefreshTokenParams struct {
@@ -104,6 +105,10 @@ type CreateOAuthRefreshTokenParams struct {
 	Scopes        []string
 	AuthTime      time.Time
 	ExpiresAt     time.Time
+	CreatedAt     time.Time
+	LastUsedAt    pgtype.Timestamptz
+	UserAgent     string
+	Ip            string
 }
 
 func (q *Queries) CreateOAuthRefreshToken(ctx context.Context, arg CreateOAuthRefreshTokenParams) error {
@@ -117,6 +122,10 @@ func (q *Queries) CreateOAuthRefreshToken(ctx context.Context, arg CreateOAuthRe
 		arg.Scopes,
 		arg.AuthTime,
 		arg.ExpiresAt,
+		arg.CreatedAt,
+		arg.LastUsedAt,
+		arg.UserAgent,
+		arg.Ip,
 	)
 	return err
 }
@@ -171,7 +180,8 @@ func (q *Queries) GetOAuthConsent(ctx context.Context, arg GetOAuthConsentParams
 
 const getOAuthRefreshToken = `-- name: GetOAuthRefreshToken :one
 SELECT token_hash, family_id, client_id, application_id, user_id,
-       resource, scopes, auth_time, expires_at, revoked_at
+       resource, scopes, auth_time, expires_at, revoked_at,
+       created_at, last_used_at, user_agent, ip
 FROM oauth_refresh_tokens
 WHERE token_hash = $1
 `
@@ -190,6 +200,10 @@ func (q *Queries) GetOAuthRefreshToken(ctx context.Context, tokenHash string) (O
 		&i.AuthTime,
 		&i.ExpiresAt,
 		&i.RevokedAt,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+		&i.UserAgent,
+		&i.Ip,
 	)
 	return i, err
 }
@@ -281,6 +295,64 @@ func (q *Queries) ListOAuthResources(ctx context.Context) ([]OauthResource, erro
 	return items, nil
 }
 
+const listOAuthUserGrants = `-- name: ListOAuthUserGrants :many
+SELECT token_hash, family_id, client_id, application_id, user_id,
+       resource, scopes, auth_time, expires_at, revoked_at,
+       created_at, last_used_at, user_agent, ip
+FROM (
+    SELECT DISTINCT ON (family_id)
+           token_hash, family_id, client_id, application_id, user_id,
+           resource, scopes, auth_time, expires_at, revoked_at,
+           created_at, last_used_at, user_agent, ip
+    FROM oauth_refresh_tokens
+    WHERE user_id = $1
+      AND revoked_at IS NULL
+      AND expires_at > $2
+    ORDER BY family_id, expires_at DESC
+) AS live_grants
+ORDER BY created_at DESC, family_id
+`
+
+type ListOAuthUserGrantsParams struct {
+	UserID    string
+	ExpiresAt time.Time
+}
+
+func (q *Queries) ListOAuthUserGrants(ctx context.Context, arg ListOAuthUserGrantsParams) ([]OauthRefreshToken, error) {
+	rows, err := q.db.Query(ctx, listOAuthUserGrants, arg.UserID, arg.ExpiresAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OauthRefreshToken
+	for rows.Next() {
+		var i OauthRefreshToken
+		if err := rows.Scan(
+			&i.TokenHash,
+			&i.FamilyID,
+			&i.ClientID,
+			&i.ApplicationID,
+			&i.UserID,
+			&i.Resource,
+			&i.Scopes,
+			&i.AuthTime,
+			&i.ExpiresAt,
+			&i.RevokedAt,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+			&i.UserAgent,
+			&i.Ip,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pruneOAuthCodes = `-- name: PruneOAuthCodes :exec
 DELETE FROM oauth_authorization_codes
 WHERE expires_at < $1
@@ -336,6 +408,52 @@ func (q *Queries) RevokeOAuthRefreshToken(ctx context.Context, arg RevokeOAuthRe
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const revokeOAuthUserGrantFamily = `-- name: RevokeOAuthUserGrantFamily :execrows
+UPDATE oauth_refresh_tokens
+SET revoked_at = $3
+WHERE user_id = $1
+  AND family_id = $2
+  AND revoked_at IS NULL
+  AND expires_at > $4
+`
+
+type RevokeOAuthUserGrantFamilyParams struct {
+	UserID    string
+	FamilyID  string
+	RevokedAt pgtype.Timestamptz
+	ExpiresAt time.Time
+}
+
+func (q *Queries) RevokeOAuthUserGrantFamily(ctx context.Context, arg RevokeOAuthUserGrantFamilyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeOAuthUserGrantFamily,
+		arg.UserID,
+		arg.FamilyID,
+		arg.RevokedAt,
+		arg.ExpiresAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revokeOAuthUserGrants = `-- name: RevokeOAuthUserGrants :exec
+UPDATE oauth_refresh_tokens
+SET revoked_at = $2
+WHERE user_id = $1
+  AND revoked_at IS NULL
+`
+
+type RevokeOAuthUserGrantsParams struct {
+	UserID    string
+	RevokedAt pgtype.Timestamptz
+}
+
+func (q *Queries) RevokeOAuthUserGrants(ctx context.Context, arg RevokeOAuthUserGrantsParams) error {
+	_, err := q.db.Exec(ctx, revokeOAuthUserGrants, arg.UserID, arg.RevokedAt)
+	return err
 }
 
 const upsertOAuthClient = `-- name: UpsertOAuthClient :exec

@@ -139,6 +139,7 @@ sql:
   - engine: "postgresql"
     schema:
       - oauth/migrations/001_oauth_authorization.sql
+      - oauth/migrations/002_oauth_session_metadata.sql
     queries: "oauth/postgres/queries/"
     gen:
       go:

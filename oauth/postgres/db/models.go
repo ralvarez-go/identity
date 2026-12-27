@@ -55,6 +55,10 @@ type OauthRefreshToken struct {
 	AuthTime      time.Time
 	ExpiresAt     time.Time
 	RevokedAt     pgtype.Timestamptz
+	CreatedAt     time.Time
+	LastUsedAt    pgtype.Timestamptz
+	UserAgent     string
+	Ip            string
 }
 
 type OauthResource struct {

@@ -114,6 +114,8 @@ type AuthCode struct {
 // RefreshToken is a rotating opaque refresh token bound to a family for reuse
 // detection.
 type RefreshToken struct {
+	CreatedAt     time.Time
+	LastUsedAt    time.Time
 	ExpiresAt     time.Time
 	AuthTime      time.Time
 	RevokedAt     *time.Time
@@ -123,7 +125,35 @@ type RefreshToken struct {
 	ApplicationID string
 	UserID        string
 	Resource      string
+	UserAgent     string
+	IP            string
 	Scopes        []string
+}
+
+// Grant is one live OAuth grant: a rotating refresh-token family with the
+// client and application that hold it, as the user sees it in their sessions.
+type Grant struct {
+	CreatedAt       time.Time
+	LastUsedAt      time.Time
+	ExpiresAt       time.Time
+	AuthTime        time.Time
+	FamilyID        string
+	ClientID        string
+	ClientName      string
+	ApplicationID   string
+	ApplicationCode string
+	ApplicationName string
+	Resource        string
+	UserAgent       string
+	IP              string
+	Scopes          []string
+}
+
+// DeviceInfo describes the client that exchanged an authorization code or
+// rotated a refresh token; stored on the token for the sessions list.
+type DeviceInfo struct {
+	UserAgent string
+	IP        string
 }
 
 // Consent records that a user approved a client for an application and scope set.

@@ -364,8 +364,10 @@ func (s *Service) DenyRedirect(authz ResolvedAuthorize) string {
 }
 
 // ExchangeCode redeems an authorization_code with PKCE and RFC 8707 checks.
+// An optional DeviceInfo is stored on the issued refresh token.
 func (s *Service) ExchangeCode(
 	ctx context.Context, clientID, clientSecret, code, redirectURI, codeVerifier, resource string,
+	device ...DeviceInfo,
 ) (TokenResult, error) {
 	client, err := s.authenticateClient(ctx, clientID, clientSecret)
 	if err != nil {
@@ -398,12 +400,15 @@ func (s *Service) ExchangeCode(
 		stored.Scopes,
 		stored.AuthTime,
 		"",
+		deviceOf(device),
 	)
 }
 
 // ExchangeRefresh rotates a refresh token and mints a fresh access token.
+// An optional DeviceInfo updates the grant's last-used device.
 func (s *Service) ExchangeRefresh(
 	ctx context.Context, clientID, clientSecret, refreshToken, resource, requestedScope string,
+	device ...DeviceInfo,
 ) (TokenResult, error) {
 	client, err := s.authenticateClient(ctx, clientID, clientSecret)
 	if err != nil {
@@ -413,7 +418,84 @@ func (s *Service) ExchangeRefresh(
 		return TokenResult{}, invalidRequest("refresh_token is required")
 	}
 
-	return s.rotateAndIssue(ctx, client.ID, refreshToken, resource, requestedScope)
+	return s.rotateAndIssue(ctx, client.ID, refreshToken, resource, requestedScope, deviceOf(device))
+}
+
+// ListUserGrants returns the user's live OAuth grants (one per refresh-token
+// family), newest first, with client and application display names resolved
+// where available.
+func (s *Service) ListUserGrants(ctx context.Context, userID string) ([]Grant, error) {
+	rows, err := s.store.ListUserGrants(ctx, userID, s.now().UTC())
+	if err != nil {
+		return nil, fmt.Errorf("oauth: list user grants: %w", err)
+	}
+	out := make([]Grant, 0, len(rows))
+	for _, tok := range rows {
+		out = append(out, s.grantFromToken(ctx, tok))
+	}
+
+	return out, nil
+}
+
+// RevokeUserGrant ends one of the user's live OAuth grants by revoking its whole
+// refresh-token family. A grant that is unknown, expired, revoked, or owned by
+// another user is ErrNotFound.
+func (s *Service) RevokeUserGrant(ctx context.Context, userID, familyID string) error {
+	if strings.TrimSpace(familyID) == "" {
+		return invalidRequest("family_id is required")
+	}
+	if err := s.store.RevokeUserGrantFamily(ctx, userID, familyID, s.now().UTC()); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return ErrNotFound
+		}
+
+		return serverError("grant revocation failed")
+	}
+
+	return nil
+}
+
+// RevokeAllUserGrants ends every live OAuth grant of the user.
+func (s *Service) RevokeAllUserGrants(ctx context.Context, userID string) error {
+	if err := s.store.RevokeAllUserGrants(ctx, userID, s.now().UTC()); err != nil {
+		return serverError("grant revocation failed")
+	}
+
+	return nil
+}
+
+func (s *Service) grantFromToken(ctx context.Context, tok RefreshToken) Grant {
+	grant := Grant{
+		CreatedAt:       tok.CreatedAt,
+		LastUsedAt:      tok.LastUsedAt,
+		ExpiresAt:       tok.ExpiresAt,
+		AuthTime:        tok.AuthTime,
+		FamilyID:        tok.FamilyID,
+		ClientID:        tok.ClientID,
+		ClientName:      tok.ClientID,
+		ApplicationID:   tok.ApplicationID,
+		ApplicationName: tok.ApplicationID,
+		Resource:        tok.Resource,
+		UserAgent:       tok.UserAgent,
+		IP:              tok.IP,
+		Scopes:          slices.Clone(tok.Scopes),
+	}
+	if client, err := s.store.GetClient(ctx, tok.ClientID); err == nil {
+		if client.Name != "" {
+			grant.ClientName = client.Name
+		}
+		if grant.ApplicationID == "" {
+			grant.ApplicationID = client.ApplicationID
+		}
+	}
+	if app, err := s.apps.GetPlatform(ctx, grant.ApplicationID); err == nil {
+		grant.ApplicationCode = app.Code
+		if app.Name != "" {
+			grant.ApplicationName = app.Name
+		}
+	}
+
+	return grant
 }
 
 // Revoke revokes a refresh token (and its rotation family) owned by the
@@ -436,7 +518,7 @@ func (s *Service) Revoke(ctx context.Context, clientID, clientSecret, rawToken s
 }
 
 func (s *Service) rotateAndIssue(
-	ctx context.Context, clientID, rawRefresh, resource, requestedScope string,
+	ctx context.Context, clientID, rawRefresh, resource, requestedScope string, device DeviceInfo,
 ) (TokenResult, error) {
 	now := s.now().UTC()
 	nextRaw, err := RandomToken(refreshTokenBytes)
@@ -445,8 +527,11 @@ func (s *Service) rotateAndIssue(
 	}
 
 	nextRecord := RefreshToken{
-		TokenHash: HashToken(nextRaw),
-		ExpiresAt: now.Add(s.refreshTTL),
+		TokenHash:  HashToken(nextRaw),
+		ExpiresAt:  now.Add(s.refreshTTL),
+		LastUsedAt: now,
+		UserAgent:  device.UserAgent,
+		IP:         device.IP,
 	}
 	prev, err := s.store.RotateRefreshToken(ctx, HashToken(rawRefresh), nextRecord, now)
 	if err != nil {
@@ -493,7 +578,8 @@ func (s *Service) rotateAndIssue(
 }
 
 func (s *Service) issueTokenPair(
-	ctx context.Context, clientID, appID, userID, resource string, scopes []string, authTime time.Time, familyID string,
+	ctx context.Context, clientID, appID, userID, resource string, scopes []string, authTime time.Time,
+	familyID string, device DeviceInfo,
 ) (TokenResult, error) {
 	app, err := s.apps.GetPlatform(ctx, appID)
 	if err != nil {
@@ -516,15 +602,19 @@ func (s *Service) issueTokenPair(
 	}
 	now := s.now().UTC()
 	err = s.store.CreateRefreshToken(ctx, RefreshToken{
+		CreatedAt:     now,
+		LastUsedAt:    now,
+		ExpiresAt:     now.Add(s.refreshTTL),
+		AuthTime:      authTime,
 		TokenHash:     HashToken(rawRefresh),
 		FamilyID:      familyID,
 		ClientID:      clientID,
 		ApplicationID: appID,
 		UserID:        userID,
 		Resource:      resource,
+		UserAgent:     device.UserAgent,
+		IP:            device.IP,
 		Scopes:        scopes,
-		AuthTime:      authTime,
-		ExpiresAt:     now.Add(s.refreshTTL),
 	})
 	if err != nil {
 		return TokenResult{}, serverError("failed to persist refresh token")
@@ -537,6 +627,14 @@ func (s *Service) issueTokenPair(
 		RefreshToken: rawRefresh,
 		Scope:        strings.Join(scopes, " "),
 	}, nil
+}
+
+func deviceOf(devices []DeviceInfo) DeviceInfo {
+	if len(devices) == 0 {
+		return DeviceInfo{}
+	}
+
+	return devices[0]
 }
 
 func (s *Service) resolveClient(ctx context.Context, clientID string) (Client, error) {

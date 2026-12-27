@@ -178,6 +178,9 @@ func (s *Store) CreateRefreshToken(_ context.Context, tok oauth.RefreshToken) er
 	defer s.mu.Unlock()
 
 	tok.Scopes = slices.Clone(tok.Scopes)
+	if tok.CreatedAt.IsZero() {
+		tok.CreatedAt = tok.AuthTime
+	}
 	s.refresh[tok.TokenHash] = tok
 
 	return nil
@@ -211,6 +214,10 @@ func (s *Store) RotateRefreshToken(
 	}
 
 	revoked := now
+	created := prev.CreatedAt
+	if created.IsZero() {
+		created = prev.AuthTime
+	}
 	prev.RevokedAt = &revoked
 	s.refresh[oldHash] = prev
 
@@ -221,6 +228,14 @@ func (s *Store) RotateRefreshToken(
 	next.Resource = prev.Resource
 	next.Scopes = slices.Clone(prev.Scopes)
 	next.AuthTime = prev.AuthTime
+	next.CreatedAt = created
+	next.LastUsedAt = now
+	if next.UserAgent == "" {
+		next.UserAgent = prev.UserAgent
+	}
+	if next.IP == "" {
+		next.IP = prev.IP
+	}
 	s.refresh[next.TokenHash] = next
 
 	prev.Scopes = slices.Clone(prev.Scopes)
@@ -243,6 +258,89 @@ func (s *Store) RevokeRefreshToken(_ context.Context, clientID, tokenHash string
 			revoked := now
 			v.RevokedAt = &revoked
 			s.refresh[k] = v
+		}
+	}
+
+	return nil
+}
+
+// ListUserGrants returns one live record per family of userID, newest first.
+func (s *Store) ListUserGrants(_ context.Context, userID string, now time.Time) ([]oauth.RefreshToken, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	newest := make(map[string]oauth.RefreshToken)
+	for _, tok := range s.refresh {
+		if tok.UserID != userID || tok.RevokedAt != nil || !tok.ExpiresAt.After(now) {
+			continue
+		}
+		if cur, ok := newest[tok.FamilyID]; !ok || tok.ExpiresAt.After(cur.ExpiresAt) {
+			newest[tok.FamilyID] = tok
+		}
+	}
+	out := make([]oauth.RefreshToken, 0, len(newest))
+	for _, tok := range newest {
+		tok.Scopes = slices.Clone(tok.Scopes)
+		out = append(out, tok)
+	}
+	slices.SortFunc(out, func(a, b oauth.RefreshToken) int {
+		if !a.CreatedAt.Equal(b.CreatedAt) {
+			if a.CreatedAt.After(b.CreatedAt) {
+				return -1
+			}
+
+			return 1
+		}
+		if a.FamilyID < b.FamilyID {
+			return -1
+		}
+		if a.FamilyID > b.FamilyID {
+			return 1
+		}
+
+		return 0
+	})
+
+	return out, nil
+}
+
+// RevokeUserGrantFamily revokes every live token of one family of userID, or
+// returns oauth.ErrNotFound when the family is not live for that user.
+func (s *Store) RevokeUserGrantFamily(_ context.Context, userID, familyID string, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	live := false
+	for _, tok := range s.refresh {
+		if tok.UserID == userID && tok.FamilyID == familyID && tok.RevokedAt == nil && tok.ExpiresAt.After(now) {
+			live = true
+			break
+		}
+	}
+	if !live {
+		return oauth.ErrNotFound
+	}
+	for k, tok := range s.refresh {
+		if tok.UserID == userID && tok.FamilyID == familyID && tok.RevokedAt == nil {
+			revoked := now
+			tok.RevokedAt = &revoked
+			s.refresh[k] = tok
+		}
+	}
+
+	return nil
+}
+
+// RevokeAllUserGrants revokes every live token family of userID.
+func (s *Store) RevokeAllUserGrants(_ context.Context, userID string, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for k, tok := range s.refresh {
+		if tok.UserID == userID && tok.RevokedAt == nil {
+			revoked := now
+			tok.RevokedAt = &revoked
+			s.refresh[k] = tok
 		}
 	}
 

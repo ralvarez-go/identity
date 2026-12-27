@@ -202,6 +202,14 @@ func (s *Store) ConsumeAuthCode(ctx context.Context, codeHash string, now time.T
 
 // CreateRefreshToken inserts a rotating refresh token.
 func (s *Store) CreateRefreshToken(ctx context.Context, tok oauth.RefreshToken) error {
+	created := tok.CreatedAt
+	if created.IsZero() {
+		created = tok.AuthTime
+	}
+	var lastUsed pgtype.Timestamptz
+	if !tok.LastUsedAt.IsZero() {
+		lastUsed = pgtype.Timestamptz{Time: tok.LastUsedAt, Valid: true}
+	}
 	err := s.q.CreateOAuthRefreshToken(ctx, db.CreateOAuthRefreshTokenParams{
 		TokenHash:     tok.TokenHash,
 		FamilyID:      tok.FamilyID,
@@ -212,9 +220,59 @@ func (s *Store) CreateRefreshToken(ctx context.Context, tok oauth.RefreshToken) 
 		Scopes:        nonNilSlice(tok.Scopes),
 		AuthTime:      tok.AuthTime,
 		ExpiresAt:     tok.ExpiresAt,
+		CreatedAt:     created,
+		LastUsedAt:    lastUsed,
+		UserAgent:     tok.UserAgent,
+		Ip:            tok.IP,
 	})
 	if err != nil {
 		return fmt.Errorf("postgres: create refresh token: %w", err)
+	}
+
+	return nil
+}
+
+// ListUserGrants returns one live token per refresh family of userID, newest
+// first.
+func (s *Store) ListUserGrants(ctx context.Context, userID string, now time.Time) ([]oauth.RefreshToken, error) {
+	rows, err := s.q.ListOAuthUserGrants(ctx, db.ListOAuthUserGrantsParams{UserID: userID, ExpiresAt: now})
+	if err != nil {
+		return nil, fmt.Errorf("postgres: list user grants: %w", err)
+	}
+	out := make([]oauth.RefreshToken, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, refreshTokenFromRow(row))
+	}
+
+	return out, nil
+}
+
+// RevokeUserGrantFamily revokes every live token of one family of userID.
+func (s *Store) RevokeUserGrantFamily(ctx context.Context, userID, familyID string, now time.Time) error {
+	n, err := s.q.RevokeOAuthUserGrantFamily(ctx, db.RevokeOAuthUserGrantFamilyParams{
+		UserID:    userID,
+		FamilyID:  familyID,
+		RevokedAt: pgtype.Timestamptz{Time: now, Valid: true},
+		ExpiresAt: now,
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: revoke user grant: %w", err)
+	}
+	if n == 0 {
+		return oauth.ErrNotFound
+	}
+
+	return nil
+}
+
+// RevokeAllUserGrants revokes every live refresh family of userID.
+func (s *Store) RevokeAllUserGrants(ctx context.Context, userID string, now time.Time) error {
+	err := s.q.RevokeOAuthUserGrants(ctx, db.RevokeOAuthUserGrantsParams{
+		UserID:    userID,
+		RevokedAt: pgtype.Timestamptz{Time: now, Valid: true},
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: revoke user grants: %w", err)
 	}
 
 	return nil
@@ -282,6 +340,10 @@ func (s *Store) RotateRefreshToken(
 		Scopes:        nonNilSlice(row.Scopes),
 		AuthTime:      row.AuthTime,
 		ExpiresAt:     next.ExpiresAt,
+		CreatedAt:     rotatedCreatedAt(row.CreatedAt, row.AuthTime),
+		LastUsedAt:    rotatedLastUsedAt(next.LastUsedAt, now),
+		UserAgent:     firstNonEmpty(next.UserAgent, row.UserAgent),
+		Ip:            firstNonEmpty(next.IP, row.Ip),
 	})
 	if err != nil {
 		return oauth.RefreshToken{}, fmt.Errorf("postgres: create rotated refresh token: %w", err)
@@ -291,17 +353,9 @@ func (s *Store) RotateRefreshToken(
 		return oauth.RefreshToken{}, fmt.Errorf("postgres: commit rotate tx: %w", err)
 	}
 
-	return oauth.RefreshToken{
-		TokenHash:     row.TokenHash,
-		FamilyID:      row.FamilyID,
-		ClientID:      row.ClientID,
-		ApplicationID: row.ApplicationID,
-		UserID:        row.UserID,
-		Resource:      row.Resource,
-		Scopes:        row.Scopes,
-		AuthTime:      row.AuthTime,
-		ExpiresAt:     row.ExpiresAt,
-	}, nil
+	prev := refreshTokenFromRow(row)
+
+	return prev, nil
 }
 
 // RevokeRefreshToken atomically revokes the refresh token family matching
@@ -397,4 +451,57 @@ func nonNilSlice(in []string) []string {
 	}
 
 	return in
+}
+
+func refreshTokenFromRow(row db.OauthRefreshToken) oauth.RefreshToken {
+	var revokedAt *time.Time
+	if row.RevokedAt.Valid {
+		t := row.RevokedAt.Time
+		revokedAt = &t
+	}
+	var lastUsedAt time.Time
+	if row.LastUsedAt.Valid {
+		lastUsedAt = row.LastUsedAt.Time
+	}
+
+	return oauth.RefreshToken{
+		CreatedAt:     row.CreatedAt,
+		LastUsedAt:    lastUsedAt,
+		ExpiresAt:     row.ExpiresAt,
+		AuthTime:      row.AuthTime,
+		RevokedAt:     revokedAt,
+		TokenHash:     row.TokenHash,
+		FamilyID:      row.FamilyID,
+		ClientID:      row.ClientID,
+		ApplicationID: row.ApplicationID,
+		UserID:        row.UserID,
+		Resource:      row.Resource,
+		UserAgent:     row.UserAgent,
+		IP:            row.Ip,
+		Scopes:        row.Scopes,
+	}
+}
+
+func rotatedCreatedAt(createdAt, authTime time.Time) time.Time {
+	if createdAt.IsZero() {
+		return authTime
+	}
+
+	return createdAt
+}
+
+func rotatedLastUsedAt(lastUsedAt, now time.Time) pgtype.Timestamptz {
+	if lastUsedAt.IsZero() {
+		lastUsedAt = now
+	}
+
+	return pgtype.Timestamptz{Time: lastUsedAt, Valid: true}
+}
+
+func firstNonEmpty(preferred, fallback string) string {
+	if preferred != "" {
+		return preferred
+	}
+
+	return fallback
 }

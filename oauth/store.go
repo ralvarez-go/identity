@@ -35,6 +35,15 @@ type Store interface { //nolint:interfacebloat // resources, clients, codes, ref
 	// per RFC 7009 so callers cannot probe token existence.
 	RevokeRefreshToken(ctx context.Context, clientID, tokenHash string, now time.Time) error
 
+	// ListUserGrants returns one live record per refresh-token family of userID,
+	// newest first, excluding revoked and expired families.
+	ListUserGrants(ctx context.Context, userID string, now time.Time) ([]RefreshToken, error)
+	// RevokeUserGrantFamily revokes every live token of one family owned by
+	// userID, or returns ErrNotFound when the family is not live for that user.
+	RevokeUserGrantFamily(ctx context.Context, userID, familyID string, now time.Time) error
+	// RevokeAllUserGrants revokes every live refresh-token family of userID.
+	RevokeAllUserGrants(ctx context.Context, userID string, now time.Time) error
+
 	GetConsent(ctx context.Context, userID, clientID, appID string) (Consent, error)
 	SaveConsent(ctx context.Context, consent Consent) error
 
