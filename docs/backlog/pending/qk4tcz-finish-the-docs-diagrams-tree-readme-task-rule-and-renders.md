@@ -11,7 +11,7 @@ and zero committed renders**.
 
 Work:
 - add `docs/diagrams/README.md` listing each diagram;
-- add the `docs:diagrams` task (copy from `ralvarez-studio/automation-labs-coding-agents-benchmarks`);
+- add the `docs:diagrams` task (render `docs/diagrams/` sources to committed SVGs);
 - add the `## Diagrams` rule to `docs/README.md` when the docs tree exists;
 - render all 21 sources and commit the `.svg` files.
 

@@ -19,8 +19,6 @@ Out: deprecated repositories, and anything listed as not covered by the review.
 ## Phases
 
 1. **Contain** — no anonymous caller can reach a control endpoint, and exposed secrets are dead.
-   - `plc-platform` (`ncjq5d`) and `openplc` compose: code change made 2026-12-04, uncommitted.
-     Still open: gateway issuers and NATS authentication before publishing beyond loopback.
    - `uns-platform` PLC writes and `protocol-mcp`: code change made 2026-12-04, uncommitted. Still
      open: the write secret in the deployment variables, before the next deploy.
    - Secure the public demo and rotate exposed secrets (owner).

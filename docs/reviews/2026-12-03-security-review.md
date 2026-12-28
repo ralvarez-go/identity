@@ -8,8 +8,8 @@ non-identity projects, `gitleaks` on history. Nothing was exploited or probed li
 "Verified" below means the main reviewer re-read the code for that finding; the rest come from a
 single pass. PLAUSIBLE marks anything depending on unread code or deployment state.
 
-`automation-labs-go-pkg` and `desaparecidos-venezuela` are deprecated: their findings below are kept
-for the record and have no backlog items.
+`desaparecidos-venezuela` is deprecated: its findings below are kept for the record and have no
+backlog items.
 
 ## Summary
 
@@ -18,12 +18,12 @@ for the record and have no backlog items.
 | identity library | 0 | 0 | Five Medium gaps |
 | ralvapass | 0 | 1 | Removing a member does not end their sessions |
 | Identity consumer apps | 0 | 1 | ralvafi ignores token scopes |
-| Industrial, robotics, infra | 3 | 4 | Unauthenticated control paths to PLCs and the host |
+| Industrial, robotics, infra | 2 | 4 | Unauthenticated control paths to PLCs and the host |
 
 ## Patterns across projects
 
-1. **Fail-open defaults:** an empty token or secret disables the check (uns), fallback API keys
-   (plc-platform, openplc), MCP servers open without a key.
+1. **Fail-open defaults:** an empty token or secret disables the check (uns), and MCP servers
+   open without a key.
 2. **Control endpoints published on all interfaces** with weak or no auth.
 3. **Token scopes are not enforced** by ralvafi, ralvagym or repuestos.
 4. **Revocation and membership changes do not propagate:** ralvapass, repuestos, and PATs in the
@@ -32,23 +32,20 @@ for the record and have no backlog items.
 
 ## Fix order
 
-1. plc-platform and openplc compose: bind to 127.0.0.1, remove the fallback key, require issuers
-   and NATS auth.
-2. uns: make write validation fail closed, set the write secret in ansible, authenticate
+1. uns: make write validation fail closed, set the write secret in ansible, authenticate
    `protocol-mcp` and turn direct write off.
-3. uns public demo: change the Grafana password, require Access, protect FalkorDB, rotate
+2. uns public demo: change the Grafana password, require Access, protect FalkorDB, rotate
    committed secrets.
-4. ralvapass membership revocation; ralvafi token scopes and session-only admin routes.
-5. vtitan backend and auto-annotator auth; uns assignment tenant overwrite.
-6. Library Mediums, then the remaining items.
+3. ralvapass membership revocation; ralvafi token scopes and session-only admin routes.
+4. vtitan backend and auto-annotator auth; uns assignment tenant overwrite.
+5. Library Mediums, then the remaining items.
 
 ## Critical (verified)
 
 | # | Where | Issue | Fix |
 |---|---|---|---|
-| C1 | `automation-labs-plc-platform/ops/compose/docker-compose.yml:156,159,196,239,283` | APIs published on all interfaces with a public fallback `CORE_API_KEY` and `docker.sock` mounted; MCP gateways hold the key and the base file sets no issuers, so `/mcp` is open. NATS client port published without auth. A LAN or VPN peer can drive runtimes and likely reach the host. Live VM overlay: PLAUSIBLE. | `${CORE_API_KEY:?}`, loopback bind, issuers file and nats-auth overlay mandatory |
-| C2 | `uns-platform/workerruntime/types.go:133` | `ValidateWrite` accepts an empty token even when a secret is set; ansible enables writes and never sets `WORKER_WRITE_JWT_SECRET`. Anyone who can publish the write subject can write to a PLC. | Reject empty token; refuse to start with writes on and no secret |
-| C3 | `uns-platform/cmd/protocolmcp/main.go:46,75`, `deploy/docker-compose.yml:757` | Unauthenticated MCP, direct write on, caller chooses the Modbus host, port published (compose deployment). | Bearer auth, loopback, direct write off |
+| C1 | `uns-platform/workerruntime/types.go:133` | `ValidateWrite` accepts an empty token even when a secret is set; ansible enables writes and never sets `WORKER_WRITE_JWT_SECRET`. Anyone who can publish the write subject can write to a PLC. | Reject empty token; refuse to start with writes on and no secret |
+| C2 | `uns-platform/cmd/protocolmcp/main.go:46,75`, `deploy/docker-compose.yml:757` | Unauthenticated MCP, direct write on, caller chooses the Modbus host, port published (compose deployment). | Bearer auth, loopback, direct write off |
 
 ## High
 
@@ -127,10 +124,8 @@ Check separately: repuestos lacks `WithBearerSession()`, so SPA sessions may be 
 |---|---|---|
 | Medium | uns `ansible/playbooks/group_vars/control_plane/vars.yml:42,69` | Committed identity JWT secret used in cloud deploy; empty secret accepted |
 | Medium | uns `internal/unsmcp/mcpserver/server.go:103` | MCP fails open without `MCP_API_KEY` |
-| Medium | secrets in git | uns history `3cb44c4b` (write-JWT secret, rotate); uns `.mcp.json:18` (expired JWT); plc-platform history `ee580bff` (third-party relay token, liveness unknown) |
-| Medium | openplc `ops/compose/docker-compose.dev.yml` | Same shape as C1; runtime TLS verification off by default |
-| Medium | mando `deploy/owner/docker-compose.yml:34` | `docker.sock` in the agent container |
-| Low | blackboard, uns, go-pkg, desaparecidos, agent-runtime, openbao | Open demo dashboard; JWT expiry not required; OPC UA security mode None; unescaped name search over personal data; open without API keys on loopback; internal listener without TLS |
+| Medium | secrets in git | uns history `3cb44c4b` (write-JWT secret, rotate); uns `.mcp.json:18` (expired JWT) |
+| Low | uns, desaparecidos | JWT expiry not required; unescaped name search over personal data |
 | Low | uns | `GO-2026-6278` in gorilla/websocket v1.5.3: bump |
 
 A committed development `ENCRYPTION_KEY` from the uns compose file appeared in a review tool's
@@ -153,9 +148,8 @@ Post-quantum background:
 
 - identity: org delegation and approvals, migrations 046-053, CLI, memory adapters, `gin/audit.go`,
   `otel`.
-- plc-platform bridges, workers and research; most of mando's handlers; agent-runtime proxies and
-  sandbox; vtitan Python, ROS2 and ansible.
-- Only skimmed or secret-scanned: openbao, homelab, remote-claude-code, desaparecidos, go-pkg,
-  ralvarez.dev, kaucrow, strucgo-runtime.
+- vtitan Python, ROS2 and ansible.
+- Only skimmed or secret-scanned: homelab, remote-claude-code, desaparecidos, ralvarez.dev,
+  kaucrow, strucgo-runtime.
 - Worktrees and `.rename` copies; repositories that matched no auth or crypto search.
 - No `pip-audit` or `npm audit`. Secret history was not scanned for the identity consumer apps.

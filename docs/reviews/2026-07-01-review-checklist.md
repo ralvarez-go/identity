@@ -8,7 +8,7 @@ related: []
 # Code Review Checklist — Cross-Project Feedback Applicability (2026-06-30)
 
 Source: a code review/refactor checklist written against
-`automation-labs-mcp-openplc`. This document re-checks each point against the
+another service in the family. This document re-checks each point against the
 current `identity` codebase (this repo) and records what applies, what
 doesn't, and why. No code has been changed — this is findings only.
 

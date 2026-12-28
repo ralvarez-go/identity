@@ -10,7 +10,6 @@ related: [designs/2026-10-31-outbox-and-notifier-libraries.md]
 What the owner asked: check every personal project and the libraries between themselves, and say
 which house kits each repo could take or extend so the copies stop. Scope: `libraries/go`,
 `libraries/web` and `projects/{finance,plc,ralvarez,repuestos-edge,teamsteelbot,teamvoltimor,thesis}`.
-**`automation-labs` is out of scope by the owner's call**: that cluster is audited apart.
 
 Method: every `go.mod` in those trees (direct requires only, no `// indirect`), the package
 inventory per repo, a SHA-256 per directory for byte copies, and a Jaccard of normalised source
