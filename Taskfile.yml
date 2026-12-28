@@ -210,9 +210,18 @@ tasks:
     cmds:
       - |
         out=$(mktemp -d)
+        # htmlLabels:false renders real <text> instead of foreignObject HTML (the
+        # white-text-on-dark bug); mmdc 12.x reads this only from a config file.
+        # wrappingWidth:100000 turns off text-mode word wrap (the HTML mode it
+        # replaces was white-space:nowrap); the ~200px default splits words and
+        # eats the spaces at wrap points.
+        mmdc_cfg=$(mktemp)
+        printf '{"htmlLabels":false,"flowchart":{"wrappingWidth":100000}}' > "$mmdc_cfg"
         for f in docs/diagrams/*.mmd; do
-          npx -y @mermaid-js/mermaid-cli@12 -q -i "$f" -o "$out/$(basename "$f" .mmd).svg" || exit 1
+          npx -y @mermaid-js/mermaid-cli@12 -q -i "$f" -o "$out/$(basename "$f" .mmd).svg" -c "$mmdc_cfg" || exit 1
+          python3 scripts/bake-diagram-bg.py "$out/$(basename "$f" .mmd).svg"
         done
+        rm -f "$mmdc_cfg"
         echo "rendered to $out"
 
   staticcheck:
