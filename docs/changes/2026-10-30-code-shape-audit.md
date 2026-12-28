@@ -34,12 +34,12 @@ at 052 so it has rows to find.
 
 | Deployment | Live pools / applications | Rows |
 |---|---|---|
-| `identity-postgres` (homelab, `identity` DB) | 6 / 6 | 0 |
+| `identity-postgres` (home lab, `identity` DB) | 6 / 6 | 0 |
 | `identity-dev-identity-postgres-1` (dev, `identity` DB) | 2 / 3 | 0 |
-| `finance-postgres` (`finance` DB) | 1 / 1 | 0 |
-| `finance-dev-postgres-1` (`finance` DB) | 1 / 1 | 0 |
+| an app database container (the app DB) | 1 / 1 | 0 |
+| the app's dev database container (the app DB) | 1 / 1 | 0 |
 
-`ralvagym-postgres-1` (`gym` DB) has no `user_pools` at all (its identity schema stops at version 20), and `notifier-postgres`
+another app database container (the app DB) has no `user_pools` at all (its identity schema stops at version 20), and `notifier-postgres`
 carries no identity schema, so neither applies. Every deployment is at identity schema version 26, `tenants` does not exist yet,
 and the codes that exist are of the shape the Go side requires.
 

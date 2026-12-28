@@ -41,7 +41,7 @@ of `identity.login.total`.
 
 ## Not included
 
-- Audit metrics (publish failures, fallback inserts, sink lag): those belong to identity-service's
+- Audit metrics (publish failures, fallback inserts, sink lag): those belong to identity service's
   `internal/observe`, and audit is not wired through this best-effort port.
 - Step-up lockouts: `LoginLockedOut` already covers them, and the challenge is `LoginChallengeRequired`.
 - Timing the policy checks around the hasher: the number is the hasher's own work on purpose.

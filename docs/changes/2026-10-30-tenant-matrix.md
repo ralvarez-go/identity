@@ -28,7 +28,7 @@ Step (g) of [ADR 0009](../adr/0009-tenants-above-pools.md): the five rows the [d
 
 ## Not covered here
 
-The identity-service admin API is its own repo (step h). The forced sign-in, the per-tenant `auth.Config` and the publication work stay out.
+The identity service admin API is its own repo (step h). The forced sign-in, the per-tenant `auth.Config` and the publication work stay out.
 
 ## Verified
 

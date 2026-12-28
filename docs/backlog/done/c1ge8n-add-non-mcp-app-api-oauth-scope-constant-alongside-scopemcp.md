@@ -6,7 +6,7 @@ topics:
     - oauth
     - android
 related:
-    - ralvafi#mdg5r9
+    - a consumer backlog item
 ---
 `oauth/model.go` only defines `ScopeMCP`, `ScopeMCPRead`, `ScopeMCPWrite`, and
 `ScopeOfflineAccess`. First-party mobile/desktop OAuth 2.1 clients calling an app's REST API should
@@ -14,7 +14,7 @@ not advertise MCP scopes.
 
 Work:
 1. Confirm the canonical first-party API scope name (e.g. `ScopeAPI = "api"` or `ScopeApp = "app"`).
-2. Export the constant from `oauth/model.go` so `ralvapass` and consumer apps share one definition.
+2. Export the constant from `oauth/model.go` so the app and consumer apps share one definition.
 3. Update docs/examples if needed; keep `defaultScopes` backward-compatible for existing MCP
    resources.
 

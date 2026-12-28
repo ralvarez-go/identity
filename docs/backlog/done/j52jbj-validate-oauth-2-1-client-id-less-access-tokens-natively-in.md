@@ -6,15 +6,15 @@ topics:
     - oauth
     - jwt
 related:
-    - ralvafi#mdg5r9
-    - ralvafi#vazz55
+    - a consumer backlog item
+    - a consumer backlog item
 ---
-OAuth 2.1 access tokens minted by `ralvapass` intentionally omit `client_id`, carry a non-empty
+OAuth 2.1 access tokens minted by the app intentionally omit `client_id`, carry a non-empty
 `scope`, and bind the application through `aud: [appCode, resource]`.
 
-Currently `ralvafi/internal/identity/mirror/mirror.go` decodes the unverified JWT payload
+Currently a consumer identity mirror decodes the unverified JWT payload
 (`hasOAuthScope`) solely to decide whether to retry validation unscoped, and `jwtDots = 2` is
-duplicated across `identity/gin/auth.go`, `ralvafi/internal/caller/authn/authn.go`, and `mirror.go`.
+duplicated across `identity/gin/auth.go`, a consumer caller auth package, and `mirror.go`.
 
 Work:
 1. Support validating `client_id`-less OAuth 2.1 access tokens (requiring matching `aud` and
@@ -34,5 +34,5 @@ Implemented (uncommitted, not tagged/published):
   `checkClientIDOrOAuthScope`; `ValidateAccessForApplication` stays strict (`checkClientID`).
 - `auth/jwt/oauth_access_test.go` covers valid OAuth JWT, strict `ValidateAccessForApplication`,
   missing `scope`, wrong `aud`, wrong `client_id` with `scope`, and `IsCompactJWT`.
-- Remaining: commit/tag/publish `identity/v3`, then delete `hasOAuthScope` in `ralvafi`
-  (`ralvafi#3avr09`).
+- Remaining: commit/tag/publish `identity/v3`, then delete `hasOAuthScope` in the app
+  (a consumer backlog item).

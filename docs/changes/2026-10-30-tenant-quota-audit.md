@@ -34,7 +34,7 @@ against real deployments.
 ## Measured
 
 2026-10-30: the query cannot run on any real deployment yet. Every deployment of the identity schema (`identity-postgres` and
-`identity-dev-identity-postgres-1` at version 26, `finance-postgres` and `finance-dev-postgres-1` at 26, `ralvagym-postgres-1`
+`identity-dev-identity-postgres-1` at version 26, two app database containers at 26, and one app database container
 at 20 with no pools) predates migration 048, so there is no `tenants` table: `ERROR: relation "tenants" does not exist`. The
 measurement starts to mean something the day a deployment carries 048.
 

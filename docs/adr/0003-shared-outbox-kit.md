@@ -11,18 +11,18 @@ project: global
 
 The transactional outbox already exists three times, written separately:
 
-- `notifier-service`: `outbox` (the delivery job queue: `attempts`, `next_attempt_at`,
+- notifier service: `outbox` (the delivery job queue: `attempts`, `next_attempt_at`,
   `lease_token`, claimed with `FOR UPDATE SKIP LOCKED`, per-channel indexes) and `event_outbox`
   (outcome events: `published_at`, `publish_tries`, ordered per aggregate, purged once
   published). Its `Outbox` port has `Claim`, `ClaimToken`, `Acquire`, `Finish`, `Reschedule`,
   `Defer`, and a `Pruner`.
-- `finance-platform-bus` and `ralvagym-bus`: an `auditbus` package each, with an
+- two app buses: an `auditbus` package each, with an
   `audit_outbox` table (`event_id`, `payload`, `attempts`, `next_attempt_at`).
 
 `identity` needs a fourth: its hooks-and-events work (see the
 [adoption plan](../plans/2026-10-26-better-auth-adoption.md)) has to publish "user registered",
 "login failed", "account deleted" without losing the event or announcing one whose state
-change rolled back. The `notifier-service` README states the rule the others follow:
+change rolled back. The notifier service README states the rule the others follow:
 Postgres is the authority and NATS only distributes.
 
 Two different things are called "outbox" here, and they should stay two:

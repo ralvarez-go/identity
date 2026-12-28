@@ -19,7 +19,7 @@ accepted body; the parts it narrows are named below.
 
 - **The root rows get a new fixed id** (a well-known pool id and application id, like `RootTenantID`). Simple to look up, but
   it adds two more identities a deployment must not mint, and it cannot adopt the pool and root application that
-  identity-service's `EnsureSystem` already created.
+  identity service's `EnsureSystem` already created.
 - **The root rows are identified by their derived code, adopting what exists (chosen).** No new fixed id, and a deployment
   migrated from `EnsureSystem` is adopted instead of duplicated.
 - **`identity ensure-admin` builds a full `identity.Service` in the CLI.** `New` requires ten ports, six of which

@@ -60,7 +60,7 @@ Facts that shape the decision:
    years, registrar lock, two-factor authentication, DNSSEC when the registrar supports it, and a
    second recovery contact.
 4. Only modules other projects import get a vanity path (the libraries and clients). Applications and
-   services that nobody imports (`finance`, `ralvagym`, the notifier service) do not need one.
+   services that nobody imports (the consumer apps, the notifier service) do not need one.
 5. The path change ships together with the major-version decision for `identity` so consumers migrate
    once. The version number the new path starts with is not decided here (see below).
 6. Nothing is made public until the whole dependency closure of a published module is public, the

@@ -22,7 +22,7 @@ added nothing for new writes.
 - **Migration 033:** a `BEFORE INSERT OR UPDATE OF email, pending_email` trigger lower-cases both columns, so a writer
   that does not canonicalize cannot create `Ana@x.io` beside `ana@x.io`: the unique index still refuses the duplicate
   with the same unique violation `citext` gave. It is a trigger and not a `CHECK` because three consumers insert
-  addresses as they receive them (`identitymirror` in ralvagym and its bus, and the identity-service `importer`); a
+  addresses as they receive them (`identitymirror` in the app and its bus, and the identity service `importer`); a
   `CHECK` would have turned their inserts into errors.
 - The user store lower-cases the address in `FindByEmail`. `sqlc.yaml`: `032` joins the `user` and `auth` lists and the
   `citext` overrides are gone; the generated code did not change (the type was already mapped to `string`).
@@ -33,12 +33,12 @@ added nothing for new writes.
 Behaviour that changed: a plain SQL `WHERE email = 'Ana@X.io'` no longer matches; pass the address in lower case. The
 library's own entry points were not affected. Consumers found by reading their code (not tested):
 
-- `ralvagym` and `ralvagym-bus` `identitymirror`: inserts `a.Email` as received; the trigger lower-cases it. Its
+- the app and its bus `identitymirror`: inserts `a.Email` as received; the trigger lower-cases it. Its
   soft-delete placeholder is lower case.
-- `identity-service` `importer`: matches `email = $2` as a natural key. An address with capitals in the source no
+- identity service `importer`: matches `email = $2` as a natural key. An address with capitals in the source no
   longer matches an existing row, so a duplicate would surface as a unique violation on insert instead of a skipped row.
   Lower-case the key in the importer.
-- `finance-platform` `devseed`: `ownerIDByEmail` compares an address passed by the operator; pass it in lower case.
+- the app `devseed`: `ownerIDByEmail` compares an address passed by the operator; pass it in lower case.
 
 ## Tests
 

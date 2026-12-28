@@ -37,7 +37,7 @@ The host map lived in a file or code each deployment kept, and `validate --mappi
 - **`identitygin` does not read hosts from the database yet.** It lives in another module and has no database access by design. To drop the
   file, a consumer can call `Service.ListHosts` and feed the result to `NewHostMapFromSource` at start-up; a live, per-request resolver in
   `identitygin` is a change to that module and to the S1 contract of ADR 0007, which this change does not edit. Left for the owner.
-- **Remote consumers** (`identityclient`) cannot read the table; they need an RPC in identity-service (`contracts`).
+- **Remote consumers** (`identityclient`) cannot read the table; they need an RPC in identity service (`contracts`).
 - No ADR was written. Moving the default from a static map to the database amends ADR 0007 and belongs in the next ADR.
 
 ## Verified

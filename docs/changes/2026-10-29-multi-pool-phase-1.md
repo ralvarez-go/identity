@@ -55,7 +55,7 @@ policy and the approval flow of ADR 0008.
   ceremonies carry them in the struct and in the scoped `CeremonyStore` (memory and Valkey), so a
   ceremony begun at X cannot finish at Y; the pending second factor uses a scoped `PreAuthStore`, and a
   legacy user-only value still resolves.
-- **Docs and contracts.** `identity.v1` changes are additive and for identity-service/identityclient:
+- **Docs and contracts.** `identity.v1` changes are additive and for the identity service client:
   `Pool.session_scope`, `pat_scope_max`, `UpdatePoolSettings`, `PAT.scope`, the session's
   `application_id`/`shared`, the validation response's `client_id`, and the new error reasons. The
   library does not import `contracts`.

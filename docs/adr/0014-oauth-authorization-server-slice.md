@@ -9,11 +9,11 @@ project: identity
 
 ## Context
 
-ralvapass grew a public OAuth 2.1 authorization server for remote MCP clients
-(`ralvagym`, `ralvafi`, `ralvadocket`) as `identity/oauth21`: RFC 8414 metadata,
+the app grew a public OAuth 2.1 authorization server for remote MCP clients
+(the consumer apps) as `identity/oauth21`: RFC 8414 metadata,
 PKCE `S256`, pre-registered clients, Client ID Metadata Documents (CIMD),
 RFC 8707 resource binding, RFC 9207 `iss`, and rotating refresh tokens with
-family revocation. Only ralvapass consumes it today, but the protocol is
+family revocation. Only the app consumes it today, but the protocol is
 generic and every deployment that fronts an MCP server needs the same surface.
 
 The framework rule (docs/plans/2026-11-13-identity-surfaces-onto-lib.md) keeps
@@ -26,7 +26,7 @@ resources and is not an OIDC provider.
 
 ## Options considered
 
-- **Leave it in ralvapass** — no library surface change, but every other
+- **Leave it in the app** — no library surface change, but every other
   deployment reimplements the protocol, and the token signer keeps parsing
   keys outside `auth/jwt`, bypassing ADR 0012's algorithm allow-list.
 - **Adopt fosite or zitadel/oidc** — full OIDC implementation, but larger
@@ -34,7 +34,7 @@ resources and is not an OIDC provider.
   the shipped protocol surface is small and already tested.
 - **Move a generic `oauth` slice into `identity/v3`** — the protocol, models,
   ports, memory and Postgres stores, CIMD resolver adapter and migration move
-  into the framework; ralvapass keeps its world: HTTP handlers, HTML UI,
+  into the framework; the app keeps its world: HTTP handlers, HTML UI,
   application lookup, user authentication adapter, config and CLI.
 
 ## Decision
@@ -63,7 +63,7 @@ Create the `oauth` slice in `go.ralva.dev/identity/v3`:
   resource servers that verify with identity's unscoped `ValidateAccessToken`
   accept the token while `aud` carries the application code and resource URI.
 - HTTP endpoints, the HTML login/2FA/consent pages, CSRF and sealed pending
-  state, config and the CLI stay in ralvapass; they are deployment surfaces.
+  state, config and the CLI stay in the app; they are deployment surfaces.
 
 ## Consequences
 
@@ -73,7 +73,7 @@ Create the `oauth` slice in `go.ralva.dev/identity/v3`:
   under `identity_oauth_schema_version` for new installations.
 - `auth/jwt.Signer.SignClaims` is a new exported primitive; OAuth tokens are
   covered by the same algorithm agility and preflight checks as access tokens.
-- ralvapass's `ralvapass oauth` CLI and public listener keep their contract;
+- the consumer's OAuth CLI and public listener keep their contract;
   `OAuth 2.1` stays an optional feature wired only when `IDENTITY_OAUTH_ADDR`
   is set. Revisit only if a consumer needs OIDC (ID token, userinfo) or
   dynamic client registration.

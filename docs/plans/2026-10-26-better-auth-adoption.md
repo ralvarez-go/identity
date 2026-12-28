@@ -21,7 +21,7 @@ and ORM adapters, phone/SMS, anonymous users, one-tap, Stripe and SIWE. Revisit 
 only when a product asks.
 
 Rule that applies throughout: extend a kit only when a second consumer imports it
-(`AGENTS.md`). Phases A to C are justified by finance, ralvagym and repuestos using identity
+(`AGENTS.md`). Phases A to C are justified by the consumer apps using identity
 today; phase E is gated on a named consumer.
 
 ## Phases
@@ -152,8 +152,8 @@ From the 2026-10-26 pass over better-auth.com (the 1.7 documentation index lists
 agent and MCP authentication, an OAuth 2.1 provider with client registration through a
 client ID metadata document, token exchange and agent delegation (an `act` claim, shared with
 impersonation in C5) — relevant because `mcpkit` consumers exist and the OIDC provider above
-is already wanted; a one-time-token handoff to carry a session between applications (finance
-to ralvagym) under the one-login design; captcha or bot checks as a hook; translated mail
+is already wanted; a one-time-token handoff to carry a session between applications (the app
+to the app) under the one-login design; captcha or bot checks as a hook; translated mail
 through the `EmailComposer`; exporting audit events to a SIEM (Better Auth sells this as a
 paid log drain); disposable-email checks as a registration hook. The OAuth callback errors
 Better Auth names (`state_mismatch`, `account_not_linked`, `account_already_linked_to_different_user`,

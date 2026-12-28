@@ -9,15 +9,15 @@ related: [ideas/2026-11-01-audit-kit.md, reviews/2026-11-01-reuse-audit.md, adr/
 
 ## Scope
 
-In: stop maintaining two (soon three) implementations of the same durable fact trail. finance
-(`internal/auditbus`, 1,318 LOC) and ralvagym (989, **60 % identical by normalised line**) each
+In: stop maintaining two (soon three) implementations of the same durable fact trail. The app
+(`internal/auditbus`, 1,318 LOC) and the app (989, **60 % identical by normalised line**) each
 write an event in the caller's transaction, publish it to NATS at-least-once and in order per
-aggregate, retry, park and count it; identity-service has a third, larger one and the notifier a
+aggregate, retry, park and count it; identity service has a third, larger one and the notifier a
 relay. The shape and the open questions are [the audit idea](../ideas/2026-11-01-audit-kit.md);
 this plan orders the work.
 
 Out: the event catalogs, the payloads, the subjects and NATS permissions of each app, the console
-pages, retention policy, and identity-service's own audit slice (it is the authoritative,
+pages, retention policy, and identity service's own audit slice (it is the authoritative,
 attributed, append-only trail with RLS; this plan does not touch it).
 
 ## Ground rules
@@ -45,13 +45,13 @@ Read both packages side by side and write the split table (the idea has a first 
 - Schema: does the kit ship the table (a goose migration like `pgkit/idempotency`) or only the
   ports, with each app keeping its deployed table?
 - Event contract: `contracts` protos, or opaque bytes (today's shape)?
-- Retention: `Prune` only, or partitioning/Timescale for finance?
+- Retention: `Prune` only, or partitioning/Timescale for the app?
 
 Outcome: the four answers and the ADR (if needed). No code.
 
-### Phase 1 — extract from finance (the reference)
+### Phase 1 — extract from the app (the reference)
 
-finance's copy is the richer one (NATS sink, parked retry, metrics, prune). Port it behind ports,
+the consumer's copy is the richer one (NATS sink, parked retry, metrics, prune). Port it behind ports,
 with the tests it already has:
 
 - `Recorder` writes in the caller's transaction; a test proves a rollback leaves no event.
@@ -63,23 +63,23 @@ with the tests it already has:
 Outcome: the package builds and its suite is green in the kit's repo, with the schema decision of
 phase 0 applied.
 
-### Phase 2 — migrate finance
+### Phase 2 — migrate the app
 
 One commit: `internal/auditbus` deleted (1,318), `bootstrap` wires the kit, `go.mod` gains the
 dependency, the console page and the metric names unchanged.
 
-Gate: the audit rows land in the same table, the console lists them, `finance_audit_*` series are
+Gate: the audit rows land in the same table, the console lists them, `app audit metrics` series are
 identical, and the parked-event path is exercised on the local stack (kill the broker, publish,
 restart).
 
-### Phase 3 — migrate ralvagym
+### Phase 3 — migrate the app
 
 Same steps with its 989 LOC, including the bus wiring that came in on 2026-11-01 (`7877a8b`, off by
 default). Gate: `task test`, the local stack publishes, and the copy is gone in the same commit.
 
-### Phase 4 — identity-service: adopt the relay or record why not
+### Phase 4 — identity service: adopt the relay or record why not
 
-identity-service keeps its audit slice. The row is only about the **relay**: if identity's `audit`
+identity service keeps its audit slice. The row is only about the **relay**: if identity's `audit`
 can use the kit's relay without changing its append-only grant, RLS or attribution, it loses a
 copy; if it cannot, record the reason in the idea so the next reader does not reopen it.
 
@@ -90,12 +90,12 @@ The notifier publishes outcome events with its own relay on `outbox`. If phase 0
 
 ## Exit criteria
 
-- [ ] One implementation of the trail; finance and ralvagym carry zero `internal/auditbus`.
+- [ ] One implementation of the trail; the consumer apps carry zero `internal/auditbus`.
 - [ ] The ordering test, the rollback test and the "no payload in logs" test exist in the kit and
       run in CI.
 - [ ] Metric names and table shapes unchanged in both apps; dashboards untouched.
 - [ ] The parked-event path demonstrated in one app on a real broker.
-- [ ] identity-service's audit is either migrated or its exclusion is written down in the idea.
+- [ ] identity service's audit is either migrated or its exclusion is written down in the idea.
 - [ ] The row in [the kit strategy](../ideas/2026-10-26-kit-strategy.md) moves to Done and the
       apps' backlog rows close.
 

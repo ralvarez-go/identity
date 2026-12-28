@@ -11,7 +11,7 @@ related:
 ---
 ## Why
 
-ralvapass is the first consumer of `identity/v3/oauth` and carries the only worked wiring:
+the app is the first consumer of `identity/v3/oauth` and carries the only worked wiring:
 application lookup, user authenticator, token signer, HTTP routes and UI. Other deployments
 would copy its adapters, and there is no in-memory fake for a consumer's conformance tests.
 
@@ -24,11 +24,11 @@ the migration slice, CIMD resolver, refresh rotation and the authorize/token end
 ## Done when
 
 A second consumer can mount the oauth slice from the example and run the same flow in tests
-without importing ralvapass.
+without importing the app.
 
 ## Progress 2026-12-15
 
 Implemented on `identity` working tree (unreleased):
 - Added `auth/jwt.Signer.SignOAuthAccess` (`auth/jwt/signer.go`).
 - Added `identitytest.NewOAuthServer` with `OAuthApps`, `OAuthUsers`, `OAuthAccessTokenSigner`, `Handler()`, and `Verifier()` (`identitytest/oauth_server.go`) plus `TestNewOAuthServer_EndToEndPKCEAndRefreshRotation`.
-- Added `oauth.ExampleNewService` (`oauth/example_test.go`) demonstrating `oauth/migrations.FS`, `oauth/memory`, `oauth/cimd`, and authorize/consent wiring without importing `ralvapass`.
+- Added `oauth.ExampleNewService` (`oauth/example_test.go`) demonstrating `oauth/migrations.FS`, `oauth/memory`, `oauth/cimd`, and authorize/consent wiring without importing the app.

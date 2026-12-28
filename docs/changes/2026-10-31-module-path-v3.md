@@ -36,8 +36,8 @@ major bump and the new path are one migration for the consumers.
 - **The dependencies keep their paths.** `github.com/ralvarezdev/email`, `pgkit` and `ratelimit` (and `corekit` and
   `repokit` as indirect requirements) are unchanged. ADR 0005 orders their migration before this module's, and they are
   private, so the module cannot be built by anyone outside the owner's machines until they are public.
-- **The consumers are untouched.** finance-platform, ralvagym, repuestos-edge-insiders, identity-service,
-  notifier-service and the two `-bus` modules import the v2 path; `identitygin` pins v2.13.0. Each adopts the new path in
+- **The consumers are untouched.** The consumer apps, the identity service,
+  the notifier service and the two `-bus` modules import the v2 path; `identitygin` pins v2.13.0. Each adopts the new path in
   its own repository.
 - **The release steps:** rename `## [Unreleased]` to `## [3.0.0]`, run `apidiff` against v2.15.0 again, then
   `task tag VERSION=3.0.0`, once the domain resolves and the decisions above are made.

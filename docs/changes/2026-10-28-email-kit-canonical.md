@@ -10,7 +10,7 @@ related: [changes/2026-10-28-email-normalization.md, changes/2026-10-28-email-bo
 ## Why
 
 Identity stored one form of the address and the `email` kit owned the address value object
-(`Address`/`NewAddress`) that every consumer, notifier-service included, uses to send. That left two
+(`Address`/`NewAddress`) that every consumer, notifier service included, uses to send. That left two
 copies of the same rule: `user.normalizeEmail` folded case, whitespace and NFC, and the kit kept the raw
 spelling, so a recipient supplied by an operator could reach the mailer in a form identity would never
 store. There is a real second consumer — notifier sends to addresses it did not create — so the rule

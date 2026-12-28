@@ -8,7 +8,7 @@ related: [designs/2026-11-01-river-vs-own-queue.md, adr/0003-shared-outbox-kit.m
 # `outbox` and `notifier` as libraries
 
 Owner decision (2026-10-31): `notifier` is to be a **library**, not only a service. This design
-says what that means given how `notifier-service` is built today, what a generic outbox
+says what that means given how notifier service is built today, what a generic outbox
 library looks like, and the order to get there. It refines
 [ADR 0003](../adr/0003-shared-outbox-kit.md) (proposed) and does not edit it.
 
@@ -17,9 +17,9 @@ library looks like, and the order to get there. It refines
 > contains **two** outboxes (a job queue and an event relay), and ADR 0003 already decided
 > the split. This document is grounded in the files listed in [Evidence](#evidence).
 
-## 1. What `notifier-service` is today
+## 1. What notifier service is today
 
-One deployable (`notifier-service`, module root `notifier/`), hexagonal, delivery only. The
+One deployable (notifier service, module root `notifier/`), hexagonal, delivery only. The
 decision "should this user be notified" stays in the owning application.
 
 | Piece | Where | What it does | Generic or notifier-specific |
@@ -49,8 +49,8 @@ Two facts matter for the design:
    `(application, idempotency_key)`. The classic "write the event in my own tx" outbox is the
    `event_outbox` half, and it is what the `auditbus` copies and identity's events need.
 
-The same pattern also exists twice more: `finance-platform-bus/backend/internal/auditbus`
-and `ralvagym-bus/backend/internal/auditbus` (~1.5k lines each: `Recorder`, `Relay`, `Backoff`,
+The same pattern also exists twice more: a bus audit package in one app
+and a bus audit package in another app (~1.5k lines each: `Recorder`, `Relay`, `Backoff`,
 `audit_outbox` table with `event_id`, `payload`, `attempts`, `next_attempt_at`).
 
 ## 2. Three libraries, not one
@@ -62,7 +62,7 @@ and `ralvagym-bus/backend/internal/auditbus` (~1.5k lines each: `Recorder`, `Rel
                  ┌─────────────────────────────────────────────┐
  consumers  ───▶ │ notifier   (library)                        │  email + push delivery model,
  (identity,      │  Notifier.Send(ctx, Notification)           │  channels, templates-free,
-  finance, ...)  │  channel adapters, rate limits, attempts    │  per-application sender
+  the app, ...)  │  channel adapters, rate limits, attempts    │  per-application sender
                  └───────────────┬─────────────────────────────┘
                                  │ uses
                  ┌───────────────▼─────────────────────────────┐
@@ -75,7 +75,7 @@ and `ralvagym-bus/backend/internal/auditbus` (~1.5k lines each: `Recorder`, `Rel
                  │ pgkit      (exists)                         │  Transactor, ContextDB, migrate
                  └─────────────────────────────────────────────┘
 
- notifier-service (deployable): notifier + transports + console + serviceauth + NATS dispatch
+ notifier service (deployable): notifier + transports + console + serviceauth + NATS dispatch
 ```
 
 - **`outbox`** knows nothing about email. It is the answer to the owner's question "how would
@@ -84,11 +84,11 @@ and `ralvagym-bus/backend/internal/auditbus` (~1.5k lines each: `Recorder`, `Rel
   outcomes are recorded. It is generic across **applications** (it already is: `application`
   is a first-class field), not across *transports of work*. Making it more generic than
   "email and push to a recipient" has no second consumer; do not. Section 4.
-- **`notifier-service`** shrinks to a composition root: the RPC transports, the operator
+- **notifier service** shrinks to a composition root: the RPC transports, the operator
   console, `serviceauth`, and the NATS dispatcher. Section 5.
 
 Kit rule from `AGENTS.md`: *extend a kit only when a second consumer imports it*. Consumers
-that exist today: `notifier-service` (both halves), the two `auditbus` copies (Relay),
+that exist today: notifier service (both halves), the two `auditbus` copies (Relay),
 identity's planned events (Relay). So the **Relay** meets the rule now; the **Queue** has one
 consumer (the notifier) and stays specified-but-deferred, exactly as ADR 0003 decided. This
 design keeps that order and adds only the in-process embedding of `notifier`, which is the
@@ -265,7 +265,7 @@ n, err := notifier.New(notifier.Deps{
 })
 
 d, err := n.Send(ctx, notifier.Send{
-    Application: "finance", IdempotencyKey: "welcome:"+userID,
+    Application: "consumer-app", IdempotencyKey: "welcome:"+userID,
     Email: &notifier.Email{To: addr, Subject: s, Body: b},
 })
 ```
@@ -274,7 +274,7 @@ d, err := n.Send(ctx, notifier.Send{
 
 | Mode | When | How it behaves |
 |---|---|---|
-| **Remote** (exists) | other services, other databases | `notifierclient` calls `notifier-service` over RPC; accepted `queued`, delivered by the service. Unchanged. |
+| **Remote** (exists) | other services, other databases | `notifierclient` calls notifier service over RPC; accepted `queued`, delivered by the service. Unchanged. |
 | **Embedded** (new) | an app that wants durable mail without a second service | the app imports `notifier`, runs the `Worker` in-process (or a sidecar process on the same code) against **its own database**. |
 
 The embedded mode is where the library pays for itself: in embedded mode `Send` can join the
@@ -299,7 +299,7 @@ identity's in-memory `asyncQueue`.
    in-memory adapters with a recording `EmailSender` and `PushSender`, so a consumer's tests
    need no database and no service.
 6. **Schema ownership.** The library ships its migrations in its own goose version table
-   (ADR 0001), so an embedding app applies them next to its own. `notifier-service` keeps
+   (ADR 0001), so an embedding app applies them next to its own. Notifier service keeps
    running the same files, so the deployed schema does not change.
 
 ### 4.3 Should it be "more generic"?
@@ -322,7 +322,7 @@ Not in the library. `AGENTS.md` of the service is explicit: *deciding whether to
 rendered `Subject`/`Body`. An optional `Renderer` port is possible later, but it has no
 consumer; leave it out.
 
-## 5. What `notifier-service` becomes
+## 5. What notifier service becomes
 
 A composition root plus what only a deployable has:
 
@@ -365,9 +365,9 @@ Each step is one release, additive, TDD, with the previous one green.
 |---|---|---|---|
 | 0 | Accept [ADR 0003](../adr/0003-shared-outbox-kit.md) (add this design's refinements via a new ADR, not by editing the proposed body if it is accepted first) and compare River for the Queue | owner decision | scope fixed |
 | 1 | `outbox` v0.1.0: `Relay`, `Backoff`, `Permanent`, `Transactor`, `memory`, `storetest`; `postgres` with its migration | ADR 0006 mechanism in `pgkit` (exists) | Relay usable by new consumers |
-| 2 | `notifier-service` adopts the Relay with **no schema change** (its `postgres` implements `Store` on `event_outbox`); delete `EventRelay` | step 1 | one copy of ordering/park/backoff |
+| 2 | notifier service adopts the Relay with **no schema change** (its `postgres` implements `Store` on `event_outbox`); delete `EventRelay` | step 1 | one copy of ordering/park/backoff |
 | 3 | `identity`: `Deps.Transactor` + `Writer`; first event published | step 1, a consumer naming the need for events | closes backlog item A3b |
-| 4 | `auditbus` in `finance-platform-bus` and `ralvagym-bus` move to the kit | "when next touched" (ADR 0003) | 2 copies removed |
+| 4 | `auditbus` in two app buses move to the kit | "when next touched" (ADR 0003) | 2 copies removed |
 | 5 | `outbox` Queue + `PollDispatcher` + `natsjs`, after the River comparison | step 2 stable | job queue shared |
 | 6 | Split `notifier` library out of the service (4.2 items 4–6), `notifiertest` | step 5 | **notifier is a library** |
 | 7 | Embedded `Mailer` adapter and identity wiring (section 6, option 2) | step 6 and step 3 | durable, atomic mail |
@@ -392,7 +392,7 @@ the `/v3` question in ADR 0005 does not apply to them.
   `Writer.Append` returns `ErrNotInTx`; Postgres conformance case asserts rollback.
 - **Embedded mode multiplies databases.** Each embedding app owns `deliveries` and `outbox`
   tables; there is no central view of deliveries or one console. — Acceptable for the
-  apps that choose it; the console stays a feature of `notifier-service`. Document the
+  apps that choose it; the console stays a feature of notifier service. Document the
   choice per app rather than defaulting to embedded.
 - **Rate limits are per process in embedded mode.** The notifier already documents an
   overshoot of `(replicas-1) × concurrency` per window. — Keep it documented; do not
@@ -408,7 +408,7 @@ the `/v3` question in ADR 0005 does not apply to them.
 
 ## 9. Decisions needed from the owner
 
-1. Confirm the three-way split (`outbox`, `notifier`, `notifier-service`) and that **A. email
+1. Confirm the three-way split (`outbox`, `notifier`, notifier service) and that **A. email
    + push** is the generality of `notifier` for now.
 2. Confirm that the Relay ships first and the Queue waits for the River comparison, as
    ADR 0003 says, rather than extracting both together.
@@ -422,13 +422,13 @@ the `/v3` question in ADR 0005 does not apply to them.
 
 Read for this design, all on 2026-10-31:
 
-- `projects/ralvarez/notifier-service`: `AGENTS.md`; `notifier/{ports,worker,dispatcher,poll,events,outbound,delivery,attempt,sender}.go`;
+- the notifier service repo: `AGENTS.md`; `notifier/{ports,worker,dispatcher,poll,events,outbound,delivery,attempt,sender}.go`;
   `db/migrations/00002,00006,00007,00010`; `notifier/postgres/db/queries/outbox.sql`;
   `docs/designs/2026-10-17-dispatcher-and-nats.md`.
 - `libraries/go/notifierclient` (`doc.go`, `client.go`), `libraries/go/pgkit/ctxtx.go`,
   `libraries/go/email/email.go`.
-- `projects/finance/finance-platform-bus/backend/internal/auditbus/relay.go` (the
-  `ralvagym-bus` copy has the same file set, not diffed line by line).
+- a bus relay in one app (the
+  other app's bus copy has the same file set, not diffed line by line).
 - `identity`: `async.go`, `deps.go`, `service.go`, ADR 0003 and ADR 0006, backlog.
 
 Not read: `notifier/postgres` adapter bodies, `console_*.go`, `dispatch/natsjs`, the
@@ -465,5 +465,5 @@ departs from section 3:
   book, domain checks, export and health moved with it, not to the service, because they share a package and one store
   type with the worker. The goose table name `notifier_service_schema_version` is kept. Steps 5 and 6 of section 7 are
   therefore built, step 7 (the embedded `Mailer` for identity) is not.
-- Not done: the notifier does not yet use the kit's `Queue`; `notifier-service` consumes the library only through a local
+- Not done: the notifier does not yet use the kit's `Queue`; notifier service consumes the library only through a local
   `replace` until the library is published.

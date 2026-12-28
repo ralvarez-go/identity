@@ -96,7 +96,7 @@ use cases on one user cannot commit out of order; that has to be checked per use
 note on concurrent appends applies.
 
 **Who publishes.** Identity only appends. The **deployment** runs `outbox.Relay` against the same database and supplies the `Sink`
-(for identity-service, `natskit` JetStream with the event id as the message id), exactly as `notifier-service` does for its outcome
+(for identity service, `natskit` JetStream with the event id as the message id), exactly as notifier service does for its outcome
 events. The Sink maps `Type` to a subject such as `ralvarez.identity.event.v1.<pool>.user.registered`, so a subscriber's permissions
 can be limited per pool. The library never imports a broker.
 
@@ -126,14 +126,14 @@ TDD, each one a release-sized commit, additive, off by default.
 3. `Register` (and the other creation paths) with the Postgres atomicity test: the pattern for the rest.
 4. The remaining catalog entries, one use case at a time.
 5. `identitytest` wiring; README and CHANGELOG; a change note and the consumer guide.
-6. Outside this repository: identity-service runs the migrations and the relay and writes the Sink; `contracts` gets
+6. Outside this repository: identity service runs the migrations and the relay and writes the Sink; `contracts` gets
    `identity.events.v1` if the subject payloads become protobuf.
 
 ## Open questions
 
 These need the owner. The first gates the whole item.
 
-1. **Who is the consumer?** A3b was gated on a consumer that names the need. Candidates: finance purging a user's data on
+1. **Who is the consumer?** A3b was gated on a consumer that names the need. Candidates: the app purging a user's data on
    `user.deleted`; the notifier or an app sending a welcome mail on `user.registered` (today the After hook and the remote notifier
    already cover that); a billing or CRM sync. Without one, this stays designed and unbuilt.
 2. **Email in the payload?** Ids only is safest and matches the notifier. If the first consumer is a mail or CRM sync, it will have to

@@ -69,7 +69,7 @@ than the mail TTLs, so configure `Retry` to the longest outage worth riding out.
 - **Adapter package `identity/outboxmail`:** implements `MailWriter` over `outbox.Producer` (encoding `MailJob` as JSON) and
   provides `Handler(*identity.Service) outbox.Handler`, which decodes the payload and calls `HandleMail`. It is the only new place
   that imports `go.ralva.dev/outbox`.
-- **Deployment (identity-service):** applies `outbox/postgres.Migrations` next to identity's, and runs an
+- **Deployment (identity service):** applies `outbox/postgres.Migrations` next to identity's, and runs an
   `outbox.PollDispatcher` with an `outbox.Worker` over `outboxmail.Handler`. Identity never runs a background loop itself.
 - **Scope in the job.** `HandleMail` rebuilds the context with `scope.WithPool` and `scope.WithApplication` from the job before it
   calls the composer, and refuses a job whose pool or application is unknown.
@@ -90,7 +90,7 @@ Be honest about the benefit. **Durability and retries are the point.** The atomi
 sends no mail") is small: today `Register` has no later step that could roll back the user, so it only starts to matter once
 `Register` also appends an event in the same transaction ([events design](2026-11-01-identity-events-through-outbox.md)).
 
-`identity-service` already gets durable mail by giving `Deps.Mailer` a `notifierclient`: the notifier queues, retries and keeps the
+identity service already gets durable mail by giving `Deps.Mailer` a `notifierclient`: the notifier queues, retries and keeps the
 history, with no identity change. So this design earns its cost only for a deployment that embeds identity **without** a notifier
 service and cannot lose mail on a crash. If no such deployment exists, leave `asyncQueue` as it is and do not build this.
 

@@ -45,7 +45,7 @@ that happens while claiming a pending OAuth account.
 
 ## What is left, and what gates it
 
-The deployment half: identity-service applying `outbox/postgres.Migrations` next to identity's, running `outbox.Relay` with a
+The deployment half: identity service applying `outbox/postgres.Migrations` next to identity's, running `outbox.Relay` with a
 `natskit` sink, and `contracts` carrying `identity.events.v1` if the payloads become protobuf. The design gates that on a named
 consumer; until one asks, the library appends and nobody publishes.
 

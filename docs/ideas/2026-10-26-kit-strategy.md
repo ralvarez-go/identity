@@ -9,7 +9,7 @@ related: [adr/0001-feature-modules-own-slice-ports-and-migrations.md, adr/0003-s
 
 How to handle the sibling kits in `libraries/go` now that `identity` is getting a module
 shape. No commitment. It lives in this repo because there is no cross-kit docs home; the
-shared platform queue is `identity-service/docs/backlog/project.md`, and this may belong
+shared platform queue is the identity service's project backlog, and this may belong
 there instead.
 
 ## Three families, not one framework
@@ -58,13 +58,13 @@ Extract only when a second consumer exists. Candidates now:
 
 | Candidate | Consumers today | State |
 |---|---|---|
-| Outbox (queue and ordered relay) | notifier (two tables), finance and ralvagym `auditbus`, identity events | ADR 0003, proposed |
+| Outbox (queue and ordered relay) | notifier (two tables), the consumer apps `auditbus`, identity events | ADR 0003, proposed |
 | Adapter conformance tests | notifier transports (has a suite), notifier Postgres and memory adapters (backlog item), identity `user`, `auth`, `pat` and `tenancy` (suite per slice, run by both adapters) | Done 2026-10-27; part of plan item D4 |
 | In-memory test doubles | `email` and the notifier have them; identity has `user/memory`, `auth/memory`, `pat/memory`, `tenancy/memory` and `identitytest` | Done 2026-10-27, plan item D1 |
 | Migration runner | `pgkit/migrate` already shared; `webpush` ships its own `migrate/` | Check whether `webpush` can use `pgkit`'s |
-| Audit trail (envelope, ordered publish per aggregate, park and retry, metrics) | finance `internal/auditbus` (1,318) and ralvagym's (989, 60 % identical), identity-service `identity/{audit,appaudit}`, the notifier's event relay on `outbox` | Idea: [audit kit](2026-11-01-audit-kit.md); plan: [extraction](../plans/2026-11-01-audit-kit-extraction.md). Module vs a package inside `outbox` is the open decision |
-| Cache-aside over Valkey | repuestos `internal/cache` only (five uses inside one repo) | Idea: [cache kit](2026-11-01-cache-kit.md). Not extracted and no plan: the second consumer does not exist yet |
-| Process observability (slog setup and redaction, Prometheus registry and `/metrics` listener, OTel provider, W3C propagator) | finance and ralvagym `internal/{logging,metricsserver}`, repuestos `internal/{metrics,tracing}`, identity-service and notifier-service `internal/observe`, uns-platform `pkg/obs` | Idea: [obs kit](2026-11-01-obs-kit.md); plan: [extraction](../plans/2026-11-01-obs-kit-extraction.md). Six consumers; the name and layout are the only open decisions |
+| Audit trail (envelope, ordered publish per aggregate, park and retry, metrics) | the app `internal/auditbus` (1,318) and the consumer's (989, 60 % identical), identity service `identity/{audit,appaudit}`, the notifier's event relay on `outbox` | Idea: [audit kit](2026-11-01-audit-kit.md); plan: [extraction](../plans/2026-11-01-audit-kit-extraction.md). Module vs a package inside `outbox` is the open decision |
+| Cache-aside over Valkey | the app `internal/cache` only (five uses inside one repo) | Idea: [cache kit](2026-11-01-cache-kit.md). Not extracted and no plan: the second consumer does not exist yet |
+| Process observability (slog setup and redaction, Prometheus registry and `/metrics` listener, OTel provider, W3C propagator) | the consumer apps `internal/{logging,metricsserver}`, the app `internal/{metrics,tracing}`, identity service and notifier service `internal/observe`, the platform `pkg/obs` | Idea: [obs kit](2026-11-01-obs-kit.md); plan: [extraction](../plans/2026-11-01-obs-kit-extraction.md). Six consumers; the name and layout are the only open decisions |
 
 ## Facts corrected in the repos (2026-10-27)
 
@@ -72,7 +72,7 @@ Extract only when a second consumer exists. Candidates now:
 
 ## Open questions
 
-- Where do cross-kit docs and the ledger live: the platform queue in `identity-service`, or a
+- Where do cross-kit docs and the ledger live: the platform queue in identity service, or a
   new repo?
 - Should each kit's `AGENTS.md` state its tier, so the stability rule is visible where the
   change is made?

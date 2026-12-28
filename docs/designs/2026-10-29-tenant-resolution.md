@@ -41,7 +41,7 @@ sequenceDiagram
 <!-- /diagram -->
 
 `identity` is a library: it has no process, and nothing here runs "in identity". The edge is **each consumer
-process** that mounts `identitygin` (finance, ralvagym, identity-service — which is one more consumer). `identitygin`
+process** that mounts `identitygin` (the consumer apps, identity service — which is one more consumer). `identitygin`
 ships the code; the consumer supplies the configuration and, when it does, the credential that reads the row. Which
 shapes a deployment can take, and what each one guarantees, is in
 [how identity can be deployed and consumed](2026-10-29-deployment-and-consumption-models.md).
@@ -209,7 +209,7 @@ on different hosts still share one audience list. To close that:
 - Does any consumer serve several pools under one hostname? If so, the map needs a path or a subdomain, or the
   `SECURITY DEFINER` exception the ADR reserves.
 - Is the deploy-time check enough for S1, or does the operator want the row read at boot (S2/S3) as the default?
-- Should a central resolver live in identity-service for the pools and applications it manages, or does each deployment resolve
+- Should a central resolver live in identity service for the pools and applications it manages, or does each deployment resolve
   its own? This design assumes the latter; a central one would be one more consumer of the same pieces. The
   deployment shapes are compared in [deployment and consumption models](2026-10-29-deployment-and-consumption-models.md).
 - TTL for a cached row (S2/S3): a repoint is rare, so a restart-first policy with a generous TTL is likely enough.

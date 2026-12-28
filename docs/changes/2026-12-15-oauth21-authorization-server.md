@@ -11,9 +11,9 @@ related:
 
 ## Why
 
-ralvapass had the MCP OAuth 2.1 authorization server embedded in
+the app had the MCP OAuth 2.1 authorization server embedded in
 `identity/oauth21`. The protocol is generic and belongs in the framework; only
-its HTTP UI and deployment adapters belong to ralvapass. Moving it also closes
+its HTTP UI and deployment adapters belong to the app. Moving it also closes
 a token-signing gap: the old signer re-parsed PEM and called golang-jwt
 directly, bypassing ADR 0012 algorithm selection.
 
@@ -26,8 +26,8 @@ directly, bypassing ADR 0012 algorithm selection.
   signer's algorithm and key id.
 - `tokenhash` gained `SumBase64URL` and `Equal` for PKCE `S256` verification.
 - Consumers adopting the slice apply `migrate.Slice{Name: "oauth", FS: oauthmigrations.FS}`
-  after the core schema. Existing tables created by ralvapass's service
+  after the core schema. Existing tables created by the consumer's service
   migration are reused because the slice migration is `IF NOT EXISTS`.
-- ralvapass implements `oauth.AccessTokenSigner` and
+- the app implements `oauth.AccessTokenSigner` and
   `oauth.UserAuthenticator` in `identity/oauth`; HTTP routes and the HTML
   login/2FA/consent UI remain in `identity/rest`.

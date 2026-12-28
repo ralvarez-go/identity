@@ -13,8 +13,8 @@ Migration 052 gave `tenants.code` a `CHECK` because it seeds every row, and left
 out: their rows predate the Go validation, and a deleted application's code is the tombstone `code:id`. The rule was that a
 constraint on data a deployment already holds waits for a read-only audit of that data to come back empty
 ([ADR 0010](../adr/0010-tenant-layer-implementation-decisions.md), decision 6). The audit came back empty on every
-deployment that has the pools model (`identity-postgres` 6 live pools, `identity-dev` 2, `finance-postgres` 1,
-`finance-dev` 1, all at schema version 26), so the owner approved the migration on 2026-10-30.
+deployment that has the pools model (`identity-postgres` 6 live pools, `identity-dev` 2, an app database container 1,
+the app's dev container 1, all at schema version 26), so the owner approved the migration on 2026-10-30.
 ## What changed
 
 - **`user_pools_code_shape`**: 1-63 characters of `a-z`, `0-9` and `-`, with no leading or trailing `-` — the

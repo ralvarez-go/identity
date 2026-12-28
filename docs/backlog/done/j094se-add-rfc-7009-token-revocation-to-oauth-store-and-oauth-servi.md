@@ -6,7 +6,7 @@ topics:
     - oauth
     - android
 related:
-    - ralvafi#mdg5r9
+    - a consumer backlog item
 ---
 `go.ralva.dev/identity/v3@v3.9.0/oauth` has no token revocation endpoint or store method. Native
 OAuth 2.1 clients (such as `app.ralva.fi`) need clean sign-out revocation in addition to local token

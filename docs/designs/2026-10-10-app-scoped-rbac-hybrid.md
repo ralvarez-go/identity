@@ -13,7 +13,7 @@ The OIDC provider (P4) does not. The phases below have not been checked one by o
 the code, so the document stays `draft` until they are.
 
 Scope: how `identity` can be reused by several first-party applications
-(finance-platform, repuestos-edge-insiders, …) under **one login**, while keeping
+(the consumer apps, …) under **one login**, while keeping
 **per-user, per-app roles and entitlements** and **per-app role → permission
 catalogs**.
 
@@ -38,21 +38,21 @@ external IdP) is deliberately out of scope here and covered by
   `app.EnsurePermissions` / `app.EnsureRole`, matched **by code**.
 
 This is fine while every app has its **own** identity database, which is the case
-today (finance and repuestos each run their own migrations against their own
+today (the consumer apps each run their own migrations against their own
 Postgres).
 
 The moment one identity is **shared** across apps — the prerequisite for one
 login — this breaks in three concrete ways:
 
-1. **Code collisions.** `EnsureRole("admin")` in finance and
-   `EnsureRole("admin")` in repuestos resolve to the *same* role row. Any shared
+1. **Code collisions.** `EnsureRole("admin")` in the app and
+   `EnsureRole("admin")` in the app resolve to the *same* role row. Any shared
    or overlapping permission code collides the same way.
 2. **Role flattening.** `ListRolesForUser` returns roles from *all* apps in one
-   list. "Admin in finance" is indistinguishable from "admin anywhere".
-3. **Leaked authority.** finance's `domain/authz/identityrole.Resolver` decides
+   list. "Admin in the app" is indistinguishable from "admin anywhere".
+3. **Leaked authority.** the consumer's `domain/authz/identityrole.Resolver` decides
    `SystemRole` by scanning `ListUserRoles` for the global
-   `identityauth.RoleCodeAdmin`. Under a shared identity, a repuestos admin would
-   read as a finance `SystemAdmin`. The reverse is equally true.
+   `identityauth.RoleCodeAdmin`. Under a shared identity, an app admin would
+   read as an app `SystemAdmin`. The reverse is equally true.
 
 There is also **no concept of belonging to an app at all** — nothing answers
 "may this user use app X, regardless of role?" — and no place for per-app,
@@ -88,7 +88,7 @@ hybrid — this document adopts the **hybrid**:
 | Authentication | identity | user, credentials, sessions, TOTP/WebAuthn, PAT, tokens |
 | App membership + coarse roles | identity | which app a user belongs to; role *in that app* (admin/member/viewer) |
 | App-declared permission catalog | identity (seeded by the app) | permission codes namespaced to the app; role → permission grants within the app |
-| Resource-scoped authorization | **the app** | finance's profile owner/editor/viewer; repuestos' per-record rules |
+| Resource-scoped authorization | **the app** | the consumer's profile owner/editor/viewer; the other app's per-record rules |
 
 Rationale: identity already owns the user and already lets apps declare and
 assign roles (`EnsurePermissions`, `EnsureRole`, `AssignRoleToUser`, `PermCache`).
@@ -101,8 +101,7 @@ identity about every app's resources.
 ## 4. Core concept: Application == OIDC client
 
 One new entity, `Application`, is the scope for all of the above. It is
-deliberately the **same entity as an OIDC client**: `finance`,
-`repuestos-edge-insiders`, etc. are both applications and OAuth2 clients.
+deliberately the **same entity as an OIDC client**: the consumer apps, etc. are both applications and OAuth2 clients.
 
 Consequences:
 
@@ -131,7 +130,7 @@ incremental (migration 015).
 -- carried as the token audience.
 CREATE TABLE IF NOT EXISTS applications (
     id          uuid        PRIMARY KEY DEFAULT uuidv7(),
-    code        text        NOT NULL,           -- e.g. 'finance', 'repuestos-edge-insiders'
+    code        text        NOT NULL,           -- e.g. 'app-one', 'app-two'
     name        text        NOT NULL,
     description text,
     is_system   boolean     NOT NULL DEFAULT false,  -- platform/account-management scope
@@ -198,13 +197,13 @@ global. There is a real distinction to preserve:
 
 - **Platform roles** govern *account* concerns: create/suspend users, manage the
   identity directory. These belong to the reserved `is_system` application.
-- **Per-app roles** govern a user's standing *inside* one app: finance admin,
-  repuestos viewer.
+- **Per-app roles** govern a user's standing *inside* one app: the app admin,
+  a consumer backlog item.
 
-finance already models this split internally (`SystemRole` vs `ProfileRole`);
+the app already models this split internally (`SystemRole` vs `ProfileRole`);
 this lifts the system axis to identity. Recommendation: seed
-`admin`/`member` **once per application** (so `finance` has its own `admin` and
-`repuestos-edge-insiders` its own) **and** keep a `system` application for
+`admin`/`member` **once per application** (so the app has its own `admin` and
+the app its own) **and** keep a `system` application for
 cross-app account administration. Whether the platform admin is expressed as a
 `system`-app role or a `roles.app_id IS NULL` row is an open question (§10).
 
@@ -217,12 +216,12 @@ cross-app account administration. Whether the platform admin is expressed as a
 
 Resource-level ACLs stay in the owning app:
 
-- finance's `domain/authz` `ProfileRole` (`owner` / `editor` / `viewer` per
+- the consumer's `domain/authz` `ProfileRole` (`owner` / `editor` / `viewer` per
   profile, from `owner_user_id` + `profile_grants`) is a resource ACL. identity
   must never learn what a "profile" is.
-- repuestos' per-record and business rules stay in repuestos.
+- the app's per-record and business rules stay in the app.
 
-This is the natural continuation of finance's existing design: `identityrole`
+This is the natural continuation of the consumer's existing design: `identityrole`
 maps an identity role → `SystemRole`, and profile roles are layered locally.
 App-scoping only makes the identity half correct under a shared database.
 
@@ -274,7 +273,7 @@ lag already documented in the README's known limitations.
 Each app currently owns a **separate** identity database, so the backfill is
 per-database and unambiguous:
 
-1. Insert the app's `applications` row (`finance`, `repuestos-edge-insiders`,
+1. Insert the app's `applications` row (the consumer apps,
    plus one `is_system` application).
 2. Backfill every existing `roles` / `permissions` row to that app's id
    (single-app database → single app id).
@@ -282,7 +281,7 @@ per-database and unambiguous:
 4. Tighten `roles.app_id` / `permissions.app_id` to `NOT NULL` once no nulls
    remain.
 
-Then converge the module version: finance is on `identity v1.11.0`, repuestos on
+Then converge the module version: the app is on `identity v1.11.0`, the app on
 `v0.7.0`. App-scoped RBAC should land alongside that convergence, not before it.
 
 ---
@@ -311,8 +310,7 @@ Then converge the module version: finance is on `identity v1.11.0`, repuestos on
 - **P1** — app-scoped ports and `app.*` methods; `PermCache` key becomes
   `(userID, appID)`; wire audience into `Claims`. Tests: cross-app isolation
   (a role in app A yields no permission in app B).
-- **P2** — adopt in finance (`app_id = finance`) and repuestos
-  (`app_id = repuestos-edge-insiders`); converge module versions.
+- **P2** — adopt in the two apps (`app_id` = each app's `code`); converge module versions.
 - **P3** — memberships / entitlements and `IsMember`-gated app entry.
 - **P4** (separate) — OIDC provider / deployment, per spec §10.
 

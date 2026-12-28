@@ -9,7 +9,7 @@ topics:
 `outbox`: a generic `natsjs` sink (the notifier's is tied to its subjects and protobuf), a Prometheus hook for `RelayPass`, a configurable table name if a second consumer wants one, an `outboxtest` package if `memory` stops being enough. `notifier`: split the console, sender book and domain checks into sub-packages (design 4.2 item 4), enable `betteralign` (22 structs in the moved code would be reordered, one with a positional literal), run the doc-comment check, and decide whether `Enqueue` joins the ambient transaction (`Deps.Transactor`, design 4.2 item 1; not built)
 
 **Done 2026-11-03:**
-- `notifier`: `betteralign` is clean (notifier-service `ec74c9c`). It was 13 structs, not 22, and one was blocked by a positional
+- `notifier`: `betteralign` is clean (notifier service `ec74c9c`). It was 13 structs, not 22, and one was blocked by a positional
   composite literal in `notifier/console_applications.go`, keyed first. Two passes were needed: the first reorder frees the
   alignment the next one wants.
 

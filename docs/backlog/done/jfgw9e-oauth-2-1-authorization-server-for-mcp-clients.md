@@ -10,7 +10,7 @@ topics:
 
 ## Why
 
-Remote MCP clients need a shared OAuth 2.1 authorization server; ralvapass grew
+Remote MCP clients need a shared OAuth 2.1 authorization server; the app grew
 it in `identity/oauth21` and other deployments would otherwise copy it.
 
 ## Done (2026-12-15)
@@ -26,7 +26,7 @@ it in `identity/oauth21` and other deployments would otherwise copy it.
 - Decisions recorded in [ADR 0014](../../adr/0014-oauth-authorization-server-slice.md):
   pre-registered clients + CIMD, no DCR, PKCE S256, RFC 8707 resource binding,
   RFC 9207 `iss`, no `client_id` claim in MCP access tokens.
-- ralvapass wired to the new slice; HTTP routes and login/2FA/consent UI stay
+- the app wired to the new slice; HTTP routes and login/2FA/consent UI stay
   there as deployment surfaces.
 - Released as `v3.8.0` (slice and ML-DSA passkey opt-in); `v3.8.1` extracted
   the exported `Scope*`, `ErrorCode*`, `TokenTypeBearer` and endpoint-path

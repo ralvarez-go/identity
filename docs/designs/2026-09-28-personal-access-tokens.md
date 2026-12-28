@@ -11,8 +11,8 @@ related: []
 
 PATs are long-lived Bearer credentials for non-browser callers. They resolve to
 the same `auth.Claims{UserID}` a cookie session produces, so downstream authz is
-unchanged. They began life in finance-platform (`backend/domain/pat`) and moved
-here so finance-platform and ralvagym share one implementation.
+unchanged. They began life in the app (`backend/domain/pat`) and moved
+here so the consumer apps share one implementation.
 
 ## Design
 
@@ -31,8 +31,7 @@ here so finance-platform and ralvagym share one implementation.
   authenticate a dead token.
 - **Wiring.** `app.Config.PATs` (port) and `app.Config.PATPrefix`. `app.New`'s
   signature is unchanged. `PATs == nil` → use cases return `ErrPATsNotConfigured`.
-- **Prefix is per app.** `GenerateToken(prefix)`; default `pat_`, finance-platform
-  passes `fpat_`. Verification hashes the whole raw string, so the prefix never
+- **Prefix is per app.** `GenerateToken(prefix)`; default `pat_`, a consumer backlog item `fpat_`. Verification hashes the whole raw string, so the prefix never
   affects validation of existing tokens.
 
 ## Use cases (`app`)
@@ -70,14 +69,14 @@ revoked_at, last_used_at, created_at)`; unique index
 Deviations from 001–014, on purpose:
 - **`IF NOT EXISTS`** on the table and indexes (the older migrations use plain
   `CREATE`). identity's `migrate.Up` runs before the consumer's migrations, so
-  on finance-platform's existing DB this must be a no-op for the table.
+  on the consumer's existing DB this must be a no-op for the table.
 - No `expires_at > created_at` CHECK (010's pattern for session tokens):
   `CreatePAT` validates the expiry, and the CHECK would make an already-expired
   token impossible to fixture in store tests.
 
-## Differences from finance-platform's implementation
+## Differences from the consumer's implementation
 
-| finance-platform | identity | Why |
+| the app | identity | Why |
 |---|---|---|
 | FK `ON DELETE CASCADE` | `ON DELETE RESTRICT` | Repo convention (008): users are soft-deleted. |
 | Indexes `personal_access_tokens_token_hash_unique`, `idx_personal_access_tokens_user_id` | `personal_access_tokens_token_hash_key`, `personal_access_tokens_user_id_idx` | Repo naming (`_key`, `_idx`). |
@@ -93,16 +92,16 @@ Identical: columns and types, hash algorithm (SHA-256 hex of the full raw
 string), `ListByUser` excludes revoked, owner-scoped `Revoke` (0 rows →
 `ErrNotFound`), best-effort touch.
 
-## finance-platform migration path
+## the app migration path
 
 The DB schema is compatible and no token row is touched, so **already-issued
 tokens keep working**: lookup is `SHA-256(raw)` against `token_hash`, unchanged.
 (`TestHashToken` pins the SHA-256 vector.)
 
 1. **Bump** `github.com/ralvarezdev/identity` to v1.5.0 (once tagged).
-2. **Migrations.** identity's `migrate.Up` (already run before finance's own)
+2. **Migrations.** identity's `migrate.Up` (already run before the consumer's own)
    applies 015: a no-op on the existing table, but it *adds* the two
-   identity-named indexes. Then add a finance migration, e.g. `017_…`, that
+   identity-named indexes. Then add an app migration, e.g. `017_…`, that
    finishes the convergence. Leave 016 as is: on a fresh DB identity creates the
    table first, 016 becomes a no-op for the table and creates the legacy indexes,
    and this migration drops them, so fresh and existing DBs end up identical.
@@ -151,11 +150,11 @@ tokens keep working**: lookup is `SHA-256(raw)` against `token_hash`, unchanged.
    copy of the token.
 7. **Behavior change to expect:** a suspended, pending or deleted owner's PAT
    now returns 401 (before, it authenticated).
-8. **Tests:** finance's `testutil`/`pgconv` usage for PATs goes away with the
+8. **Tests:** the consumer's `testutil`/`pgconv` usage for PATs goes away with the
    package; add one integration test that a pre-existing `fpat_…` row still
    authenticates through `AuthenticatePAT`.
 
-ralvagym: same wiring with its own `PATPrefix`; it gets the table from
+the app: same wiring with its own `PATPrefix`; it gets the table from
 `migrate.Up` with nothing to converge.
 
 ## Revocation and last-used tracking

@@ -7,9 +7,9 @@ The recorder every app copies: `Recorder` (`identityauth.AuditEvent` to an app-s
 the `Store` port, the outbox relay wiring, the NATS sink and the metrics. It takes the encoded
 `id`/`payload` from the mapper, so the framework does not import `contracts`.
 
-Apps keep their mapper (with the detail allow-list) and their sqlc store; `ralvafi` and `ralvagym`
+Apps keep their mapper (with the detail allow-list) and their sqlc store; the consumer apps
 then delete `internal/auditbus` and keep only those two pieces.
 
-Blocked by `ralvapass#g7a2bn` (audit and appaudit on one bus core): extract once, from the merged
+Blocked by a consumer backlog item (audit and appaudit on one bus core): extract once, from the merged
 shape. Design: [audit ownership](../designs/2026-11-21-audit-ownership.md).
 Exit: the module is published, both app items migrate in one wave, and `lib/outbox` is unchanged.

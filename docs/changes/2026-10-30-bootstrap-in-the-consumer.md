@@ -33,7 +33,7 @@ The command itself, deliberately. A deployment that wants a one-off command inst
 ## Impact and migration
 
 None for callers: no public API changes and no migration. A consumer that waited for `identity ensure-admin` keeps calling
-`EnsureRootAdmin` at startup, which is what identity-service does today.
+`EnsureRootAdmin` at startup, which is what identity service does today.
 
 ## Verified
 

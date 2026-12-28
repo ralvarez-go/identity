@@ -16,9 +16,9 @@ Nothing here is built. This design fixes the model so the changes it implies can
 3. **Tenants create their own pools and applications.** The operator stops being a role outside the model and becomes part of it (see *Administration*).
 4. **Tenants do not trust each other.** A tenant may run in its own instance, or share one. The two guarantees differ and are stated in R5.
 5. **The concept is *tenant*; the Go package is `org`.** `tenancy` and the new layer are one module. This reuses a name that [ADR 0001](../adr/0001-feature-modules-own-slice-ports-and-migrations.md) and the [Better Auth review](../reviews/2026-10-26-better-auth-comparison.md) reserved for end-user organizations (open question 2).
-6. **The only consumer that needs it is identity-service**, which the owner maintains. It is the named consumer that the adoption plan's "on demand" tier asks for. Breaking changes are acceptable and ride on the v3 import-path change (backlog: ADR 0005, "the path change already breaks imports").
+6. **The only consumer that needs it is identity service**, which the owner maintains. It is the named consumer that the adoption plan's "on demand" tier asks for. Breaking changes are acceptable and ride on the v3 import-path change (backlog: ADR 0005, "the path change already breaks imports").
 7. **Each tenant has a admin pool**, created with the tenant, with an application (its console) where its administrators sign in. Administrators do not live in a shared pool, so no account crosses tenants.
-8. **The operator is part of the model.** The operator is a person who holds platform permissions in the **system tenant**, a seeded tenant that cannot be deleted. What identity-service builds today (a system pool that holds operators only, a protected administration application and `EnsureRoot`) moves into the library as the seed of the system tenant. The operator console stays in the service.
+8. **The operator is part of the model.** The operator is a person who holds platform permissions in the **system tenant**, a seeded tenant that cannot be deleted. What identity service builds today (a system pool that holds operators only, a protected administration application and `EnsureRoot`) moves into the library as the seed of the system tenant. The operator console stays in the service.
 9. **Quotas are per tenant**, owned by the platform (see *Quotas*).
 
 ## Approach
@@ -85,7 +85,7 @@ A tenant holds one pool or several. One pool shared by several applications give
 ### Schema (core, numbered, forward-only)
 
 - `tenants` (id, code unique among live rows, name, `admin_pool_id`, `default_pool_id`, `max_pools`, `max_applications`, timestamps, soft delete) and `user_pools.tenant_id NOT NULL` with a foreign key. The two foreign keys form a cycle, so `admin_pool_id` and `default_pool_id` are nullable and set in the transaction that creates the pools. For the `DefaultTenant` both point at the legacy default pool (its administrators already live there); for the `RootTenant` both are `RootPool`. A tenant created afterwards has two distinct pools.
-- **Backfill.** The migration inserts the default tenant and the system tenant. Every existing pool goes to the default tenant, except a pool that holds an `is_root` application (identity-service's system pool), which goes to the system tenant. This is the only time a pool's tenant is assigned by anything but its creation.
+- **Backfill.** The migration inserts the default tenant and the system tenant. Every existing pool goes to the default tenant, except a pool that holds an `is_root` application (identity service's system pool), which goes to the system tenant. This is the only time a pool's tenant is assigned by anything but its creation.
 - This is a **core** change, not an opt-in slice: the tenant is mandatory (decision 2), and an opt-in slice cannot add a column to a core table (ADR 0001).
 - Nothing changes in the credential tables. A pool belongs to one tenant, so a credential's tenant is derived through its pool.
 
@@ -109,7 +109,7 @@ A tenant holds one pool or several. One pool shared by several applications give
 ### Module
 
 - `tenancy` becomes **`org`**. The root entity is `Tenant`; `Pool` and `Application` keep their meaning inside it. The adapters (`org/postgres`, `org/memory`) and the `storetest` suite follow. `internal/archtest` swaps the slice name.
-- identity-service's `EnsureSystem` moves into `org`, renamed `EnsureRoot` (owner, 2026-10-29): it seeds the system tenant, its admin pool and its protected administration application, and keeps the race protection it has today (the loser of two concurrent processes adopts what the winner made). The `is_root` flag on `applications` already exists in the library.
+- identity service's `EnsureSystem` moves into `org`, renamed `EnsureRoot` (owner, 2026-10-29): it seeds the system tenant, its admin pool and its protected administration application, and keeps the race protection it has today (the loser of two concurrent processes adopts what the winner made). The `is_root` flag on `applications` already exists in the library.
 - `CanEnter` (`tenancy/service.go`, the gate called at issue and refresh) is where a tenant's state would be checked, if open question 3 adds suspension.
 
 ### Quotas
@@ -146,9 +146,9 @@ Counted in the repository on 2026-10-29.
 | Permissions | tenant and platform permission codes, guardrails, approvals reuse | no | medium |
 | Quotas | `max_pools` and `max_applications`, row lock in the create use case | no | small |
 | Lifecycle | create tenant (atomic with admin pool and console), delete, and suspend if adopted | no | medium |
-| `EnsureSystem` → `EnsureRoot` | moves from identity-service into `org`, renamed; the service keeps the operator console | **yes** (service) | small |
+| `EnsureSystem` → `EnsureRoot` | moves from identity service into `org`, renamed; the service keeps the operator console | **yes** (service) | small |
 | `identitygin` | none for the map; `validate --mapping` and docs | no | small |
-| `identity-service` | tenant-scoped admin API and console; 35 files mention `pool_id` | **yes** (its own contracts) | large, owner-maintained |
+| identity service | tenant-scoped admin API and console; 35 files mention `pool_id` | **yes** (its own contracts) | large, owner-maintained |
 | Docs | a new ADR amending the terms in ADR 0001, 0007 and 0008; "business tenant" wording in the deployment and hardening designs; the guides | no | medium (49 docs mention "pool") |
 
 What does **not** change: the credential tables, the token format, the `client_id` binding, the session-scope rules, the per-instance `auth.Config`, and the stores' pool filters.
@@ -185,7 +185,7 @@ A new ADR (0009) would record decisions 1 to 9 and these amendments, since an ac
 
 1. **Now, additive:** L0-15 (`validate --multi-pool` and `--mapping`, `FORCE`, repeatable `enable.sql`, the table list by installed schema area). It does not depend on tenants.
 2. **ADR 0009 accepted.**
-3. **v3 window:** the mechanical rename (`tenancy` → `org`, `AppMembership`) in its own commit; then the migration, `scope`, the RLS setting and the registry; then the tenant use cases (lifecycle, permissions, quotas, audit); then `EnsureRoot` and the bootstrap its consumers call (ADR 0010, no `ensure-admin` command); then the matrix rows; then identity-service.
+3. **v3 window:** the mechanical rename (`tenancy` → `org`, `AppMembership`) in its own commit; then the migration, `scope`, the RLS setting and the registry; then the tenant use cases (lifecycle, permissions, quotas, audit); then `EnsureRoot` and the bootstrap its consumers call (ADR 0010, no `ensure-admin` command); then the matrix rows; then identity service.
 
 ## Open questions
 

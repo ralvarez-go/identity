@@ -16,11 +16,11 @@ Three pipelines turn `identityauth.AuditEvent` into `ralvarezdev.app.audit.v1` a
 
 | Copy | Non-test lines | Notes |
 | --- | --- | --- |
-| `ralvafi/internal/auditbus` | 1,394 | mapper with a detail allow-list, sqlc store, NATS sink, metrics |
-| `ralvagym/internal/auditbus` | 989 | same shape; `diff` differs in a doc example, the SQL and the tests |
-| `ralvapass/identity/{audit,appaudit}` | two copies of one shape | the authoritative service trail; unification is `g7a2bn` |
+| an internal audit bus in a consumer app | 1,394 | mapper with a detail allow-list, sqlc store, NATS sink, metrics |
+| an internal audit bus in a consumer app | 989 | same shape; `diff` differs in a doc example, the SQL and the tests |
+| a consumer's identity audit packages | two copies of one shape | the authoritative service trail; unification is `g7a2bn` |
 
-The app items (`ralvafi/rsef01`, `ralvagym/swp3rg`) record "stays until next touched", which is a
+The app items (consumer backlog items) record "stays until next touched", which is a
 deferral, not a decision.
 
 ## The constraint that decides it
@@ -45,7 +45,7 @@ domain.
 ## Decision
 
 Option 3, then option 1. The extraction should follow the unification of
-`identity/{audit,appaudit}` (`ralvapass#g7a2bn`): extracting now would copy two implementations that
+`identity/{audit,appaudit}` (a consumer backlog item): extracting now would copy two implementations that
 are still being merged, and the merge is the moment the shared shape is known. The cost of waiting is
 bounded — duplication, no behavioural risk — and the two app copies are stable and tested.
 
@@ -53,6 +53,6 @@ bounded — duplication, no behavioural risk — and the two app copies are stab
 
 - New item: `identity/audit` — the recorder with the mapper seam, the `Store` port, the relay, the
   sink and the metrics; blocked by `g7a2bn`.
-- `ralvafi/cn4ywa` and `ralvagym/wcx6yt` stay open, blocked on that item, and point here instead of
+- Two consumer backlog items stay open, blocked on that item, and point here instead of
   carrying their own deferral.
 - `lib/outbox` stays the relay engine; no `lib` → `contracts` dependency is introduced.

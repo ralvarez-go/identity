@@ -31,12 +31,12 @@ can adopt and what it must change when it moves.
 | `identitygin` cookies are `Secure` by default | pass `Insecure: !cookieSecure` in development; keep `TrustProxies` + `CheckTrustedProxies` |
 | `identitygin` string context keys **removed** | handlers use `Claims`/`AuthMethod`; tests seed with `SetClaimsForTest` |
 | A new password may not contain the account's email or name | expect `auth.ErrPasswordDenied` (422); neutralise fixtures that did |
-| Emails are stored trimmed, NFC and lower-cased, and `users.email` is `text` | the migration lower-cases old rows and a trigger lower-cases every write; plain SQL that matched case-insensitively must pass lower case (`identitymirror`, the identity-service `importer` and finance `devseed` read or write addresses themselves) |
+| Emails are stored trimmed, NFC and lower-cased, and `users.email` is `text` | the migration lower-cases old rows and a trigger lower-cases every write; plain SQL that matched case-insensitively must pass lower case (`identitymirror`, the identity service `importer` and the app `devseed` read or write addresses themselves) |
 | `identitytest.WithoutAccounts` uses `DisableAccounts` | only affects consumer tests |
 | `WithAfterLogin` now fires for passkey sign-ins | no action, but a hook that assumed otherwise changes |
 | User reads and writes **by id are scoped to the pool** on the context | an id from another pool is `user.ErrNotFound`; a caller that acts on a user across pools must put that user's pool on the context with `scope.WithPool` first. Every flow resolves the user through that lookup, so in a multi-pool deployment the pool must be on the context **before** the call — including login, refresh, magic link, passkey and PAT (see [secret lookups and the pool](../designs/2026-10-29-secret-lookups-and-the-pool.md)) |
 | Every tenant row carries `pool_id` (migrations 035–039) and a composite foreign key pins it to its parent | a row can no longer name another pool's user, application, role or permission; the schema refuses it with or without the policies |
-| **Service-account client ids must carry the pool prefix** (`<poolUUID>.<hex>`) | a legacy `sa_...` id cannot be routed: the token endpoint scopes the pool from the prefix and the store filters by it, so the account authenticates nowhere and `/oauth/token` answers 401 (`invalid_client`). Run `identity service-accounts prefix --pool <pool-uuid>` (dry run first; `--legacy-ttl` keeps the old id valid while its owners switch) and hand each consumer its new client id. This bit the homelab deploy of identity-service v0.5.0-rc.2 on 2026-11-03 |
+| **Service-account client ids must carry the pool prefix** (`<poolUUID>.<hex>`) | a legacy `sa_...` id cannot be routed: the token endpoint scopes the pool from the prefix and the store filters by it, so the account authenticates nowhere and `/oauth/token` answers 401 (`invalid_client`). Run `identity service-accounts prefix --pool <pool-uuid>` (dry run first; `--legacy-ttl` keeps the old id valid while its owners switch) and hand each consumer its new client id. This bit the home lab deploy of identity service v0.5.0-rc.2 on 2026-11-03 |
 | `pat`, `serviceaccount` and `org` **filter by the pool on the context** | a token, account or membership of another pool is "not found" and a write against it does nothing; pass `scope.WithPool`, or `WithRequiredPool()` on the store to fail with `scope.ErrNoPool` instead of acting in the default one. `org` keeps pools, `CreateApplication`, `RepointApplication` and `GetApplicationByCode` unscoped (platform work); a membership that names a user of another pool is `org.ErrUserNotFound` |
 | `ListAudit` returns only the context's pool | an operator reading every pool's audit must call it per pool with `scope.WithPool` (a platform-wide reader is not offered yet) |
 
@@ -82,16 +82,16 @@ can adopt and what it must change when it moves.
 
 ## Per consumer
 
-- **finance-platform** and **finance-platform-bus**: `DisableTOTP` →
+- the app and its bus: `DisableTOTP` →
   `DisableTOTPFresh`; tests that seed `ContextClaimsKey` → `SetClaimsForTest`.
-- **ralvagym** and **ralvagym-bus**: the same `DisableTOTP` change.
-- **repuestos-edge-insiders**: the same `DisableTOTP` change.
-- **identity-service**: `NewFromDeps` → `New`; `RequestEmailChange`,
+- the app and its bus: the same `DisableTOTP` change.
+- **the app**: the same `DisableTOTP` change.
+- **identity service**: `NewFromDeps` → `New`; `RequestEmailChange`,
   `DeleteAccount`, `DisableTOTP` → `…Fresh`; its org calls stay. It is also
   the place to fill `actor` for `identityclient` (the owner's work).
-- **notifier-service**: none of the removed symbols; only the path/import
+- **notifier service**: none of the removed symbols; only the path/import
   migration.
-- **uns-platform**: `jwt.New` → `NewChecked`.
+- **the platform**: `jwt.New` → `NewChecked`.
 - **identity client**: the owner's implementation; not touched.
 
 ## Order
@@ -105,6 +105,5 @@ can adopt and what it must change when it moves.
 4. Adopt the opt-in features one by one; each has its change record under
    `docs/changes/`.
 
-The consumer queues already carry these items: finance (`finance.md`), ralvagym
-(`ralvagym.md`), identity-service (`platform.md`, which covers notifier and the
-`-bus` modules) and repuestos (uncommitted there).
+The consumer queues already carry these items: the app (its project doc), the app (its project doc), the identity service (its project doc, which covers the notifier and the
+`-bus` modules) and the app (uncommitted there).

@@ -11,7 +11,7 @@ related:
 `identity` is a **framework**: domain types, stores, tokens, the JWT verifier, migrations, test
 doubles, the `Observer` port, and an ops CLI. It has no wire format, no HTTP framework and no client.
 
-`ralvapass` is **one implementation** of it, and the only thing that owns the API: it holds the
+the app is **one implementation** of it, and the only thing that owns the API: it holds the
 service, the contracts it speaks, and therefore the client that calls them.
 
 `identityclient`, `identitygin` and `identityotel` are three repositories today, published against the
@@ -25,7 +25,7 @@ which.
 
 `identity/v3` compiles and is useful with no service in sight — that is the framework. A client that
 speaks `identityv1`, a sign-in route that calls it, a conformance suite that drives it against the
-real server: none of those exist without ralvapass.
+real server: none of those exist without the app.
 
 ## Target layout
 
@@ -37,16 +37,16 @@ identity/                        THE FRAMEWORK — generic, no wire, no client
   identity/gin                   middleware only: RequireAuth, claims, cookies, CSRF, audit
                                  (imports the domain, gin, ginkit, restkit — never the client)
 
-ralvapass/                       THE DEPLOYMENT — owns the API
+the app/                       THE DEPLOYMENT — owns the API
   cmd/{identity-server,identity-bench}
   identity/                      the service: handlers, pools, applications, REST admin
   internal/                      private helpers, including internal/conformance
-  client/                        go.ralva.dev/ralvapass/client         the port
-    wire/                        go.ralva.dev/ralvapass/client/wire    conversion, errors, cache
-    connectrpc/                  go.ralva.dev/ralvapass/client/connectrpc
-    grpc/                        go.ralva.dev/ralvapass/client/grpc
-    rest/                        go.ralva.dev/ralvapass/client/rest
-  gin/                           go.ralva.dev/ralvapass/gin            the sign-in flows
+  client/                        a consumer client module         the port
+    wire/                        a consumer client module    conversion, errors, cache
+    connectrpc/                  a consumer client module
+    grpc/                        a consumer client module
+    rest/                        a consumer client module
+  gin/                           a consumer Gin adapter            the sign-in flows
 
 contracts (ralvarez-apis)        the published language — proto + generated Go, owned by neither side
 ```
@@ -61,19 +61,19 @@ nothing without the framework.
 `ginkit` and `restkit/problem` — no client, no contracts. It verifies a request against the library's
 own verifier and puts claims in the context. That is a library adapter, like `lib/http/gin`.
 
-**`ralvapass/gin` → deployment, the flows.** `identitygin/flows` is the only part that imports the
+**a consumer Gin adapter → deployment, the flows.** `identitygin/flows` is the only part that imports the
 client: sign-in, second factor, passkey, refresh, logout, password reset — the routes an app mounts
 for its own frontend, proxied to the service. That is the deployment's user-facing surface, delivered
 as a library. It is also why it was the only thing importing `contracts` (in a test), which disappears
 with the move.
 
-**`ralvapass/client/*` → deployment.** The client speaks `identityv1`; only ralvapass implements it.
+**a consumer client module/* → deployment.** The client speaks `identityv1`; only the app implements it.
 The port, the conversion and the three transports are the service's published Go surface, the same way
 its handlers are its published wire surface.
 
 **Not `pkg/`.** A module's path is the repository root plus its directory, so the client is
-`go.ralva.dev/ralvapass/client` at `client/` — `pkg/client` would make every caller type
-`go.ralva.dev/ralvapass/pkg/client`. The repository has no `pkg/` today and does not need one: four
+a consumer client module at `client/` — `pkg/client` would make every caller type
+a consumer client package. The repository has no `pkg/` today and does not need one: four
 directories whose names already say what they are, at the root beside `cmd/`, `identity/` and
 `internal/`, is the same shape `lib` and this repository's framework use.
 
@@ -85,15 +85,15 @@ into either side would make the other depend on that side.
 
 ### Phase 1 — split and move (unblocks the consumer migration)
 
-1. `identitygin` splits: the middleware root → `identity/gin`; `flows/` → `ralvapass/gin`.
+1. `identitygin` splits: the middleware root → `identity/gin`; `flows/` → a consumer Gin adapter.
 2. `identityotel` → `identity/otel`.
-3. `identityclient` → `ralvapass/client` (+ `client/connectrpc`; the facade becomes the port).
+3. `identityclient` → a consumer client module (+ `client/connectrpc`; the facade becomes the port).
 4. All of them rewritten onto `go.ralva.dev/lib`.
 5. Fix `flows/rest_test.go` (it imports `identityclient/rest`, removed in v0.20) while it moves.
-6. Tag: `identity/v3` unchanged; `identity/gin`, `identity/otel`, `ralvapass/client`,
-   `ralvapass/client/connectrpc`, `ralvapass/gin`.
+6. Tag: `identity/v3` unchanged; `identity/gin`, `identity/otel`, the consumer client module and
+   its `connectrpc` transport, the consumer Gin adapter.
 
-Exit: the three blocked consumers in `lib`'s backlog (`ralvafi`, `ralvagym`, `ralvapass`) build and
+Exit: the three blocked consumers in `lib`'s backlog (the consumer apps) build and
 test against `go.ralva.dev/lib`; and an archtest in the identity repository asserts that the
 **framework modules** import none of `contracts`, `connect`, `grpc` or the client.
 
@@ -119,7 +119,7 @@ Exit: one suite, two adapters, both green.
 
 ### Phase 4 — REST (a decision first)
 
-The service's REST surface is management only (`ralvapass/identity/rest`: application, oauth, pool,
+The service's REST surface is management only (a consumer REST surface: application, oauth, pool,
 serviceaccount). There is no public REST API for sign-in, accounts or PATs.
 
 - **Narrow**: `client/rest` is the management client. Cheap, useful, no new server surface.
@@ -129,18 +129,18 @@ Recommendation: narrow now, widen only if a caller cannot use gRPC or Connect.
 
 ### Phase 5 — release
 
-`identity/v3` does not move. Tag `identity/gin` and `identity/otel`, then `ralvapass/client`,
-`client/wire`, each transport, `ralvapass/gin`. `ralvapass` the service is a consumer of the framework,
+`identity/v3` does not move. Tag `identity/gin` and `identity/otel`, then a consumer client module,
+`client/wire`, each transport, a consumer Gin adapter. The app the service is a consumer of the framework,
 not a dependent of these modules, and needs nothing for phases 2–4.
 
 ## Risks
 
 - **Splitting `identitygin` touches its callers twice** (the import path and the package split). Do it
   in the same change as the path rename so each app is edited once.
-- **`ralvapass` gains library modules**, so its repository now releases both a deployable and
+- **the app gains library modules**, so its repository now releases both a deployable and
   libraries. Keep the deployable's tags (`vX.Y.Z`) separate from the modules' (`client/vX.Y.Z`).
 - **Two transports can drift.** The conformance suite is the guard, not the conversion code.
-- **The apps' own ports are load-bearing today** (ralvafi's `identitysvc` has ~20 methods). Phase 2 is
+- **The apps' own ports are load-bearing today** (the consumer's `identitysvc` has ~20 methods). Phase 2 is
   mechanical but wide.
 
 ## Out of scope

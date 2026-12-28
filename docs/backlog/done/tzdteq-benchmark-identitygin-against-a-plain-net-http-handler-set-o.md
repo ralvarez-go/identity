@@ -19,7 +19,7 @@ difference is the adapter. On a 13th Gen Intel i7-13620H (`-count=3`, `-benchmem
 
 The adapter costs about 300–400 ns and 4–5 allocations per request at this level, which is small next to a database or a hash.
 
-**(2) end to end, done 2026-11-03** with `identity-service/cmd/identity-bench`: the user-facing gRPC API (which is what a
+**(2) end to end, done 2026-11-03** with the sign-in benchmark: the user-facing gRPC API (which is what a
 consumer calls), real Postgres, real Valkey, real hasher, N concurrent clients minting their service token with
 `client_credentials`, 10 s per point after a 3 s warmup. Dev stack with the service container at **1 CPU and 256 MiB**:
 
@@ -47,7 +47,7 @@ What it decides:
   machine with real cores: this box was shared with the rest of the dev stack and with image builds, and one 16-client
   Argon2id run varied between 34 and 55 rps.
 
-Two bugs came out of the run, both recorded in `identity-service/docs/changes/2026-11-03-sign-in-benchmark.md`: the console
+Two bugs came out of the run, both recorded in a sign-in benchmark change note in the identity service: the console
 build wrote to a path that no longer existed (the image could not be built, and the dev stack served an older one), and
 concurrent *correct* sign-ins trip the attempt throttle (`tk0n9c`).
 

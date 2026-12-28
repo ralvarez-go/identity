@@ -124,9 +124,9 @@ mapper, metadata helpers, no message types); `identityclient` checks `client_id`
 | Repo | Work | When |
 |---|---|---|
 | `contracts` | additive `identity.v1` changes, `oauth.yaml` | phase 1 and 3 |
-| `identity-service` | migrate onto the library: delete its service-account wrapper, `Tokens` and `callerauth`; `/oauth/token` over `ServiceToken`; keep its `identity.v1` servers | phase 3 |
+| identity service | migrate onto the library: delete its service-account wrapper, `Tokens` and `callerauth`; `/oauth/token` over `ServiceToken`; keep its `identity.v1` servers | phase 3 |
 | `identityclient` | check the token's `client_id`, surface the new error reasons | phase 3 |
-| consumers (finance, ralvagym, repuestos, notifier) | mount `HostMap`, delete ad-hoc host-map code, audit who sets `scope.WithPool` and `WithApplication`, two-pool end-to-end tests | after phase 0, again after phase 3 |
+| consumers (the consumer apps, notifier) | mount `HostMap`, delete ad-hoc host-map code, audit who sets `scope.WithPool` and `WithApplication`, two-pool end-to-end tests | after phase 0, again after phase 3 |
 
 ## Exit criteria
 

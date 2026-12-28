@@ -32,5 +32,5 @@ not a code change. The owner chose "configurable"; the number is still the owner
   named `freshness_window_test.go` for that reason.
 
 ## Consumers
-The consumer projects (`ralvagym`, `finance-platform-bus`, `ralvagym-bus`) still need to call the `*Fresh` methods with the
+The consumer apps still need to call the `*Fresh` methods with the
 claims of a validated access token. That is their work, in their repositories, and is not done here.

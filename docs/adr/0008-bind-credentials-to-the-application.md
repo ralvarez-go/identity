@@ -27,7 +27,7 @@ pool is never a token claim. That closed routing. It did not close the **applica
 - `RepointApplication` leaves credentials alive (F6);
 - `auth` reads rely on row-level security, and `enable.sql` uses `ENABLE` without `FORCE` (F7);
 - WebAuthn has one relying party, and ceremonies are not bound to `(pool, application)` (F8, F9);
-- the service-account flow lives in identity-service, cannot resolve a non-default pool, and trusts
+- the service-account flow lives in identity service, cannot resolve a non-default pool, and trusts
   the account row without comparing `aud` (F10);
 - multi-pool is a convention, not a mode, so nothing refuses an unsafe configuration at start (F11).
 
@@ -103,7 +103,7 @@ Adopt the design's 19 decisions:
 3. **Legacy rows:** a pool with exactly one live application gives it to its credentials; elsewhere
    the live credentials are revoked. The rows get the oldest application only to satisfy `NOT NULL`.
 4. **The library owns the whole service-account lifecycle**: resolve, authenticate, issue, verify the
-   caller, manage. identity-service and later hosts reuse it instead of carrying their own.
+   caller, manage. Identity service and later hosts reuse it instead of carrying their own.
 5. **A forced sign-in at deploy is accepted.** No compatibility window for tokens without
    `client_id`; `AcceptLegacyAudience` is dropped, and users sign in once.
 6. **A pool administrator changes the pool settings**, through `tenancy`, audited. The call runs
@@ -137,7 +137,7 @@ Adopt the design's 19 decisions:
     request snapshots `n`, the requester cannot approve their own request, and the change is applied
     once when the votes reach `n`, in the same transaction as the audit and the revokes. A rejection
     or an expiry applies nothing.
-18. **`identityclient` is its own module**, like identity-service; the library never depends on
+18. **`identityclient` is its own module**, like identity service; the library never depends on
     either.
 19. **Legacy client ids follow option C:** an id without a pool prefix is refused in multi-pool
     unless `Config.AllowLegacyClientIDs`, and `identity service-accounts prefix` migrates it with a
@@ -181,7 +181,7 @@ pool, the pool never being a token claim, the per-deployment signing key) stands
   application re-checks membership on its own refresh.
 - **A wrong host→application map is still a wrong tenant inside the pool it names.** Deploy-time
   gates and the boot self-check reduce it; they do not remove it.
-- **The library still does not import `contracts` or identity-service.** The `identity.v1` servers and
+- **The library still does not import `contracts` or identity service.** The `identity.v1` servers and
   the console remain the service's; the transports are new modules with no message types.
 - **The operator, the signing key and the database role are shared inside one instance.** The
   guarantee is code plus row-level security against bugs, not against the operator; customers who do

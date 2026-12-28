@@ -11,7 +11,7 @@ related: [adr/0009-tenants-above-pools.md, designs/2026-10-29-tenants-above-pool
 
 Migration 048 seeds the root tenant without pools: `admin_pool_id` and `default_pool_id` stay `NULL` until something
 creates the root pool (unless the database already had a pool holding a root application, which the migration adopts).
-ADR 0009 (decision 4) moves identity-service's `EnsureSystem` into the library, renamed `EnsureRoot`. The owner confirmed
+ADR 0009 (decision 4) moves identity service's `EnsureSystem` into the library, renamed `EnsureRoot`. The owner confirmed
 on 2026-10-30 that `ensure-admin` runs it, that `RootPool` and `RootApp` are identified by what the root tenant holds and
 then by their derived code, that the loser of a race adopts the winner's row, and that no new fixed id is introduced.
 
@@ -36,7 +36,7 @@ then by their derived code, that the loser of a race adopts the winner's row, an
 
 - The `identity ensure-admin` **command** is not built, and it will not be (owner's decision, 2026-10-30,
   [ADR 0010](../adr/0010-tenant-layer-implementation-decisions.md)): the CLI does not see the dependency graph (hashers,
-  keys, stores), so it cannot construct an `identity.Service` without stubbing six of the ten ports `New` requires. The consumer (identity-service)
+  keys, stores), so it cannot construct an `identity.Service` without stubbing six of the ten ports `New` requires. The consumer (identity service)
   calls `EnsureRootAdmin` at startup or from its own one-off command; moving its `EnsureSystem` is that repo's work.
 - The in-memory store does not enforce `ErrRootApplicationPool` (only migration 051 does); a gap that predates this change.
 

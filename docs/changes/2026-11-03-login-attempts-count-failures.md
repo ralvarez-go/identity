@@ -51,7 +51,7 @@ budget of zero afterwards.
 
 ## Measured after the change
 
-`identity-service/cmd/identity-bench` against identity v3.2.0, dev stack with the service container at
+the sign-in benchmark against identity v3.2.0, dev stack with the service container at
 1 CPU, **the default `IDENTITY_LOCKOUT_MAX_FAILURES=5`** (so nothing raised), 10 s per point after the
 change and 6–10 s before it, on a host shared with the rest of the dev stack:
 

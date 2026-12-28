@@ -1,5 +1,5 @@
 ---
-title: 'Decide where cross-kit docs and the extraction ledger live (the platform queue in `identity-service`, or'
+title: 'Decide where cross-kit docs and the extraction ledger live (the platform queue in identity service, or'
 priority: p3
 section: identity
 topics:

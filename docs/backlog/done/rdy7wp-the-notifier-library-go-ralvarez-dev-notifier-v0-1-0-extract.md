@@ -1,5 +1,5 @@
 ---
-title: 'The `notifier` library: `go.ralvarez.dev/notifier` v0.1.0 extracted from `notifier-service` (model, ports,'
+title: 'The `notifier` library: `go.ralvarez.dev/notifier` v0.1.0 extracted from notifier service (model, ports,'
 priority: p2
 section: identity
 topics:

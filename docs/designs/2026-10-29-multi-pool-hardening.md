@@ -43,7 +43,7 @@ Taken by the owner after the first version of this document; the sections below 
 2. **PAT scope is a choice too**, made at creation within a ceiling the pool sets. See S1.
 3. **Legacy rows:** a pool with exactly one application gives it to its existing credentials; the rest are revoked.
 4. **The library owns the whole service-account lifecycle** (resolve, authenticate, issue, verify the caller, manage),
-   so identity-service and any later host reuse it instead of carrying their own. See S8.
+   so identity service and any later host reuse it instead of carrying their own. See S8.
 5. **A forced sign-in at deploy is accepted.** No compatibility window for tokens without `client_id`
    (`AcceptLegacyAudience` is dropped).
 6. **Who changes the pool settings: a pool administrator**, through `tenancy`, audited (the consumer decides which of its
@@ -70,7 +70,7 @@ Taken by the owner after the first version of this document; the sections below 
 17. **Delegated administration follows S10**: ceilings that only narrow downwards, narrowing cheap and widening costly,
     structural guardrails in the library (confirmed 2026-10-29, with an optional platform-wide two-person approval for
     widening).
-18. **`identityclient` is its own module**, like identity-service: neither is part of the library, both are versioned on their
+18. **`identityclient` is its own module**, like identity service: neither is part of the library, both are versioned on their
     own and stay where they are. The library never depends on either.
 19. **Legacy client ids follow option C of S8**: an id without a pool prefix is refused in multi-pool mode unless
     `Config.AllowLegacyClientIDs`, and `identity service-accounts prefix` moves an account to the prefixed id with a transition
@@ -83,7 +83,7 @@ Taken by the owner after the first version of this document; the sections below 
 - `KeyedIssuer` writes `aud = application code` and, when the context carries an application, requires it back.
 - The permission cache key includes the application; lockouts, flow limits and audit are per pool.
 - The `identitygin` host-map middleware (`HostMap.Middleware`) refuses an undeclared host.
-- identity-service derives the application and pool of a C2 caller **from its service-account token**, never from a
+- identity service derives the application and pool of a C2 caller **from its service-account token**, never from a
   parameter (`transport/callerauth`): the right shape for I2.
 
 ## Findings (verified in code)
@@ -99,7 +99,7 @@ Taken by the owner after the first version of this document; the sections below 
 | F7 | **`auth` reads are filtered only by RLS.** `FindRefreshTokenByHash`, `ListSessionsByUser`, `GetPermissionsForUser`... have no pool in the SQL; RLS is opt-in and `enable.sql` uses `ENABLE` without `FORCE` (the application role must not own the tables). The memory adapter of `auth` does not model pools | backlog "Tenant isolation, rest of the plan", `migrations/rls/enable.sql` | I5 |
 | F8 | **WebAuthn has one relying party.** `ContextWebAuthnPort` (a relying party per application) exists as an optional port, but no implementation ships; `auth/webauthn.Adapter` takes one `RPID` and one origin list | `auth/webauthn_ctx.go`, `auth/webauthn/adapter.go` | I1 |
 | F9 | **Ceremonies are not bound to (pool, application).** `PreAuthStore` maps a token to a user id only; the OAuth ceremony payload, the WebAuthn ceremony and the one-time token record neither. Today the pool-scoped user lookup rejects a cross-pool completion, but nothing rejects a cross-**application** one inside a pool (and F2 would not catch it either) | `auth/preauth.go`, `oauth.go` (`oauthCeremony`) | I1 |
-| F10 | **The service-account flow lives outside the library, and it cannot resolve a pool.** The library's `serviceaccount.Service` (create, authenticate, rotate, revoke, list) is wired by no `identity` entry point. identity-service wraps it and adds `ClientCredentials`, the token issue and `callerauth`, but it calls `Authenticate` with no pool on the context, and the store filters by the context's pool (migration 036): as far as I read, it authenticates accounts of the default pool only. `callerauth` verifies signature and expiry, then trusts the account row, and does not compare `aud` with the account's application | `serviceaccount/service.go:74`, `identity-service/backend/identity/library/serviceaccounts.go`, `transport/callerauth` | I2, and a latent break for any non-default pool |
+| F10 | **The service-account flow lives outside the library, and it cannot resolve a pool.** The library's `serviceaccount.Service` (create, authenticate, rotate, revoke, list) is wired by no `identity` entry point. Identity service wraps it and adds `ClientCredentials`, the token issue and `callerauth`, but it calls `Authenticate` with no pool on the context, and the store filters by the context's pool (migration 036): as far as I read, it authenticates accounts of the default pool only. `callerauth` verifies signature and expiry, then trusts the account row, and does not compare `aud` with the account's application | `serviceaccount/service.go:74`, the identity service's own service-account wiring, `transport/callerauth` | I2, and a latent break for any non-default pool |
 | F11 | **Multi-pool is a convention, not a mode.** Nothing says "this instance is multi-pool", so nothing can refuse an unsafe configuration at start | `cmd/identity validate` checks DSN, migrations, keys | I3, I5 |
 
 Not a finding, checked: `Impersonate` loads the target through the pool-scoped lookup, so an administrator cannot
@@ -110,7 +110,7 @@ impersonate across pools; a `preauth` token from another pool fails at the looku
 Implementation re-checked the claims this document relies on and changed three details:
 
 - **F7 and F10 hold as written.** `migrations/rls/enable.sql` uses `ENABLE ROW LEVEL SECURITY` and no `FORCE`,
-  and identity-service calls `serviceaccount.Authenticate` with the request context, which carries no pool, so it
+  and identity service calls `serviceaccount.Authenticate` with the request context, which carries no pool, so it
   authenticates the default pool only.
 - **Access tokens use `client_id` (RFC 9068), not `azp` (2026-10-29, after phase 0).** Each token uses the field of
   its own standard: the access-token profile names the client with `client_id`, while `azp` belongs to the OpenID
@@ -273,7 +273,7 @@ Today `serviceaccount.Service` does create, authenticate, rotate, revoke and lis
 | Caller verification | `identity.Service.AuthenticateCaller(ctx, raw)` | signature, expiry, `aud == client_id-resolved application code`, the account row is live and still points at the same application; returns the caller and a context scoped to its application and pool. A user token is refused |
 | Management | existing `Create`, `RotateSecret`, `Revoke`, `List`, plus `RevokeAllForApplication` and `RotateSecret(id, keepPrevious time.Duration)`: the previous secret also authenticates until it expires; zero (the default and the answer to a leak) keeps today's immediate cut. Both hashes are always compared in constant time, and the audit says which one was used | the consumer decides who may call them |
 | Transport | `identitygin` middleware (`RequireCaller`) and the token endpoint; **`identityconnect`** and **`identitygrpc`**, two modules, each with the caller interceptor (the current `callerauth`) | thin: they call `AuthenticateCaller` and nothing else |
-| identity-service | deletes its `ServiceAccountRepository` wrapper, `Tokens` and `callerauth`; `/oauth/token` becomes a thin adapter over `ServiceToken` | the table is already the library's `service_accounts` |
+| identity service | deletes its `ServiceAccountRepository` wrapper, `Tokens` and `callerauth`; `/oauth/token` becomes a thin adapter over `ServiceToken` | the table is already the library's `service_accounts` |
 
 The resolver is the delicate piece, because the lookup is by an identifier before any pool is known (the "secret
 lookup" problem of the [earlier design](2026-10-29-secret-lookups-and-the-pool.md), here with no host to read).
@@ -315,7 +315,7 @@ design whose rule is that nothing defaults (I3).
 | B. Refused unless `Config.AllowLegacyClientIDs` | Fail-closed in multi-pool; single-pool instances unchanged |
 | **C. B plus a migration command** (chosen) | `identity service-accounts prefix --pool <pool> [--dry-run]` gives each account of the pool the prefixed `client_id` and keeps the old one as `legacy_client_id` valid until `legacy_until`; the audit says which id each token request used; when nobody uses the old one, it is dropped and `AllowLegacyClientIDs` goes off |
 
-Apply in the same step to the identity-service check: a service token is valid only while its account row still names
+Apply in the same step to the identity service check: a service token is valid only while its account row still names
 the application in the token; moving or revoking the account cuts it at the next request.
 
 ### S9. Deploy-time gates (F11)
@@ -412,9 +412,9 @@ RLS on and off:
 | 0, no migration | S3-A (mode, strict `PoolSetting`, `RequireApplication`), S4-1/2/3 (conformance, `client_id`, Go filter on the active check), S2-A (membership at issue and refresh), S5-A, S7 (router), the matrix harness | none | additive; strict only with the mode on |
 | 1, two migrations (040, 041) | S1-A (`app_id`, `shared`, the two policy columns on `applications`), S2-C (revoke on change), ceremonies bound, the backfill and the forced sign-in; 041 extends `ott_kind` for the email sign-in flows | forward-only | additive; legacy credentials revoked |
 | 2 | S6-B (Go filters in `auth`), S6-A in `validate`, S9 | none | additive |
-| 3 | S8 (the service-account lifecycle in the library, identity-service migrated onto it); v3: S3-C strict by default | a function or a client-id migration, per the resolver decision | additive in `identity`; identity-service drops its copies |
+| 3 | S8 (the service-account lifecycle in the library, identity service migrated onto it); v3: S3-C strict by default | a function or a client-id migration, per the resolver decision | additive in `identity`; identity service drops its copies |
 
-S8's bootstrap and caller verification do not depend on S1 and can run in parallel with Phase 1 if identity-service has
+S8's bootstrap and caller verification do not depend on S1 and can run in parallel with Phase 1 if identity service has
 non-default pools today (F10 says it may not authenticate them).
 
 Phase 0 closes the likeliest holes (F2, F3, F4, F5, F6) without touching the schema, and builds the matrix that Phase 1
@@ -455,7 +455,7 @@ version of this document.
 | L0-9 | **`auth` store filters in Go**, the memory adapter models pools, an isolation conformance case per store method | `auth/postgres`, `auth/memory`, `auth/storetest` | F7 | 2 | done |
 | L0-10 | **Service-account lifecycle**: prefixed client ids (generate, `ParseClientID`, the migration), `ServiceToken`, `AuthenticateCaller` and `Caller`, `RevokeAllForApplication`, rotation overlap, rate limits, audit | `serviceaccount`, `identity` | F10 | 3 | new |
 | L0-11 | **WebAuthn `Router`** implementing `ContextWebAuthnPort`, one relying party per application | `auth/webauthn` | F8 | 0 | new |
-| L0-12 | **Error classification (added)**: the new sentinels (`ErrApplicationMismatch`, `ErrNotMember`, `ErrNoApplication`, `ErrSharedScopeDenied`) and a transport-neutral `Classify(err) Kind`, so each transport maps one table. Today `identitygin/errors.go` and identity-service's `rpc/errors.go` each carry their own | `auth`, `identity` | consistency of every refusal | 0 | new |
+| L0-12 | **Error classification (added)**: the new sentinels (`ErrApplicationMismatch`, `ErrNotMember`, `ErrNoApplication`, `ErrSharedScopeDenied`) and a transport-neutral `Classify(err) Kind`, so each transport maps one table. Today `identitygin/errors.go` and identity service's `rpc/errors.go` each carry their own | `auth`, `identity` | consistency of every refusal | 0 | new |
 | L0-13 | **Observability and audit of the new decisions (added)**: audit events for cross-application refusal, membership refusal, service token issued or denied, pool setting changed, shared sessions revoked; `Observer` methods; a counter of pooled calls that start without a pool | `identity`, `identityotel` | detection | 0 to 3 | extends |
 | L0-14 | **Host-map source (added)**: an `ApplicationSource` port, the S1 static source and a builder that produces the host → application map; no database read in `identitygin`; the deploy-time `--mapping` (L0-15) validates the application rows with the platform role | `identitygin` and each transport | F11 | 2 | done |
 | L0-15 | **Deploy gates**: `identity validate --multi-pool` and `--mapping`; `migrations/rls/enable.sql` moves to `FORCE ROW LEVEL SECURITY` (today it only `ENABLE`s; `FORCE` is named in a comment) with role checks (not the owner, no `BYPASSRLS`). `enable.sql` also becomes repeatable (`DROP POLICY IF EXISTS` before each `CREATE POLICY`), so a deployment that applied the old script converges instead of failing; the policy and grant SQL stays unversioned (the catalog is the truth: `pg_class.relrowsecurity` and `relforcerowsecurity`, `pg_policies`, `has_table_privilege`), and `validate` checks the catalog. The table list is per installed slice (an opt-in slice such as `org/` ships its own `rls.sql`), not a fixed 18 | `cmd/identity`, `migrations/rls` | F7, F11 | 2 | done |
@@ -463,7 +463,7 @@ version of this document.
 | L0-17 | **`identityconnect` and `identitygrpc` (new modules)**: caller interceptor, host-map interceptor (host or `:authority` through the host map), a permission interceptor driven by a procedure-to-permission map the service supplies, the error mapper (a `Kind` to a connect or gRPC code, over L0-12), and the metadata helpers (bearer token, client IP through trusted proxies, user agent). None depends on a message type | new modules | F10, I2 | 3 | new |
 | L0-18 | **`identityclient` (added)**: the SDK of the identity service built on the library, not part of the library; check the service token client_id against the application the client expects and surface the new error reasons | `identityclient` | I2 | 3 | extends |
 | L0-19 | **Conformance suite and harness**: `identitytest.NewMultiPool` and the attack matrix, written against a small `Driver` interface in neutral Go types (`Login`, `Refresh`, `CreatePAT`...). The library runs it over `*identity.Service` and over its own HTTP glue; a service that wants proof writes a thin `Driver` over **its own** transport and models and runs the same suite | `identitytest`, each service | all | harness in 0, grows each phase | new |
-| L0-20 | **Contracts**: the additive `identity.v1` changes and `oauth.yaml`. They serve identity-service, `identityclient` and the frontends; the library does not import them | `contracts` | | 1 and 3 | extends |
+| L0-20 | **Contracts**: the additive `identity.v1` changes and `oauth.yaml`. They serve identity service, `identityclient` and the frontends; the library does not import them | `contracts` | | 1 and 3 | extends |
 | L0-21 | **Docs**: an ADR for application-bound credentials and pool settings (before the structural change), a multi-pool operation guide, the upgrade notes for the forced sign-in, the threat-model update, the TCB statement | `docs/` | | every phase | new |
 | L0-22 | **Delegated administration guardrails (added)**: the pool-scoped operations of `tenancy` a pool administrator may call, with ceilings that only narrow downwards (platform, pool, application), a fresh session to widen, the library-owned approval tables and `WithRequiredApprovals(n)` for widening, the system application and reserved codes protected, rate limits and audit (S10) | `tenancy` | F6, I4 | 1 | new |
 
@@ -487,7 +487,7 @@ The library never decides a path, a service list, an API shape or a request mode
   level 0, the permission interceptor, the error mapper and the metadata helpers (L0-17), and accessors for the caller and the
   claims on the context. It ships **no** request-to-input or result-to-response mapping, because those would fix the
   contract. The service writes its handlers against its own generated interface, and registers them itself.
-- **`identity.v1` is the contract of the platform's identity service** (identity-service, `identityclient`, the frontends). It
+- **`identity.v1` is the contract of the platform's identity service** (identity service, `identityclient`, the frontends). It
   is not the library's, and the library does not import it. A service may use it, extend it or define another.
 - What a service cannot do is skip level 0, and it can prove it did not with the conformance suite (L0-19).
 
@@ -497,18 +497,18 @@ Which flows exist and at which paths; the transport (REST, gRPC, connect or seve
 password length at the boundary; the console and the admin API (`identity.admin.v1`); rate-limit settings; endpoints of
 its own; deployment topology.
 
-## What moves out of identity-service
+## What moves out of identity service
 
 Classified from package names, sizes and imports (not every file was read):
 
-| Goes to the library or a transport module | Stays in identity-service |
+| Goes to the library or a transport module | Stays in identity service |
 |---|---|
 | The service-account flow: the library's `ServiceToken`, `AuthenticateCaller`, the resolver; `library/serviceaccounts.go` and `library/tokens.go` shrink to nothing | The console and its use cases (`console*.go`, `consoleoperators.go`, `consoleapps.go`), `adminapi`, `adminconnect`, `adminauth` (the admin token), `internal/adminui` |
 | `transport/callerauth` -> `identityconnect` and `identitygrpc` (interceptors) | The platform's audit and its event bus (`audit`, `appaudit`, `bus`), `appsettings` (delivery settings), `keyregistry`, the `importer`, `bootstrap`, `config`, `cmd/identity-server` |
 | `transport/rest/oauth.go` (`/oauth/token`) -> a handler in `identitygin` over `ServiceToken` | The system application and operator logic (`library/system.go`) |
 | Only what is independent of a message type inside `transport/rpc` and `callerauth`: the error-to-code mapping, the device and bearer helpers | The `identity.v1` servers themselves (`transport/rpc`, `connect`, `grpc`, about 1,500 lines of message mapping), `transport/problem`, `transport/wire` |
 
-The `identity.v1` servers stay in identity-service: they translate identity-service's own contract, and a contract is not the
+The `identity.v1` servers stay in identity service: they translate identity service's own contract, and a contract is not the
 library's to fix. If a second host ever wants to serve `identity.v1`, the mapping is extracted then, as an optional module
 that depends on `contracts` (the house rule: extend when a second consumer imports it), not as part of `identity`.
 
@@ -523,12 +523,12 @@ what.
 | Layer | Policy |
 |---|---|
 | `identity` and the transport modules | Import no generated contract. They offer use cases, middleware, interceptors and helpers (level 0 and 1) |
-| `identity.v1` | Owned with identity-service and `identityclient`. Changes are **additive only** (`buf breaking` with `FILE` stays green); behavior a schema cannot say (a token without `client_id` is refused, a PAT's scope) goes in the field comments and the guide |
-| `identity.admin.v1`, `identity.audit.v1`, `app.audit.v1` | In `contracts` only so frontends and clients can import them; they describe identity-service's console, and **their implementation is the product's** |
-| A consumer's own API (finance's gRPC API, for instance) | Stays in the consumer, as the module's guide says |
+| `identity.v1` | Owned with identity service and `identityclient`. Changes are **additive only** (`buf breaking` with `FILE` stays green); behavior a schema cannot say (a token without `client_id` is refused, a PAT's scope) goes in the field comments and the guide |
+| `identity.admin.v1`, `identity.audit.v1`, `app.audit.v1` | In `contracts` only so frontends and clients can import them; they describe identity service's console, and **their implementation is the product's** |
+| A consumer's own API (the consumer's gRPC API, for instance) | Stays in the consumer, as the module's guide says |
 | A service that serves `identity.v1`, or its own contract | Maps messages to the use cases itself and owns that mapping. The guarantees are the library's as long as it goes through level 0; it proves it with the conformance suite through its own `Driver` |
 
-Additive changes identity-service and `identityclient` need (to confirm against each message when writing them):
+Additive changes identity service and `identityclient` need (to confirm against each message when writing them):
 - `PoolService`: the `session_scope` and `pat_scope_max` fields on `Pool` and an `UpdatePoolSettings` call.
 - `AuthService`: the session message gains `application_id` and `shared`; `ValidateAccessTokenResponse` gains the token's `client_id`.
 - `PATService.CreatePAT`: a `scope` enum (application or pool).
@@ -539,7 +539,7 @@ Additive changes identity-service and `identityclient` need (to confirm against 
   `identitygin` and the docs agree on one description.
 
 Release order: `identity`, then `identitygin`, `identityconnect` and `identitygrpc`, in parallel with the additive
-`contracts` change; then `identity-service` and `identityclient`, which need both. The library no longer waits for `contracts`.
+`contracts` change; then identity service and `identityclient`, which need both. The library no longer waits for `contracts`.
 
 ## Open questions
 

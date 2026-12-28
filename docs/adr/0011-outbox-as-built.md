@@ -53,7 +53,7 @@ Accept [ADR 0003](0003-shared-outbox-kit.md) as refined by the following, all in
    must serialize them (a row lock), as it must to keep its own state consistent.
 8. **Delivery is at least once** for events; sinks and consumers dedupe on the event id. A claim stamps a lease token that `Acquire`
    consumes, so a redelivered broker message cannot start a second run of a job.
-9. **Adoption.** Done: the notifier's event relay (`notifier-service` `d068628`). Open: the notifier's job queue onto `outbox.Queue`
+9. **Adoption.** Done: the notifier's event relay (notifier service `d068628`). Open: the notifier's job queue onto `outbox.Queue`
    (it joins `deliveries` and `application_queue_state`, so it implements `Queue` on its own tables); the two `auditbus` packages when
    next touched; identity as the first new consumer, through an optional `Deps.Transactor` and an `outbox.Writer`.
 

@@ -6,6 +6,6 @@ topics:
     - identity
 ---
 
-and cannot lose mail on a crash (identity-service already gets it from `notifierclient`). Designed 2026-11-01: a job holds the flow, the address and the scope, never a token; the deployment runs the worker. Gated on that question and on a failed-job view in the kit
+and cannot lose mail on a crash (identity service already gets it from `notifierclient`). Designed 2026-11-01: a job holds the flow, the address and the scope, never a token; the deployment runs the worker. Gated on that question and on a failed-job view in the kit
 
 design: [identity durable mail through outbox](../../designs/2026-11-01-identity-durable-mail-through-outbox.md)

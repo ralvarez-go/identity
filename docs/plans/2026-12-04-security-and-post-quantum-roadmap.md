@@ -19,7 +19,7 @@ Out: deprecated repositories, and anything listed as not covered by the review.
 ## Phases
 
 1. **Contain** — no anonymous caller can reach a control endpoint, and exposed secrets are dead.
-   - `uns-platform` PLC writes and `protocol-mcp`: code change made 2026-12-04, uncommitted. Still
+   - the platform PLC writes and `protocol-mcp`: code change made 2026-12-04, uncommitted. Still
      open: the write secret in the deployment variables, before the next deploy.
    - Secure the public demo and rotate exposed secrets (owner).
    - Track the findings of the public repository privately (owner).

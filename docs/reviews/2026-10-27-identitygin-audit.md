@@ -73,7 +73,7 @@ live in each consumer. Findings below say where each belongs.
 
 ## Not verified
 
-- The consumers' routes (finance, ralvagym): which mount `RequireSameOrigin`, which set trusted
+- The consumers' routes (the consumer apps): which mount `RequireSameOrigin`, which set trusted
   proxies, which set `Secure` and `HostPrefix`. The audit covers the library, not the apps.
 - CORS: identitygin sets none; whether a consumer allows `Authorization` from other origins, which
   the bearer exemption depends on, was not checked.

@@ -17,7 +17,7 @@ related: [designs/2026-07-04-webauthn-extension.md]
 `identity` is a **reusable Go module** owning a single bounded context: **who a
 user is and how they prove it** — user accounts, authentication, sessions, and
 (later) external login. It is imported by several independent applications
-(e.g. a personal-finance app and a store inventory/sales app) so that auth and
+(e.g. a personal money-management app and a store inventory/sales app) so that auth and
 user logic is written **once** and reused, instead of being rebuilt in every app.
 
 It is **a library first, not a service.** The apps import it and call Go
@@ -781,14 +781,14 @@ with a workspace file that is **never committed**:
 ├── go.work            // local only, NEVER committed
 ├── identity/
 ├── email/
-├── finance/
-└── store/
+├── app-one/
+└── app-two/
 ```
 
 ```bash
 cd ~/dev
 go work init
-go work use ./identity ./email ./finance ./store
+go work use ./identity ./email ./app-one ./app-two
 ```
 
 While active, an app importing `identity` resolves to the local checkout — edit

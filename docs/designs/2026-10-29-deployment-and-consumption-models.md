@@ -50,7 +50,7 @@ The practical limit is **auth config**: `auth.Config` is per instance, and a poo
 | Latency | none (a function call) | one more network hop |
 | What it needs from identity | the module + a DSN | an HTTP API + `identityclient` |
 
-Today finance, ralvagym, repuestos and the `-bus` modules are **C1**. `identity-service` is **C2** for the
+Today the consumer apps and the `-bus` modules are **C1**. Identity service is **C2** for the
 applications that call it. Both are supported by the same code; what changes is who holds the key.
 
 In **C1** there is no boundary between the pools an instance serves: the process holds one signing key and one
@@ -173,7 +173,7 @@ recorded best-effort.
 ## Open questions
 
 - Which model does each product pick? The library supports all four; the decision is contractual and operational.
-- Should identity-service serve several trust domains, or one instance per customer? If the latter, the C2
+- Should identity service serve several trust domains, or one instance per customer? If the latter, the C2
   checklist applies per instance and the shared-TCB caveat disappears.
 - When a pool moves to its own instance, is a data migration tool worth building, or is exporting the pool
   acceptable?

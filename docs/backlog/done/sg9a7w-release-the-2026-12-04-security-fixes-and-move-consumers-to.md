@@ -23,7 +23,7 @@ requires `v3.6.0`: with it `PasskeyRoutes.Register` fails, and gin tests pass on
 - Custom `Authenticator`, `Accounts` or `user.FieldUpdater` implementations: add the new methods
   (`VerifyPasswordThrottled`, `IssueBoundOTT`, `ConfirmEmailChangeTo`, `CancelEmailChange`, `ConfirmPendingEmailIf`).
 - Open `SealedTokens` with `TOTPSealer.OpenFor` and `auth.PurposeOAuthTokens`.
-- Check `ralvapass/internal/importer`: it seals unbound and compares with `Open`.
+- Check an internal importer in a consumer app: it seals unbound and compares with `Open`.
 
 Users: email-change links and signed stateless ceremonies issued before the upgrade are refused.
 
@@ -35,4 +35,4 @@ the consumer work for a switch is `a1nyk5` and `rhh8ys`. Unkeyed `jwt.JWK` liter
 
 Root and `gin` are tagged and each consumer builds and passes against them.
 
-Progress 2026-12-07: nothing can be tagged yet because `task check` is red on main for reasons that predate this work (`ct109z`: 25 lint findings, three check scripts at mode 644, no pinned `govulncheck`). Proposed version: `v3.7.0` (minor; the API stays additive), then `gin/v0.12.0`. Order after the tag: ralvapass `client/` and server, then the consumers (`a1nyk5` is only the algorithm switch). The per-repo deploy actions are drafted in `~/Dev/security-night/RELEASE.md`.
+Progress 2026-12-07: nothing can be tagged yet because `task check` is red on main for reasons that predate this work (`ct109z`: 25 lint findings, three check scripts at mode 644, no pinned `govulncheck`). Proposed version: `v3.7.0` (minor; the API stays additive), then `gin/v0.12.0`. Order after the tag: the app `client/` and server, then the consumers (`a1nyk5` is only the algorithm switch). The per-repo deploy actions are drafted in `~/Dev/security-night/RELEASE.md`.

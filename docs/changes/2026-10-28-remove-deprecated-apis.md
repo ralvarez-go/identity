@@ -51,17 +51,17 @@ false), and the tests moved to the `Fresh`/`For` paths.
 The v3 path change already touches every consumer's imports, so these go in the same pass. `grep`
 over the workspace found:
 
-- **finance-platform** and **finance-platform-bus**: `DisableTOTP` → `DisableTOTPFresh`.
-- **ralvagym** and **ralvagym-bus**: `DisableTOTP` → `DisableTOTPFresh`.
-- **repuestos-edge-insiders**: `DisableTOTP` → `DisableTOTPFresh`.
-- **identity-service**: `NewFromDeps` → `New`, `RequestEmailChange` → `RequestEmailChangeFresh`,
+- **the app** and **its bus**: `DisableTOTP` → `DisableTOTPFresh`.
+- **the other app** and **its bus**: `DisableTOTP` → `DisableTOTPFresh`.
+- **the third app**: `DisableTOTP` → `DisableTOTPFresh`.
+- **identity service**: `NewFromDeps` → `New`, `RequestEmailChange` → `RequestEmailChangeFresh`,
   `DeleteAccount` → `DeleteAccountFresh`, `DisableTOTP` → `DisableTOTPFresh`.
-- **uns-platform**: `jwt.New` → `jwt.NewChecked`.
-- **notifier-service** and the other modules: no use of the removed symbols was found; a build
+- **the platform**: `jwt.New` → `jwt.NewChecked`.
+- **notifier service** and the other modules: no use of the removed symbols was found; a build
   after the path migration confirms it.
 
-Each consumer's backlog carries the item (finance, ralvagym, repuestos and the platform queue, which
-covers identity-service, notifier-service and the cross-repo work). The method payloads are the
+Each consumer's backlog carries the item (the consumer apps and the platform queue, which
+covers identity service, notifier service and the cross-repo work). The method payloads are the
 same; only the authorization changes, and the caller must have a fresh session and handle
 `auth.ErrStaleSession`.
 

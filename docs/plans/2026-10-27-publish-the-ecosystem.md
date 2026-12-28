@@ -14,7 +14,7 @@ In: the Go libraries other projects import (`corekit`, `email`, `pgkit`, `rateli
 under `libraries/go` that are imported by more than one project), the vanity import path and its
 Worker, the release of `identity` under the new path, and what a public repository needs.
 
-Out: the applications and services nobody imports (`finance`, `ralvagym`, the notifier service),
+Out: the applications and services nobody imports (the consumer apps, the notifier service),
 which stay private and keep their module paths; creating a GitHub organization, which is optional
 and independent (see ADR 0005); new features.
 

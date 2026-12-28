@@ -67,8 +67,8 @@ issuer runs as can read them. If the issuer sets `KeyedConfig.Accept`, list both
 
    ```sh
    identity crypto preflight --dir "$DIR" \
-     --consumer finance=http://finance.internal/preflight \
-     --consumer gym=http://gym.internal/preflight
+     --consumer app-one=http://app-one.internal/preflight \
+     --consumer app-two=http://app-two.internal/preflight
    ```
 
 4. **Activate** (it waits 10 minutes after publishing, `--min-published`), then restart every issuer instance.

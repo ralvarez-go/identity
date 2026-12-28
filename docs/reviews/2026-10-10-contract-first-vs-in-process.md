@@ -72,7 +72,7 @@ active libraries carry **no proto modules**.
 
 | Mechanism in the archive | Active gap | Adopt as |
 |---|---|---|
-| Proto as a **versioned artifact** with generated **Go and TS** clients | Active libs have no proto; finance hand-authors proto inside the app, Go-only | An `identity` proto module (public + internal) generating Go + TS; the library stays the in-process implementation |
+| Proto as a **versioned artifact** with generated **Go and TS** clients | Active libs have no proto; the app hand-authors proto inside the app, Go-only | An `identity` proto module (public + internal) generating Go + TS; the library stays the in-process implementation |
 | **Public vs internal service split** (`InternalAuthService.ValidateAccessToken` / `HasPermission`) | No internal identity API exists | The service-to-service contract the app-scoped RBAC / SSO work needs |
 | **Procedure → token-type `Interceptions` map** | `grpckit` has one bearer verifier; no per-method token policy, no refresh | A declarative auth map in a `connectkit` (or extended `grpckit`) |
 | **`go-connect` interceptor patterns** (auto refresh, error handler, header/cookie injection, validation) | `grpckit` has bearer/errormap/requestid only | Lift the missing patterns (refresh, validation interceptor) |
@@ -83,7 +83,7 @@ active libraries carry **no proto modules**.
 ## 4. Do better: ConnectRPC to unify REST + gRPC
 
 The active stack runs **two parallel surfaces** — REST/OpenAPI *and* gRPC —
-with hand-written proto↔domain converters (finance `grpcserver/convert*.go`).
+with hand-written proto↔domain converters (the app `grpcserver/convert*.go`).
 
 Connect collapses that: **one service definition serves gRPC + gRPC-Web +
 HTTP/JSON, and generates a typed TS client.** It would:

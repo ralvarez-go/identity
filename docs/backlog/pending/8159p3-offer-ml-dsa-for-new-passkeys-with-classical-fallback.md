@@ -26,7 +26,7 @@ identity ADR 0012 (crypto agility and post-quantum adoption, proposed).
 
 Opt-in added in `v3.8.1`: `webauthn.Config.OfferMLDSA` requests
 `CredentialParametersPQCRecommendedL3()` (ML-DSA-44/65/87 ahead of EdDSA,
-ES256, RS256); ralvapass exposes it as `offer_mldsa` in application WebAuthn
+ES256, RS256); the app exposes it as `offer_mldsa` in application WebAuthn
 settings. The default list is unchanged.
 
 Research and verification completed in this workspace:
