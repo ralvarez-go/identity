@@ -10,7 +10,8 @@ related: [adr/0012-crypto-agility-and-post-quantum-adoption.md, guides/post-quan
 ## Scope
 
 The phases that follow the estate security review of 2026-12-03 and ADR 0012. The findings are kept
-outside the repositories, in `~/Dev/security-review-2026-12-03.md`; the work items are in each
+in this repository (it is private), in
+[`docs/reviews/2026-12-03-security-review.md`](../reviews/2026-12-03-security-review.md); the work items are in each
 repository's backlog under the topics `security` and `post-quantum`. Item IDs below are backlog IDs.
 
 Out: deprecated repositories, and anything listed as not covered by the review.
