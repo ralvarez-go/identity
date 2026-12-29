@@ -1,0 +1,63 @@
+# Documentation and landing site in site/: lint, build, axe gate, and strict CSP gate.
+# Manual dispatch only, matching ci.yml. gen-data.mjs reads git tags and Go source files,
+# so checkout uses full history with tags.
+name: check-site
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: site
+    env:
+      NODE_AUTH_TOKEN: ${{ secrets.GH_PRIVATE_MODULES_TOKEN }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.23.1"
+          registry-url: https://npm.pkg.github.com
+          scope: "@ralvarez-ts"
+      - name: Enable pnpm
+        run: |
+          npm install --global corepack@0.34.0
+          corepack enable
+          corepack prepare pnpm@11.11.0 --activate
+      - name: Resolve pnpm store
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-site-${{ runner.os }}-${{ hashFiles('site/pnpm-lock.yaml') }}
+          restore-keys: pnpm-site-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - name: Lint (Biome + Stylelint)
+        run: pnpm lint
+      - name: Build (gen-data + tsc + vite + prerender + CSP hash)
+        run: pnpm build
+      - name: Browser
+        run: |
+          if command -v google-chrome >/dev/null; then
+            echo "CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          else
+            pnpm exec playwright-core install --with-deps chromium
+          fi
+      - name: Verify (axe, overflow, smoke tests, JS-off)
+        run: pnpm verify
+      - name: Headers (strict CSP hash, cache, webfonts)
+        run: pnpm headers

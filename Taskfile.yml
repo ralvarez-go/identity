@@ -384,5 +384,37 @@ tasks:
       - task: check
       - task: test
 
+  site:install:
+    desc: Install site/ dependencies (requires NODE_AUTH_TOKEN for @ralvarez-ts/*)
+    dir: site
+    cmd: pnpm install
+
+  site:dev:
+    desc: Start the documentation site dev server
+    dir: site
+    cmd: pnpm dev
+
+  site:build:
+    desc: Build and prerender all site/ routes with CSP header hash
+    dir: site
+    cmd: pnpm build
+
+  site:lint:
+    desc: Lint site/ with Biome and Stylelint
+    dir: site
+    cmd: pnpm lint
+
+  site:check:
+    desc: Run site/ lint, axe-core verify gate, and strict CSP header gate
+    dir: site
+    cmd: pnpm check
+
+  site:deploy:
+    desc: Build, gate, and deploy site/ to Cloudflare Workers static assets
+    dir: site
+    cmds:
+      - pnpm check
+      - node scripts/deploy.mjs
+
 vars:
   DB_URL: "postgres://user:password@localhost/identity"
