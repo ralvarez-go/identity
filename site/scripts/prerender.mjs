@@ -37,14 +37,20 @@ function escapeAttr(value) {
 
 function buildMetaTags(route) {
   const canonical = SITE_URL ? `${SITE_URL}${route.path === '/' ? '/' : `${route.path}/`}` : '';
+  const ogImage = SITE_URL ? `${SITE_URL}/og.png` : '/og.png';
   const tags = [
     `<meta property="og:type" content="website" />`,
     `<meta property="og:site_name" content="identity" />`,
     `<meta property="og:title" content="${escapeAttr(route.title)}" />`,
     `<meta property="og:description" content="${escapeAttr(route.description)}" />`,
-    `<meta name="twitter:card" content="summary" />`,
+    `<meta property="og:image" content="${escapeAttr(ogImage)}" />`,
+    `<meta property="og:image:width" content="1200" />`,
+    `<meta property="og:image:height" content="630" />`,
+    `<meta property="og:image:alt" content="${escapeAttr(route.title)}" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="twitter:title" content="${escapeAttr(route.title)}" />`,
     `<meta name="twitter:description" content="${escapeAttr(route.description)}" />`,
+    `<meta name="twitter:image" content="${escapeAttr(ogImage)}" />`,
   ];
   if (canonical) {
     tags.unshift(`<link rel="canonical" href="${escapeAttr(canonical)}" />`);

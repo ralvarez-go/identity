@@ -174,8 +174,8 @@ export function QuickstartPage() {
             </div>
             <p className="doc-section__body">
               Every multi-adapter slice ships a <code>storetest</code> conformance suite. Consumer tests use{' '}
-              <code>identitytest</code> (in-memory) or <code>identitytest/fakeidentity</code> (HTTP/Connect fake added
-              in <code>v3.15.0</code>).
+              <code>identitytest</code> (in-memory). HTTP/Connect fakes (<code>fakehttp</code>,{' '}
+              <code>fakeidentity</code>) moved to <code>go.ralva.dev/contracts</code> in <code>6f2f404</code>.
             </p>
             <CodeBlock title="app_test.go" code={TEST_CODE} />
           </section>

@@ -516,11 +516,11 @@ export const ADAPTERS: AdapterItem[] = [
       'In-memory helpers (NewTestService, CreateUser, LoginAs, Passkey, OAuthRoundTrip). Blocked from prod imports by archtest.',
   },
   {
-    name: 'identitytest/fakeidentity',
-    badge: 'New v3.15',
+    name: 'contracts (fakeidentity)',
+    badge: 'Moved',
     categories: ['testing'],
     summary:
-      'Nested module providing an in-process HTTP/Connect fake with accounts, scoped PATs, service callers, outages, and call counts.',
+      'In-process HTTP/Connect fake of the identity service (formerly identitytest/fakeidentity and fakehttp; moved to go.ralva.dev/contracts in 6f2f404).',
   },
   {
     name: '*/storetest',

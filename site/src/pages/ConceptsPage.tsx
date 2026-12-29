@@ -1,3 +1,5 @@
+import { MigrateSlicesDiagram, TenantRlsDiagram } from '../components/Diagrams';
+import { IsoStack } from '../components/IsoStack';
 import { data } from '../data/data';
 
 export function ConceptsPage() {
@@ -71,6 +73,9 @@ export function ConceptsPage() {
             Every domain package defines narrow Go interfaces (ports) speaking in plain, serializable data. Concrete
             infrastructure lives in sibling adapter packages named for the technology they wrap.
           </p>
+          <div className="mt-4">
+            <IsoStack />
+          </div>
           <div className="table-wrap mt-4">
             <table className="data-table">
               <thead>
@@ -117,9 +122,12 @@ export function ConceptsPage() {
                 <tr>
                   <td className="mono">5</td>
                   <td>
-                    <code>identitytest</code>, <code>identitytest/fakeidentity</code>
+                    <code>identitytest</code>
                   </td>
-                  <td>Test support only. Production packages may never import them.</td>
+                  <td>
+                    Test support only. Production packages may never import it. (HTTP fakes live in{' '}
+                    <code>contracts</code>.)
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -231,6 +239,9 @@ export function ConceptsPage() {
             requests. Outside an explicit transaction, the setting and query travel in one batch round trip via{' '}
             <code>pgkit.ContextDB</code>.
           </p>
+          <div className="mt-4">
+            <TenantRlsDiagram />
+          </div>
         </section>
 
         <section className="doc-section" id="multi-tenancy">
@@ -263,6 +274,9 @@ export function ConceptsPage() {
             <code>After</code>. Omitting a required prerequisite returns <code>migrate.ErrMissingSlice</code> before any
             SQL executes.
           </p>
+          <div className="mt-4">
+            <MigrateSlicesDiagram />
+          </div>
         </section>
       </article>
     </div>

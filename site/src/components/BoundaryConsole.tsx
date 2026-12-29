@@ -69,7 +69,8 @@ export function BoundaryConsole() {
       </div>
 
       <div
-        className="console__panel"
+        key={tab}
+        className="console__panel motion-panel"
         role="tabpanel"
         id={`console-panel-${tab}`}
         aria-labelledby={`console-tab-${tab}`}

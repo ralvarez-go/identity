@@ -1,0 +1,265 @@
+/* Interactive CSS 3D isometric plane stack + crisp token-bound SVG diagrams.
+ * Zero raw hex values; respects prefers-reduced-motion. */
+
+.iso-widget {
+  display: grid;
+  gap: 18px;
+}
+
+.iso-widget__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.iso-widget__grid {
+  display: grid;
+  gap: 24px;
+  align-items: center;
+}
+
+@media (min-width: 820px) {
+  .iso-widget__grid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  }
+}
+
+.iso-stage {
+  position: relative;
+  min-height: 290px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 16px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-subtle);
+  perspective: 1100px;
+  overflow: hidden;
+}
+
+.iso-stack {
+  position: relative;
+  width: min(100%, 340px);
+  height: 150px;
+  transform-style: preserve-3d;
+  transform: rotateX(56deg) rotateZ(-26deg);
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.iso-stage:hover .iso-stack {
+  transform: rotateX(52deg) rotateZ(-20deg);
+}
+
+.iso-stack__plane {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 14px 16px;
+  display: grid;
+  align-content: space-between;
+  text-align: left;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-control);
+  box-shadow: var(--shadow-console);
+  transition:
+    transform 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color var(--duration-2),
+    background-color var(--duration-2);
+}
+
+.iso-stack__plane--top {
+  transform: translateZ(36px);
+}
+
+.iso-stack__plane--mid {
+  transform: translateZ(12px);
+}
+
+.iso-stack__plane--low {
+  transform: translateZ(-12px);
+}
+
+.iso-stack__plane--base {
+  transform: translateZ(-36px);
+}
+
+.iso-stage--exploded .iso-stack__plane--top {
+  transform: translateZ(78px);
+}
+
+.iso-stage--exploded .iso-stack__plane--mid {
+  transform: translateZ(26px);
+}
+
+.iso-stage--exploded .iso-stack__plane--low {
+  transform: translateZ(-26px);
+}
+
+.iso-stage--exploded .iso-stack__plane--base {
+  transform: translateZ(-78px);
+}
+
+.iso-stack__plane--active {
+  background: var(--accent-soft);
+  border-color: var(--accent-solid);
+}
+
+.iso-stack__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.iso-stack__title {
+  font-size: 15px;
+  font-weight: 680;
+  color: var(--text-strong);
+}
+
+.iso-stack__rank {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-accent);
+}
+
+.iso-stack__meta {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.iso-detail {
+  padding: 20px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
+}
+
+.iso-detail__pkgs {
+  padding: 10px 12px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iso-stack,
+  .iso-stack__plane {
+    transition: none;
+  }
+}
+
+/* Bespoke SVG Diagrams */
+.diagram-card {
+  background: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
+  padding: 18px;
+  display: grid;
+  gap: 12px;
+}
+
+.diagram-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.diagram-node rect {
+  fill: var(--surface-page);
+  stroke: var(--border-control);
+  stroke-width: 1.5;
+}
+
+.diagram-node--core rect {
+  fill: var(--accent-soft);
+  stroke: var(--accent-solid);
+  stroke-width: 1.75;
+}
+
+.diagram-callout rect {
+  fill: var(--warn-soft);
+  stroke: var(--warn-border);
+  stroke-width: 1.25;
+}
+
+.diagram-line {
+  stroke: var(--accent-solid);
+  stroke-width: 1.75;
+  fill: none;
+}
+
+.diagram-line--muted {
+  stroke: var(--border-control);
+  stroke-dasharray: 5 4;
+}
+
+.diagram-arrow-head {
+  fill: var(--accent-solid);
+}
+
+.diagram-text-title {
+  fill: var(--text-strong);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.diagram-text-sub {
+  fill: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.diagram-text-meta {
+  fill: var(--text-subtle);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.diagram-text-warn {
+  fill: var(--warn-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 560;
+}
+
+.diagram-card__cap {
+  font-size: 13px;
+  color: var(--text-subtle);
+}
+
+/* Subtle CSS motion keyframes for active console/panel entries */
+@keyframes id-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.motion-panel {
+  animation: id-panel-in 180ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-panel {
+    animation: none;
+  }
+}
+
+/* Ensure crisp layout when 3D stack shows on narrow phones */
+@media (max-width: 520px) {
+  .iso-stack {
+    width: 260px;
+    height: 132px;
+  }
+}

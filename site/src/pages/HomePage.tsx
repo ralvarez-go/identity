@@ -10,8 +10,8 @@ svc := identitytest.NewTestService(t)
 u := identitytest.CreateUser(t, svc, "ada@ex.com", "passphrase")
 pair := identitytest.LoginAs(t, svc, u)
 
-// Or run fakeidentity over HTTP/Connect with
-// scoped PATs, outages, and call counts.`;
+// For HTTP/Connect fakes (fakehttp, fakeidentity),
+// import them from go.ralva.dev/contracts.`;
 
 export function HomePage() {
   return (
@@ -272,9 +272,9 @@ export function HomePage() {
             <h2 className="mt-3">Additive-only SemVer and unified sessions</h2>
             <p className="muted mt-3">
               <code>{data.latestTag}</code> adds <code>mirror</code> options for dual scoped/unscoped OAuth 2.1
-              validation, the nested <code>identitytest/fakeidentity</code> HTTP/Connect fake module, OAuth
-              grant/consent revocation with device metadata, and unified <code>SessionKind</code> fields on{' '}
-              <code>auth.Session</code>.
+              validation, OAuth grant/consent revocation with device metadata, and unified <code>SessionKind</code>{' '}
+              fields on <code>auth.Session</code>. The HTTP/Connect fakes (<code>fakehttp</code>,{' '}
+              <code>fakeidentity</code>) moved to <code>go.ralva.dev/contracts</code>.
             </p>
             <div className="hero__actions">
               <AppLink className="button button--primary" href="/changelog">

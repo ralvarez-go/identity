@@ -27,10 +27,11 @@ export function ChangelogPage() {
           </li>
           <li>
             <strong>
-              <code>identitytest/fakeidentity</code> (nested module):
+              <code>identitytest/fakeidentity</code> (moved to <code>contracts</code>):
             </strong>{' '}
-            In-process HTTP/Connect fake of the identity service with accounts, scoped PATs, service callers, outages,
-            and call counts.
+            Added in <code>v3.15.0</code> as an in-process HTTP/Connect fake with accounts, scoped PATs, service
+            callers, outages, and call counts; relocated to <code>go.ralva.dev/contracts</code> in commit{' '}
+            <code>6f2f404</code>.
           </li>
           <li>
             <strong>

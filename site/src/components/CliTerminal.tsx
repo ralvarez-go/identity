@@ -24,7 +24,13 @@ export function CliTerminal() {
           </button>
         ))}
       </div>
-      <div className="cli__body" id="cli-panel" role="tabpanel" aria-labelledby={`cli-tab-${active.id}`}>
+      <div
+        key={active.id}
+        className="cli__body motion-panel"
+        id="cli-panel"
+        role="tabpanel"
+        aria-labelledby={`cli-tab-${active.id}`}
+      >
         <div className="cli__cmd">
           <span className="cli__prompt" aria-hidden="true">
             $
