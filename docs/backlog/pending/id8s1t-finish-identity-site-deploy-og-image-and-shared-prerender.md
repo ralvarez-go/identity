@@ -38,12 +38,23 @@ Done:
   the Zinc + Indigo palette (`#09090B`/`#818CF8` dark, `#FAFAFA`/`#4F46E5` light,
   `--split-second: #a5b4fc` for WCAG AA on `/security`), rebuilt the 3D core and
   SVG fallback as 4 inward corner brackets enclosing a rotated diamond core, and
-  regenerated `site/public/og.png`.
+  regenerated `site/public/og.png` (`bb2fc95`).
+- Updated `site/.env.example` to `SITE_HOST=id.ralva.dev`, added
+  `--allow-build=esbuild --allow-build=workerd` to `site/scripts/deploy.mjs`
+  for non-interactive `pnpm` v11 deploys, rebuilt with `SITE_URL=https://id.ralva.dev`,
+  passed `verify.mjs` + `headers.mjs`, and deployed Worker `identity-docs` live
+  at `https://id.ralva.dev` (Version ID `55515b97-5e26-4989-a0ad-abb52cd41197`,
+  `HTTP/2 200` with strict CSP + HSTS).
+- Added `identity` as a public project entry in `ralvarez.dev`
+  (`data/repos.json`, `docs/designs/2026-09-30-profile.md`, and
+  `src/content/projects/identity.md`; `check`, `test`, and `build` passed).
 
 Remaining:
-- Configure repository variable `SITE_HOST` and secrets `CLOUDFLARE_API_TOKEN`,
-  `CLOUDFLARE_ACCOUNT_ID`, then run `.github/workflows/deploy-site.yml` (or
-  `task site:deploy`).
+- Optional: set GitHub Actions variable `SITE_HOST=id.ralva.dev` and secrets
+  `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` so manual
+  `.github/workflows/deploy-site.yml` dispatches work in CI as well.
+- Commit and deploy `ralvarez.dev` when ready so the new `/projects/identity`
+  page goes live on `https://ralvarez.dev`.
 - Evaluate lifting `site/src/lib/router.tsx`, `site/src/components/TabBar.tsx`,
   `site/src/components/scene/sceneTheme.ts`, multi-route `scripts/prerender.mjs`,
   and `scripts/headers.mjs` into `@ralvarez-ts/ui-landing` before building the
@@ -52,5 +63,5 @@ Remaining:
   `docs/diagrams/*.mmd`, and add an ADR documenting `identity`'s hosting choice
   if mirroring `ralvapass`/`ralvafi` ADRs.
 
-Done means: the site is live on its `SITE_HOST` custom domain and the
-multi-route pattern decision is recorded for sibling sites.
+Done means: the multi-route pattern decision is recorded for sibling sites (and
+`id.ralva.dev` is live — achieved).
