@@ -2,9 +2,14 @@ import { BoundaryConsole } from '../components/BoundaryConsole';
 import { BrandMark } from '../components/BrandMark';
 import { CliTerminal } from '../components/CliTerminal';
 import { CodeBlock, InstallBar } from '../components/CodeBlock';
+import { CryptoIsolationVisual, PqcAgilityVisual, RlsToggleVisual } from '../components/DefenseVisuals';
+import { HeroLattice } from '../components/HeroLattice';
 import { IdentityScene } from '../components/IdentityScene';
+import { PrincipleGlyph } from '../components/PrincipleGlyphs';
+import { SliceMotif } from '../components/SliceMotif';
 import { GUIDES, SLICES } from '../data/content';
 import { data } from '../data/data';
+import { CORE_PRINCIPLES } from '../data/visuals';
 import { AppLink } from '../lib/router';
 
 const TEST_SNIPPET = `// Production code never imports identitytest
@@ -19,8 +24,9 @@ export function HomePage() {
   return (
     <>
       <section className="hero">
+        <div className="hero__backdrop" aria-hidden="true" />
         <div className="container hero__grid">
-          <div>
+          <div className="hero__copy">
             <div className="hero__meta">
               <span className="pill pill--accent hero__brand-pill">
                 <BrandMark size="sm" variant="bare" />
@@ -45,8 +51,8 @@ export function HomePage() {
               <AppLink className="button button--primary" href="/quickstart">
                 Start quickstart
               </AppLink>
-              <AppLink className="button button--secondary" href="/concepts">
-                Read concepts
+              <AppLink className="button button--secondary" href="#architecture">
+                Explore in 3D
               </AppLink>
               <AppLink className="button button--ghost" href="/api">
                 API index
@@ -69,7 +75,11 @@ export function HomePage() {
             </dl>
           </div>
 
-          <BoundaryConsole />
+          <HeroLattice
+            sliceCount={data.archSliceCount}
+            migrationCount={data.coreMigrationCount}
+            cryptoHomeCount={data.cryptoHomeCount}
+          />
         </div>
       </section>
 
@@ -77,43 +87,21 @@ export function HomePage() {
         <div className="container">
           <h2 className="sr-only">Core architectural principles</h2>
           <div className="ledger">
-            <div className="ledger__item">
-              <span className="ledger__dot" aria-hidden="true" />
-              <h3>Packaging, not topology</h3>
-              <p>
-                Code reuse is a shared Go module imported in-process — not a fleet of microservices or a hosted IdP.
-              </p>
-            </div>
-            <div className="ledger__item">
-              <span className="ledger__dot" aria-hidden="true" />
-              <h3>Hexagonal ports</h3>
-              <p>
-                Dependencies point strictly inward. Domain packages import no database driver, HTTP router, or crypto
-                library.
-              </p>
-            </div>
-            <div className="ledger__item">
-              <span className="ledger__dot" aria-hidden="true" />
-              <h3>Vertical slices</h3>
-              <p>
-                Each domain owns its ports, stores, and migrations. Extracting one is a folder move, not a refactor.
-              </p>
-            </div>
-            <div className="ledger__item">
-              <span className="ledger__dot" aria-hidden="true" />
-              <h3>Coarse boundaries</h3>
-              <p>
-                Ports speak in plain serializable Go structs, so the same contract works in-process or over Connect RPC.
-              </p>
-            </div>
-            <div className="ledger__item">
-              <span className="ledger__dot" aria-hidden="true" />
-              <h3>Postgres RLS isolation</h3>
-              <p>
-                Apps reach identity data only through separate roles and transaction-local <code>app.pool_id</code> row
-                policies.
-              </p>
-            </div>
+            {CORE_PRINCIPLES.map((principle) => (
+              <div key={principle.id} className="ledger__item">
+                <PrincipleGlyph id={principle.id} />
+                <h3>{principle.title}</h3>
+                <p>
+                  {principle.body}
+                  {principle.code && (
+                    <>
+                      {' '}
+                      <code>{principle.code}</code> {principle.bodyAfter}
+                    </>
+                  )}
+                </p>
+              </div>
+            ))}
           </div>
         </div>
       </section>
@@ -124,9 +112,9 @@ export function HomePage() {
             <div>
               <h2>Architecture in 3D</h2>
               <p className="section-head__desc">
-                Explore how the <code>lattice-gate</code> core connects vertical slices, concrete adapters, ecosystem
-                integrations, and animated request flows — rendered live in WebGL with a token-bound isometric SVG
-                fallback.
+                Orbit the <code>lattice-gate</code> core to inspect vertical slices, swappable adapters, companion
+                integrations, and live token journeys. Hover any node to trace its connections, or drag to tilt the
+                view.
               </p>
             </div>
             <AppLink className="button button--secondary" href="/concepts#hexagonal">
@@ -159,6 +147,7 @@ export function HomePage() {
                 href={`/concepts#${slice.name}`}
                 className={`bento__card ${slice.wide ? 'bento__card--wide' : 'bento__card--med'}`}
               >
+                <SliceMotif name={slice.name} />
                 <div className="bento__top">
                   <span className="bento__name">{slice.name}</span>
                   <span className={`pill${slice.accent ? ' pill--accent' : ''}`}>{slice.tag}</span>
@@ -183,8 +172,8 @@ export function HomePage() {
             <div>
               <h2>Defense in depth, enforced by tests</h2>
               <p className="section-head__desc">
-                Security properties live at the compiler, database, and runtime boundary — counted straight from this
-                repository by <code>scripts/gen-data.mjs</code>.
+                Security properties live at the compiler, database, and runtime boundary — measured directly from this
+                repository on every build.
               </p>
             </div>
             <AppLink className="button button--secondary" href="/security">
@@ -198,31 +187,75 @@ export function HomePage() {
               <h3>Crypto isolation gate</h3>
               <p className="pillar__desc">
                 <code>internal/archtest/crypto_test.go</code> restricts crypto library imports to {data.cryptoHomeCount}{' '}
-                designated packages. The existing list of {data.cryptoExceptionCount} legacy exceptions may only shrink.
+                designated packages. The {data.cryptoExceptionCount} legacy exceptions may only shrink.
               </p>
+              <CryptoIsolationVisual homeCount={data.cryptoHomeCount} exceptionCount={data.cryptoExceptionCount} />
             </div>
             <div className="pillar">
               <div className="pillar__metric">4,096 B</div>
               <h3>Post-quantum agility</h3>
               <p className="pillar__desc">
-                Keyring-versioned TOTP secrets (<code>enc:v&lt;N&gt;:</code>), peppered backup codes (
-                <code>h3:v&lt;N&gt;:</code>), and ADR 0013 split-cookie ML-DSA-65 tokens keep algorithms replaceable.
+                Keyring-versioned TOTP secrets, peppered backup codes, and ADR 0013 split-cookie ML-DSA-65 tokens keep
+                algorithms replaceable without session stores.
               </p>
+              <PqcAgilityVisual />
             </div>
             <div className="pillar">
               <div className="pillar__metric">2 roles</div>
               <h3>Database-level isolation</h3>
               <p className="pillar__desc">
-                <code>rls.Enable()</code> applies <code>ENABLE</code> and <code>FORCE ROW LEVEL SECURITY</code>. The
-                application role reads zero rows without <code>app.pool_id</code>; platform tasks use{' '}
-                <code>BYPASSRLS</code>.
+                <code>FORCE ROW LEVEL SECURITY</code> hides every row when <code>app.pool_id</code> is unset. Toggle the
+                session variable below to see the policy in action.
               </p>
+              <RlsToggleVisual />
             </div>
           </div>
         </div>
       </section>
 
-      <section className="section">
+      <section className="section" id="inspect">
+        <div className="container split-2 split-2--asym">
+          <div className="inspect-intro">
+            <h2>Inspect the boundary, live</h2>
+            <p className="lede mt-3">
+              Click any package to verify what it may import, compare Ed25519 against post-quantum ML-DSA-65 cookie
+              budgets, or see the single <code>identity.New</code> wiring call.
+            </p>
+            <div className="inspect-highlights mt-4">
+              <div className="inspect-highlight">
+                <span className="inspect-highlight__mark" aria-hidden="true" />
+                <div>
+                  <strong>Inward-only import gate</strong>
+                  <p className="muted small">
+                    Adapters satisfy narrow ports; slices never import Postgres, Valkey, Gin, or crypto SDKs.
+                  </p>
+                </div>
+              </div>
+              <div className="inspect-highlight">
+                <span className="inspect-highlight__mark inspect-highlight__mark--warn" aria-hidden="true" />
+                <div>
+                  <strong>Zero silent truncation</strong>
+                  <p className="muted small">
+                    Oversized ML-DSA-65 cookies split automatically into <code>name</code> and <code>name.1</code>.
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="hero__actions">
+              <AppLink className="button button--secondary" href="/concepts">
+                Read concepts
+              </AppLink>
+              <AppLink className="button button--ghost" href="/security">
+                Security details
+              </AppLink>
+            </div>
+          </div>
+
+          <BoundaryConsole />
+        </div>
+      </section>
+
+      <section className="section section--sunken">
         <div className="container split-2 split-2--asym">
           <div>
             <h2>Guides written from production</h2>
@@ -258,7 +291,7 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="section section--sunken">
+      <section className="section">
         <div className="container">
           <div className="section-head">
             <div>
@@ -289,7 +322,7 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="section">
+      <section className="section section--sunken">
         <div className="container split-2">
           <div>
             <span className="pill pill--accent">Latest release — {data.latestTag}</span>

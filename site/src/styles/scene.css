@@ -164,7 +164,11 @@
   color: var(--text-strong);
   background: var(--surface-tag);
   border: 1px solid var(--border-subtle);
-  will-change: transform;
+  will-change: transform, opacity;
+  transition:
+    opacity var(--duration-2),
+    border-color var(--duration-1),
+    background-color var(--duration-1);
   opacity: 0;
 }
 

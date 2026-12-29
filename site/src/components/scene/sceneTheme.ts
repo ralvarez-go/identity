@@ -1,6 +1,7 @@
 import type * as THREE_NS from 'three';
 
 import type { NodeKind } from '../../data/architecture3d';
+import { GLOW_TEXTURE_SIZE } from './sceneConfig';
 
 export interface ScenePalette {
   bg: number;
@@ -75,4 +76,28 @@ export function observeThemeChange(onChange: () => void): () => void {
   const observer = new MutationObserver(onChange);
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   return () => observer.disconnect();
+}
+
+/**
+ * Generates a soft radial optical glow sprite on an offscreen canvas.
+ * Zero external requests, fully compatible with strict CSP (`img-src 'self' data:`).
+ */
+export function createGlowTexture(THREE: typeof THREE_NS): THREE_NS.CanvasTexture {
+  const size = GLOW_TEXTURE_SIZE;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    grad.addColorStop(0.22, 'rgba(255, 255, 255, 0.65)');
+    grad.addColorStop(0.55, 'rgba(255, 255, 255, 0.16)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
 }

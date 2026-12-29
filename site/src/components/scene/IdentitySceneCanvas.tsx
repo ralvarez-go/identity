@@ -2,8 +2,17 @@ import { useEffect, useRef } from 'react';
 import type * as THREE_NS from 'three';
 
 import { FLOW_SPECS, type FlowId, type SceneGraph } from '../../data/architecture3d';
-import { buildNodeEntry, disposeSceneResources, type SceneNodeEntry, setGridAppearance } from './sceneGeometry';
-import { colorForNodeKind, observeThemeChange, readScenePalette } from './sceneTheme';
+import { ARCH_SCENE_CONFIG, MAX_FRAME_DT, MAX_PIXEL_RATIO, POINTER_DRAG_THRESHOLD_PX } from './sceneConfig';
+import {
+  acquireWebGLContext,
+  buildNodeEntry,
+  createGlowSprite,
+  disposeSceneResources,
+  glowBlending,
+  type SceneNodeEntry,
+  setGridAppearance,
+} from './sceneGeometry';
+import { colorForNodeKind, createGlowTexture, observeThemeChange, readScenePalette } from './sceneTheme';
 
 export interface SceneCanvasHandle {
   resetView: () => void;
@@ -55,9 +64,7 @@ export function IdentitySceneCanvas({
     const canvas = canvasRef.current;
     if (!host || !canvas) return;
 
-    const testCtx =
-      canvas.getContext('webgl2', { antialias: true, alpha: false }) ??
-      canvas.getContext('webgl', { antialias: true, alpha: false });
+    const testCtx = acquireWebGLContext(canvas, false);
     if (!testCtx) {
       onUnavailableRef.current();
       return;
@@ -94,31 +101,32 @@ export function IdentitySceneCanvas({
       canvas.addEventListener('webglcontextlost', handleContextLost, false);
       cleanupFns.push(() => canvas.removeEventListener('webglcontextlost', handleContextLost));
 
+      const cfg = ARCH_SCENE_CONFIG;
       let palette = readScenePalette(THREE);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
       renderer.setClearColor(palette.bg, 1);
 
       const scene = new THREE.Scene();
-      scene.fog = new THREE.FogExp2(palette.bg, 0.042);
+      scene.fog = new THREE.FogExp2(palette.bg, cfg.fogDensity);
 
       const camera = new THREE.PerspectiveCamera(
-        40,
+        cfg.fov,
         Math.max(host.clientWidth, 1) / Math.max(host.clientHeight, 1),
-        0.1,
-        80,
+        cfg.near,
+        cfg.far,
       );
       camera.position.set(graph.cameraPos[0], graph.cameraPos[1], graph.cameraPos[2]);
 
       const controls = new OrbitControls(camera, canvas);
       controls.target.set(graph.target[0], graph.target[1], graph.target[2]);
       controls.enableDamping = true;
-      controls.dampingFactor = 0.06;
+      controls.dampingFactor = cfg.dampingFactor;
       controls.enablePan = false;
       controls.enableZoom = false;
-      controls.minDistance = 4.2;
-      controls.maxDistance = 18;
-      controls.maxPolarAngle = Math.PI * 0.48;
-      controls.minPolarAngle = 0.25;
+      controls.minDistance = cfg.minDistance;
+      controls.maxDistance = cfg.maxDistance;
+      controls.maxPolarAngle = cfg.maxPolarAngle;
+      controls.minPolarAngle = cfg.minPolarAngle;
       controls.update();
 
       controlRef.current = {
@@ -138,56 +146,100 @@ export function IdentitySceneCanvas({
         },
       };
 
-      const ambient = new THREE.AmbientLight(0xffffff, palette.isDark ? 0.55 : 0.9);
-      const keyLight = new THREE.DirectionalLight(0xffffff, palette.isDark ? 1.15 : 0.95);
-      keyLight.position.set(8, 12, 7);
-      const rimLight = new THREE.DirectionalLight(palette.accent, palette.isDark ? 0.9 : 0.45);
-      rimLight.position.set(-8, 4, -8);
-      scene.add(ambient, keyLight, rimLight);
+      const glowTex = createGlowTexture(THREE);
+      const initialLights = palette.isDark ? cfg.lightIntensity.dark : cfg.lightIntensity.light;
 
-      const gridHelper = new THREE.GridHelper(16, 16, palette.border, palette.border);
-      gridHelper.position.y = graph.id === 'domains' ? -2.95 : -2.25;
-      setGridAppearance(THREE, gridHelper.material, palette.isDark ? 0.34 : 0.36, palette.border);
+      const ambient = new THREE.AmbientLight(0xffffff, initialLights.ambient);
+      const keyLight = new THREE.DirectionalLight(0xffffff, initialLights.key);
+      keyLight.position.set(8, 12, 7);
+      const rimLight = new THREE.DirectionalLight(palette.accent, initialLights.rim);
+      rimLight.position.set(-8, 4, -8);
+      const fillLight = new THREE.DirectionalLight(palette.accentHover, initialLights.fill);
+      fillLight.position.set(0, -6, 6);
+      scene.add(ambient, keyLight, rimLight, fillLight);
+
+      const datumY = graph.id === 'domains' ? cfg.datumY.domains : cfg.datumY.other;
+      const gridHelper = new THREE.GridHelper(cfg.gridSize, cfg.gridDivisions, palette.border, palette.border);
+      gridHelper.position.y = datumY;
+      setGridAppearance(THREE, gridHelper.material, palette.isDark ? 0.26 : 0.3, palette.border);
       scene.add(gridHelper);
 
-      const ringRadius = graph.id === 'adapters' ? 4.55 : graph.id === 'domains' ? 3.0 : 3.55;
-      const ringGeo = new THREE.RingGeometry(ringRadius - 0.025, ringRadius + 0.025, 64);
-      ringGeo.rotateX(-Math.PI / 2);
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: palette.accent,
-        transparent: true,
-        opacity: palette.isDark ? 0.24 : 0.28,
-        side: THREE.DoubleSide,
-      });
-      const floorRing = new THREE.Mesh(ringGeo, ringMat);
-      floorRing.position.y = gridHelper.position.y + 0.02;
-      scene.add(floorRing);
+      const geometries: THREE_NS.BufferGeometry[] = [];
+      const materials: THREE_NS.Material[] = [];
 
-      const geometries: THREE_NS.BufferGeometry[] = [ringGeo];
-      const materials: THREE_NS.Material[] = [ringMat];
+      // Concentric architectural datum rings marking dependency tiers
+      const ringRadius = graph.id === 'adapters' ? 4.55 : graph.id === 'domains' ? 3.0 : 3.55;
+      const ringRadii =
+        graph.id === 'adapters' ? [2.35, 4.55, 5.4] : [ringRadius * 0.62, ringRadius, ringRadius * 1.32];
+      const ringMats: THREE_NS.MeshBasicMaterial[] = [];
+      ringRadii.forEach((r, i) => {
+        const ringGeo = new THREE.RingGeometry(r - cfg.ringWidth, r + cfg.ringWidth, cfg.ringSegments);
+        ringGeo.rotateX(-Math.PI / 2);
+        const ringMat = new THREE.MeshBasicMaterial({
+          color: i === 1 ? palette.accent : palette.border,
+          transparent: true,
+          opacity: i === 1 ? (palette.isDark ? 0.32 : 0.34) : palette.isDark ? 0.16 : 0.22,
+          side: THREE.DoubleSide,
+        });
+        const floorRing = new THREE.Mesh(ringGeo, ringMat);
+        floorRing.position.y = datumY + 0.02;
+        scene.add(floorRing);
+        geometries.push(ringGeo);
+        materials.push(ringMat);
+        ringMats.push(ringMat);
+      });
+
       const pickables: THREE_NS.Object3D[] = [];
       const nodesById = new Map<string, SceneNodeEntry>();
 
       for (const node of graph.nodes) {
-        const entry = buildNodeEntry(THREE, node, palette, geometries, materials, pickables);
+        const entry = buildNodeEntry(THREE, node, palette, glowTex, datumY, geometries, materials, pickables);
         scene.add(entry.group);
         nodesById.set(node.id, entry);
       }
+
+      // Subtle atmospheric orbital dust
+      const dCfg = cfg.dust;
+      const dustPos = new Float32Array(dCfg.count * 3);
+      for (let i = 0; i < dCfg.count; i++) {
+        const a = i * dCfg.goldenAngle;
+        const r = dCfg.baseRadius + ((i * 29) % dCfg.radiusMod) * dCfg.radiusStep;
+        dustPos[i * 3] = Math.cos(a) * r;
+        dustPos[i * 3 + 1] = datumY + 0.5 + ((i * 13) % 11) * 0.48;
+        dustPos[i * 3 + 2] = Math.sin(a) * r;
+      }
+      const dustGeo = new THREE.BufferGeometry();
+      dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+      const dustMat = new THREE.PointsMaterial({
+        map: glowTex,
+        color: palette.accentHover,
+        size: palette.isDark ? dCfg.darkSize : dCfg.lightSize,
+        transparent: true,
+        opacity: palette.isDark ? dCfg.darkOpacity : dCfg.lightOpacity,
+        blending: glowBlending(THREE, palette.isDark),
+        depthWrite: false,
+      });
+      const dust = new THREE.Points(dustGeo, dustMat);
+      scene.add(dust);
+      geometries.push(dustGeo);
+      materials.push(dustMat);
 
       interface EdgeEntry {
         from: string;
         to: string;
         tone: 'accent' | 'muted' | 'warn';
         curve: THREE_NS.QuadraticBezierCurve3;
-        lineMat: THREE_NS.LineBasicMaterial;
+        tubeMat: THREE_NS.MeshBasicMaterial;
         pulse: THREE_NS.Mesh;
         pulseMat: THREE_NS.MeshBasicMaterial;
+        pulseHalo: THREE_NS.Sprite;
+        pulseHaloMat: THREE_NS.SpriteMaterial;
         speed: number;
         offset: number;
       }
 
       const edges: EdgeEntry[] = [];
-      const pulseGeo = new THREE.SphereGeometry(0.068, 12, 12);
+      const pulseGeo = new THREE.SphereGeometry(cfg.edge.pulseRadius, 12, 12);
       geometries.push(pulseGeo);
 
       graph.edges.forEach((edge, idx) => {
@@ -198,86 +250,135 @@ export function IdentitySceneCanvas({
         const p0 = from.group.position.clone();
         const p2 = to.group.position.clone();
         const mid = p0.clone().lerp(p2, 0.5);
-        mid.y += Math.min(0.45, p0.distanceTo(p2) * 0.08);
+        mid.y += Math.min(0.52, p0.distanceTo(p2) * 0.095);
 
         const curve = new THREE.QuadraticBezierCurve3(p0, mid, p2);
-        const lineGeo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(24));
         const tone = edge.tone ?? 'accent';
         const lineColor = tone === 'warn' ? palette.warn : tone === 'muted' ? palette.border : palette.accent;
-        const lineMat = new THREE.LineBasicMaterial({
+        const tubeGeo = new THREE.TubeGeometry(
+          curve,
+          cfg.edge.tubeSegments,
+          tone === 'muted' ? cfg.edge.mutedRadius : cfg.edge.accentRadius,
+          cfg.edge.tubeRadialSegments,
+          false,
+        );
+        const tubeMat = new THREE.MeshBasicMaterial({
           color: lineColor,
           transparent: true,
-          opacity: tone === 'muted' ? 0.38 : 0.62,
+          opacity: tone === 'muted' ? 0.34 : 0.58,
         });
-        scene.add(new THREE.Line(lineGeo, lineMat));
+        scene.add(new THREE.Mesh(tubeGeo, tubeMat));
 
+        const packetColor = tone === 'warn' ? palette.warn : palette.accentHover;
         const pulseMat = new THREE.MeshBasicMaterial({
-          color: tone === 'warn' ? palette.warn : palette.accentHover,
+          color: packetColor,
           transparent: true,
-          opacity: 0.9,
+          opacity: 0.95,
         });
         const pulse = new THREE.Mesh(pulseGeo, pulseMat);
+        const { sprite: pulseHalo, material: pulseHaloMat } = createGlowSprite(
+          THREE,
+          glowTex,
+          packetColor,
+          palette.isDark ? 0.62 : 0.25,
+          cfg.edge.pulseHaloScale,
+          palette.isDark,
+        );
+        pulse.add(pulseHalo);
         scene.add(pulse);
 
-        geometries.push(lineGeo);
-        materials.push(lineMat, pulseMat);
+        geometries.push(tubeGeo);
+        materials.push(tubeMat, pulseMat, pulseHaloMat);
         edges.push({
           from: edge.from,
           to: edge.to,
           tone,
           curve,
-          lineMat,
+          tubeMat,
           pulse,
           pulseMat,
-          speed: 0.28 + (idx % 4) * 0.055,
-          offset: (idx * 0.19) % 1,
+          pulseHalo,
+          pulseHaloMat,
+          speed: cfg.edge.baseSpeed + (idx % 4) * cfg.edge.speedStep,
+          offset: (idx * cfg.edge.offsetStep) % 1,
         });
       });
 
-      const flowOrbGeo = new THREE.SphereGeometry(0.135, 16, 16);
+      const flowOrbGeo = new THREE.SphereGeometry(cfg.flow.orbRadius, 16, 16);
       const flowOrbMat = new THREE.MeshBasicMaterial({ color: palette.accentHover });
       const flowOrb = new THREE.Mesh(flowOrbGeo, flowOrbMat);
+      const { sprite: flowHalo, material: flowHaloMat } = createGlowSprite(
+        THREE,
+        glowTex,
+        palette.accentHover,
+        palette.isDark ? 0.85 : 0.35,
+        cfg.flow.orbHaloScale,
+        palette.isDark,
+      );
+      flowOrb.add(flowHalo);
       flowOrb.visible = graph.id === 'flows';
       scene.add(flowOrb);
       geometries.push(flowOrbGeo);
-      materials.push(flowOrbMat);
+      materials.push(flowOrbMat, flowHaloMat);
 
       cleanupFns.push(
         observeThemeChange(() => {
           palette = readScenePalette(THREE);
+          const lights = palette.isDark ? cfg.lightIntensity.dark : cfg.lightIntensity.light;
+          const blending = glowBlending(THREE, palette.isDark);
           renderer.setClearColor(palette.bg, 1);
-          scene.fog = new THREE.FogExp2(palette.bg, 0.042);
-          ambient.intensity = palette.isDark ? 0.55 : 0.9;
-          keyLight.intensity = palette.isDark ? 1.15 : 0.95;
+          scene.fog = new THREE.FogExp2(palette.bg, cfg.fogDensity);
+          ambient.intensity = lights.ambient;
+          keyLight.intensity = lights.key;
           rimLight.color.setHex(palette.accent);
-          rimLight.intensity = palette.isDark ? 0.9 : 0.45;
-          setGridAppearance(THREE, gridHelper.material, palette.isDark ? 0.34 : 0.36, palette.border);
-          ringMat.color.setHex(palette.accent);
-          ringMat.opacity = palette.isDark ? 0.24 : 0.28;
+          rimLight.intensity = lights.rim;
+          fillLight.color.setHex(palette.accentHover);
+          fillLight.intensity = lights.fill;
+          setGridAppearance(THREE, gridHelper.material, palette.isDark ? 0.26 : 0.3, palette.border);
+          ringMats.forEach((rm, i) => {
+            rm.color.setHex(i === 1 ? palette.accent : palette.border);
+            rm.opacity = i === 1 ? (palette.isDark ? 0.32 : 0.34) : palette.isDark ? 0.16 : 0.22;
+          });
+          dustMat.color.setHex(palette.accentHover);
+          dustMat.size = palette.isDark ? dCfg.darkSize : dCfg.lightSize;
+          dustMat.opacity = palette.isDark ? dCfg.darkOpacity : dCfg.lightOpacity;
+          dustMat.blending = blending;
           flowOrbMat.color.setHex(palette.accentHover);
+          flowHaloMat.color.setHex(palette.accentHover);
+          flowHaloMat.blending = blending;
 
           for (const entry of nodesById.values()) {
             const c = colorForNodeKind(entry.kind, palette);
             entry.bodyMat.color.setHex(palette.surface);
             entry.bodyMat.emissive.setHex(c);
             entry.edgeMat.color.setHex(c);
+            if (entry.capMat) entry.capMat.color.setHex(c);
+            if (entry.dropLineMat)
+              entry.dropLineMat.color.setHex(entry.kind === 'core' ? palette.accent : palette.border);
+            if (entry.halo) {
+              const hm = entry.halo.material as THREE_NS.SpriteMaterial;
+              hm.color.setHex(c);
+              hm.blending = blending;
+            }
             if (entry.bracketMat) {
               entry.bracketMat.color.setHex(palette.strong);
               entry.bracketMat.emissive.setHex(palette.strong);
               entry.bracketMat.emissiveIntensity = palette.isDark ? 0.12 : 0.02;
             }
             if (entry.coreSphere) {
-              const coreMat = entry.coreSphere.material as THREE_NS.MeshStandardMaterial;
+              const coreMat = entry.coreSphere.material as THREE_NS.MeshPhysicalMaterial;
               coreMat.color.setHex(palette.accent);
               coreMat.emissive.setHex(palette.accent);
-              coreMat.emissiveIntensity = palette.isDark ? 0.55 : 0.22;
+              coreMat.emissiveIntensity = palette.isDark ? 0.85 : 0.28;
             }
           }
           for (const e of edges) {
-            e.lineMat.color.setHex(
-              e.tone === 'warn' ? palette.warn : e.tone === 'muted' ? palette.border : palette.accent,
-            );
-            e.pulseMat.color.setHex(e.tone === 'warn' ? palette.warn : palette.accentHover);
+            const lineColor = e.tone === 'warn' ? palette.warn : e.tone === 'muted' ? palette.border : palette.accent;
+            const packetColor = e.tone === 'warn' ? palette.warn : palette.accentHover;
+            e.tubeMat.color.setHex(lineColor);
+            e.pulseMat.color.setHex(packetColor);
+            e.pulseHaloMat.color.setHex(packetColor);
+            e.pulseHaloMat.blending = blending;
           }
           renderer.render(scene, camera);
         }),
@@ -287,24 +388,51 @@ export function IdentitySceneCanvas({
       const pointer = new THREE.Vector2();
       let downX = 0;
       let downY = 0;
+      let hoveredId: string | null = null;
+
+      const updatePointer = (e: PointerEvent) => {
+        const rect = canvas.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      };
+
+      const onPointerMove = (e: PointerEvent) => {
+        updatePointer(e);
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(pickables, false);
+        const hitId = hits[0]?.object?.userData?.nodeId;
+        hoveredId = typeof hitId === 'string' ? hitId : null;
+        canvas.style.cursor = hoveredId ? 'pointer' : 'grab';
+      };
+
+      const onPointerLeave = () => {
+        hoveredId = null;
+        canvas.style.cursor = 'grab';
+      };
 
       const onPointerDown = (e: PointerEvent) => {
         downX = e.clientX;
         downY = e.clientY;
+        canvas.style.cursor = 'grabbing';
       };
+
       const onPointerUp = (e: PointerEvent) => {
-        if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
-        const rect = canvas.getBoundingClientRect();
-        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        canvas.style.cursor = hoveredId ? 'pointer' : 'grab';
+        if (Math.hypot(e.clientX - downX, e.clientY - downY) > POINTER_DRAG_THRESHOLD_PX) return;
+        updatePointer(e);
         raycaster.setFromCamera(pointer, camera);
         const hits = raycaster.intersectObjects(pickables, false);
         const hitId = hits[0]?.object?.userData?.nodeId;
         if (typeof hitId === 'string') onSelectRef.current(hitId);
       };
+
+      canvas.addEventListener('pointermove', onPointerMove, { passive: true });
+      canvas.addEventListener('pointerleave', onPointerLeave, { passive: true });
       canvas.addEventListener('pointerdown', onPointerDown);
       canvas.addEventListener('pointerup', onPointerUp);
       cleanupFns.push(() => {
+        canvas.removeEventListener('pointermove', onPointerMove);
+        canvas.removeEventListener('pointerleave', onPointerLeave);
         canvas.removeEventListener('pointerdown', onPointerDown);
         canvas.removeEventListener('pointerup', onPointerUp);
       });
@@ -348,42 +476,56 @@ export function IdentitySceneCanvas({
         if (w <= 0 || h <= 0) return;
         const activeId = selectedRef.current;
         const stepId = activeStepNodeRef.current;
+        const focusId = hoveredId ?? activeId;
 
         nodesById.forEach((entry, id) => {
           const el = labelsRef.current.get(id);
           if (!el) return;
           projVec.set(
             entry.group.position.x,
-            entry.group.position.y + (entry.kind === 'core' ? 0.56 : 0.42),
+            entry.group.position.y + (entry.kind === 'core' ? 0.68 : 0.44),
             entry.group.position.z,
           );
           projVec.project(camera);
           const visible = projVec.z >= -1 && projVec.z <= 1;
+          const isFocus = id === focusId || id === activeId || id === stepId;
+          const isNeighbor = edges.some(
+            (e) => (e.from === focusId && e.to === id) || (e.to === focusId && e.from === id),
+          );
           const x = (projVec.x * 0.5 + 0.5) * w;
           const y = (-projVec.y * 0.5 + 0.5) * h;
           el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
-          el.style.opacity = visible ? '1' : '0';
-          el.classList.toggle('is-active', id === activeId || id === stepId);
+          el.style.opacity = !visible
+            ? '0'
+            : isFocus
+              ? cfg.labelOpacity.focus
+              : isNeighbor
+                ? cfg.labelOpacity.neighbor
+                : graph.id === 'adapters'
+                  ? cfg.labelOpacity.adaptersIdle
+                  : cfg.labelOpacity.defaultIdle;
+          el.classList.toggle('is-active', isFocus);
         });
       };
 
+      const motion = cfg.nodeMotion;
       const renderFrame = (now: number) => {
-        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        const dt = Math.min((now - lastTime) / 1000, MAX_FRAME_DT);
         lastTime = now;
 
         const isActive = playingRef.current && inView && docVisible;
         if (isActive) elapsed += dt;
 
         const selected = selectedRef.current;
+        const focusId = hoveredId ?? selected;
         const flowSpec = graph.id === 'flows' ? FLOW_SPECS[flowIdRef.current] : null;
         let flowStepIdx = 0;
         let flowLocalT = 0;
         if (flowSpec) {
-          const stepDur = 1.65;
-          const totalCycle = flowSpec.steps.length * stepDur;
+          const totalCycle = flowSpec.steps.length * cfg.flow.stepDurationSec;
           const cyclePos = elapsed % totalCycle;
-          flowStepIdx = Math.floor(cyclePos / stepDur);
-          flowLocalT = (cyclePos % stepDur) / stepDur;
+          flowStepIdx = Math.floor(cyclePos / cfg.flow.stepDurationSec);
+          flowLocalT = (cyclePos % cfg.flow.stepDurationSec) / cfg.flow.stepDurationSec;
           if (flowStepIdx !== lastReportedStep) {
             lastReportedStep = flowStepIdx;
             onFlowStepRef.current(flowStepIdx);
@@ -391,27 +533,61 @@ export function IdentitySceneCanvas({
         }
         const activeStep = flowSpec ? flowSpec.steps[flowStepIdx] : null;
 
+        dust.rotation.y = elapsed * 0.03;
+
         nodesById.forEach((entry, id) => {
           const isSelected = id === selected || activeStep?.nodeId === id;
-          const targetIntensity = isSelected ? 0.62 : entry.kind === 'core' ? 0.24 : 0.06;
-          entry.bodyMat.emissiveIntensity += (targetIntensity - entry.bodyMat.emissiveIntensity) * 0.14;
+          const isHovered = id === hoveredId;
+          const targetIntensity = isSelected ? 0.72 : isHovered ? 0.48 : entry.kind === 'core' ? 0.34 : 0.08;
+          entry.bodyMat.emissiveIntensity += (targetIntensity - entry.bodyMat.emissiveIntensity) * motion.emissiveLerp;
           entry.edgeMat.opacity +=
-            ((isSelected ? 1 : entry.kind === 'core' ? 0.92 : 0.45) - entry.edgeMat.opacity) * 0.14;
+            ((isSelected || isHovered ? 1 : entry.kind === 'core' ? 0.95 : 0.5) - entry.edgeMat.opacity) *
+            motion.opacityLerp;
+          if (entry.capMat) {
+            const targetCap = isSelected ? 0.78 : isHovered ? 0.55 : entry.kind === 'db' ? 0.36 : 0.22;
+            entry.capMat.opacity += (targetCap - entry.capMat.opacity) * motion.opacityLerp;
+          }
+          if (entry.halo) {
+            const hm = entry.halo.material as THREE_NS.SpriteMaterial;
+            const targetHalo = isSelected
+              ? palette.isDark
+                ? 0.58
+                : 0.26
+              : isHovered
+                ? palette.isDark
+                  ? 0.4
+                  : 0.18
+                : entry.kind === 'core'
+                  ? palette.isDark
+                    ? 0.46
+                    : 0.18
+                  : palette.isDark
+                    ? 0.1
+                    : 0.03;
+            hm.opacity += (targetHalo - hm.opacity) * motion.haloLerp;
+          }
+          if (entry.dropLineMat) {
+            const targetDrop = isSelected || isHovered ? 0.65 : entry.kind === 'core' ? 0.36 : 0.16;
+            entry.dropLineMat.opacity += (targetDrop - entry.dropLineMat.opacity) * motion.opacityLerp;
+          }
 
           if (entry.innerGroup) {
-            entry.innerGroup.rotation.y = elapsed * 0.45;
-            entry.innerGroup.position.y = Math.sin(elapsed * 1.4) * 0.055;
-          } else if (entry.kind !== 'db' && isActive) {
-            entry.group.position.y = entry.baseY + Math.sin(elapsed * 1.1 + entry.group.position.x * 0.8) * 0.032;
+            entry.innerGroup.rotation.y = elapsed * motion.coreSpin;
+            entry.innerGroup.position.y = Math.sin(elapsed * motion.coreBobSpeed) * motion.coreBobAmp;
+          } else if (entry.kind !== 'db') {
+            const bob = isActive
+              ? Math.sin(elapsed * motion.bobSpeed + entry.group.position.x * 0.8) * motion.bobAmp
+              : 0;
+            const lift = isHovered ? motion.hoverLift : isSelected ? motion.selectedLift : 0;
+            const targetY = entry.baseY + bob + lift;
+            entry.group.position.y += (targetY - entry.group.position.y) * motion.yLerp;
           }
         });
 
         for (const e of edges) {
           const connected =
-            e.from === selected ||
-            e.to === selected ||
-            (activeStep?.edgeFrom === e.from && activeStep?.nodeId === e.to);
-          e.lineMat.opacity = connected ? 0.95 : e.tone === 'muted' ? 0.26 : 0.44;
+            e.from === focusId || e.to === focusId || (activeStep?.edgeFrom === e.from && activeStep?.nodeId === e.to);
+          e.tubeMat.opacity = connected ? 0.96 : e.tone === 'muted' ? 0.22 : 0.38;
 
           if (graph.id === 'flows') {
             e.pulse.visible = false;
@@ -427,7 +603,7 @@ export function IdentitySceneCanvas({
           if (toNode && fromNode) {
             const eased = flowLocalT < 0.5 ? 2 * flowLocalT * flowLocalT : 1 - (-2 * flowLocalT + 2) ** 2 / 2;
             const mid = fromNode.group.position.clone().lerp(toNode.group.position, 0.5);
-            mid.y += 0.42;
+            mid.y += cfg.flow.curveLiftY;
             new THREE.QuadraticBezierCurve3(fromNode.group.position, mid, toNode.group.position).getPoint(
               eased,
               flowOrb.position,
@@ -435,10 +611,12 @@ export function IdentitySceneCanvas({
             flowOrb.visible = true;
           } else if (toNode) {
             flowOrb.position.copy(toNode.group.position);
-            flowOrb.position.y += 0.52;
+            flowOrb.position.y += cfg.flow.standoffY;
             flowOrb.visible = true;
           }
-          flowOrbMat.color.setHex(activeStep.tone === 'warn' ? palette.warn : palette.accentHover);
+          const orbColor = activeStep.tone === 'warn' ? palette.warn : palette.accentHover;
+          flowOrbMat.color.setHex(orbColor);
+          flowHaloMat.color.setHex(orbColor);
         }
 
         controls.update();
@@ -453,6 +631,7 @@ export function IdentitySceneCanvas({
         cancelAnimationFrame(rafId);
         controls.dispose();
         disposeSceneResources(geometries, materials);
+        glowTex.dispose();
         renderer.dispose();
       });
     })();
@@ -470,7 +649,7 @@ export function IdentitySceneCanvas({
         ref={canvasRef}
         className="scene-canvas"
         role="img"
-        aria-label={`Interactive 3D diagram: ${graph.title}. Use the node buttons below for keyboard navigation.`}
+        aria-label={`Interactive 3D diagram: ${graph.title}. Hover or click nodes, drag to orbit, or use the node buttons below.`}
       />
       <div className="scene-labels" aria-hidden="true">
         {graph.nodes.map((node) => (
