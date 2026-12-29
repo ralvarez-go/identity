@@ -23,7 +23,7 @@ const (
 // involved beyond RootTenantID.
 //
 // A root tenant that already names a pool, or already holds a root application, keeps them:
-// a deployment migrated from identity-service's EnsureSystem is adopted, not duplicated. A seeded
+// a deployment migrated from a consumer's EnsureSystem is adopted, not duplicated. A seeded
 // code held by a row of another tenant is ErrRootCodeConflict. It is platform work.
 func (s *Service) EnsureRoot(ctx context.Context) (Root, error) {
 	if err := requirePlatform(ctx); err != nil {

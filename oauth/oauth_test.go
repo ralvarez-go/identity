@@ -120,13 +120,19 @@ func newTestService(
 	signer, err := jwt.GenerateSigner(jwt.AlgorithmEdDSA)
 	require.NoError(t, err)
 
-	tokSigner := testTokenSigner{signer: signer, issuer: "https://id.ralva.app", ttl: 15 * time.Minute}
+	tokSigner := testTokenSigner{signer: signer, issuer: "https://id.example.test", ttl: 15 * time.Minute}
 
 	apps := fakeApps{
-		"app-gym": {
-			ID:     "app-gym",
-			Code:   "ralvagym",
-			Name:   "RalvaGym",
+		"app-one": {
+			ID:     "app-one",
+			Code:   "app-one",
+			Name:   "App One",
+			PoolID: "pool-1",
+		},
+		"app-two": {
+			ID:     "app-two",
+			Code:   "app-two",
+			Name:   "App Two",
 			PoolID: "pool-1",
 		},
 	}
@@ -137,14 +143,14 @@ func newTestService(
 		Users:     users,
 		Signer:    tokSigner,
 		CIMD:      resolver,
-		Issuer:    "https://id.ralva.app",
-		PublicURL: "https://id.ralva.app",
+		Issuer:    "https://id.example.test",
+		PublicURL: "https://id.example.test",
 	})
 	require.NoError(t, err)
 
 	require.NoError(t, svc.UpsertResource(t.Context(), oauth.Resource{
-		URI:           "https://gym.ralva.app/mcp",
-		ApplicationID: "app-gym",
+		URI:           "https://app-two.example.test/mcp",
+		ApplicationID: "app-two",
 		AllowedScopes: []string{"mcp", "mcp:read", "mcp:write", "offline_access"},
 		CIMDEnabled:   true,
 	}))
@@ -159,11 +165,11 @@ func TestPKCEAndConfidentialClientFlow(t *testing.T) {
 	ctx := t.Context()
 
 	secret, err := svc.UpsertClient(ctx, oauth.Client{
-		ID:               "gemini-gym",
-		ApplicationID:    "app-gym",
-		Name:             "Gemini RalvaGym",
+		ID:               "gemini-app-two",
+		ApplicationID:    "app-two",
+		Name:             "Gemini App Two",
 		RedirectURIs:     []string{"https://oauth-redirect.googleusercontent.com/r/123"},
-		AllowedResources: []string{"https://gym.ralva.app/mcp"},
+		AllowedResources: []string{"https://app-two.example.test/mcp"},
 		AllowedScopes:    []string{"mcp:read", "offline_access"},
 	}, true)
 	require.NoError(t, err)
@@ -174,21 +180,21 @@ func TestPKCEAndConfidentialClientFlow(t *testing.T) {
 	// Rejects unregistered redirect URI.
 	_, err = svc.ValidateAuthorize(ctx, oauth.AuthorizeRequest{
 		ResponseType:        "code",
-		ClientID:            "gemini-gym",
+		ClientID:            "gemini-app-two",
 		RedirectURI:         "https://evil.example/cb",
 		CodeChallenge:       challenge,
 		CodeChallengeMethod: "S256",
-		Resource:            "https://gym.ralva.app/mcp",
+		Resource:            "https://app-two.example.test/mcp",
 	})
 	require.Error(t, err)
 
 	authz, err := svc.ValidateAuthorize(ctx, oauth.AuthorizeRequest{
 		ResponseType:        "code",
-		ClientID:            "gemini-gym",
+		ClientID:            "gemini-app-two",
 		RedirectURI:         "https://oauth-redirect.googleusercontent.com/r/123",
 		CodeChallenge:       challenge,
 		CodeChallengeMethod: "S256",
-		Resource:            "https://gym.ralva.app/mcp",
+		Resource:            "https://app-two.example.test/mcp",
 		Scope:               "mcp:read offline_access",
 		State:               "st-1",
 	})
@@ -210,13 +216,13 @@ func TestPKCEAndConfidentialClientFlow(t *testing.T) {
 	u, err := url.Parse(redir)
 	require.NoError(t, err)
 	require.Equal(t, "st-1", u.Query().Get("state"))
-	require.Equal(t, "https://id.ralva.app", u.Query().Get("iss"))
+	require.Equal(t, "https://id.example.test", u.Query().Get("iss"))
 	code := u.Query().Get("code")
 	require.NotEmpty(t, code)
 
 	// Rejects bad PKCE verifier without letting code be reused later.
 	_, err = svc.ExchangeCode(
-		ctx, "gemini-gym", secret, code, authz.RedirectURI,
+		ctx, "gemini-app-two", secret, code, authz.RedirectURI,
 		"wrong-verifier-012345678901234567890123456789012", authz.Resource,
 	)
 	require.Error(t, err)
@@ -227,7 +233,7 @@ func TestPKCEAndConfidentialClientFlow(t *testing.T) {
 	u2, _ := url.Parse(redir2)
 	code2 := u2.Query().Get("code")
 
-	tok, err := svc.ExchangeCode(ctx, "gemini-gym", secret, code2, authz.RedirectURI, verifier, authz.Resource)
+	tok, err := svc.ExchangeCode(ctx, "gemini-app-two", secret, code2, authz.RedirectURI, verifier, authz.Resource)
 	require.NoError(t, err)
 	require.NotEmpty(t, tok.AccessToken)
 	require.NotEmpty(t, tok.RefreshToken)
@@ -236,8 +242,8 @@ func TestPKCEAndConfidentialClientFlow(t *testing.T) {
 	// Verify JWT against identity/v3 Verifier AND check aud contains both appCode and resource.
 	v, err := jwt.NewVerifier(jwt.VerifierConfig{
 		Keys:     jwt.NewStaticVerificationKeys(signer.VerificationKey()),
-		Issuer:   "https://id.ralva.app",
-		Audience: []string{"ralvagym"},
+		Issuer:   "https://id.example.test",
+		Audience: []string{"app-two"},
 	})
 	require.NoError(t, err)
 	claims, err := v.ValidateAccess(ctx, tok.AccessToken)
@@ -248,21 +254,21 @@ func TestPKCEAndConfidentialClientFlow(t *testing.T) {
 	require.NoError(t, err)
 	ac, ok := parsed.Claims.(*accessTokenClaims)
 	require.True(t, ok)
-	require.Equal(t, gojwt.ClaimStrings{"ralvagym", "https://gym.ralva.app/mcp"}, ac.Audience)
+	require.Equal(t, gojwt.ClaimStrings{"app-two", "https://app-two.example.test/mcp"}, ac.Audience)
 	require.Equal(t, "mcp:read offline_access", ac.Scope)
 
 	// Code replay fails.
-	_, err = svc.ExchangeCode(ctx, "gemini-gym", secret, code2, authz.RedirectURI, verifier, authz.Resource)
+	_, err = svc.ExchangeCode(ctx, "gemini-app-two", secret, code2, authz.RedirectURI, verifier, authz.Resource)
 	require.Error(t, err)
 
 	// Refresh rotation works; replaying old refresh token revokes the family.
-	tok2, err := svc.ExchangeRefresh(ctx, "gemini-gym", secret, tok.RefreshToken, authz.Resource, "")
+	tok2, err := svc.ExchangeRefresh(ctx, "gemini-app-two", secret, tok.RefreshToken, authz.Resource, "")
 	require.NoError(t, err)
 	require.NotEqual(t, tok.RefreshToken, tok2.RefreshToken)
 
-	_, err = svc.ExchangeRefresh(ctx, "gemini-gym", secret, tok.RefreshToken, authz.Resource, "")
+	_, err = svc.ExchangeRefresh(ctx, "gemini-app-two", secret, tok.RefreshToken, authz.Resource, "")
 	require.Error(t, err, "reused refresh token must fail")
-	_, err = svc.ExchangeRefresh(ctx, "gemini-gym", secret, tok2.RefreshToken, authz.Resource, "")
+	_, err = svc.ExchangeRefresh(ctx, "gemini-app-two", secret, tok2.RefreshToken, authz.Resource, "")
 	require.Error(t, err, "family must be revoked after reuse")
 
 	// Second login skips consent because prior consent covered scopes.
@@ -316,7 +322,7 @@ func TestCIMDResolutionAndSSRF(t *testing.T) {
 		RedirectURI:         "http://127.0.0.1:9999/cb",
 		CodeChallenge:       challenge,
 		CodeChallengeMethod: "S256",
-		Resource:            "https://gym.ralva.app/mcp",
+		Resource:            "https://app-two.example.test/mcp",
 	})
 	require.NoError(t, err)
 	require.True(t, authz.Client.IsCIMD)

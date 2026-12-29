@@ -26,12 +26,12 @@ func TestDefaultsApplyWithNoScope(t *testing.T) {
 func TestScopeIsCarriedOnTheContext(t *testing.T) {
 	t.Parallel()
 
-	ctx := scope.WithPool(scope.WithApplication(context.Background(), "app-1", "finance"), "pool-1")
+	ctx := scope.WithPool(scope.WithApplication(context.Background(), "app-1", "app-one"), "pool-1")
 
 	if got := scope.Pool(ctx); got != "pool-1" {
 		t.Fatalf("pool = %q", got)
 	}
-	if scope.ApplicationID(ctx) != "app-1" || scope.ApplicationCode(ctx) != "finance" {
+	if scope.ApplicationID(ctx) != "app-1" || scope.ApplicationCode(ctx) != "app-one" {
 		t.Fatalf("application = %q/%q", scope.ApplicationID(ctx), scope.ApplicationCode(ctx))
 	}
 }
@@ -72,15 +72,15 @@ func TestRequireApplication(t *testing.T) {
 	if scope.HasApplication(bare) {
 		t.Error("HasApplication on a bare context = true")
 	}
-	ctx := scope.WithApplication(bare, "app-1", "finance")
+	ctx := scope.WithApplication(bare, "app-1", "app-one")
 	id, code, err := scope.RequireApplication(ctx)
-	if err != nil || id != "app-1" || code != "finance" {
+	if err != nil || id != "app-1" || code != "app-one" {
 		t.Errorf("RequireApplication = %q, %q, %v", id, code, err)
 	}
 	if !scope.HasApplication(ctx) {
 		t.Error("HasApplication after WithApplication = false")
 	}
-	if scope.HasApplication(scope.WithApplication(bare, "", "finance")) {
+	if scope.HasApplication(scope.WithApplication(bare, "", "app-one")) {
 		t.Error("HasApplication with an empty id = true")
 	}
 }

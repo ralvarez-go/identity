@@ -16,7 +16,7 @@ All notable changes to this project are documented in this file. The format is b
 ### Changed
 - `RequireAuth` answers 503 for a failure that wraps `auth.ErrUnavailable` — the authentication backend is down —
   instead of folding it into the 500 `WithInternalError` path. The 503 answers before `WithInternalError` runs, so an
-  app that overrode the hook to recognize outages (ralvafi, repuestos-edge) can drop the override.
+  app that overrode the hook to recognize outages can drop the override.
 
 ## [0.13.0] - 2026-12-07
 
@@ -160,7 +160,7 @@ All notable changes to this project are documented in this file. The format is b
   `RequireAuth` no longer writes them, and `Claims` reads only the typed key, so
   an unrelated middleware cannot seed or spoof the claims or the method with a
   string. A test that did `c.Set(identitygin.ContextClaimsKey, claims)` calls
-  `identitygin.SetClaimsForTest(c, claims)` instead (finance and finance-bus).
+  `identitygin.SetClaimsForTest(c, claims)` instead (two consumers).
 - `Audit` attributes a request made under an impersonation token to the
   administrator (`Claims.Actor`) and records the user in the detail
   `impersonating`; it used to name the user. Ordinary sessions are unchanged.

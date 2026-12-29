@@ -18,7 +18,7 @@ import (
 
 const (
 	testHostA = "acme.example.com"
-	testHostB = "gym.example.com"
+	testHostB = "beta.example.com"
 	testAppA  = "0190a000-0000-7000-8000-0000000000a1"
 	testAppB  = "0190a000-0000-7000-8000-0000000000b1"
 	testPoolA = "00000000-0000-7000-8000-0000000000a1"
@@ -37,7 +37,7 @@ func hostMap(t *testing.T) identitygin.HostMap {
 
 	hm, err := identitygin.NewHostMap(
 		identitygin.HostApplication{Host: testHostA, AppID: testAppA, Code: "acme", Pool: testPoolA},
-		identitygin.HostApplication{Host: testHostB, AppID: testAppB, Code: "gym", Pool: testPoolB},
+		identitygin.HostApplication{Host: testHostB, AppID: testAppB, Code: "beta", Pool: testPoolB},
 	)
 	if err != nil {
 		t.Fatalf("NewHostMap: %v", err)
@@ -158,7 +158,7 @@ func TestNewHostMapFromSource(t *testing.T) {
 
 	source := fakeApplicationSource{applications: map[string]identitygin.ApplicationIdentity{
 		testAppA: {ID: testAppA, Code: "acme", Pool: testPoolA},
-		testAppB: {ID: testAppB, Code: "gym", Pool: testPoolB},
+		testAppB: {ID: testAppB, Code: "beta", Pool: testPoolB},
 	}}
 	hm, err := identitygin.NewHostMapFromSource(context.Background(), source,
 		identitygin.HostRef{Host: testHostA, AppID: testAppA},
@@ -237,7 +237,7 @@ func TestStaticApplicationSource(t *testing.T) {
 
 	source, err := identitygin.NewStaticApplicationSource(
 		identitygin.ApplicationIdentity{ID: testAppA, Code: "acme", Pool: testPoolA},
-		identitygin.ApplicationIdentity{ID: testAppB, Code: "gym", Pool: testPoolB},
+		identitygin.ApplicationIdentity{ID: testAppB, Code: "beta", Pool: testPoolB},
 	)
 	if err != nil {
 		t.Fatalf("NewStaticApplicationSource: %v", err)
@@ -251,7 +251,7 @@ func TestStaticApplicationSource(t *testing.T) {
 
 	if _, err := identitygin.NewStaticApplicationSource(
 		identitygin.ApplicationIdentity{ID: testAppA, Code: "acme", Pool: testPoolA},
-		identitygin.ApplicationIdentity{ID: testAppA, Code: "gym", Pool: testPoolB},
+		identitygin.ApplicationIdentity{ID: testAppA, Code: "beta", Pool: testPoolB},
 	); !errors.Is(err, identitygin.ErrHostMap) {
 		t.Errorf("duplicate application = %v, want ErrHostMap", err)
 	}
@@ -320,7 +320,7 @@ func TestHostMap_MiddlewareScopesTheRequest(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if body["pool"] != testPoolB || body["app"] != testAppB || body["code"] != "gym" {
+	if body["pool"] != testPoolB || body["app"] != testAppB || body["code"] != "beta" {
 		t.Errorf("scope = %v, want the application and pool of %s", body, testHostB)
 	}
 }

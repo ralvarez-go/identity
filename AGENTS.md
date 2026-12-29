@@ -2,9 +2,8 @@
 
 A reusable Go module owning a single bounded context: who a user is and how they prove it. User
 accounts, authentication, sessions, TOTP/2FA, WebAuthn and RBAC. The gin adapter lives in
-`identitygin`, the remote client in `identityclient`. Consumers (by `go.mod`): finance-platform,
-ralvagym, repuestos-edge-insiders, identity-service and notifier-service, plus the two `-bus`
-modules of finance and ralvagym.
+`identitygin`, the remote client in `identityclient`. Consumers (by `go.mod`): the consumer
+apps, plus the two `-bus` modules built on two of them.
 
 ## Commands
 

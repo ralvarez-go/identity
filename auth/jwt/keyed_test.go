@@ -189,21 +189,21 @@ func mustKey(t *testing.T) jwt.SigningKey {
 func TestKeyedIssuer_audienceIsEnforced(t *testing.T) {
 	t.Parallel()
 
-	issuer, key := newKeyed(t, func(c *jwt.KeyedConfig) { c.Audience = []string{"finance"} })
+	issuer, key := newKeyed(t, func(c *jwt.KeyedConfig) { c.Audience = []string{"app-one"} })
 	raw := mintAccess(t, issuer)
 
-	finance, err := jwt.NewVerifier(
-		jwt.VerifierConfig{Keys: jwt.NewStaticKeys(key.Public()), Audience: []string{"finance"}},
+	first, err := jwt.NewVerifier(
+		jwt.VerifierConfig{Keys: jwt.NewStaticKeys(key.Public()), Audience: []string{"app-one"}},
 	) //nolint:exhaustruct // optional fields default
 	require.NoError(t, err)
-	_, err = finance.ValidateAccess(t.Context(), raw)
+	_, err = first.ValidateAccess(t.Context(), raw)
 	require.NoError(t, err)
 
-	gym, err := jwt.NewVerifier(
-		jwt.VerifierConfig{Keys: jwt.NewStaticKeys(key.Public()), Audience: []string{"gym"}},
+	second, err := jwt.NewVerifier(
+		jwt.VerifierConfig{Keys: jwt.NewStaticKeys(key.Public()), Audience: []string{"app-two"}},
 	) //nolint:exhaustruct // optional fields default
 	require.NoError(t, err)
-	_, err = gym.ValidateAccess(t.Context(), raw)
+	_, err = second.ValidateAccess(t.Context(), raw)
 	require.ErrorIs(t, err, auth.ErrTokenInvalid, "a token minted for another application is rejected")
 }
 
@@ -426,23 +426,23 @@ func TestKeyedIssuer_serviceAccessCarriesTheRequestedAudience(t *testing.T) {
 
 	issuer, key := newKeyed(t, func(c *jwt.KeyedConfig) { c.Audience = []string{"ignored-default"} })
 
-	token, err := issuer.IssueServiceAccess(t.Context(), "sa_123", []string{"finance"})
+	token, err := issuer.IssueServiceAccess(t.Context(), "sa_123", []string{"app-one"})
 	require.NoError(t, err)
 
-	finance, err := jwt.NewVerifier(
-		jwt.VerifierConfig{Keys: jwt.NewStaticKeys(key.Public()), Audience: []string{"finance"}},
+	first, err := jwt.NewVerifier(
+		jwt.VerifierConfig{Keys: jwt.NewStaticKeys(key.Public()), Audience: []string{"app-one"}},
 	) //nolint:exhaustruct // optional fields default
 	require.NoError(t, err)
-	claims, err := finance.ValidateAccess(t.Context(), token.Raw)
+	claims, err := first.ValidateAccess(t.Context(), token.Raw)
 	require.NoError(t, err)
 	require.Equal(t, jwt.ServiceSubjectPrefix+"sa_123", claims.Subject)
 	require.Empty(t, claims.UserID, "a service account has no user")
 
-	gym, err := jwt.NewVerifier(
-		jwt.VerifierConfig{Keys: jwt.NewStaticKeys(key.Public()), Audience: []string{"gym"}},
+	second, err := jwt.NewVerifier(
+		jwt.VerifierConfig{Keys: jwt.NewStaticKeys(key.Public()), Audience: []string{"app-two"}},
 	) //nolint:exhaustruct // optional fields default
 	require.NoError(t, err)
-	_, err = gym.ValidateAccess(t.Context(), token.Raw)
+	_, err = second.ValidateAccess(t.Context(), token.Raw)
 	require.ErrorIs(t, err, auth.ErrTokenInvalid, "another application rejects it")
 }
 
@@ -450,7 +450,7 @@ func TestVerifier_validateAccessForChecksThePerCallAudience(t *testing.T) {
 	t.Parallel()
 
 	issuer, key := newKeyed(t, nil)
-	token, err := issuer.IssueServiceAccess(t.Context(), "sa_1", []string{"finance"})
+	token, err := issuer.IssueServiceAccess(t.Context(), "sa_1", []string{"app-one"})
 	require.NoError(t, err)
 
 	verifier, err := jwt.NewVerifier(
@@ -458,11 +458,11 @@ func TestVerifier_validateAccessForChecksThePerCallAudience(t *testing.T) {
 	) //nolint:exhaustruct // optional fields default
 	require.NoError(t, err)
 
-	_, err = verifier.ValidateAccessFor(t.Context(), token.Raw, "finance")
+	_, err = verifier.ValidateAccessFor(t.Context(), token.Raw, "app-one")
 	require.NoError(t, err)
 
-	_, err = verifier.ValidateAccessFor(t.Context(), token.Raw, "gym")
-	require.ErrorIs(t, err, auth.ErrTokenInvalid, "a token minted for finance cannot act for gym")
+	_, err = verifier.ValidateAccessFor(t.Context(), token.Raw, "app-two")
+	require.ErrorIs(t, err, auth.ErrTokenInvalid, "a token minted for app-one cannot act for app-two")
 }
 
 func TestKeyedIssuer_userTokenAudienceFollowsTheScopedApplication(t *testing.T) {
@@ -474,7 +474,7 @@ func TestKeyedIssuer_userTokenAudienceFollowsTheScopedApplication(t *testing.T) 
 	) //nolint:exhaustruct // the audience is per call
 	require.NoError(t, err)
 
-	scoped := scope.WithApplication(t.Context(), "app-id", "finance")
+	scoped := scope.WithApplication(t.Context(), "app-id", "app-one")
 	token, err := issuer.IssueAccess(
 		scoped,
 		"user-1",
@@ -482,8 +482,8 @@ func TestKeyedIssuer_userTokenAudienceFollowsTheScopedApplication(t *testing.T) 
 	) //nolint:exhaustruct // only the user matters
 	require.NoError(t, err)
 
-	_, err = verifier.ValidateAccessFor(t.Context(), token.Raw, "finance")
-	require.NoError(t, err, "a token minted while serving finance is for finance")
+	_, err = verifier.ValidateAccessFor(t.Context(), token.Raw, "app-one")
+	require.NoError(t, err, "a token minted while serving app-one is for app-one")
 	_, err = verifier.ValidateAccessFor(t.Context(), token.Raw, "fallback")
 	require.ErrorIs(t, err, auth.ErrTokenInvalid)
 
@@ -501,17 +501,17 @@ func TestKeyedIssuer_validationRequiresTheScopedApplicationsAudience(t *testing.
 	t.Parallel()
 
 	issuer, _ := newKeyed(t, func(c *jwt.KeyedConfig) { c.Audience = []string{"fallback"} })
-	finance := scope.WithApplication(t.Context(), "finance-id", "finance")
+	scoped := scope.WithApplication(t.Context(), "app-one-id", "app-one")
 	other := scope.WithApplication(t.Context(), "other-id", "other")
 
 	token, err := issuer.IssueAccess(
-		finance,
+		scoped,
 		"user-1",
 		auth.Claims{UserID: "user-1"},
 	) //nolint:exhaustruct // only the user matters
 	require.NoError(t, err)
 
-	_, err = issuer.ValidateAccess(finance, token.Raw)
+	_, err = issuer.ValidateAccess(scoped, token.Raw)
 	require.NoError(t, err, "a token is valid for the application it was minted for")
 	_, err = issuer.ValidateAccess(other, token.Raw)
 	require.ErrorIs(t, err, auth.ErrTokenInvalid, "and for no other")
@@ -561,7 +561,7 @@ func TestKeyedIssuer_serviceTokenBindsTheApplication(t *testing.T) {
 	t.Parallel()
 
 	issuer, key := newKeyed(t, nil)
-	token, err := issuer.IssueServiceToken(t.Context(), "pool.abc", "app-1", "finance")
+	token, err := issuer.IssueServiceToken(t.Context(), "pool.abc", "app-1", "app-one")
 	require.NoError(t, err)
 
 	verifier, err := jwt.NewVerifier(
@@ -573,14 +573,14 @@ func TestKeyedIssuer_serviceTokenBindsTheApplication(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, jwt.ServiceSubjectPrefix+"pool.abc", sub)
 
-	claims, err := verifier.ValidateAccessForApplication(t.Context(), token.Raw, "finance", "app-1")
+	claims, err := verifier.ValidateAccessForApplication(t.Context(), token.Raw, "app-one", "app-1")
 	require.NoError(t, err)
 	require.Equal(t, "app-1", claims.ClientID, "client_id is the application id")
 	require.Empty(t, claims.UserID)
 
-	_, err = verifier.ValidateAccessForApplication(t.Context(), token.Raw, "finance", "app-2")
+	_, err = verifier.ValidateAccessForApplication(t.Context(), token.Raw, "app-one", "app-2")
 	require.ErrorIs(t, err, auth.ErrTokenInvalid, "another application id is refused")
-	_, err = verifier.ValidateAccessForApplication(t.Context(), token.Raw, "gym", "app-1")
+	_, err = verifier.ValidateAccessForApplication(t.Context(), token.Raw, "app-two", "app-1")
 	require.ErrorIs(t, err, auth.ErrTokenInvalid, "another audience is refused")
 }
 

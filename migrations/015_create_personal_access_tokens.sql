@@ -10,7 +10,7 @@
 -- soft-deleted, so a hard delete is only a safety net.
 --
 -- IF NOT EXISTS is deliberate, unlike 001-005: PATs began life in a consuming
--- app (finance-platform), and identity's migrations run before the app's own,
+-- app, and identity's migrations run before the app's own,
 -- so this must be a no-op against an already-existing table. See
 -- docs/2026-09-28-personal-access-tokens.md for the adoption steps.
 

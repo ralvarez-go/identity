@@ -31,16 +31,16 @@ func TestComposerBuildersPreferTheContextAwareMethods(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := scope.WithApplication(context.Background(), "app-1", "finance")
+	ctx := scope.WithApplication(context.Background(), "app-1", "app-one")
 
 	scoped := &Service{compose: scopedComposer{}} //nolint:exhaustruct // only the composer is read
-	if got := scoped.verifyEmailBuilder(ctx)(to, "T").Text; got != "finance:T" {
+	if got := scoped.verifyEmailBuilder(ctx)(to, "T").Text; got != "app-one:T" {
 		t.Fatalf("verify text = %q", got)
 	}
-	if got := scoped.passwordResetBuilder(ctx)(to, "T").Text; got != "finance:T" {
+	if got := scoped.passwordResetBuilder(ctx)(to, "T").Text; got != "app-one:T" {
 		t.Fatalf("reset text = %q", got)
 	}
-	if got := scoped.emailChangeBuilder(ctx)(to, "T").Text; got != "finance:T" {
+	if got := scoped.emailChangeBuilder(ctx)(to, "T").Text; got != "app-one:T" {
 		t.Fatalf("change text = %q", got)
 	}
 

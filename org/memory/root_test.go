@@ -53,7 +53,7 @@ func TestEnsureRoot_isIdempotent(t *testing.T) {
 func TestEnsureRoot_adoptsWhatTheRootTenantAlreadyHolds(t *testing.T) {
 	t.Parallel()
 
-	// A deployment migrated from identity-service's EnsureSystem: its own pool and root application
+	// A deployment migrated from a consumer's EnsureSystem: its own pool and root application
 	// already belong to the root tenant (migration 048 named the pool on the tenant).
 	svc, store := newTenantService()
 	ctx := context.Background()

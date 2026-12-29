@@ -17,20 +17,20 @@ func TestPublicClientAPIRevocationFlow(t *testing.T) {
 	svc, _ := newTestService(t, fakeUsers{}, nil)
 
 	meta := svc.Metadata("")
-	require.Equal(t, "https://id.ralva.app/oauth/revoke", meta.RevocationEndpoint)
+	require.Equal(t, "https://id.example.test/oauth/revoke", meta.RevocationEndpoint)
 
 	require.NoError(t, svc.UpsertResource(ctx, oauth.Resource{
-		URI:           "https://fi.ralva.app",
-		ApplicationID: "app-gym",
+		URI:           "https://app-one.example.test",
+		ApplicationID: "app-one",
 		AllowedScopes: []string{oauth.ScopeAPI, oauth.ScopeOfflineAccess},
 		CIMDEnabled:   false,
 	}))
 	secret, err := svc.UpsertClient(ctx, oauth.Client{
-		ID:               "ralvafi-android",
-		ApplicationID:    "app-gym",
-		Name:             "RalvaFi Android",
-		RedirectURIs:     []string{"app.ralva.fi://oauth/callback", "https://fi.ralva.app/oauth/callback"},
-		AllowedResources: []string{"https://fi.ralva.app"},
+		ID:               "app-one-android",
+		ApplicationID:    "app-one",
+		Name:             "App One Android",
+		RedirectURIs:     []string{"app-one://oauth/callback", "https://app-one.example.test/oauth/callback"},
+		AllowedResources: []string{"https://app-one.example.test"},
 		AllowedScopes:    []string{oauth.ScopeAPI, oauth.ScopeOfflineAccess},
 	}, false)
 	require.NoError(t, err)
@@ -38,10 +38,10 @@ func TestPublicClientAPIRevocationFlow(t *testing.T) {
 
 	_, err = svc.UpsertClient(ctx, oauth.Client{
 		ID:               "other-client",
-		ApplicationID:    "app-gym",
+		ApplicationID:    "app-one",
 		Name:             "Other",
 		RedirectURIs:     []string{"https://other.example/cb"},
-		AllowedResources: []string{"https://fi.ralva.app"},
+		AllowedResources: []string{"https://app-one.example.test"},
 		AllowedScopes:    []string{oauth.ScopeAPI, oauth.ScopeOfflineAccess},
 	}, false)
 	require.NoError(t, err)
@@ -49,13 +49,13 @@ func TestPublicClientAPIRevocationFlow(t *testing.T) {
 	verifier, challenge := pkcePair("android-pkce-verifier-012345678901234567890123")
 	authz, err := svc.ValidateAuthorize(ctx, oauth.AuthorizeRequest{
 		ResponseType:        oauth.ResponseTypeCode,
-		ClientID:            "ralvafi-android",
-		RedirectURI:         "app.ralva.fi://oauth/callback",
+		ClientID:            "app-one-android",
+		RedirectURI:         "app-one://oauth/callback",
 		Scope:               oauth.ScopeAPI + " " + oauth.ScopeOfflineAccess,
 		State:               "st-android",
 		CodeChallenge:       challenge,
 		CodeChallengeMethod: oauth.CodeChallengeS256,
-		Resource:            "https://fi.ralva.app",
+		Resource:            "https://app-one.example.test",
 	})
 	require.NoError(t, err)
 
@@ -63,29 +63,29 @@ func TestPublicClientAPIRevocationFlow(t *testing.T) {
 	require.NoError(t, err)
 	code := parseQueryParam(t, redir, "code")
 
-	tok, err := svc.ExchangeCode(ctx, "ralvafi-android", "", code, authz.RedirectURI, verifier, authz.Resource)
+	tok, err := svc.ExchangeCode(ctx, "app-one-android", "", code, authz.RedirectURI, verifier, authz.Resource)
 	require.NoError(t, err)
 	require.Equal(t, "api offline_access", tok.Scope)
 
 	// Cross-client revoke is a no-op and leaves the owning client's token valid.
 	require.NoError(t, svc.Revoke(ctx, "other-client", "", tok.RefreshToken))
-	tok2, err := svc.ExchangeRefresh(ctx, "ralvafi-android", "", tok.RefreshToken, authz.Resource, "")
+	tok2, err := svc.ExchangeRefresh(ctx, "app-one-android", "", tok.RefreshToken, authz.Resource, "")
 	require.NoError(t, err)
 
 	// Unknown and empty tokens succeed per RFC 7009.
-	require.NoError(t, svc.Revoke(ctx, "ralvafi-android", "", "unknown-token"))
-	require.NoError(t, svc.Revoke(ctx, "ralvafi-android", "", ""))
+	require.NoError(t, svc.Revoke(ctx, "app-one-android", "", "unknown-token"))
+	require.NoError(t, svc.Revoke(ctx, "app-one-android", "", ""))
 
 	// Public client sending a secret is rejected.
-	err = svc.Revoke(ctx, "ralvafi-android", "not-allowed", tok2.RefreshToken)
+	err = svc.Revoke(ctx, "app-one-android", "not-allowed", tok2.RefreshToken)
 	require.Error(t, err)
 	var oerr *oauth.Error
 	require.ErrorAs(t, err, &oerr)
 	require.Equal(t, oauth.ErrorCodeInvalidClient, oerr.Code)
 
 	// Owning client revokes the family; subsequent refresh fails.
-	require.NoError(t, svc.Revoke(ctx, "ralvafi-android", "", tok2.RefreshToken))
-	_, err = svc.ExchangeRefresh(ctx, "ralvafi-android", "", tok2.RefreshToken, authz.Resource, "")
+	require.NoError(t, svc.Revoke(ctx, "app-one-android", "", tok2.RefreshToken))
+	_, err = svc.ExchangeRefresh(ctx, "app-one-android", "", tok2.RefreshToken, authz.Resource, "")
 	require.Error(t, err)
 }
 

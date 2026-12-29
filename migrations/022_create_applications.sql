@@ -1,6 +1,6 @@
 -- +goose Up
 
--- An application is an OIDC client: finance, a gym tracker, a shop. Its code is
+-- An application is an OIDC client: a budgeting app, a booking app, a shop. Its code is
 -- the token audience. Each application selects exactly one pool; a pool can
 -- serve many applications. There is no mandatory global pool.
 CREATE TABLE applications (

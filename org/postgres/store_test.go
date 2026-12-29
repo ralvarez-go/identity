@@ -188,10 +188,10 @@ func TestApplicationLifecycle(t *testing.T) {
 	s, _ := newTestStore(t)
 	ctx := context.Background()
 	pool := mustPool(t, s, "apps")
-	app := mustApp(t, s, "finance-x", pool.ID, false)
+	app := mustApp(t, s, "app-x", pool.ID, false)
 	c := scope.WithPool(ctx, pool.ID)
 
-	got, err := s.GetApplicationByCode(ctx, "finance-x")
+	got, err := s.GetApplicationByCode(ctx, "app-x")
 	if err != nil || got.ID != app.ID {
 		t.Fatalf("by code: %+v, %v", got, err)
 	}
@@ -218,10 +218,10 @@ func TestApplicationCodeIsUnique(t *testing.T) {
 
 	s, _ := newTestStore(t)
 	pool := mustPool(t, s, "apps-dup")
-	mustApp(t, s, "finance-y", pool.ID, false)
+	mustApp(t, s, "app-y", pool.ID, false)
 
 	_, err := s.CreateApplication(context.Background(), org.Application{
-		ID: uuid.New().String(), Code: "finance-y", Name: "dup", PoolID: pool.ID,
+		ID: uuid.New().String(), Code: "app-y", Name: "dup", PoolID: pool.ID,
 	})
 	if !errors.Is(err, org.ErrApplicationCodeTaken) {
 		t.Fatalf("duplicate code: want ErrApplicationCodeTaken, got %v", err)

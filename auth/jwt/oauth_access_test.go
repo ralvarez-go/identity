@@ -22,23 +22,23 @@ func TestValidateAccessAcceptsOAuth21ClientIDLessToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	issuer, err := jwt.NewKeyedIssuer(jwt.KeyedConfig{
-		Active: key, Audience: []string{"ralvafi"}, AccessTTL: time.Minute, RefreshTTL: time.Hour,
+		Active: key, Audience: []string{"app-one"}, AccessTTL: time.Minute, RefreshTTL: time.Hour,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	verifier, err := jwt.NewVerifier(jwt.VerifierConfig{
-		Keys: jwt.StaticKeys{key.KID: key.Public().Key}, Audience: []string{"ralvafi"},
+		Keys: jwt.StaticKeys{key.KID: key.Public().Key}, Audience: []string{"app-one"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	ctx := scope.WithApplication(context.Background(), "app-id-1", "ralvafi")
+	ctx := scope.WithApplication(context.Background(), "app-id-1", "app-one")
 	valid := signRawOAuthJWT(t, key, map[string]any{
 		"sub":   "u-1",
 		"uid":   "u-1",
-		"aud":   []string{"ralvafi", "https://fi.ralva.app"},
+		"aud":   []string{"app-one", "https://app-one.example.test"},
 		"scope": "api offline_access",
 		"iat":   time.Now().Unix(),
 		"exp":   time.Now().Add(time.Minute).Unix(),
@@ -56,7 +56,7 @@ func TestValidateAccessAcceptsOAuth21ClientIDLessToken(t *testing.T) {
 	}
 
 	// ValidateAccessForApplication stays strict for service tokens.
-	_, err = verifier.ValidateAccessForApplication(ctx, valid, "ralvafi", "app-id-1")
+	_, err = verifier.ValidateAccessForApplication(ctx, valid, "app-one", "app-id-1")
 	if !errors.Is(err, auth.ErrApplicationMismatch) {
 		t.Fatalf("ValidateAccessForApplication = %v, want ErrApplicationMismatch", err)
 	}
@@ -68,7 +68,7 @@ func TestValidateAccessAcceptsOAuth21ClientIDLessToken(t *testing.T) {
 		{
 			name: "missing scope refused",
 			claims: map[string]any{
-				"sub": "u-1", "uid": "u-1", "aud": []string{"ralvafi"},
+				"sub": "u-1", "uid": "u-1", "aud": []string{"app-one"},
 				"iat": time.Now().Unix(), "exp": time.Now().Add(time.Minute).Unix(),
 			},
 		},
@@ -82,7 +82,7 @@ func TestValidateAccessAcceptsOAuth21ClientIDLessToken(t *testing.T) {
 		{
 			name: "wrong client_id refused even with scope",
 			claims: map[string]any{
-				"sub": "u-1", "uid": "u-1", "client_id": "other-id", "aud": []string{"ralvafi"}, "scope": "api",
+				"sub": "u-1", "uid": "u-1", "client_id": "other-id", "aud": []string{"app-one"}, "scope": "api",
 				"iat": time.Now().Unix(), "exp": time.Now().Add(time.Minute).Unix(),
 			},
 		},

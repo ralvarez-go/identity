@@ -4,7 +4,7 @@
 -- characters of a-z, 0-9 and '-', without a leading or trailing '-'. Migration 052 added the
 -- counterpart on tenants.code; these two columns were left out because their rows predate the Go
 -- validation. The audit migrate/audit/code_shape.sql came back empty on every deployment that has
--- the pools model (identity homelab and dev, finance prod and dev, 2026-10-30), which is the
+-- the pools model (this library's home lab and dev, the app's prod and dev, 2026-10-30), which is the
 -- condition the design set before the constraint could be added.
 --
 -- A deployment that still holds a code of another shape fails this migration with a check

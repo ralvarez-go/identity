@@ -17,10 +17,10 @@ func TestListAndRevokeUserGrants(t *testing.T) {
 	svc, _ := newTestService(t, fakeUsers{}, nil)
 	_, err := svc.UpsertClient(ctx, oauth.Client{
 		ID:               "android",
-		ApplicationID:    "app-gym",
-		Name:             "RalvaGym Android",
-		RedirectURIs:     []string{"app.ralva.gym://oauth/callback"},
-		AllowedResources: []string{"https://gym.ralva.app/mcp"},
+		ApplicationID:    "app-two",
+		Name:             "App Two Android",
+		RedirectURIs:     []string{"app-two://oauth/callback"},
+		AllowedResources: []string{"https://app-two.example.test/mcp"},
 		AllowedScopes:    []string{"mcp", "offline_access"},
 	}, false)
 	require.NoError(t, err)
@@ -31,12 +31,12 @@ func TestListAndRevokeUserGrants(t *testing.T) {
 		authz, err := svc.ValidateAuthorize(ctx, oauth.AuthorizeRequest{
 			ResponseType:        oauth.ResponseTypeCode,
 			ClientID:            "android",
-			RedirectURI:         "app.ralva.gym://oauth/callback",
+			RedirectURI:         "app-two://oauth/callback",
 			Scope:               "mcp offline_access",
 			State:               "st",
 			CodeChallenge:       challenge,
 			CodeChallengeMethod: oauth.CodeChallengeS256,
-			Resource:            "https://gym.ralva.app/mcp",
+			Resource:            "https://app-two.example.test/mcp",
 		})
 		require.NoError(t, err)
 		redir, err := svc.ApproveAndIssueCode(ctx, authz, "user-1", time.Now().UTC(), true)
@@ -56,11 +56,11 @@ func TestListAndRevokeUserGrants(t *testing.T) {
 	g := grants[0]
 	require.NotEmpty(t, g.FamilyID)
 	require.Equal(t, "android", g.ClientID)
-	require.Equal(t, "RalvaGym Android", g.ClientName)
-	require.Equal(t, "app-gym", g.ApplicationID)
-	require.Equal(t, "ralvagym", g.ApplicationCode)
-	require.Equal(t, "RalvaGym", g.ApplicationName)
-	require.Equal(t, "https://gym.ralva.app/mcp", g.Resource)
+	require.Equal(t, "App Two Android", g.ClientName)
+	require.Equal(t, "app-two", g.ApplicationID)
+	require.Equal(t, "app-two", g.ApplicationCode)
+	require.Equal(t, "App Two", g.ApplicationName)
+	require.Equal(t, "https://app-two.example.test/mcp", g.Resource)
 	require.ElementsMatch(t, []string{"mcp", "offline_access"}, g.Scopes)
 	require.Equal(t, "Android 15", g.UserAgent)
 	require.Equal(t, "203.0.113.9", g.IP)
@@ -71,8 +71,8 @@ func TestListAndRevokeUserGrants(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, consents, 1)
 	require.Equal(t, "android", consents[0].ClientID)
-	require.Equal(t, "RalvaGym Android", consents[0].ClientName)
-	require.Equal(t, "RalvaGym", consents[0].ApplicationName)
+	require.Equal(t, "App Two Android", consents[0].ClientName)
+	require.Equal(t, "App Two", consents[0].ApplicationName)
 	require.ElementsMatch(t, []string{"mcp", "offline_access"}, consents[0].Scopes)
 
 	other, err := svc.ListUserGrants(ctx, "user-2")
@@ -87,7 +87,7 @@ func TestListAndRevokeUserGrants(t *testing.T) {
 	require.Len(t, still, 1)
 
 	// Rotation keeps the family, creation time and updates the last-used device.
-	rotated, err := svc.ExchangeRefresh(ctx, "android", "", tok.RefreshToken, "https://gym.ralva.app/mcp", "",
+	rotated, err := svc.ExchangeRefresh(ctx, "android", "", tok.RefreshToken, "https://app-two.example.test/mcp", "",
 		oauth.DeviceInfo{UserAgent: "Android 16", IP: "203.0.113.10"})
 	require.NoError(t, err)
 	rotatedGrants, err := svc.ListUserGrants(ctx, "user-1")
@@ -100,7 +100,7 @@ func TestListAndRevokeUserGrants(t *testing.T) {
 
 	// Revoking the family kills the refresh token and hides the grant.
 	require.NoError(t, svc.RevokeUserGrant(ctx, "user-1", g.FamilyID))
-	_, err = svc.ExchangeRefresh(ctx, "android", "", rotated.RefreshToken, "https://gym.ralva.app/mcp", "")
+	_, err = svc.ExchangeRefresh(ctx, "android", "", rotated.RefreshToken, "https://app-two.example.test/mcp", "")
 	require.Error(t, err)
 	gone, err := svc.ListUserGrants(ctx, "user-1")
 	require.NoError(t, err)
@@ -118,7 +118,7 @@ func TestListAndRevokeUserGrants(t *testing.T) {
 	require.Len(t, all, 2)
 
 	// Application-scoped operations used by the operator console.
-	byApp, err := svc.ListGrantsByApplications(ctx, []string{"app-gym"})
+	byApp, err := svc.ListGrantsByApplications(ctx, []string{"app-two"})
 	require.NoError(t, err)
 	require.Len(t, byApp, 2)
 	require.Equal(t, "user-1", byApp[0].UserID)
@@ -127,13 +127,13 @@ func TestListAndRevokeUserGrants(t *testing.T) {
 	require.Empty(t, otherApp)
 	_, err = svc.RevokeGrantInApplications(ctx, []string{"app-other"}, byApp[0].FamilyID)
 	require.ErrorIs(t, err, oauth.ErrNotFound)
-	userID, err := svc.RevokeGrantInApplications(ctx, []string{"app-gym"}, byApp[0].FamilyID)
+	userID, err := svc.RevokeGrantInApplications(ctx, []string{"app-two"}, byApp[0].FamilyID)
 	require.NoError(t, err)
 	require.Equal(t, "user-1", userID)
 	consents, err = svc.ListUserConsents(ctx, "user-1")
 	require.NoError(t, err)
 	require.Empty(t, consents, "disconnecting a grant forgets its consent")
-	revokedCount, err := svc.RevokeGrantsByApplications(ctx, []string{"app-gym"})
+	revokedCount, err := svc.RevokeGrantsByApplications(ctx, []string{"app-two"})
 	require.NoError(t, err)
 	require.Equal(t, 1, revokedCount)
 
@@ -141,9 +141,9 @@ func TestListAndRevokeUserGrants(t *testing.T) {
 	none, err := svc.ListUserGrants(ctx, "user-1")
 	require.NoError(t, err)
 	require.Empty(t, none)
-	_, err = svc.ExchangeRefresh(ctx, "android", "", first.RefreshToken, "https://gym.ralva.app/mcp", "")
+	_, err = svc.ExchangeRefresh(ctx, "android", "", first.RefreshToken, "https://app-two.example.test/mcp", "")
 	require.Error(t, err)
-	_, err = svc.ExchangeRefresh(ctx, "android", "", second.RefreshToken, "https://gym.ralva.app/mcp", "")
+	_, err = svc.ExchangeRefresh(ctx, "android", "", second.RefreshToken, "https://app-two.example.test/mcp", "")
 	require.Error(t, err)
 
 	// Forgetting a consent leaves the live grant alone; the app can ask again.
@@ -151,14 +151,14 @@ func TestListAndRevokeUserGrants(t *testing.T) {
 	consents, err = svc.ListUserConsents(ctx, "user-1")
 	require.NoError(t, err)
 	require.Len(t, consents, 1)
-	require.NoError(t, svc.RevokeUserConsent(ctx, "user-1", "android", "app-gym"))
+	require.NoError(t, svc.RevokeUserConsent(ctx, "user-1", "android", "app-two"))
 	consents, err = svc.ListUserConsents(ctx, "user-1")
 	require.NoError(t, err)
 	require.Empty(t, consents)
 	grantList, err := svc.ListUserGrants(ctx, "user-1")
 	require.NoError(t, err)
 	require.Len(t, grantList, 1)
-	rotated3, err := svc.ExchangeRefresh(ctx, "android", "", tok3.RefreshToken, "https://gym.ralva.app/mcp", "")
+	rotated3, err := svc.ExchangeRefresh(ctx, "android", "", tok3.RefreshToken, "https://app-two.example.test/mcp", "")
 	require.NoError(t, err)
 	require.NotEmpty(t, rotated3.RefreshToken)
 }
@@ -180,9 +180,9 @@ func TestMemoryStoreGrantMetadataAcrossRotation(t *testing.T) {
 		TokenHash:     "h1",
 		FamilyID:      "fam-1",
 		ClientID:      "android",
-		ApplicationID: "app-gym",
+		ApplicationID: "app-two",
 		UserID:        "user-1",
-		Resource:      "https://gym.ralva.app/mcp",
+		Resource:      "https://app-two.example.test/mcp",
 		UserAgent:     "Android 15",
 		IP:            "203.0.113.9",
 		Scopes:        []string{"mcp"},

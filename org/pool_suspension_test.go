@@ -83,7 +83,7 @@ func TestSuspendPool_leavesOtherPoolsAlone(t *testing.T) {
 	ctx := context.Background()
 	_, err := store.CreateApplication(
 		ctx,
-		org.Application{ID: "00000000-0000-7000-8000-0000000000d2", Code: "gym", Name: "Gym", PoolID: suspOther},
+		org.Application{ID: "00000000-0000-7000-8000-0000000000d2", Code: "app-two", Name: "App Two", PoolID: suspOther},
 	)
 	require.NoError(t, err)
 

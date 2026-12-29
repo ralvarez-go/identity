@@ -1,6 +1,6 @@
 -- +goose Up
--- Email deliverability state updated when ralvasend reports a permanent bounce
--- or spam complaint (ralvapass#3edv2j). Kept separate from email_verified so
+-- Email deliverability state updated when the sending app reports a permanent bounce
+-- or spam complaint (a consumer backlog item). Kept separate from email_verified so
 -- an address can remain historically verified while blocked from outbound mail.
 ALTER TABLE users
     ADD COLUMN IF NOT EXISTS email_deliverable      boolean     NOT NULL DEFAULT true,

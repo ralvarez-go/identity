@@ -1,10 +1,9 @@
 // Package client is the identity surface an application depends on, split by
 // capability so a handler asks for what it uses.
 //
-// The remote client of the identity service (go.ralva.dev/ralvapass/client)
-// satisfies Service, and an application's test fake satisfies the capability
-// it stands in for. The method names and types are this module's, so no
-// adapter sits between the port and the client.
+// The remote client satisfies Service, and an application's test fake
+// satisfies the capability it stands in for. The method names and types
+// are this module's, so no adapter sits between the port and the client.
 package client
 
 import (

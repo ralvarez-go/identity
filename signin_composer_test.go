@@ -68,13 +68,13 @@ func TestSignInComposers_BuildTheTwoMessages(t *testing.T) {
 func TestSignInBuilders_PreferTheContextAwareMethods(t *testing.T) {
 	t.Parallel()
 	to, _ := email.NewAddress("a@example.com", "")
-	ctx := scope.WithApplication(context.Background(), "app-1", "finance")
+	ctx := scope.WithApplication(context.Background(), "app-1", "app-one")
 
 	scoped := &Service{compose: scopedSignInComposer{}} //nolint:exhaustruct // only the composer is read
-	if got := scoped.magicLinkBuilder(ctx)(to, "T").Text; got != "link:finance:T" {
+	if got := scoped.magicLinkBuilder(ctx)(to, "T").Text; got != "link:app-one:T" {
 		t.Errorf("magic link = %q", got)
 	}
-	if got := scoped.emailCodeBuilder(ctx)(to, "1").Text; got != "code:finance:1" {
+	if got := scoped.emailCodeBuilder(ctx)(to, "1").Text; got != "code:app-one:1" {
 		t.Errorf("code = %q", got)
 	}
 

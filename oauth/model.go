@@ -63,7 +63,7 @@ const (
 )
 
 // Resource maps a canonical RFC 8707 MCP resource URI (for example
-// "https://gym.ralva.app/mcp") to an application and allowed scopes.
+// "https://app-two.example.test/mcp") to an application and allowed scopes.
 type Resource struct {
 	CreatedAt     time.Time
 	URI           string

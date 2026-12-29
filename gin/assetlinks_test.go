@@ -43,7 +43,7 @@ func TestAssetLinksHandler(t *testing.T) {
 			},
 			Target: identitygin.AssetLinkTarget{
 				Namespace:              identitygin.AssetLinksNamespace,
-				PackageName:            "app.ralva.fi",
+				PackageName:            "app.example.test",
 				SHA256CertFingerprints: []string{"AA:BB"},
 			},
 		}}
@@ -71,7 +71,7 @@ func TestAssetLinksHandler(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 			t.Fatalf("decode: %v", err)
 		}
-		if len(got) != 1 || got[0].Target.PackageName != "app.ralva.fi" || got[0].Target.Namespace != "android_app" {
+		if len(got) != 1 || got[0].Target.PackageName != "app.example.test" || got[0].Target.Namespace != "android_app" {
 			t.Fatalf("unexpected body: %+v", got)
 		}
 		if len(got[0].Relation) != 2 ||
