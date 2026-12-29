@@ -1,0 +1,47 @@
+{
+  "name": "identity-site",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Public documentation and landing site for go.ralva.dev/identity/v3.",
+  "type": "module",
+  "packageManager": "pnpm@11.11.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "data": "node scripts/gen-data.mjs",
+    "predev": "pnpm data",
+    "dev": "vite",
+    "prebuild": "pnpm data",
+    "build": "tsc --noEmit && vite build && node scripts/prerender.mjs && node scripts/gen-headers.mjs",
+    "typecheck": "pnpm data && tsc --noEmit",
+    "preview": "vite preview",
+    "lint": "biome check . && pnpm run lint:css",
+    "lint:css": "stylelint \"src/styles/**/*.css\"",
+    "format": "biome check --write .",
+    "verify": "node scripts/verify.mjs",
+    "headers": "node scripts/headers.mjs",
+    "check": "pnpm lint && pnpm verify && pnpm headers"
+  },
+  "dependencies": {
+    "@ralvarez-ts/tokens": "^0.2.0",
+    "@ralvarez-ts/ui-landing": "^0.7.0",
+    "motion": "^15.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.4",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "axe-core": "^4.14.1",
+    "playwright-core": "^1.66.0",
+    "stylelint": "^18.3.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3"
+  }
+}

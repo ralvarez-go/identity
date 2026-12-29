@@ -1,0 +1,9 @@
+// Cloudflare Workers static assets: no Worker code, `dist/` is served as it is.
+// Deploy with `task site:deploy` (gates first) or the manual `deploy-site.yml`.
+// `_headers` in dist/ is applied by the platform. The hostname is NOT here: it is
+// SITE_HOST in site/.env (see scripts/deploy.mjs).
+{
+  "name": "identity-docs",
+  "compatibility_date": "2026-12-28",
+  "assets": { "directory": "./dist", "html_handling": "auto-trailing-slash" },
+}

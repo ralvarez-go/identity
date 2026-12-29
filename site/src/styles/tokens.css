@@ -1,0 +1,106 @@
+/* Design tokens for go.ralva.dev/identity/v3.
+ *
+ * Tailwind is imported for @theme only: no utilities, no preflight.
+ * @ralvarez-ts/tokens provides the sharp square geometry and semantic status roles;
+ * this file is the ONLY stylesheet allowed to contain raw hex values.
+ */
+@import "tailwindcss/theme.css" layer(theme);
+@import "@ralvarez-ts/tokens/tokens.css";
+@import "@ralvarez-ts/tokens/sharp.css";
+@import "@ralvarez-ts/tokens/landing.css";
+
+@font-face {
+  font-family: Inter;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/inter-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("/fonts/jetbrainsmono-latin.woff2") format("woff2");
+}
+
+:root {
+  --duration-1: 100ms;
+  --duration-2: 160ms;
+  --duration-3: 240ms;
+  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --measure: 1200px;
+  --gutter: clamp(16px, 4vw, 36px);
+  --radius-panel: var(--radius-card);
+  --code-bg: #0c131a;
+  --code-header: #111a23;
+  --code-border: #203040;
+  --code-ink: #dbe7f0;
+  --code-muted: #849bb0;
+  --tok-kw: #6ed6ce;
+  --tok-fn: #8fc7ff;
+  --tok-str: #f4c97d;
+  --tok-num: #f49b8b;
+  --tok-cmt: #73899e;
+  --copy-hover-bg: #243445;
+  --copy-btn-bg: #182430;
+  --copy-btn-border: #2b3d4f;
+  --cli-active-bg: #1f3344;
+  --danger-solid: #b42318;
+  --danger-ink: #ffffff;
+  --warn-solid: #d97706;
+  --warn-ink: #1a1000;
+}
+
+/* Vault Cryptographic Blueprint — dark leads, crisp mineral paper in light. */
+html:root[data-style][data-theme="dark"] {
+  color-scheme: dark;
+  --surface-page: #0a1015;
+  --surface-raised: #101820;
+  --surface-sunken: #070b0f;
+  --text-strong: #edf2f5;
+  --text-muted: #9aa9b8;
+  --text-subtle: #8091a1;
+  --text-accent: #43d3c8;
+  --accent-solid: #43d3c8;
+  --accent-hover: #6ae1d7;
+  --on-accent: #061414;
+  --accent-soft: rgba(67, 211, 200, 0.11);
+  --accent-border: rgba(67, 211, 200, 0.34);
+  --warn-soft: rgba(245, 180, 74, 0.12);
+  --warn-border: rgba(245, 180, 74, 0.36);
+  --warn-text: #f5b44a;
+  --danger-text: #f87171;
+  --border-subtle: #1d2a36;
+  --border-control: #35495c;
+  --focus: #43d3c8;
+  --dot-grid: rgba(237, 242, 245, 0.08);
+  --split-second: #239990;
+  --shadow-console: 0 28px 64px -28px rgba(0, 0, 0, 0.78);
+}
+
+html:root[data-style][data-theme="light"] {
+  color-scheme: light;
+  --surface-page: #f5f7f8;
+  --surface-raised: #ffffff;
+  --surface-sunken: #eaeef1;
+  --text-strong: #0f1720;
+  --text-muted: #475569;
+  --text-subtle: #5c6b7a;
+  --text-accent: #0b6b6b;
+  --accent-solid: #0b6b6b;
+  --accent-hover: #085454;
+  --on-accent: #f4fbfb;
+  --accent-soft: #e2f1f1;
+  --accent-border: rgba(11, 107, 107, 0.3);
+  --warn-soft: #fef4e6;
+  --warn-border: rgba(161, 75, 6, 0.32);
+  --warn-text: #8f4104;
+  --danger-text: #b42318;
+  --border-subtle: #d5dde3;
+  --border-control: #aebbc6;
+  --focus: #0b6b6b;
+  --dot-grid: rgba(15, 23, 32, 0.11);
+  --split-second: #0d7272;
+  --shadow-console: 0 22px 48px -24px rgba(15, 23, 32, 0.18);
+}

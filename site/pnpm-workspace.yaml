@@ -1,0 +1,3 @@
+minimumReleaseAgeExclude:
+  - '@ralvarez-ts/ui-landing@0.1.0 || 0.2.0 || 0.3.0 || 0.6.0 || 0.7.0'
+  - '@ralvarez-ts/tokens@0.1.19 || 0.2.0'

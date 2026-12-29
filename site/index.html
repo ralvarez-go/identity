@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en" data-style="sharp" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>identity | go.ralva.dev/identity/v3</title>
+    <meta
+      name="description"
+      content="A reusable Go module owning one bounded context: accounts, sessions, TOTP, WebAuthn passkeys, RBAC, Postgres FORCE RLS isolation, and OAuth 2.1 for MCP."
+    />
+    <!--site-meta-->
+    <meta name="theme-color" content="#091015" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f5f7f8" media="(prefers-color-scheme: light)" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <script>
+      (function () {
+        var d = document.documentElement,
+          s = null;
+        try {
+          s = localStorage.getItem('identity-theme');
+        } catch (e) {}
+        if (s !== 'light' && s !== 'dark') s = 'dark';
+        d.setAttribute('data-theme', s);
+        if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+          d.classList.add('has-motion');
+        d.classList.add('is-js');
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

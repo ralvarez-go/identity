@@ -1,0 +1,502 @@
+/* Home page composition: blueprint hero, console, ledger, slice bento, CLI, trade-off. */
+
+.hero {
+  position: relative;
+  overflow-x: clip;
+  padding-block: clamp(44px, 5.5vw, 76px) clamp(52px, 6.5vw, 84px);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(circle, var(--dot-grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: radial-gradient(ellipse 78% 72% at 72% 40%, var(--text-strong) 0%, transparent 78%);
+}
+
+.hero__grid {
+  position: relative;
+  display: grid;
+  gap: clamp(32px, 4.5vw, 52px);
+  align-items: center;
+}
+
+@media (min-width: 1020px) {
+  .hero__grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr);
+  }
+}
+
+.hero__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.hero__lede {
+  margin-top: 18px;
+}
+
+.hero__install {
+  margin-top: 22px;
+}
+
+.hero__actions {
+  margin-top: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.hero__facts {
+  margin-top: 30px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border-subtle);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 20px;
+}
+
+@media (min-width: 560px) {
+  .hero__facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.hero__fact dt {
+  font-size: 17px;
+  font-weight: 680;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.hero__fact dd {
+  font-size: 12.5px;
+  color: var(--text-subtle);
+}
+
+/* Interactive Boundary Console */
+.console {
+  background: var(--surface-raised);
+  border: 1px solid var(--border-control);
+  box-shadow: var(--shadow-console);
+  overflow: hidden;
+}
+
+.console__tabs {
+  display: flex;
+  gap: 4px;
+  padding: 7px;
+  background: var(--surface-sunken);
+  border-bottom: 1px solid var(--border-subtle);
+  overflow-x: auto;
+}
+
+.console__tab {
+  min-height: 36px;
+  padding: 0 13px;
+  font-size: 13px;
+  font-weight: 520;
+  color: var(--text-muted);
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.console__tab:hover {
+  color: var(--text-strong);
+}
+
+.console__tab--active {
+  background: var(--surface-raised);
+  color: var(--text-strong);
+  border-color: var(--border-subtle);
+}
+
+.console__panel {
+  padding: 18px;
+}
+
+.arch-stage {
+  display: grid;
+  gap: 12px;
+}
+
+.arch-ring {
+  padding: 11px 13px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-page);
+  display: grid;
+  gap: 8px;
+}
+
+.arch-ring--core {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.arch-ring__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 620;
+  color: var(--text-strong);
+}
+
+.arch-ring__meta {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.arch-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.arch-chip {
+  min-height: 28px;
+  padding: 0 8px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+}
+
+.arch-chip:hover,
+.arch-chip--active {
+  border-color: var(--accent-solid);
+  color: var(--text-accent);
+  background: var(--accent-soft);
+}
+
+.arch-arrow {
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-accent);
+}
+
+/* Five Principles Hairline Ledger */
+.ledger {
+  display: grid;
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+@media (min-width: 720px) {
+  .ledger {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1080px) {
+  .ledger {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.ledger__item {
+  padding: 22px 18px 22px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+
+@media (min-width: 720px) {
+  .ledger__item {
+    padding-inline: 18px;
+    border-right: 1px solid var(--border-subtle);
+  }
+
+  .ledger__item:nth-child(2n) {
+    border-right: 0;
+  }
+}
+
+@media (min-width: 1080px) {
+  .ledger__item {
+    border-bottom: 0;
+    border-right: 1px solid var(--border-subtle);
+  }
+
+  .ledger__item:first-child {
+    padding-left: 0;
+  }
+
+  .ledger__item:last-child {
+    padding-right: 0;
+    border-right: 0;
+  }
+
+  .ledger__item:nth-child(2n) {
+    border-right: 1px solid var(--border-subtle);
+  }
+}
+
+.ledger__dot {
+  width: 7px;
+  height: 7px;
+  background: var(--accent-solid);
+}
+
+.ledger__item h3 {
+  font-size: 15.5px;
+}
+
+.ledger__item p {
+  font-size: 13.8px;
+  color: var(--text-muted);
+  line-height: 1.54;
+}
+
+/* Asymmetric Slice Bento */
+.bento {
+  display: grid;
+  gap: 14px;
+}
+
+@media (min-width: 720px) {
+  .bento {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1020px) {
+  .bento {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .bento__card--wide {
+    grid-column: span 3;
+  }
+
+  .bento__card--med {
+    grid-column: span 2;
+  }
+}
+
+.bento__card {
+  background: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
+  padding: 20px;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  text-decoration: none;
+  color: inherit;
+  transition: border-color var(--duration-2);
+}
+
+.bento__card:hover {
+  border-color: var(--accent-solid);
+}
+
+.bento__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bento__name {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 620;
+  color: var(--text-strong);
+}
+
+.bento__desc {
+  font-size: 14px;
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+
+.bento__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.bento__tag {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 2px 7px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+}
+
+/* Defense pillars */
+.pillars {
+  display: grid;
+  gap: 14px;
+}
+
+@media (min-width: 820px) {
+  .pillars {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.pillar {
+  background: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
+  padding: 22px;
+  display: grid;
+  align-content: start;
+  gap: 9px;
+}
+
+.pillar__metric {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 650;
+  color: var(--text-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.pillar__desc {
+  font-size: 14px;
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+
+/* Guides list */
+.guide-list {
+  display: grid;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.guide-list__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 4px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-decoration: none;
+  color: inherit;
+  transition:
+    background-color var(--duration-1),
+    padding-left var(--duration-1);
+}
+
+.guide-list__row:hover {
+  background: var(--surface-sunken);
+  padding-left: 10px;
+}
+
+.guide-list__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.guide-list__meta {
+  font-size: 13px;
+  color: var(--text-subtle);
+  white-space: nowrap;
+}
+
+/* CLI Terminal */
+.cli {
+  background: var(--code-bg);
+  border: 1px solid var(--code-border);
+  overflow: hidden;
+}
+
+.cli__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px;
+  background: var(--code-header);
+  border-bottom: 1px solid var(--code-border);
+}
+
+.cli__tab {
+  min-height: 30px;
+  padding: 0 9px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--code-muted);
+}
+
+.cli__tab:hover {
+  color: var(--code-ink);
+}
+
+.cli__tab--active {
+  background: var(--cli-active-bg);
+  color: var(--tok-kw);
+}
+
+.cli__body {
+  padding: 18px;
+  font-family: var(--font-mono);
+  font-size: 12.8px;
+  line-height: 1.65;
+  color: var(--code-ink);
+  min-height: 190px;
+}
+
+.cli__cmd {
+  font-weight: 560;
+  margin-bottom: 12px;
+}
+
+.cli__prompt {
+  color: var(--tok-kw);
+  margin-right: 8px;
+}
+
+.cli__out {
+  white-space: pre-wrap;
+  color: var(--code-muted);
+}
+
+.cli__note {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--code-border);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--code-muted);
+}
+
+/* Trade-off ledger */
+.tradeoff {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 760px) {
+  .tradeoff {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.tradeoff__card {
+  background: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
+  padding: 22px;
+}
+
+.tradeoff__card--accept {
+  border-left: 3px solid var(--warn-solid);
+}
+
+.tradeoff__card--gain {
+  border-left: 3px solid var(--accent-solid);
+}
