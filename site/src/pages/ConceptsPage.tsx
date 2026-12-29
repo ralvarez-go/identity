@@ -1,6 +1,7 @@
 import { MigrateSlicesDiagram, TenantRlsDiagram } from '../components/Diagrams';
 import { IsoStack } from '../components/IsoStack';
 import { data } from '../data/data';
+import { AppLink } from '../lib/router';
 
 export function ConceptsPage() {
   return (
@@ -76,6 +77,10 @@ export function ConceptsPage() {
           <div className="mt-4">
             <IsoStack />
           </div>
+          <p className="doc-section__body mt-3">
+            Want to orbit the full dependency graph, adapter ring, companion integrations, and animated request flows?{' '}
+            <AppLink href="/#architecture">Open the interactive 3D architecture explorer</AppLink>.
+          </p>
           <div className="table-wrap mt-4">
             <table className="data-table">
               <thead>

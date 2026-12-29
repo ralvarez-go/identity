@@ -1,6 +1,8 @@
 import { SiteFooter, useScrollChrome, useTheme } from '@ralvarez-ts/ui-landing';
+import { MotionConfig } from 'motion/react';
 import { useEffect } from 'react';
 
+import { BrandMark } from './components/BrandMark';
 import { Header } from './components/Header';
 import { ROUTES } from './data/content';
 import { data } from './data/data';
@@ -55,17 +57,24 @@ export default function App({ initialPath }: { initialPath?: string }) {
   useScrollChrome({ header: '.ui-site-header' });
 
   return (
-    <RouterProvider initialPath={initialPath}>
-      <Header theme={theme} mounted={mounted} onToggle={toggle} />
-      <main id="main">
-        <PageView />
-      </main>
-      <SiteFooter
-        credit="A ralvarez-go library"
-        links={FOOTER_LINKS}
-        navLabel="Footer"
-        note={`${data.modulePath} · ${data.latestTag} · Go ${data.goVersion} · MIT license. Counts generated from source.`}
-      />
-    </RouterProvider>
+    <MotionConfig reducedMotion="user">
+      <RouterProvider initialPath={initialPath}>
+        <Header theme={theme} mounted={mounted} onToggle={toggle} />
+        <main id="main">
+          <PageView />
+        </main>
+        <SiteFooter
+          credit="A ralvarez-go library"
+          links={FOOTER_LINKS}
+          navLabel="Footer"
+          note={
+            <span className="footer-brand">
+              <BrandMark size="sm" variant="badge" />
+              <span>{`${data.modulePath} · ${data.latestTag} · Go ${data.goVersion} · MIT license. Counts generated from source.`}</span>
+            </span>
+          }
+        />
+      </RouterProvider>
+    </MotionConfig>
   );
 }

@@ -1,6 +1,8 @@
 import { BoundaryConsole } from '../components/BoundaryConsole';
+import { BrandMark } from '../components/BrandMark';
 import { CliTerminal } from '../components/CliTerminal';
 import { CodeBlock, InstallBar } from '../components/CodeBlock';
+import { IdentityScene } from '../components/IdentityScene';
 import { GUIDES, SLICES } from '../data/content';
 import { data } from '../data/data';
 import { AppLink } from '../lib/router';
@@ -20,7 +22,10 @@ export function HomePage() {
         <div className="container hero__grid">
           <div>
             <div className="hero__meta">
-              <span className="pill pill--accent">{data.modulePath}</span>
+              <span className="pill pill--accent hero__brand-pill">
+                <BrandMark size="sm" variant="bare" />
+                <span>{data.modulePath}</span>
+              </span>
               <span className="pill">Go {data.goVersion}</span>
               <span className="pill">MIT license</span>
             </div>
@@ -110,6 +115,24 @@ export function HomePage() {
               </p>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section className="section section--sunken" id="architecture">
+        <div className="container">
+          <div className="section-head">
+            <div>
+              <h2>Architecture in 3D</h2>
+              <p className="section-head__desc">
+                Explore how the nested-hexagon core connects vertical slices, concrete adapters, ecosystem integrations,
+                and animated request flows — rendered live in WebGL with a token-bound isometric SVG fallback.
+              </p>
+            </div>
+            <AppLink className="button button--secondary" href="/concepts#hexagonal">
+              Read import ranks
+            </AppLink>
+          </div>
+          <IdentityScene initialMode="domains" />
         </div>
       </section>
 

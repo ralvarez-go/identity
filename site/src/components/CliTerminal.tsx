@@ -1,29 +1,27 @@
 import { useState } from 'react';
 
 import { CLI_ITEMS, type CliItem } from '../data/content';
+import { TabBar } from './TabBar';
 
 export function CliTerminal() {
   const [active, setActive] = useState<CliItem>(CLI_ITEMS[0] as CliItem);
 
   return (
     <div className="cli">
-      <div className="cli__tabs" role="tablist" aria-label="CLI commands">
-        {CLI_ITEMS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            id={`cli-tab-${item.id}`}
-            aria-controls="cli-panel"
-            aria-selected={active.id === item.id}
-            tabIndex={active.id === item.id ? 0 : -1}
-            className={`cli__tab${active.id === item.id ? ' cli__tab--active' : ''}`}
-            onClick={() => setActive(item)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      <TabBar
+        items={CLI_ITEMS}
+        activeId={active.id}
+        onSelect={(id) => {
+          const next = CLI_ITEMS.find((item) => item.id === id);
+          if (next) setActive(next);
+        }}
+        ariaLabel="CLI commands"
+        idPrefix="cli"
+        panelId={() => 'cli-panel'}
+        listClassName="cli__tabs"
+        tabClassName="cli__tab"
+        activeTabClassName="cli__tab--active"
+      />
       <div
         key={active.id}
         className="cli__body motion-panel"

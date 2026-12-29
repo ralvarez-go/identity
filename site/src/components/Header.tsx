@@ -48,7 +48,7 @@ export function Header({
       <SiteHeader
         brand={
           <AppLink className="brand" href="/">
-            <BrandMark />
+            <BrandMark size="md" variant="badge" />
             <span>identity</span>
             <span className="brand__ver">{data.latestTag}</span>
           </AppLink>

@@ -5,7 +5,7 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 44px;
+  min-height: var(--control-height-lg);
   padding: 0 18px;
   font-size: 14.5px;
   font-weight: 560;
@@ -409,13 +409,22 @@
 }
 
 .filter-chip {
-  min-height: 36px;
+  min-height: var(--control-height-md);
   padding: 0 13px;
   border: 1px solid var(--border-subtle);
   background: var(--surface-raised);
   font-size: 13.5px;
   font-weight: 500;
   color: var(--text-muted);
+}
+
+.tab-indicator {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: var(--tab-indicator-height);
+  background: var(--accent-solid);
 }
 
 .filter-chip:hover {

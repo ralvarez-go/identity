@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ARCH_ADAPTERS, ARCH_CORE, ARCH_LEAVES, type ArchNode } from '../data/content';
 import { CodeBlock } from './CodeBlock';
 import { MlDsaRuler } from './MlDsaRuler';
+import { TabBar } from './TabBar';
 
 type TabId = 'gate' | 'pqc' | 'wire';
 
@@ -34,39 +35,19 @@ export function BoundaryConsole() {
   const [tab, setTab] = useState<TabId>('gate');
   const [selected, setSelected] = useState<ArchNode>(ARCH_CORE[0] as ArchNode);
 
-  const onTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
-    let nextIdx: number | null = null;
-    if (event.key === 'ArrowRight') nextIdx = (index + 1) % TABS.length;
-    else if (event.key === 'ArrowLeft') nextIdx = (index - 1 + TABS.length) % TABS.length;
-    else if (event.key === 'Home') nextIdx = 0;
-    else if (event.key === 'End') nextIdx = TABS.length - 1;
-    if (nextIdx !== null) {
-      event.preventDefault();
-      const target = TABS[nextIdx];
-      if (target) setTab(target.id);
-    }
-  };
-
   return (
     <div className="console">
-      <div className="console__tabs" role="tablist" aria-label="Architecture views">
-        {TABS.map((item, idx) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            id={`console-tab-${item.id}`}
-            aria-controls={`console-panel-${item.id}`}
-            aria-selected={tab === item.id}
-            tabIndex={tab === item.id ? 0 : -1}
-            className={`console__tab${tab === item.id ? ' console__tab--active' : ''}`}
-            onClick={() => setTab(item.id)}
-            onKeyDown={(e) => onTabKeyDown(e, idx)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      <TabBar
+        items={TABS}
+        activeId={tab}
+        onSelect={setTab}
+        ariaLabel="Architecture views"
+        idPrefix="console"
+        layoutId="console-tab-indicator"
+        listClassName="console__tabs"
+        tabClassName="console__tab"
+        activeTabClassName="console__tab--active"
+      />
 
       <div
         key={tab}

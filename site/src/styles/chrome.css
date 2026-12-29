@@ -1,6 +1,6 @@
 /* Product overrides on @ralvarez-ts/ui-landing SiteHeader and SiteFooter. */
 .ui-site-header {
-  --ui-site-header-bg: color-mix(in srgb, var(--surface-page) 90%, transparent);
+  --ui-site-header-bg: var(--surface-header);
   --ui-site-header-accent: var(--text-accent);
   border-bottom-color: var(--border-subtle);
   backdrop-filter: blur(10px);
@@ -26,9 +26,66 @@
 }
 
 .brand__mark {
-  width: 24px;
-  height: 24px;
+  width: var(--brand-size-md);
+  height: var(--brand-size-md);
   flex-shrink: 0;
+}
+
+.brand__mark--sm {
+  width: var(--brand-size-sm);
+  height: var(--brand-size-sm);
+}
+
+.brand__mark--md {
+  width: var(--brand-size-md);
+  height: var(--brand-size-md);
+}
+
+.brand__mark--lg {
+  width: var(--brand-size-lg);
+  height: var(--brand-size-lg);
+}
+
+.brand__mark--xl {
+  width: var(--brand-size-xl);
+  height: var(--brand-size-xl);
+}
+
+.brand__hex-inner,
+.brand__core {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .brand__mark--emblem .brand__orbit {
+    animation: id-orbit-spin var(--duration-orbit) linear infinite;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  .brand:hover .brand__hex-inner {
+    transform: scale(1.06);
+    transition: transform var(--duration-2) ease-out;
+  }
+
+  .brand:hover .brand__core {
+    transform: scale(1.16);
+    transition: transform var(--duration-2) ease-out;
+  }
+}
+
+.footer-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+@keyframes id-orbit-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .brand__ver {

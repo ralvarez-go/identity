@@ -37,6 +37,12 @@
   margin-bottom: 20px;
 }
 
+.hero__brand-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .hero__lede {
   margin-top: 18px;
 }
@@ -97,7 +103,8 @@
 }
 
 .console__tab {
-  min-height: 36px;
+  position: relative;
+  min-height: var(--control-height-md);
   padding: 0 13px;
   font-size: 13px;
   font-weight: 520;
@@ -426,6 +433,7 @@
 }
 
 .cli__tab {
+  position: relative;
   min-height: 30px;
   padding: 0 9px;
   font-family: var(--font-mono);
