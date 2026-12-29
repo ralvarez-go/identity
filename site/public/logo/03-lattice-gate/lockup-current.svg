@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 162 36" width="162" height="36" role="img" aria-label="identity">
+  <g transform="translate(2, 2)">
+    <g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter">
+      <path d="M4.5 11.5V4.5H11.5" />
+      <path d="M20.5 4.5H27.5V11.5" />
+      <path d="M27.5 20.5V27.5H20.5" />
+      <path d="M11.5 27.5H4.5V20.5" />
+    </g>
+    <polygon points="16,10 22,16 16,22 10,16" fill="currentColor" />
+  </g>
+  <text x="44" y="25.5" fill="currentColor" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif" font-size="24" font-weight="500" letter-spacing="-0.02em">identity</text>
+</svg>

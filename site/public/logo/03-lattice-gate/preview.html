@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>identity — lattice-gate logo preview</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f4f4f5;
+      --border: #e4e4e7;
+      --ink: #18181b;
+      --muted: #71717a;
+      --accent: #4f46e5;
+    }
+    [data-theme="dark"] {
+      --bg: #09090b;
+      --surface: #18181b;
+      --border: #27272a;
+      --ink: #fafafa;
+      --muted: #a1a1aa;
+      --accent: #818cf8;
+    }
+    [data-accent="mono"] { --accent: var(--ink); }
+    [data-accent="teal"] { --accent: #0d9488; }
+    [data-theme="dark"][data-accent="teal"] { --accent: #2dd4bf; }
+    [data-accent="sky"] { --accent: #0284c7; }
+    [data-theme="dark"][data-accent="sky"] { --accent: #38bdf8; }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      line-height: 1.5;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 32px;
+    }
+    .meta {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button[aria-pressed="true"] {
+      border-color: var(--ink);
+      font-weight: 600;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 20px;
+      margin-bottom: 28px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 24px;
+    }
+    .card h2 {
+      margin: 0 0 16px;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .scales {
+      display: flex;
+      align-items: flex-end;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+    .scale-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .scale-item span {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .tab-sim {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px 8px 0 0;
+      padding: 8px 14px;
+      font-size: 12px;
+    }
+    .clearspace {
+      display: inline-flex;
+      padding: 16px;
+      border: 1px dashed var(--muted);
+    }
+  </style>
+</head>
+<body data-theme="dark" data-accent="indigo">
+  <header>
+    <div>
+      <strong>identity</strong>
+      <div class="meta">go.ralva.dev/identity/v3 · lattice-gate final asset pack</div>
+    </div>
+    <div class="controls">
+      <button onclick="setTheme('light')" id="btn-light" aria-pressed="false">Light</button>
+      <button onclick="setTheme('dark')" id="btn-dark" aria-pressed="true">Dark</button>
+      <button onclick="setAccent('indigo')" id="btn-indigo" aria-pressed="true">Indigo</button>
+      <button onclick="setAccent('mono')" id="btn-mono" aria-pressed="false">Mono</button>
+      <button onclick="setAccent('teal')" id="btn-teal" aria-pressed="false">Teal</button>
+      <button onclick="setAccent('sky')" id="btn-sky" aria-pressed="false">Sky</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Horizontal Lockup (Clear-Space Check)</h2>
+      <div class="clearspace">
+        <svg viewBox="0 0 162 36" width="216" height="48" role="img" aria-label="identity">
+          <g transform="translate(2, 2)">
+            <g fill="none" stroke="var(--ink)" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter">
+              <path d="M4.5 11.5V4.5H11.5" />
+              <path d="M20.5 4.5H27.5V11.5" />
+              <path d="M27.5 20.5V27.5H20.5" />
+              <path d="M11.5 27.5H4.5V20.5" />
+            </g>
+            <polygon points="16,10 22,16 16,22 10,16" fill="var(--accent)" />
+          </g>
+          <text x="44" y="25.5" fill="var(--ink)" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif" font-size="24" font-weight="500" letter-spacing="-0.02em">identity</text>
+        </svg>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>16px Browser Tab Simulation (Pixel-Snapped)</h2>
+      <div class="tab-sim">
+        <svg viewBox="0 0 16 16" width="16" height="16" role="img" aria-label="identity favicon">
+          <path fill="var(--ink)" d="M1 1H6V3H3V6H1Z M10 1H15V6H13V3H10Z M13 10H15V15H10V13H13Z M1 10H3V13H6V15H1Z" />
+          <polygon fill="var(--accent)" points="8,5 11,8 8,11 5,8" />
+        </svg>
+        <span>identity — go.ralva.dev/identity/v3</span>
+      </div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Scale Ladder (16px Favicon + 24px / 32px / 64px / 128px Master)</h2>
+    <div class="scales">
+      <div class="scale-item">
+        <svg viewBox="0 0 16 16" width="16" height="16">
+          <path fill="var(--ink)" d="M1 1H6V3H3V6H1Z M10 1H15V6H13V3H10Z M13 10H15V15H10V13H13Z M1 10H3V13H6V15H1Z" />
+          <polygon fill="var(--accent)" points="8,5 11,8 8,11 5,8" />
+        </svg>
+        <span>16px</span>
+      </div>
+      <div class="scale-item">
+        <svg viewBox="0 0 32 32" width="24" height="24">
+          <g fill="none" stroke="var(--ink)" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter">
+            <path d="M4.5 11.5V4.5H11.5" /><path d="M20.5 4.5H27.5V11.5" />
+            <path d="M27.5 20.5V27.5H20.5" /><path d="M11.5 27.5H4.5V20.5" />
+          </g>
+          <polygon points="16,10 22,16 16,22 10,16" fill="var(--accent)" />
+        </svg>
+        <span>24px</span>
+      </div>
+      <div class="scale-item">
+        <svg viewBox="0 0 32 32" width="32" height="32">
+          <g fill="none" stroke="var(--ink)" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter">
+            <path d="M4.5 11.5V4.5H11.5" /><path d="M20.5 4.5H27.5V11.5" />
+            <path d="M27.5 20.5V27.5H20.5" /><path d="M11.5 27.5H4.5V20.5" />
+          </g>
+          <polygon points="16,10 22,16 16,22 10,16" fill="var(--accent)" />
+        </svg>
+        <span>32px</span>
+      </div>
+      <div class="scale-item">
+        <svg viewBox="0 0 32 32" width="64" height="64">
+          <g fill="none" stroke="var(--ink)" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter">
+            <path d="M4.5 11.5V4.5H11.5" /><path d="M20.5 4.5H27.5V11.5" />
+            <path d="M27.5 20.5V27.5H20.5" /><path d="M11.5 27.5H4.5V20.5" />
+          </g>
+          <polygon points="16,10 22,16 16,22 10,16" fill="var(--accent)" />
+        </svg>
+        <span>64px</span>
+      </div>
+      <div class="scale-item">
+        <svg viewBox="0 0 32 32" width="128" height="128">
+          <g fill="none" stroke="var(--ink)" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter">
+            <path d="M4.5 11.5V4.5H11.5" /><path d="M20.5 4.5H27.5V11.5" />
+            <path d="M27.5 20.5V27.5H20.5" /><path d="M11.5 27.5H4.5V20.5" />
+          </g>
+          <polygon points="16,10 22,16 16,22 10,16" fill="var(--accent)" />
+        </svg>
+        <span>128px</span>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    function setTheme(theme) {
+      document.body.dataset.theme = theme;
+      ['light', 'dark'].forEach(t => {
+        document.getElementById('btn-' + t).setAttribute('aria-pressed', String(t === theme));
+      });
+    }
+    function setAccent(accent) {
+      document.body.dataset.accent = accent;
+      ['indigo', 'mono', 'teal', 'sky'].forEach(a => {
+        document.getElementById('btn-' + a).setAttribute('aria-pressed', String(a === accent));
+      });
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" role="img" aria-label="identity">
+  <style>
+    .gate { fill: #18181B; }
+    .core { fill: #4F46E5; }
+    @media (prefers-color-scheme: dark) {
+      .gate { fill: #FAFAFA; }
+      .core { fill: #818CF8; }
+    }
+  </style>
+  <path class="gate" d="M1 1H6V3H3V6H1Z M10 1H15V6H13V3H10Z M13 10H15V15H10V13H13Z M1 10H3V13H6V15H1Z" />
+  <polygon class="core" points="8,5 11,8 8,11 5,8" />
+</svg>
