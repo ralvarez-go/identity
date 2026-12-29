@@ -36,7 +36,16 @@ if (!env.CLOUDFLARE_API_TOKEN && tokenFile) {
 
 const run = spawnSync(
   'pnpm',
-  ['dlx', '--allow-build=esbuild', '--allow-build=workerd', 'wrangler@4', 'deploy', '--config', out.pathname, ...process.argv.slice(2)],
+  [
+    'dlx',
+    '--allow-build=esbuild',
+    '--allow-build=workerd',
+    'wrangler@4',
+    'deploy',
+    '--config',
+    out.pathname,
+    ...process.argv.slice(2),
+  ],
   {
     stdio: 'inherit',
     env,
