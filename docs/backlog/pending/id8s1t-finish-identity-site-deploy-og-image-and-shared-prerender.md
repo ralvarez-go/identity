@@ -44,17 +44,34 @@ Done:
   for non-interactive `pnpm` v11 deploys, rebuilt with `SITE_URL=https://id.ralva.dev`,
   passed `verify.mjs` + `headers.mjs`, and deployed Worker `identity-docs` live
   at `https://id.ralva.dev` (Version ID `55515b97-5e26-4989-a0ad-abb52cd41197`,
-  `HTTP/2 200` with strict CSP + HSTS).
+  `HTTP/2 200` with strict CSP + HSTS; verified in headless Chromium,
+  `rootTextLen: 7104`; committed in `2198c56`).
 - Added `identity` as a public project entry in `ralvarez.dev`
   (`data/repos.json`, `docs/designs/2026-09-30-profile.md`, and
-  `src/content/projects/identity.md`; `check`, `test`, and `build` passed).
+  `src/content/projects/identity.md`; committed in `835c70a`), passed all
+  gates (`check`, `test`, `build`, `content:lint`, `links:check`,
+  `confidential:check`), and deployed Worker `ralvarezdev` live (Version ID
+  `3e82a4be-0a6e-4813-bb63-6eb09043de87`,
+  `https://ralvarez.dev/projects/identity/` `HTTP 200`).
+
+- Verified `https://id.ralva.dev/` live across Cloudflare API (Worker
+  `identity-docs`, custom domain `enabled: true`), valid TLS 1.3 cert, all 9
+  routes + assets returning `HTTP 200`, headless Chromium WebGL rendering, and
+  mobile device load.
+- Added zero-dependency, strict-CSP-safe syntax highlighting powered by
+  `--tok-*` CSS custom properties (`tokens.css`, `components.css`,
+  `site/src/lib/highlight.ts`) across `CodeBlock`, `InstallBar`, and
+  `CliTerminal` (Go + shell; `--tok-cmt` raised to `#93939d` for WCAG AA).
 
 Remaining:
 - Optional: set GitHub Actions variable `SITE_HOST=id.ralva.dev` and secrets
   `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` so manual
   `.github/workflows/deploy-site.yml` dispatches work in CI as well.
-- Commit and deploy `ralvarez.dev` when ready so the new `/projects/identity`
-  page goes live on `https://ralvarez.dev`.
+- Optional: disable automatic Cloudflare Web Analytics injection for
+  `id.ralva.dev` to silence the strict-CSP block on
+  `static.cloudflareinsights.com/beacon.min.js`.
+- Push local commits in `ralvarez-go/identity` (through `febca81`) and
+  `ralvarez.dev` (`835c70a`) when ready.
 - Evaluate lifting `site/src/lib/router.tsx`, `site/src/components/TabBar.tsx`,
   `site/src/components/scene/sceneTheme.ts`, multi-route `scripts/prerender.mjs`,
   and `scripts/headers.mjs` into `@ralvarez-ts/ui-landing` before building the
