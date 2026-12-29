@@ -82,3 +82,7 @@ Remaining:
 
 Done means: the multi-route pattern decision is recorded for sibling sites (and
 `id.ralva.dev` is live — achieved).
+
+Closed 2026-12-29: `id.ralva.dev` is live and the site commits are pushed; the remaining optional follow-ups
+(CI dispatch variables/secrets, Cloudflare Web Analytics CSP decision, extracting the shared site pieces into
+`@ralvarez-ts/ui-landing`, embeds after `qk4tcz`) are tracked in `zwcyay`.

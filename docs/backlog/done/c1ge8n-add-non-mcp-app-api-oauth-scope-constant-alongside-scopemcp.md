@@ -5,8 +5,6 @@ section: identity
 topics:
     - oauth
     - android
-related:
-    - a consumer backlog item
 ---
 `oauth/model.go` only defines `ScopeMCP`, `ScopeMCPRead`, `ScopeMCPWrite`, and
 `ScopeOfflineAccess`. First-party mobile/desktop OAuth 2.1 clients calling an app's REST API should

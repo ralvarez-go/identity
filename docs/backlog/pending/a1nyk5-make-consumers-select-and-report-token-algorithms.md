@@ -6,8 +6,6 @@ topics:
     - security
     - post-quantum
     - redeploy
-related:
-    - a consumer backlog item
 ---
 ## Why
 

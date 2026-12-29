@@ -6,8 +6,6 @@ topics:
     - passkeys
     - android
 related:
-    - a consumer backlog item
-    - a consumer backlog item
     - lib#2eb122
 ---
 Gated until a second app (for example one of the consumer apps) serves

@@ -7,6 +7,13 @@ related: [ideas/2026-11-01-obs-kit.md, reviews/2026-11-01-reuse-audit.md, plans/
 
 # `obs` kit: extraction and adoption plan
 
+## Progress 2026-12-29
+Built as `go.ralva.dev/lib/obs` (v0.2.0) in the lib consolidation instead of a standalone
+`go.ralva.dev/obs` module. `metricsserver` is in use in ralvafi, ralvagym and repuestos; `obs`
+logging/tracing is in use in ralvasend and uns-platform, and behind ralvagym's logging wrapper.
+Remaining copies: `ralvapass/internal/observe` (`ralvapass#en4f9k`) and
+`ralvafi/internal/logging` (`ralvafi#3tn1v3`).
+
 ## Scope
 
 In: create `go.ralva.dev/obs` with the three generic pieces the apps re-implement, and migrate

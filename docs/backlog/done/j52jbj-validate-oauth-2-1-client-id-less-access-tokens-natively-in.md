@@ -5,9 +5,6 @@ section: identity
 topics:
     - oauth
     - jwt
-related:
-    - a consumer backlog item
-    - a consumer backlog item
 ---
 OAuth 2.1 access tokens minted by the app intentionally omit `client_id`, carry a non-empty
 `scope`, and bind the application through `aud: [appCode, resource]`.
