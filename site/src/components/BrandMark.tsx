@@ -1,29 +1,24 @@
 /**
- * Single source of truth for the `identity` nested-hexagon SVG brand mark.
- * Geometry constants are also reused by the Three.js core prism so the 2D logo
- * and 3D architecture centerpiece share identical proportions.
+ * Single source of truth for the `identity` Concept 3 ("lattice-gate") SVG mark.
+ * Four inward-facing corner brackets enclose a rotated precision diamond core.
+ * Geometry constants are reused by the Three.js core and the isometric SVG fallback.
  */
 
-export const OUTER_HEX_POINTS: ReadonlyArray<readonly [number, number]> = [
-  [16, 4.5],
-  [26, 10.25],
-  [26, 21.75],
-  [16, 27.5],
-  [6, 21.75],
-  [6, 10.25],
+export const GATE_BRACKET_PATHS: readonly string[] = [
+  'M4.5 11.5 L4.5 4.5 L11.5 4.5',
+  'M20.5 4.5 L27.5 4.5 L27.5 11.5',
+  'M27.5 20.5 L27.5 27.5 L20.5 27.5',
+  'M11.5 27.5 L4.5 27.5 L4.5 20.5',
 ];
 
-export const INNER_HEX_POINTS: ReadonlyArray<readonly [number, number]> = [
-  [16, 10.25],
-  [21, 13.1],
-  [21, 18.9],
-  [16, 21.75],
-  [11, 18.9],
-  [11, 13.1],
-];
+export const DIAMOND_CORE_POINTS = '16,10 22,16 16,22 10,16';
 
-export const OUTER_HEX_PATH = 'M16 4.5 26 10.25v11.5L16 27.5 6 21.75v-11.5L16 4.5Z';
-export const INNER_HEX_PATH = 'M16 10.25 21 13.1v5.8L16 21.75 11 18.9v-5.8L16 10.25Z';
+export const DIAMOND_CORE_COORDS: ReadonlyArray<readonly [number, number]> = [
+  [16, 10],
+  [22, 16],
+  [16, 22],
+  [10, 16],
+];
 
 type BrandMarkSize = 'sm' | 'md' | 'lg' | 'xl';
 type BrandMarkVariant = 'badge' | 'bare' | 'emblem';
@@ -43,38 +38,21 @@ export function BrandMark({
 
   return (
     <svg className={classes} viewBox="0 0 32 32" fill="none" aria-hidden="true">
-      {variant === 'badge' && (
-        <rect className="brand__plate" width="32" height="32" fill="currentColor" fillOpacity="0.08" />
-      )}
+      {variant === 'badge' && <rect className="brand__plate" width="32" height="32" fill="var(--surface-raised)" />}
       {variant === 'emblem' && (
-        <circle
-          className="brand__orbit"
-          cx="16"
-          cy="16"
-          r="14.5"
-          stroke="var(--text-accent)"
-          strokeOpacity="0.32"
-          strokeWidth="0.7"
-          strokeDasharray="2 2.5"
-        />
+        <g className="brand__reticle" stroke="var(--border-control)" strokeWidth="0.65" strokeOpacity="0.65">
+          <line x1="16" y1="1.5" x2="16" y2="5.5" />
+          <line x1="16" y1="26.5" x2="16" y2="30.5" />
+          <line x1="1.5" y1="16" x2="5.5" y2="16" />
+          <line x1="26.5" y1="16" x2="30.5" y2="16" />
+        </g>
       )}
-      <path
-        className="brand__hex-outer"
-        d={OUTER_HEX_PATH}
-        stroke="var(--text-accent)"
-        strokeWidth="1.85"
-        strokeLinejoin="round"
-      />
-      <path
-        className="brand__hex-inner"
-        d={INNER_HEX_PATH}
-        fill="var(--text-accent)"
-        fillOpacity="0.18"
-        stroke="var(--text-accent)"
-        strokeWidth="1.25"
-        strokeLinejoin="round"
-      />
-      <circle className="brand__core" cx="16" cy="16" r="2.2" fill="var(--text-accent)" />
+      <g className="brand__brackets" fill="none" stroke="var(--text-strong)" strokeWidth="2.6" strokeLinecap="square">
+        {GATE_BRACKET_PATHS.map((d) => (
+          <path key={d} d={d} />
+        ))}
+      </g>
+      <polygon className="brand__core" points={DIAMOND_CORE_POINTS} fill="var(--accent-solid)" />
     </svg>
   );
 }

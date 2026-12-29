@@ -1,5 +1,5 @@
 import { FLOW_SPECS, type FlowId, type SceneGraph, type SceneNode } from '../../data/architecture3d';
-import { INNER_HEX_PATH, OUTER_HEX_PATH } from '../BrandMark';
+import { DIAMOND_CORE_POINTS, GATE_BRACKET_PATHS } from '../BrandMark';
 
 function projectIso(pos: readonly [number, number, number]): [number, number] {
   const [x, y, z] = pos;
@@ -68,7 +68,8 @@ export function HexSvgFallback({
         const [cx, cy] = projectIso(node.pos);
         const isSelected = node.id === selectedId || activeStep?.nodeId === node.id;
         const isCore = node.kind === 'core';
-        const scale = isCore ? 1.45 : node.kind === 'db' ? 1.18 : 0.96;
+        const isDiamond = node.kind === 'policy' || node.kind === 'db';
+        const scale = isCore ? 1.55 : node.kind === 'db' ? 1.18 : 0.96;
 
         return (
           // biome-ignore lint/a11y/useSemanticElements: SVG node group needs interactive selection inside isometric vector graphic
@@ -88,10 +89,30 @@ export function HexSvgFallback({
               }
             }}
           >
-            <g transform={`translate(${-16 * scale}, ${-16 * scale}) scale(${scale})`}>
-              <path d={OUTER_HEX_PATH} className="scene-fallback__hex-outer" />
-              {isCore && <path d={INNER_HEX_PATH} className="scene-fallback__hex-inner" />}
-            </g>
+            {isCore ? (
+              <g transform={`translate(${-16 * scale}, ${-16 * scale}) scale(${scale})`}>
+                <g className="scene-fallback__brackets">
+                  {GATE_BRACKET_PATHS.map((d) => (
+                    <path key={d} d={d} />
+                  ))}
+                </g>
+                <polygon points={DIAMOND_CORE_POINTS} className="scene-fallback__diamond" />
+              </g>
+            ) : isDiamond ? (
+              <polygon
+                points="0,-16 16,0 0,16 -16,0"
+                transform={`scale(${scale})`}
+                className="scene-fallback__hex-outer"
+              />
+            ) : (
+              <rect
+                x={-13 * scale}
+                y={-13 * scale}
+                width={26 * scale}
+                height={26 * scale}
+                className="scene-fallback__hex-outer"
+              />
+            )}
             <text y={isCore ? 34 : 26} textAnchor="middle" className="scene-fallback__label">
               {node.shortLabel}
             </text>

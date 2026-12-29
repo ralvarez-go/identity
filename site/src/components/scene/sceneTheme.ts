@@ -5,6 +5,7 @@ import type { NodeKind } from '../../data/architecture3d';
 export interface ScenePalette {
   bg: number;
   surface: number;
+  strong: number;
   accent: number;
   accentHover: number;
   warn: number;
@@ -32,25 +33,26 @@ export function readScenePalette(THREE: typeof THREE_NS): ScenePalette {
   };
 
   return {
-    bg: toHex(readCssColor(style, '--surface-sunken', isDark ? '#070b0f' : '#eaeef1'), isDark ? '#070b0f' : '#eaeef1'),
+    bg: toHex(readCssColor(style, '--surface-sunken', isDark ? '#050507' : '#f1f1f4'), isDark ? '#050507' : '#f1f1f4'),
     surface: toHex(
-      readCssColor(style, '--surface-raised', isDark ? '#101820' : '#ffffff'),
-      isDark ? '#101820' : '#ffffff',
+      readCssColor(style, '--surface-raised', isDark ? '#111114' : '#ffffff'),
+      isDark ? '#111114' : '#ffffff',
     ),
+    strong: toHex(readCssColor(style, '--text-strong', isDark ? '#fafafa' : '#18181b'), isDark ? '#fafafa' : '#18181b'),
     accent: toHex(
-      readCssColor(style, '--accent-solid', isDark ? '#43d3c8' : '#0b6b6b'),
-      isDark ? '#43d3c8' : '#0b6b6b',
+      readCssColor(style, '--accent-solid', isDark ? '#818cf8' : '#4f46e5'),
+      isDark ? '#818cf8' : '#4f46e5',
     ),
     accentHover: toHex(
-      readCssColor(style, '--accent-hover', isDark ? '#6ae1d7' : '#085454'),
-      isDark ? '#6ae1d7' : '#085454',
+      readCssColor(style, '--accent-hover', isDark ? '#a5b4fc' : '#4338ca'),
+      isDark ? '#a5b4fc' : '#4338ca',
     ),
     warn: toHex(readCssColor(style, '--warn-solid', '#d97706'), '#d97706'),
     border: toHex(
-      readCssColor(style, '--border-control', isDark ? '#35495c' : '#aebbc6'),
-      isDark ? '#35495c' : '#aebbc6',
+      readCssColor(style, '--border-control', isDark ? '#3f3f46' : '#c4c4cc'),
+      isDark ? '#3f3f46' : '#c4c4cc',
     ),
-    muted: toHex(readCssColor(style, '--text-muted', isDark ? '#9aa9b8' : '#475569'), isDark ? '#9aa9b8' : '#475569'),
+    muted: toHex(readCssColor(style, '--text-muted', isDark ? '#a1a1aa' : '#52525b'), isDark ? '#a1a1aa' : '#52525b'),
     isDark,
   };
 }

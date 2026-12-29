@@ -124,8 +124,9 @@ export function HomePage() {
             <div>
               <h2>Architecture in 3D</h2>
               <p className="section-head__desc">
-                Explore how the nested-hexagon core connects vertical slices, concrete adapters, ecosystem integrations,
-                and animated request flows — rendered live in WebGL with a token-bound isometric SVG fallback.
+                Explore how the <code>lattice-gate</code> core connects vertical slices, concrete adapters, ecosystem
+                integrations, and animated request flows — rendered live in WebGL with a token-bound isometric SVG
+                fallback.
               </p>
             </div>
             <AppLink className="button button--secondary" href="/concepts#hexagonal">

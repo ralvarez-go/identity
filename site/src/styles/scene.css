@@ -306,6 +306,17 @@
   stroke-linejoin: round;
 }
 
+.scene-fallback__brackets {
+  fill: none;
+  stroke: var(--text-strong);
+  stroke-width: 2.6;
+  stroke-linecap: square;
+}
+
+.scene-fallback__diamond {
+  fill: var(--accent-solid);
+}
+
 .scene-fallback__node--active .scene-fallback__hex-outer {
   fill: var(--accent-soft);
   stroke: var(--accent-solid);

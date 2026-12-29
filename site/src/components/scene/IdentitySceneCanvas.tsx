@@ -261,8 +261,16 @@ export function IdentitySceneCanvas({
             entry.bodyMat.color.setHex(palette.surface);
             entry.bodyMat.emissive.setHex(c);
             entry.edgeMat.color.setHex(c);
+            if (entry.bracketMat) {
+              entry.bracketMat.color.setHex(palette.strong);
+              entry.bracketMat.emissive.setHex(palette.strong);
+              entry.bracketMat.emissiveIntensity = palette.isDark ? 0.12 : 0.02;
+            }
             if (entry.coreSphere) {
-              (entry.coreSphere.material as THREE_NS.MeshBasicMaterial).color.setHex(palette.accentHover);
+              const coreMat = entry.coreSphere.material as THREE_NS.MeshStandardMaterial;
+              coreMat.color.setHex(palette.accent);
+              coreMat.emissive.setHex(palette.accent);
+              coreMat.emissiveIntensity = palette.isDark ? 0.55 : 0.22;
             }
           }
           for (const e of edges) {

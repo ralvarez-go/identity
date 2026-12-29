@@ -1,7 +1,6 @@
 import type * as THREE_NS from 'three';
 
 import type { NodeKind, SceneNode } from '../../data/architecture3d';
-import { INNER_HEX_POINTS, OUTER_HEX_POINTS } from '../BrandMark';
 import { colorForNodeKind, type ScenePalette } from './sceneTheme';
 
 export interface SceneNodeEntry {
@@ -10,40 +9,36 @@ export interface SceneNodeEntry {
   group: THREE_NS.Group;
   bodyMat: THREE_NS.MeshStandardMaterial;
   edgeMat: THREE_NS.LineBasicMaterial;
+  bracketMat?: THREE_NS.MeshStandardMaterial;
   innerGroup?: THREE_NS.Group;
   coreSphere?: THREE_NS.Mesh;
   baseY: number;
 }
 
-/** Converts 2D BrandMark SVG coordinates (center 16,16) into a Three.js Shape. */
-export function brandHexShape(
-  THREE: typeof THREE_NS,
-  points: ReadonlyArray<readonly [number, number]>,
-  scale: number,
-  holePoints?: ReadonlyArray<readonly [number, number]>,
-): THREE_NS.Shape {
+/**
+ * Builds one L-shaped square corner bracket matching `lattice-gate` SVG geometry
+ * (arm length 7/32, stroke thickness 2.6/32 centered around the origin).
+ */
+function buildBracketGeometry(THREE: typeof THREE_NS, scale: number): THREE_NS.ExtrudeGeometry {
+  const arm = 0.48 * scale;
+  const thick = 0.16 * scale;
   const shape = new THREE.Shape();
-  points.forEach(([x, y], idx) => {
-    const sx = (x - 16) * scale;
-    const sy = -(y - 16) * scale;
-    if (idx === 0) shape.moveTo(sx, sy);
-    else shape.lineTo(sx, sy);
-  });
+  shape.moveTo(0, 0);
+  shape.lineTo(arm, 0);
+  shape.lineTo(arm, thick);
+  shape.lineTo(thick, thick);
+  shape.lineTo(thick, arm);
+  shape.lineTo(0, arm);
   shape.closePath();
 
-  if (holePoints) {
-    const hole = new THREE.Path();
-    holePoints.forEach(([x, y], idx) => {
-      const hx = (x - 16) * scale;
-      const hy = -(y - 16) * scale;
-      if (idx === 0) hole.moveTo(hx, hy);
-      else hole.lineTo(hx, hy);
-    });
-    hole.closePath();
-    shape.holes.push(hole);
-  }
-
-  return shape;
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.18 * scale,
+    bevelEnabled: false,
+    steps: 1,
+  });
+  geo.rotateX(Math.PI / 2);
+  geo.translate(0, 0.09 * scale, 0);
+  return geo;
 }
 
 export function buildNodeEntry(
@@ -63,9 +58,9 @@ export function buildNodeEntry(
   const bodyMat = new THREE.MeshStandardMaterial({
     color: palette.surface,
     emissive: kindColor,
-    emissiveIntensity: node.kind === 'core' ? 0.24 : 0.06,
-    roughness: palette.isDark ? 0.35 : 0.55,
-    metalness: palette.isDark ? 0.38 : 0.12,
+    emissiveIntensity: node.kind === 'core' ? 0.28 : 0.06,
+    roughness: palette.isDark ? 0.32 : 0.52,
+    metalness: palette.isDark ? 0.34 : 0.12,
     transparent: true,
     opacity: node.kind === 'db' ? 0.88 : 0.96,
   });
@@ -86,92 +81,98 @@ export function buildNodeEntry(
   };
 
   if (node.kind === 'core') {
-    const outerShape = brandHexShape(THREE, OUTER_HEX_POINTS, 0.068 * s, INNER_HEX_POINTS);
-    const outerGeo = new THREE.ExtrudeGeometry(outerShape, {
-      depth: 0.28 * s,
-      bevelEnabled: true,
-      bevelSegments: 2,
-      steps: 1,
-      bevelSize: 0.035 * s,
-      bevelThickness: 0.035 * s,
+    // 3D lattice-gate: 4 inward-facing square corner brackets + rotated diamond core
+    const bracketMat = new THREE.MeshStandardMaterial({
+      color: palette.strong,
+      emissive: palette.strong,
+      emissiveIntensity: palette.isDark ? 0.12 : 0.02,
+      roughness: 0.35,
+      metalness: 0.25,
     });
-    outerGeo.center();
-    outerGeo.rotateX(Math.PI / 2);
+    const bracketGeo = buildBracketGeometry(THREE, s);
+    const offset = 0.86 * s;
+    const corners: Array<{ x: number; z: number; rotY: number }> = [
+      { x: -offset, z: -offset, rotY: 0 },
+      { x: offset, z: -offset, rotY: -Math.PI / 2 },
+      { x: offset, z: offset, rotY: Math.PI },
+      { x: -offset, z: offset, rotY: Math.PI / 2 },
+    ];
+    for (const c of corners) {
+      const m = new THREE.Mesh(bracketGeo, bracketMat);
+      m.position.set(c.x, 0, c.z);
+      m.rotation.y = c.rotY;
+      m.userData = { nodeId: node.id };
+      group.add(m);
+      pickables.push(m);
+    }
+    geometries.push(bracketGeo);
+    materials.push(bracketMat);
+    entry.bracketMat = bracketMat;
 
-    const outerMesh = new THREE.Mesh(outerGeo, bodyMat);
-    outerMesh.userData = { nodeId: node.id };
-    const outerEdges = new THREE.EdgesGeometry(outerGeo, 28);
-    outerMesh.add(new THREE.LineSegments(outerEdges, edgeMat));
-    group.add(outerMesh);
-    pickables.push(outerMesh);
-    geometries.push(outerGeo, outerEdges);
+    // Subtle negative-space crosshair reticle ticks between brackets
+    const crossPoints = [
+      new THREE.Vector3(-1.12 * s, 0, 0),
+      new THREE.Vector3(-0.62 * s, 0, 0),
+      new THREE.Vector3(0.62 * s, 0, 0),
+      new THREE.Vector3(1.12 * s, 0, 0),
+      new THREE.Vector3(0, 0, -1.12 * s),
+      new THREE.Vector3(0, 0, -0.62 * s),
+      new THREE.Vector3(0, 0, 0.62 * s),
+      new THREE.Vector3(0, 0, 1.12 * s),
+    ];
+    const crossGeo = new THREE.BufferGeometry().setFromPoints(crossPoints);
+    const crossMat = new THREE.LineBasicMaterial({
+      color: palette.border,
+      transparent: true,
+      opacity: 0.65,
+    });
+    group.add(new THREE.LineSegments(crossGeo, crossMat));
+    geometries.push(crossGeo);
+    materials.push(crossMat);
 
+    // Floating rotated precision diamond (octahedron) core in brand indigo
     const innerGroup = new THREE.Group();
-    const innerShape = brandHexShape(THREE, INNER_HEX_POINTS, 0.062 * s);
-    const innerGeo = new THREE.ExtrudeGeometry(innerShape, {
-      depth: 0.22 * s,
-      bevelEnabled: true,
-      bevelSegments: 1,
-      steps: 1,
-      bevelSize: 0.02 * s,
-      bevelThickness: 0.02 * s,
-    });
-    innerGeo.center();
-    innerGeo.rotateX(Math.PI / 2);
-
-    const innerMat = new THREE.MeshStandardMaterial({
+    const diamondGeo = new THREE.OctahedronGeometry(0.46 * s, 0);
+    const diamondMat = new THREE.MeshStandardMaterial({
       color: palette.accent,
       emissive: palette.accent,
-      emissiveIntensity: palette.isDark ? 0.45 : 0.2,
-      roughness: 0.25,
-      metalness: 0.5,
+      emissiveIntensity: palette.isDark ? 0.55 : 0.22,
+      roughness: 0.22,
+      metalness: 0.4,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.94,
     });
-    const innerMesh = new THREE.Mesh(innerGeo, innerMat);
-    innerMesh.userData = { nodeId: node.id };
-    const innerEdges = new THREE.EdgesGeometry(innerGeo, 24);
-    innerMesh.add(new THREE.LineSegments(innerEdges, edgeMat));
-    innerGroup.add(innerMesh);
+    const diamondMesh = new THREE.Mesh(diamondGeo, diamondMat);
+    diamondMesh.userData = { nodeId: node.id };
+    const diamondEdges = new THREE.EdgesGeometry(diamondGeo, 15);
+    const diamondEdgeMat = new THREE.LineBasicMaterial({
+      color: palette.accentHover,
+      transparent: true,
+      opacity: 0.95,
+    });
+    diamondMesh.add(new THREE.LineSegments(diamondEdges, diamondEdgeMat));
+    innerGroup.add(diamondMesh);
     group.add(innerGroup);
-    pickables.push(innerMesh);
-    geometries.push(innerGeo, innerEdges);
-    materials.push(innerMat);
+    pickables.push(diamondMesh);
 
-    const sphereGeo = new THREE.SphereGeometry(0.17 * s, 20, 20);
-    const sphereMat = new THREE.MeshBasicMaterial({ color: palette.accentHover });
-    const coreSphere = new THREE.Mesh(sphereGeo, sphereMat);
-    coreSphere.userData = { nodeId: node.id };
-    group.add(coreSphere);
-    geometries.push(sphereGeo);
-    materials.push(sphereMat);
-
-    const orbitGeo = new THREE.TorusGeometry(1.08 * s, 0.012, 8, 64);
-    const orbitMat = new THREE.MeshBasicMaterial({
-      color: palette.accent,
-      transparent: true,
-      opacity: 0.28,
-    });
-    const orbit = new THREE.Mesh(orbitGeo, orbitMat);
-    orbit.rotation.x = Math.PI / 2;
-    innerGroup.add(orbit);
-    geometries.push(orbitGeo);
-    materials.push(orbitMat);
+    geometries.push(diamondGeo, diamondEdges);
+    materials.push(diamondMat, diamondEdgeMat);
 
     entry.innerGroup = innerGroup;
-    entry.coreSphere = coreSphere;
+    entry.coreSphere = diamondMesh;
     return entry;
   }
 
   let geo: THREE_NS.BufferGeometry;
   if (node.kind === 'db') {
-    geo = new THREE.CylinderGeometry(0.76 * s, 0.82 * s, 0.28 * s, 6);
+    geo = new THREE.BoxGeometry(1.42 * s, 0.24 * s, 1.42 * s);
   } else if (node.kind === 'policy') {
-    geo = new THREE.CylinderGeometry(0.42 * s, 0.52 * s, 0.44 * s, 6);
+    geo = new THREE.BoxGeometry(0.66 * s, 0.36 * s, 0.66 * s);
+    geo.rotateY(Math.PI / 4);
+  } else if (node.kind === 'slice' || node.kind === 'integration') {
+    geo = new THREE.BoxGeometry(0.84 * s, 0.26 * s, 0.84 * s);
   } else {
-    const radius = node.kind === 'slice' || node.kind === 'integration' ? 0.52 * s : 0.42 * s;
-    const height = node.kind === 'leaf' ? 0.22 * s : 0.34 * s;
-    geo = new THREE.CylinderGeometry(radius, radius, height, 6);
+    geo = new THREE.BoxGeometry(0.66 * s, 0.2 * s, 0.66 * s);
   }
 
   const mesh = new THREE.Mesh(geo, bodyMat);

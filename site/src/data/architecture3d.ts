@@ -563,7 +563,7 @@ export const SCENE_GRAPHS: Record<SceneMode, SceneGraph> = {
   domains: {
     id: 'domains',
     title: 'Vertical slices & inward dependency ranks',
-    subtitle: 'Click any hexagonal node to inspect its boundary. Dependencies point inward from root to leaves to RLS.',
+    subtitle: 'Click any node to inspect its boundary. Dependencies point inward from root to leaves to RLS.',
     nodes: DOMAIN_NODES,
     edges: DOMAIN_EDGES,
     cameraPos: [7.2, 5.2, 7.6],
