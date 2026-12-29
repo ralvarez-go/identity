@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { CLI_ITEMS, type CliItem } from '../data/content';
+import { HighlightedCode } from './CodeBlock';
 import { TabBar } from './TabBar';
 
 export function CliTerminal() {
@@ -33,7 +34,7 @@ export function CliTerminal() {
           <span className="cli__prompt" aria-hidden="true">
             $
           </span>
-          {active.cmd}
+          <HighlightedCode code={active.cmd} lang="shell" />
         </div>
         <div className="cli__out">{active.output}</div>
         <div className="cli__note">{active.note}</div>

@@ -1,7 +1,30 @@
 import { useState } from 'react';
 
-export function CodeBlock({ title, code }: { title: string; code: string }) {
+import { type CodeLang, detectLang, tokenize } from '../lib/highlight';
+
+function HighlightedCode({ code, lang }: { code: string; lang: CodeLang }) {
+  const tokens = tokenize(code, lang);
+  let offset = 0;
+
+  return (
+    <>
+      {tokens.map((tok) => {
+        const key = `${offset}-${tok.kind}`;
+        offset += tok.text.length;
+        if (tok.kind === 'plain') return tok.text;
+        return (
+          <span key={key} className={`tok tok--${tok.kind}`}>
+            {tok.text}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+export function CodeBlock({ title, code, lang }: { title: string; code: string; lang?: CodeLang }) {
   const [copied, setCopied] = useState(false);
+  const resolvedLang = lang ?? detectLang(title);
 
   const handleCopy = async () => {
     try {
@@ -28,7 +51,9 @@ export function CodeBlock({ title, code }: { title: string; code: string }) {
       </div>
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: scrollable code regions must be keyboard-reachable */}
       <pre className="code-block__pre" tabIndex={0}>
-        <code>{code}</code>
+        <code>
+          <HighlightedCode code={code} lang={resolvedLang} />
+        </code>
       </pre>
     </div>
   );
@@ -53,7 +78,7 @@ export function InstallBar({ command }: { command: string }) {
         <span className="install-bar__prompt" aria-hidden="true">
           $
         </span>
-        {command}
+        <HighlightedCode code={command} lang="shell" />
       </code>
       <button
         type="button"
@@ -66,3 +91,5 @@ export function InstallBar({ command }: { command: string }) {
     </div>
   );
 }
+
+export { HighlightedCode };

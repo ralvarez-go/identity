@@ -119,6 +119,47 @@
   font-size: inherit;
 }
 
+.tok--kw {
+  color: var(--tok-kw);
+}
+
+.tok--fn {
+  color: var(--tok-fn);
+}
+
+.tok--type {
+  color: var(--tok-type);
+}
+
+.tok--str {
+  color: var(--tok-str);
+}
+
+.tok--num {
+  color: var(--tok-num);
+}
+
+.tok--flag {
+  color: var(--tok-flag);
+}
+
+.tok--var {
+  color: var(--tok-var);
+}
+
+.tok--op {
+  color: var(--tok-op);
+}
+
+.tok--punct {
+  color: var(--tok-punct);
+}
+
+.tok--cmt {
+  color: var(--tok-cmt);
+  font-style: italic;
+}
+
 .install-bar {
   display: flex;
   align-items: center;

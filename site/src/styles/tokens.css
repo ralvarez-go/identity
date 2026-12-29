@@ -61,9 +61,14 @@
   --code-muted: #93939d;
   --tok-kw: #a5b4fc;
   --tok-fn: #818cf8;
+  --tok-type: #7dd3fc;
   --tok-str: #f4c97d;
   --tok-num: #f49b8b;
-  --tok-cmt: #767680;
+  --tok-flag: #a5b4fc;
+  --tok-var: #7dd3fc;
+  --tok-op: #c4b5fd;
+  --tok-punct: #a1a1aa;
+  --tok-cmt: #93939d;
   --copy-hover-bg: #27272a;
   --copy-btn-bg: #18181b;
   --copy-btn-border: #323238;
