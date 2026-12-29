@@ -1,31 +1,37 @@
 ---
-title: 'Finish `identity` site deployment, OG image, and shared multi-route prerender'
+title: 'Deploy `identity` site and evaluate shared multi-route prerender'
 priority: p2
 section: identity
 topics:
     - site
     - docs
 ---
-`site/` now ships a multi-route React 19 + Vite 8 + `@ralvarez-ts/ui-landing`
-site prerendered to 9 static routes with strict CSP (`script-src 'self'` hash +
-`style-src 'self'`), Biome, Stylelint, and Playwright + `axe-core` gates.
+`site/` ships a multi-route React 19 + Vite 8 + `@ralvarez-ts/ui-landing` site
+prerendered to 9 static routes with strict CSP (`script-src 'self'` hash +
+`style-src 'self'`, zero `'unsafe-inline'`), 1200x630 `public/og.png` social
+cards, interactive CSS 3D isometric layer stack, token-bound SVG diagrams,
+reconciled `contracts` (`fakehttp`/`fakeidentity`) references, Biome,
+Stylelint, and Playwright + `axe-core` gates passing across all 9 routes.
 
-Remaining follow-ups:
+Done:
+- Reconciled `identitytest/fakeidentity` and `fakehttp` references with `6f2f404`.
+- Generated 1200x630 `site/public/og.png` (`scripts/og.mjs`) and wired
+  `og:image` / `twitter:card="summary_large_image"` tags in `prerender.mjs`.
+- Expanded `site/scripts/headers.mjs` to validate CSP hash, `og:image`,
+  PNG dimensions, webfonts, and prerendered HTML across all 9 routes.
+- Added interactive CSS 3D plane stack (`IsoStack.tsx`), token-bound SVG
+  diagrams (`Diagrams.tsx`), and panel motion (`visuals.css`).
+
+Remaining:
 - Configure repository variable `SITE_HOST` and secrets `CLOUDFLARE_API_TOKEN`,
   `CLOUDFLARE_ACCOUNT_ID`, then run `.github/workflows/deploy-site.yml` (or
   `task site:deploy`).
-- Generate a 1200x630 `site/public/og.png` social preview card and wire
-  `og:image` tags in `site/scripts/prerender.mjs` (matching `ralvapass`/`ralvafi`).
 - Evaluate lifting `site/src/lib/router.tsx`, multi-route `scripts/prerender.mjs`,
   and `scripts/headers.mjs` into `@ralvarez-ts/ui-landing` before building the
   `ralvasend`, `ralvagym`, and `ralvaskills` sites.
-- Embed committed Mermaid diagram SVGs on `/concepts` and `/security` once
-  `qk4tcz` renders `docs/diagrams/*.mmd`.
-- Add `docs/designs/` or an ADR recording `identity`'s public docs-site hosting
-  choice if it should mirror `ralvapass`/`ralvafi` ADRs.
-- Expand `site/scripts/headers.mjs` to assert cache headers and CSP across all
-  subroutes (not just `/`).
+- Optional: embed additional Mermaid diagram renders once `qk4tcz` renders
+  `docs/diagrams/*.mmd`, and add an ADR recording `identity`'s hosting choice
+  if mirroring `ralvapass`/`ralvafi` ADRs.
 
-Done means: the site is live on its `SITE_HOST` custom domain, `og.png` is
-published and verified by `headers.mjs`, and the multi-route pattern is ready
-for sibling sites.
+Done means: the site is live on its `SITE_HOST` custom domain and the
+multi-route pattern decision is recorded for sibling sites.
