@@ -1,10 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="identity mark">
-  <rect width="32" height="32" rx="6" fill="#09090B" />
-  <g fill="none" stroke="#FAFAFA" stroke-width="2.4" stroke-linecap="square" transform="translate(2.5 2.5) scale(0.84375)">
-    <path d="M4.5 11.5 L4.5 4.5 L11.5 4.5" />
-    <path d="M20.5 4.5 L27.5 4.5 L27.5 11.5" />
-    <path d="M27.5 20.5 L27.5 27.5 L20.5 27.5" />
-    <path d="M11.5 27.5 L4.5 27.5 L4.5 20.5" />
-  </g>
-  <polygon points="16,10.9 21.1,16 16,21.1 10.9,16" fill="#818CF8" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" role="img" aria-label="identity">
+  <style>
+    .gate { fill: #18181B; }
+    .core { fill: #4F46E5; }
+    @media (prefers-color-scheme: dark) {
+      .gate { fill: #FAFAFA; }
+      .core { fill: #818CF8; }
+    }
+  </style>
+  <path class="gate" d="M1 1H6V3H3V6H1Z M10 1H15V6H13V3H10Z M13 10H15V15H10V13H13Z M1 10H3V13H6V15H1Z" />
+  <polygon class="core" points="8,5 11,8 8,11 5,8" />
 </svg>
