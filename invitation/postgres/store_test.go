@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"go.ralva.dev/identity/v3/internal/testhelper"
@@ -40,7 +40,7 @@ func TestStoreConformance(t *testing.T) {
 	storetest.Run(t, func(t *testing.T) storetest.Fixture {
 		t.Helper()
 		tx := testhelper.BeginTx(t, testPool)
-		userID := uuid.Must(uuid.NewV7()).String()
+		userID := uuid.NewV7().String()
 		if _, err := tx.Exec(context.Background(),
 			`INSERT INTO users (id, email, name, password_hash, pool_id) VALUES ($1, $2, 'n', 'h', $3)`,
 			userID, userID+"@example.com", scope.DefaultPoolID,
@@ -54,7 +54,7 @@ func TestStoreConformance(t *testing.T) {
 			Ctx:    ctx,
 			UserID: userID,
 			AppID:  scope.DefaultApplicationID,
-			RoleID: uuid.Must(uuid.NewV7()).String(),
+			RoleID: uuid.NewV7().String(),
 		}
 	})
 }

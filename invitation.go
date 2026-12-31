@@ -9,8 +9,7 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"go.ralva.dev/identity/v3/auth"
 	"go.ralva.dev/identity/v3/invitation"
@@ -96,10 +95,7 @@ func (a *Service) InviteUser(ctx context.Context, p InviteUserParams) (invitatio
 			return fmt.Errorf("check pending invitation: %w", getErr)
 		}
 
-		id, idErr := uuid.NewV7()
-		if idErr != nil {
-			return fmt.Errorf("generate id: %w", idErr)
-		}
+		id := uuid.NewV7()
 		inv, createErr := a.cfg.Invitations.Create(ctx, invitation.CreateParams{
 			ID:        id.String(),
 			AppID:     appID,

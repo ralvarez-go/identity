@@ -7,8 +7,7 @@ import (
 	"errors"
 	"testing"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"go.ralva.dev/identity/v3/invitation"
 	"go.ralva.dev/identity/v3/scope"
@@ -16,7 +15,7 @@ import (
 )
 
 func testTokenHash() string {
-	return tokenhash.Sum(uuid.Must(uuid.NewV7()).String())
+	return tokenhash.Sum(uuid.NewV7().String())
 }
 
 // Fixture provides a fresh store, its scoped context, and a test-created user
@@ -36,7 +35,7 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 	t.Run("create_get_list", func(t *testing.T) {
 		f := newFixture(t)
 		hash := testTokenHash()
-		id := uuid.Must(uuid.NewV7()).String()
+		id := uuid.NewV7().String()
 		now := time.Now().UTC()
 		created, err := f.Store.Create(f.Ctx, invitation.CreateParams{
 			ID:        id,
@@ -61,7 +60,7 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 		// Duplicate live invitation for the same email in the same app fails.
 		hash2 := testTokenHash()
 		_, err = f.Store.Create(f.Ctx, invitation.CreateParams{
-			ID:        uuid.Must(uuid.NewV7()).String(),
+			ID:        uuid.NewV7().String(),
 			AppID:     f.AppID,
 			Email:     "new.user@example.com",
 			Name:      "Dup",
@@ -108,7 +107,7 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 		f := newFixture(t)
 		hash := testTokenHash()
 		now := time.Now().UTC()
-		id := uuid.Must(uuid.NewV7()).String()
+		id := uuid.NewV7().String()
 		_, err := f.Store.Create(f.Ctx, invitation.CreateParams{
 			ID:        id,
 			AppID:     f.AppID,
@@ -142,7 +141,7 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 		f := newFixture(t)
 		hash := testTokenHash()
 		now := time.Now().UTC()
-		id := uuid.Must(uuid.NewV7()).String()
+		id := uuid.NewV7().String()
 		_, err := f.Store.Create(f.Ctx, invitation.CreateParams{
 			ID:        id,
 			AppID:     f.AppID,
@@ -167,7 +166,7 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 		// Re-inviting after revocation succeeds.
 		hash2 := testTokenHash()
 		_, err = f.Store.Create(f.Ctx, invitation.CreateParams{
-			ID:        uuid.Must(uuid.NewV7()).String(),
+			ID:        uuid.NewV7().String(),
 			AppID:     f.AppID,
 			Email:     "revoke@example.com",
 			Name:      "Revoke Me Again",
@@ -183,7 +182,7 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 		f := newFixture(t)
 		hash := testTokenHash()
 		now := time.Now().UTC()
-		id := uuid.Must(uuid.NewV7()).String()
+		id := uuid.NewV7().String()
 		_, err := f.Store.Create(f.Ctx, invitation.CreateParams{
 			ID:        id,
 			AppID:     f.AppID,
@@ -208,7 +207,7 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 		f := newFixture(t)
 		hash := testTokenHash()
 		now := time.Now().UTC()
-		id := uuid.Must(uuid.NewV7()).String()
+		id := uuid.NewV7().String()
 		_, err := f.Store.Create(f.Ctx, invitation.CreateParams{
 			ID:        id,
 			AppID:     f.AppID,
