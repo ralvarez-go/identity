@@ -13,6 +13,8 @@ const (
 	DefaultPasswordResetTTL = time.Hour
 	// DefaultEmailChangeTTL is the default TTL for email change tokens.
 	DefaultEmailChangeTTL = 24 * time.Hour
+	// DefaultInvitationTTL is the default TTL for user invitations.
+	DefaultInvitationTTL = 7 * 24 * time.Hour
 	// DefaultMagicLinkTTL is how long a magic-link sign-in token lives when
 	// EmailSignInConfig.MagicLinkTTL is zero.
 	DefaultMagicLinkTTL = 15 * time.Minute
@@ -74,6 +76,9 @@ const (
 	// DefaultMagicLinkPath is the route used for magic-link sign-in links when
 	// the magic-link path is empty.
 	DefaultMagicLinkPath = "/magic-link"
+	// DefaultInvitePath is the route used for user invitation links when the
+	// invite path is empty.
+	DefaultInvitePath = "/accept-invite"
 
 	// DefaultUserPageSize is the page size ListUsers applies when the caller
 	// passes a non-positive limit.
@@ -116,4 +121,8 @@ const (
 	PasswordResetSubject = "Reset your password"
 	// PasswordResetBody is the body prefix for password-reset messages.
 	PasswordResetBody = "Use this token to reset your password: " //nolint:gosec // email body copy, not a credential
+	// InvitationSubject is the email subject for user invitation messages.
+	InvitationSubject = "You have been invited"
+	// InvitationBody is the body prefix for user invitation messages.
+	InvitationBody = "Use this token to accept your invitation and set your password: " //nolint:gosec // email copy, not a credential
 )

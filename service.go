@@ -10,6 +10,7 @@ import (
 	"go.ralva.dev/lib/ratelimit"
 
 	"go.ralva.dev/identity/v3/auth"
+	"go.ralva.dev/identity/v3/invitation"
 	"go.ralva.dev/identity/v3/pat"
 	"go.ralva.dev/identity/v3/user"
 )
@@ -30,6 +31,13 @@ type Config struct {
 	// nil when the consuming app does not use PATs, in which case the PAT use
 	// cases return ErrPATsNotConfigured. pat/postgres.Store satisfies it.
 	PATs pat.Repository
+	// Invitations is the persistence port for user invitations. Optional: leave
+	// nil when the consuming app does not use invitations, in which case the
+	// invitation use cases return ErrInvitationsNotConfigured.
+	Invitations invitation.Repository
+	// MembershipGranter grants app membership when an invited user accepts.
+	// Optional; org.Service satisfies a thin adapter around Grant.
+	MembershipGranter MembershipGranter
 	// observer is the telemetry sink WithObserver registered; nil is a no-op.
 	observer Observer
 	// events is the writer WithEvents registered; nil announces nothing.
@@ -70,6 +78,7 @@ type Config struct {
 	EmailVerifyTTL   time.Duration
 	PasswordResetTTL time.Duration
 	EmailChangeTTL   time.Duration
+	InvitationTTL    time.Duration
 	// FreshSessionAge is how old the last authentication may be for the fresh
 	// actions that have no window of their own: linking an account, unlinking
 	// one, impersonation and the OAuth link. The fresh actions that have one
@@ -196,6 +205,9 @@ func (c *Config) setDefaults() {
 	}
 	if c.EmailChangeTTL == 0 {
 		c.EmailChangeTTL = DefaultEmailChangeTTL
+	}
+	if c.InvitationTTL == 0 {
+		c.InvitationTTL = DefaultInvitationTTL
 	}
 	if c.FreshSessionAge == 0 {
 		c.FreshSessionAge = DefaultFreshSessionAge

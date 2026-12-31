@@ -178,3 +178,10 @@ CREATE POLICY pool_isolation ON application_hosts
     WITH CHECK (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid);
 DROP POLICY IF EXISTS host_lookup ON application_hosts;
 CREATE POLICY host_lookup ON application_hosts FOR SELECT USING (true);
+
+ALTER TABLE invitations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE invitations FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS pool_isolation ON invitations;
+CREATE POLICY pool_isolation ON invitations
+    USING (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid)
+    WITH CHECK (pool_id = nullif(current_setting('app.pool_id', true), '')::uuid);

@@ -18,7 +18,7 @@ const (
 )
 
 // agSlices are the bounded contexts.
-var agSlices = []string{"user", "auth", "pat", "org", "serviceaccount", "oauth"}
+var agSlices = []string{"user", "auth", "pat", "org", "serviceaccount", "oauth", "invitation"}
 
 // agDriverPrefixes are imports a slice root or tokenhash must never take.
 var agDriverPrefixes = []string{

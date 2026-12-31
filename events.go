@@ -44,6 +44,15 @@ const (
 	EventTokenRevoked = "token.revoked"
 	// EventRoleUpdated announces a role assignment or removal for a user.
 	EventRoleUpdated = "role.updated"
+	// EventUserInvited announces a newly created invitation: the payload carries
+	// invitation_id and, when known, by.
+	EventUserInvited = "user.invited"
+	// EventInvitationAccepted announces an invitation converted into a user
+	// account: the payload carries invitation_id and user_id.
+	EventInvitationAccepted = "invitation.accepted"
+	// EventInvitationRevoked announces a revoked invitation: the payload carries
+	// invitation_id.
+	EventInvitationRevoked = "invitation.revoked"
 )
 
 // ErrEventsNeedTransactor is returned by New when an EventWriter is wired
@@ -88,6 +97,7 @@ type Transactor interface {
 type eventPayload struct {
 	Until            *time.Time `json:"until,omitempty"`
 	UserID           string     `json:"user_id,omitempty"`
+	InvitationID     string     `json:"invitation_id,omitempty"`
 	PoolID           string     `json:"pool_id"`
 	ApplicationID    string     `json:"application_id,omitempty"`
 	ActorID          string     `json:"actor_id,omitempty"`

@@ -93,3 +93,15 @@ func (a *Service) emailChangedBuilder(ctx context.Context) messageBuilder {
 
 	return DefaultEmailComposer{}.EmailChanged
 }
+
+// invitationBuilder returns the invitation-email builder for ctx.
+func (a *Service) invitationBuilder(ctx context.Context) messageBuilder {
+	if c, ok := a.compose.(ContextInvitationEmailComposer); ok {
+		return func(to email.Address, token string) email.Message { return c.InvitationFor(ctx, to, token) }
+	}
+	if c, ok := a.compose.(InvitationEmailComposer); ok {
+		return c.Invitation
+	}
+
+	return DefaultEmailComposer{}.Invitation
+}

@@ -60,6 +60,7 @@ var Core = Area{
 		"refresh_tokens", "one_time_tokens", "backup_codes", "webauthn_credentials",
 		"personal_access_tokens", "trusted_devices", "user_roles", "roles", "permissions",
 		"service_accounts", "app_memberships", "role_permissions", "application_hosts", "tenants",
+		"invitations",
 	},
 	EnableSQL:  coreEnableSQL,
 	DisableSQL: coreDisableSQL,

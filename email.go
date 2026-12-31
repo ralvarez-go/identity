@@ -17,6 +17,7 @@ const (
 	emailChangeAction        = "Confirm your new email address"
 	emailMagicLinkAction     = "Sign in"
 	emailCodeAction          = "Your sign-in code is"
+	emailInvitationAction    = "Accept your invitation"
 )
 
 // ErrInvalidBaseURL is returned by LinkEmailComposer.Validate when BaseURL is
@@ -118,6 +119,21 @@ type ContextEmailChangeNoticeComposer interface {
 	EmailChangedFor(ctx context.Context, to email.Address, newAddress string) email.Message
 }
 
+// InvitationEmailComposer is an OPTIONAL capability of an EmailComposer for
+// user invitation emails. Kept separate from EmailComposer so existing custom
+// composers keep compiling; DefaultEmailComposer and LinkEmailComposer implement it.
+type InvitationEmailComposer interface {
+	// Invitation builds the message carrying the invitation token/link.
+	Invitation(to email.Address, token string) email.Message
+}
+
+// ContextInvitationEmailComposer is InvitationEmailComposer with the request
+// context, as ContextEmailComposer is for the other flows.
+type ContextInvitationEmailComposer interface {
+	// InvitationFor is Invitation with the request context.
+	InvitationFor(ctx context.Context, to email.Address, token string) email.Message
+}
+
 // LinkEmailComposer is a convenience EmailComposer for the common case where a
 // consumer only wants to point each flow at a frontend URL. It builds a simple
 // HTML + text body containing a link of the form `<BaseURL><Path>?<Param>=<token>`.
@@ -144,6 +160,10 @@ type LinkEmailComposer struct {
 	// MagicLinkPath is the frontend route that handles a magic-link sign-in
 	// token, DefaultMagicLinkPath when empty.
 	MagicLinkPath string
+
+	// InvitePath is the frontend route that handles a user invitation token,
+	// DefaultInvitePath when empty.
+	InvitePath string
 
 	// TokenParam is the query-parameter (or fragment-parameter) name carrying
 	// the token. Defaults to "token" when empty.
@@ -228,6 +248,12 @@ func (c LinkEmailComposer) EmailChangeRequested(to email.Address, newAddress str
 // EmailChanged implements EmailChangeNoticeComposer.
 func (c LinkEmailComposer) EmailChanged(to email.Address, newAddress string) email.Message {
 	return c.notice(to, EmailChangedSubject, EmailChangedBody, newAddress)
+}
+
+// Invitation implements InvitationEmailComposer.
+func (c LinkEmailComposer) Invitation(to email.Address, token string) email.Message {
+	return c.build(to, InvitationSubject, c.InvitePath, DefaultInvitePath, token,
+		emailInvitationAction)
 }
 
 // notice builds a text and HTML notice that names address and has no link.
@@ -330,6 +356,11 @@ func (DefaultEmailComposer) EmailChangeRequested(to email.Address, newAddress st
 // EmailChanged implements EmailChangeNoticeComposer.
 func (DefaultEmailComposer) EmailChanged(to email.Address, newAddress string) email.Message {
 	return textMessage(to, EmailChangedSubject, EmailChangedBody+newAddress+"."+EmailChangeNoticeAdvice)
+}
+
+// Invitation implements InvitationEmailComposer.
+func (DefaultEmailComposer) Invitation(to email.Address, token string) email.Message {
+	return textMessage(to, InvitationSubject, InvitationBody+token)
 }
 
 func textMessage(to email.Address, subject, body string) email.Message {

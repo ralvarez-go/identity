@@ -149,3 +149,28 @@ sql:
         overrides:
           - db_type: "timestamptz"
             go_type: "time.Time"
+
+  - engine: "postgresql"
+    schema:
+      - migrations/001_create_users.sql
+      - migrations/002_create_auth_tables.sql
+      - migrations/003_add_enums.sql
+      - migrations/005_add_webauthn_credentials.sql
+      - migrations/015_create_personal_access_tokens.sql
+      - migrations/021_create_user_pools.sql
+      - migrations/022_create_applications.sql
+      - migrations/029_create_trusted_devices.sql
+      - migrations/035_pat_pool_id.sql
+      - migrations/038_pool_id_on_user_children.sql
+      - migrations/040_credential_application_binding.sql
+      - migrations/044_rename_application_is_system_to_is_root.sql
+      - migrations/057_invitations.sql
+    queries: "invitation/postgres/queries/"
+    gen:
+      go:
+        package: "db"
+        out: "invitation/postgres/db"
+        sql_package: "pgx/v5"
+        overrides:
+          - db_type: "uuid"
+            go_type: "string"

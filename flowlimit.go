@@ -38,6 +38,10 @@ const (
 	FlowOAuthCallback Flow = "oauth-callback"
 	// FlowServiceToken is the service-account token exchange, keyed by client id.
 	FlowServiceToken Flow = "service-token"
+	// FlowInvite limits InviteUser and ResendInvitation, per email address.
+	FlowInvite Flow = "invite"
+	// FlowAcceptInvite limits AcceptInvitation, per token hash prefix or caller key.
+	FlowAcceptInvite Flow = "accept-invite"
 )
 
 // ErrRateLimited is matched (errors.Is) by the error a limited flow returns.

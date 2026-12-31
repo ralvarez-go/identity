@@ -4,6 +4,29 @@ All notable changes to this module are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the module adheres
 to [Semantic Versioning](https://semver.org/).
 
+## [3.16.0] - 2026-12-31
+
+### Added
+- **`invitation` vertical slice**: first-class user invitations with a dedicated
+  `invitations` table (migration `057_invitations.sql`, RLS `pool_isolation`
+  policy), `invitation/memory`, `invitation/postgres` (sqlc), and
+  `invitation/storetest` conformance suite. Keeps `users` clean until an
+  invitation is accepted and supports listing, revoking, resending (with token
+  rotation), expiry auto-replacement, and pre-assigned application role IDs.
+- **Root `identity` use cases**: `InviteUser`, `ResendInvitation`,
+  `ListInvitations`, `RevokeInvitation`, `AcceptInvitation`,
+  `ErrInvitationsNotConfigured`, and optional `MembershipGranter`.
+  `AcceptInvitation` validates password policy (including email/name identity
+  checks) before marking the invitation accepted so a weak password never burns
+  the link.
+- **Email & events**: optional `InvitationEmailComposer` /
+  `ContextInvitationEmailComposer`, `LinkEmailComposer.InvitePath` (default
+  `/accept-invite`), `DefaultEmailComposer.Invitation`, `FlowInvite`,
+  `FlowAcceptInvite`, and events `user.invited`, `invitation.accepted`,
+  `invitation.revoked`.
+- **`identitytest`**: wires `invitation/memory` automatically (honoring
+  `WithRequiredPool`).
+
 ## [3.15.0] - 2026-12-27
 
 ### Added

@@ -30,6 +30,7 @@ import (
 	"go.ralva.dev/identity/v3/auth/totp"
 	"go.ralva.dev/identity/v3/auth/webauthn"
 	orgmemory "go.ralva.dev/identity/v3/org/memory"
+	invitationmemory "go.ralva.dev/identity/v3/invitation/memory"
 	"go.ralva.dev/identity/v3/outboxevents"
 	patmemory "go.ralva.dev/identity/v3/pat/memory"
 	"go.ralva.dev/identity/v3/user"
@@ -311,6 +312,13 @@ func NewTestService(tb testing.TB, opts ...Option) *Service {
 
 	cfg := *o.cfg
 	cfg.PATs = patStore
+	if cfg.Invitations == nil {
+		if o.requiredPool {
+			cfg.Invitations = invitationmemory.NewStore(invitationmemory.WithRequiredPool())
+		} else {
+			cfg.Invitations = invitationmemory.NewStore()
+		}
+	}
 	cfg.DisableAccounts = o.noAccounts
 	if cfg.AuthExtensions.CeremonyStore == nil {
 		if o.ceremonies != nil {
