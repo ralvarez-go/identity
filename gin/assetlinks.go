@@ -34,6 +34,10 @@ type AssetLinkTarget struct {
 	SHA256CertFingerprints []string `json:"sha256_cert_fingerprints"`
 }
 
+type assetLinksErrorResponse struct {
+	Error string `json:"error"`
+}
+
 // AssetLinksHandler serves /.well-known/assetlinks.json from statements, or
 // 404 JSON when no statements are configured (so an SPA NoRoute fallback never
 // answers index.html for it).
@@ -42,7 +46,7 @@ func AssetLinksHandler(statements []AssetLinkStatement) gin.HandlerFunc {
 
 	return func(c *gin.Context) {
 		if len(snapshot) == 0 {
-			c.JSON(http.StatusNotFound, gin.H{"error": assetLinksNotFound})
+			c.JSON(http.StatusNotFound, assetLinksErrorResponse{Error: assetLinksNotFound})
 
 			return
 		}

@@ -39,12 +39,15 @@ const (
 	msgSessionRequired     = "session credential required"
 	msgInternal            = "internal server error"
 	msgIdentityUnavailable = "identity service temporarily unavailable"
-	keyStatus              = "status"
-	keyMessage             = "message"
 )
 
 // errNoCredential marks a request that carried no usable credential.
 var errNoCredential = errors.New("identitygin: no credential")
+
+type statusMessageResponse struct {
+	Message string `json:"message"`
+	Status  int    `json:"status"`
+}
 
 // ctxKey is the type of the unexported context keys RequireAuth stores its
 // results under; no other package can construct one.
@@ -123,7 +126,7 @@ func (cfg *config) respondProblem(c *gin.Context, p problem.Problem) {
 
 		return
 	}
-	c.AbortWithStatusJSON(p.Status, gin.H{keyStatus: p.Status, keyMessage: p.Detail})
+	c.AbortWithStatusJSON(p.Status, statusMessageResponse{Status: p.Status, Message: p.Detail})
 }
 
 // deny answers with fn when set, the default response for status otherwise,
@@ -380,15 +383,18 @@ func authenticatedByBearer(c *gin.Context) bool {
 }
 
 func defaultForbidden(c *gin.Context) {
-	c.JSON(http.StatusForbidden, gin.H{keyStatus: http.StatusForbidden, keyMessage: msgForbidden})
+	c.JSON(http.StatusForbidden, statusMessageResponse{Status: http.StatusForbidden, Message: msgForbidden})
 }
 
 func defaultInternalError(c *gin.Context) {
-	c.JSON(http.StatusInternalServerError, gin.H{keyStatus: http.StatusInternalServerError, keyMessage: msgInternal})
+	c.JSON(
+		http.StatusInternalServerError,
+		statusMessageResponse{Status: http.StatusInternalServerError, Message: msgInternal},
+	)
 }
 
 func defaultUnauthorized(c *gin.Context) {
-	c.JSON(http.StatusUnauthorized, gin.H{keyStatus: http.StatusUnauthorized, keyMessage: msgUnauthorized})
+	c.JSON(http.StatusUnauthorized, statusMessageResponse{Status: http.StatusUnauthorized, Message: msgUnauthorized})
 }
 
 // RequirePermission is RequirePermissionWith with the default responses.

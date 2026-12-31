@@ -42,6 +42,10 @@ type trustedDeviceView struct {
 	IP         string     `json:"ip"`
 }
 
+type trustedDevicesResponse struct {
+	Devices []trustedDeviceView `json:"devices"`
+}
+
 // Register mounts the routes.
 func (r TrustedDeviceRoutes) Register(g gin.IRoutes) error {
 	if r.Service == nil {
@@ -70,7 +74,7 @@ func (r TrustedDeviceRoutes) list(c *gin.Context) {
 			CreatedAt: d.CreatedAt, ExpiresAt: d.ExpiresAt, LastUsedAt: d.LastUsedAt,
 		})
 	}
-	c.JSON(http.StatusOK, gin.H{"devices": views})
+	c.JSON(http.StatusOK, trustedDevicesResponse{Devices: views})
 }
 
 func (r TrustedDeviceRoutes) revoke(c *gin.Context) {
