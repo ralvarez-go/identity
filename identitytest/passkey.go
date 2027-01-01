@@ -97,6 +97,39 @@ type clientDataJSON struct {
 	CrossOrigin bool   `json:"crossOrigin"`
 }
 
+// registrationOptions is the part of the registration options a Passkey reads.
+type registrationOptions struct {
+	PublicKey registrationPublicKey `json:"publicKey"`
+}
+
+// registrationPublicKey is the publicKey member of registrationOptions.
+type registrationPublicKey struct {
+	Challenge string      `json:"challenge"`
+	RP        passkeyRP   `json:"rp"`
+	User      passkeyUser `json:"user"`
+}
+
+// passkeyRP is the relying-party member of the registration options.
+type passkeyRP struct {
+	ID string `json:"id"`
+}
+
+// passkeyUser is the user member of the registration options.
+type passkeyUser struct {
+	ID string `json:"id"`
+}
+
+// assertionOptions is the part of the assertion options a Passkey reads.
+type assertionOptions struct {
+	PublicKey assertionPublicKey `json:"publicKey"`
+}
+
+// assertionPublicKey is the publicKey member of assertionOptions.
+type assertionPublicKey struct {
+	Challenge string `json:"challenge"`
+	RPID      string `json:"rpId"`
+}
+
 // NewPasskey returns an authenticator with a fresh key and credential id. Call
 // Register to enroll it, then Assert to sign in.
 func NewPasskey(tb testing.TB) *Passkey {
@@ -122,17 +155,7 @@ func (p *Passkey) CredentialID() string {
 // attestation response to hand to the Finish call, and remembers the user
 // handle from them.
 func (p *Passkey) Register(options []byte) ([]byte, error) {
-	var opts struct {
-		PublicKey struct {
-			Challenge string `json:"challenge"`
-			RP        struct {
-				ID string `json:"id"`
-			} `json:"rp"`
-			User struct {
-				ID string `json:"id"`
-			} `json:"user"`
-		} `json:"publicKey"`
-	}
+	var opts registrationOptions
 	if err := json.Unmarshal(options, &opts); err != nil || opts.PublicKey.Challenge == "" {
 		return nil, fmt.Errorf("%w: registration options: %w", ErrPasskey, errors.Join(err, errNoChallenge))
 	}
@@ -171,12 +194,7 @@ func (p *Passkey) Assert(options []byte) ([]byte, error) {
 // AssertAs is Assert returning userHandle instead of the registered one, to
 // test what happens when the handle does not match.
 func (p *Passkey) AssertAs(options, userHandle []byte) ([]byte, error) {
-	var opts struct {
-		PublicKey struct {
-			Challenge string `json:"challenge"`
-			RPID      string `json:"rpId"`
-		} `json:"publicKey"`
-	}
+	var opts assertionOptions
 	if err := json.Unmarshal(options, &opts); err != nil || opts.PublicKey.Challenge == "" {
 		return nil, fmt.Errorf("%w: assertion options: %w", ErrPasskey, errors.Join(err, errNoChallenge))
 	}

@@ -21,6 +21,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"flag"
 	"fmt"
 	"go/ast"
@@ -29,7 +30,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -62,11 +63,11 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
-	sort.Slice(findings, func(i, j int) bool {
-		if findings[i].file != findings[j].file {
-			return findings[i].file < findings[j].file
+	slices.SortFunc(findings, func(a, b finding) int {
+		if c := cmp.Compare(a.file, b.file); c != 0 {
+			return c
 		}
-		return findings[i].line < findings[j].line
+		return cmp.Compare(a.line, b.line)
 	})
 	for _, f := range findings {
 		fn := ""

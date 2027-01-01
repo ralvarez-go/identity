@@ -70,7 +70,9 @@ type MultiPoolDeps struct {
 }
 
 // Wiring reports an uninspectable graph.
-func (UnknownWiring) Wiring(context.Context) (WiringState, error) { return WiringState{}, nil }
+func (UnknownWiring) Wiring(context.Context) (WiringState, error) {
+	return WiringState{}, nil
+}
 
 // MultiPool runs the multi-pool gate and returns one result per check. It fails
 // closed: a catalog or wiring it cannot read is a failure, not a pass.

@@ -39,7 +39,9 @@ type Store struct {
 type Option func(*Store)
 
 // WithRequiredPool makes every call fail with scope.ErrNoPool when its context carries no pool.
-func WithRequiredPool() Option { return func(s *Store) { s.required = true } }
+func WithRequiredPool() Option {
+	return func(s *Store) { s.required = true }
+}
 
 // NewStore returns an empty Store.
 func NewStore(opts ...Option) *Store {

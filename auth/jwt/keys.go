@@ -45,6 +45,13 @@ type PublicKey struct {
 	Key ed25519.PublicKey
 }
 
+// jwkThumbprint is the RFC 7638 JWK thumbprint input for an Ed25519 key.
+type jwkThumbprint struct {
+	Crv string `json:"crv"`
+	Kty string `json:"kty"`
+	X   string `json:"x"`
+}
+
 // GenerateKey creates a new signing key with its thumbprint key id.
 func GenerateKey() (SigningKey, error) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
@@ -90,11 +97,11 @@ func (k SigningKey) Public() PublicKey {
 // It is stable for a given key, so a key id never has to be stored or assigned.
 func KeyID(pub ed25519.PublicKey) string {
 	// The thumbprint hashes the required members in lexicographic order.
-	canonical, _ := json.Marshal(struct {
-		Crv string `json:"crv"`
-		Kty string `json:"kty"`
-		X   string `json:"x"`
-	}{Crv: jwkCurve, Kty: jwkKeyType, X: base64.RawURLEncoding.EncodeToString(pub)})
+	canonical, _ := json.Marshal(jwkThumbprint{
+		Crv: jwkCurve,
+		Kty: jwkKeyType,
+		X:   base64.RawURLEncoding.EncodeToString(pub),
+	})
 	sum := sha256.Sum256(canonical)
 
 	return base64.RawURLEncoding.EncodeToString(sum[:])

@@ -34,6 +34,11 @@ const (
 	// before it switches to a count, so the table stays readable on a fresh
 	// database.
 	maxPendingShown = 3
+	// jwtKeyName and secretboxKeyName are the report names of the key checks.
+	jwtKeyName       = "jwt-key"
+	secretboxKeyName = "secretbox-key"
+	// secretboxProbe is the value sealed and opened to prove the key works.
+	secretboxProbe = "identity-validate"
 )
 
 // validateOptions holds the flags of the validate subcommand. The DSN and the
@@ -223,48 +228,45 @@ func summarizePending(pending []string) string {
 
 // checkJWTKey parses the access-token signing key and reports its key id.
 func checkJWTKey(file string) deploycheck.Result {
-	const name = "jwt-key"
 	data, err := os.ReadFile(file)
 	if err != nil {
-		return deploycheck.Result{Name: name, Status: checkFailed, Detail: err.Error()}
+		return deploycheck.Result{Name: jwtKeyName, Status: checkFailed, Detail: err.Error()}
 	}
 	key, err := jwt.ParseSignerPEM(data)
 	if err != nil {
-		return deploycheck.Result{Name: name, Status: checkFailed, Detail: err.Error()}
+		return deploycheck.Result{Name: jwtKeyName, Status: checkFailed, Detail: err.Error()}
 	}
 
 	detail := fmt.Sprintf("kid=%s alg=%s", key.KID(), key.Algorithm())
 
-	return deploycheck.Result{Name: name, Status: checkOK, Detail: detail}
+	return deploycheck.Result{Name: jwtKeyName, Status: checkOK, Detail: detail}
 }
 
 // checkSecretBoxKey builds the TOTP SecretBox and seals and opens a probe, so a
 // key that has the right size but is unusable still fails here.
 func checkSecretBoxKey(value string) deploycheck.Result {
-	const name = "secretbox-key"
 	raw, err := decodeKey(value)
 	if err != nil {
-		return deploycheck.Result{Name: name, Status: checkFailed, Detail: err.Error()}
+		return deploycheck.Result{Name: secretboxKeyName, Status: checkFailed, Detail: err.Error()}
 	}
 	box, err := totp.NewSecretBox(raw)
 	if err != nil {
-		return deploycheck.Result{Name: name, Status: checkFailed, Detail: err.Error()}
+		return deploycheck.Result{Name: secretboxKeyName, Status: checkFailed, Detail: err.Error()}
 	}
-	const probe = "identity-validate"
-	sealed, err := box.Seal(probe)
+	sealed, err := box.Seal(secretboxProbe)
 	if err != nil {
-		return deploycheck.Result{Name: name, Status: checkFailed, Detail: "seal: " + err.Error()}
+		return deploycheck.Result{Name: secretboxKeyName, Status: checkFailed, Detail: "seal: " + err.Error()}
 	}
-	if opened, err := box.Open(sealed); err != nil || opened != probe {
+	if opened, err := box.Open(sealed); err != nil || opened != secretboxProbe {
 		return deploycheck.Result{
-			Name:   name,
+			Name:   secretboxKeyName,
 			Status: checkFailed,
 			Detail: "seal/open round trip failed",
 		}
 	}
 
 	return deploycheck.Result{
-		Name:   name,
+		Name:   secretboxKeyName,
 		Status: checkOK,
 		Detail: fmt.Sprintf("%d-byte key, round trip ok", len(raw)),
 	}

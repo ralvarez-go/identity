@@ -37,7 +37,9 @@ type Option func(*Store)
 // its context carries no pool, instead of acting in scope.DefaultPoolID. The
 // pool administration (pools, creating an application, moving one between pools
 // and resolving one by code) is platform work and takes no pool either way.
-func WithRequiredPool() Option { return func(s *Store) { s.required = true } }
+func WithRequiredPool() Option {
+	return func(s *Store) { s.required = true }
+}
 
 // WithRowLevelSecurity makes the store set the pool parameter that the policies of
 // identity/migrations/rls read, on every call and transaction it runs. Use it once

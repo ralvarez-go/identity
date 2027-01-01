@@ -1,9 +1,10 @@
 package org_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
-	"sort"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -158,7 +159,9 @@ func (c *capableRepo) ListMemberships(
 			out = append(out, m)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].UserID < out[j].UserID })
+	slices.SortFunc(out, func(a, b org.Membership) int {
+		return cmp.Compare(a.UserID, b.UserID)
+	})
 	if len(out) > page.Limit {
 		out = out[:page.Limit]
 	}

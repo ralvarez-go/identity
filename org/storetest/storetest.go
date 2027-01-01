@@ -45,16 +45,19 @@ type Harness struct {
 	NewUserInPool func(pool string) string
 }
 
+// suiteCase is one named test function in the store suite.
+type suiteCase struct {
+	fn   func(t *testing.T, h Harness)
+	name string
+}
+
 // Run executes the suite. newHarness is called once per test and must return
 // an isolated repository: a fresh instance, or one inside a rolled-back
 // transaction.
 func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 	t.Helper()
 
-	cases := []struct {
-		fn   func(t *testing.T, h Harness)
-		name string
-	}{
+	cases := []suiteCase{
 		{pools, "Pools"},
 		{renamePool, "RenamePool"},
 		{poolCodeUnique, "PoolCodeUnique"},

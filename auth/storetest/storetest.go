@@ -64,16 +64,25 @@ type Harness struct {
 	NewPool func() string
 }
 
+// suiteCase is one named test function in the store suite.
+type suiteCase struct {
+	fn   func(t *testing.T, h Harness)
+	name string
+}
+
+// checkCase is one named store call expected to succeed on unknown rows.
+type checkCase struct {
+	err  error
+	name string
+}
+
 // Run executes the suite. newHarness is called once per test and must return
 // an isolated store: a fresh instance, or one inside a rolled-back
 // transaction.
 func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 	t.Helper()
 
-	cases := []struct {
-		fn   func(t *testing.T, h Harness)
-		name string
-	}{
+	cases := []suiteCase{
 		{accessTokens, "AccessTokens"},
 		{refreshRoundTripAndRotation, "RefreshRoundTripAndRotation"},
 		{refreshRevocation, "RefreshRevocation"},
@@ -966,10 +975,7 @@ func unknownRows(t *testing.T, h Harness) {
 	if _, err := h.Store.FindRefreshTokenByHash(ctx, hash()); !errors.Is(err, auth.ErrNotFound) {
 		t.Errorf("unknown refresh token = %v, want auth.ErrNotFound", err)
 	}
-	checks := []struct {
-		err  error
-		name string
-	}{
+	checks := []checkCase{
 		{name: "RevokeAccessToken", err: h.Store.RevokeAccessToken(ctx, uuid.New().String())},
 		{name: "RevokeRefreshToken", err: h.Store.RevokeRefreshToken(ctx, uuid.New().String())},
 		{name: "RevokeAllAccessTokens", err: h.Store.RevokeAllAccessTokens(ctx, user)},

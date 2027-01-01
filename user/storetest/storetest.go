@@ -66,16 +66,32 @@ type Harness struct {
 	NewPool func() string
 }
 
+// suiteCase is one named test function in the store suite.
+type suiteCase struct {
+	fn   func(t *testing.T, h Harness)
+	name string
+}
+
+// suspensionCase is a user expected to stay suspended, and whether it lives in
+// another pool.
+type suspensionCase struct {
+	user user.User
+	pool bool
+}
+
+// writeCase is a named store write expected to fail in another pool.
+type writeCase struct {
+	fn   func() error
+	name string
+}
+
 // Run executes the suite. newHarness is called once per test and must return
 // an isolated store: a fresh instance, or one inside a rolled-back
 // transaction.
 func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 	t.Helper()
 
-	cases := []struct {
-		fn   func(t *testing.T, h Harness)
-		name string
-	}{
+	cases := []suiteCase{
 		{saveAndFind, "SaveAndFind"},
 		{emailUniquePerPool, "EmailUniquePerPool"},
 		{deletedUsersAreInvisible, "DeletedUsersAreInvisible"},
@@ -646,10 +662,7 @@ func expiredSuspensionsSweep(t *testing.T, h Harness) {
 	if err != nil || got.Status != user.StatusActive || got.Suspension != nil {
 		t.Errorf("elapsed suspension: %s, %+v, %v; want active with no details", got.Status, got.Suspension, err)
 	}
-	for _, c := range []struct {
-		user user.User
-		pool bool
-	}{{upcoming, false}, {open, false}, {other, true}} {
+	for _, c := range []suspensionCase{{upcoming, false}, {open, false}, {other, true}} {
 		at := ctx
 		if c.pool {
 			at = otherCtx
@@ -765,10 +778,7 @@ func otherPoolIsolation(t *testing.T, h Harness) {
 
 	// Writes by id from the other pool must fail and leave the user untouched.
 	at := now()
-	writes := []struct {
-		fn   func() error
-		name string
-	}{
+	writes := []writeCase{
 		{func() error { return h.Store.SetName(other, u.ID, "hijacked", at) }, "SetName"},
 		{func() error { return h.Store.SetPasswordHash(other, u.ID, "hijacked", at) }, "SetPasswordHash"},
 		{

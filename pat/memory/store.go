@@ -40,7 +40,9 @@ type Option func(*Store)
 // WithRequiredPool makes every call fail with scope.ErrNoPool when its context
 // carries no pool, instead of acting in scope.DefaultPoolID, as the Postgres
 // store's option of the same name does.
-func WithRequiredPool() Option { return func(s *Store) { s.required = true } }
+func WithRequiredPool() Option {
+	return func(s *Store) { s.required = true }
+}
 
 // NewStore returns an empty Store.
 func NewStore(opts ...Option) *Store {

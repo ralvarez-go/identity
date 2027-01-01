@@ -56,7 +56,9 @@ type Renamed struct {
 }
 
 // WithClock replaces the time source, for tests.
-func WithClock(now func() time.Time) Option { return func(s *Service) { s.now = now } }
+func WithClock(now func() time.Time) Option {
+	return func(s *Service) { s.now = now }
+}
 
 // WithLegacyClientIDs says whether Authenticate accepts the client ids accounts had
 // before the pool prefix (no dot). It is true by default, so a single-pool instance

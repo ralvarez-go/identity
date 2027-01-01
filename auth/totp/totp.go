@@ -14,7 +14,9 @@ import (
 type Adapter struct{}
 
 // New constructs an Adapter.
-func New() *Adapter { return &Adapter{} }
+func New() *Adapter {
+	return &Adapter{}
+}
 
 // GenerateKey creates a new TOTP key. Returns the base32 secret and an
 // otpauth:// URL suitable for QR code rendering in authenticator apps.

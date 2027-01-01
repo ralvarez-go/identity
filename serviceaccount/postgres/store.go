@@ -41,7 +41,9 @@ type Option func(*Store)
 // carries no pool, instead of acting in scope.DefaultPoolID. Use it in a
 // deployment with several pools, where a forgotten scope.WithPool would
 // otherwise look in the wrong tenant.
-func WithRequiredPool() Option { return func(s *Store) { s.required = true } }
+func WithRequiredPool() Option {
+	return func(s *Store) { s.required = true }
+}
 
 // WithRowLevelSecurity makes the store set the pool parameter that the policies of
 // identity/migrations/rls read, on every call and transaction it runs. Use it once

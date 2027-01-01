@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -34,7 +33,9 @@ type Option func(*Store)
 
 // WithRequiredPool makes every call fail with scope.ErrNoPool when its context
 // carries no pool, instead of acting in scope.DefaultPoolID.
-func WithRequiredPool() Option { return func(s *Store) { s.required = true } }
+func WithRequiredPool() Option {
+	return func(s *Store) { s.required = true }
+}
 
 // WithRowLevelSecurity makes the store set the pool and tenant parameters read
 // by the identity/migrations/rls policies.
@@ -43,7 +44,9 @@ func WithRowLevelSecurity() Option {
 }
 
 // RequiresPool reports whether the store refuses unscoped calls.
-func (s *Store) RequiresPool() bool { return s.required }
+func (s *Store) RequiresPool() bool {
+	return s.required
+}
 
 // NewStore constructs a Store backed by pool.
 func NewStore(pool *pgxpool.Pool, opts ...Option) *Store {
@@ -72,11 +75,6 @@ func applicationOn(ctx context.Context) string {
 	}
 
 	return ""
-}
-
-func isUniqueViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
 // Create implements invitation.Writer.
@@ -111,7 +109,7 @@ func (s *Store) Create(ctx context.Context, p invitation.CreateParams) (invitati
 		ExpiresAt: postgres.Timestamptz(p.ExpiresAt.UTC()),
 	})
 	if err != nil {
-		if isUniqueViolation(err) {
+		if postgres.IsUniqueViolation(err) {
 			return invitation.Invitation{}, invitation.ErrAlreadyPending
 		}
 		return invitation.Invitation{}, fmt.Errorf("postgres: create invitation: %w", err)

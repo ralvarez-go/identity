@@ -15,6 +15,9 @@ var (
 	_ auth.PermCacheInvalidator = (*PermCache)(nil)
 )
 
+// digits are the decimal digits epochString encodes the epoch with.
+const digits = "0123456789"
+
 // PermCache implements auth.PermCachePort and the optional invalidate-all and
 // epoch extensions, so a stale set read before an invalidation is never stored
 // after it.
@@ -100,8 +103,6 @@ func (p *PermCache) currentEpoch() string {
 }
 
 func epochString(n uint64) string {
-	const digits = "0123456789"
-
 	if n == 0 {
 		return "0"
 	}

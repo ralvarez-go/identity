@@ -501,14 +501,11 @@ func validate(code, name string) error {
 
 // clamp bounds a requested page size.
 func clamp(limit int) int {
-	switch {
-	case limit <= 0:
+	if limit <= 0 {
 		return defaultPageLimit
-	case limit > maxPageLimit:
-		return maxPageLimit
-	default:
-		return limit
 	}
+
+	return min(limit, maxPageLimit)
 }
 
 // UpdatePoolSettings applies a pool's credential policies. Narrowing is

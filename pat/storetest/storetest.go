@@ -21,6 +21,8 @@ import (
 const (
 	ttl  = time.Hour
 	skew = time.Minute
+	// rateLimitBudget is the token budget the rate-limit round trip stores.
+	rateLimitBudget = 120
 )
 
 // Harness is one isolated repository for one test. A write that violates a
@@ -39,16 +41,19 @@ type Harness struct {
 	NewPool func() string
 }
 
+// suiteCase is one named test function in the store suite.
+type suiteCase struct {
+	fn   func(t *testing.T, h Harness)
+	name string
+}
+
 // Run executes the suite. newHarness is called once per test and must return
 // an isolated repository: a fresh instance, or one inside a rolled-back
 // transaction.
 func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 	t.Helper()
 
-	cases := []struct {
-		fn   func(t *testing.T, h Harness)
-		name string
-	}{
+	cases := []suiteCase{
 		{insertRoundTrip, "InsertRoundTrip"},
 		{insertWithoutExpiry, "InsertWithoutExpiry"},
 		{permissionsRoundTrip, "PermissionsRoundTrip"},
@@ -187,23 +192,22 @@ func rateLimitRoundTrip(t *testing.T, h Harness) {
 	ctx := context.Background()
 	user := h.NewUser()
 	hash := tokenHash()
-	const budget = 120
 	rec, err := h.Store.Insert(ctx, pat.InsertParams{
 		ID: uuid.New().String(), UserID: user, Name: "budgeted",
-		TokenHash: hash, TokenPrefix: "pat_rate", RateLimit: budget,
+		TokenHash: hash, TokenPrefix: "pat_rate", RateLimit: rateLimitBudget,
 	})
 	if err != nil {
 		t.Fatalf("Insert: %v", err)
 	}
-	if rec.RateLimit != budget {
-		t.Errorf("Insert returned %d, want %d", rec.RateLimit, budget)
+	if rec.RateLimit != rateLimitBudget {
+		t.Errorf("Insert returned %d, want %d", rec.RateLimit, rateLimitBudget)
 	}
 	got, err := h.Store.GetByHash(ctx, hash)
 	if err != nil {
 		t.Fatalf("GetByHash: %v", err)
 	}
-	if got.RateLimit != budget {
-		t.Errorf("GetByHash returned %d, want %d", got.RateLimit, budget)
+	if got.RateLimit != rateLimitBudget {
+		t.Errorf("GetByHash returned %d, want %d", got.RateLimit, rateLimitBudget)
 	}
 
 	unbudgeted, _ := insert(t, h, user, nil)

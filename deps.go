@@ -46,6 +46,12 @@ type validator interface {
 	Validate() error
 }
 
+// requiredDep names a required dependency and whether it is missing.
+type requiredDep struct {
+	name string
+	nil  bool
+}
+
 // AuthStore groups the eight persistence ports of the auth domain. A single
 // *auth/postgres.Store satisfies it, so one value wires all eight.
 //
@@ -173,10 +179,7 @@ func New(d Deps, opts ...Option) (*Service, error) {
 
 // validate reports the first nil required dependency.
 func (d Deps) validate() error {
-	required := []struct {
-		name string
-		nil  bool
-	}{
+	required := []requiredDep{
 		{"Users", d.Users == nil},
 		{"Store", d.Store == nil},
 		{"PermCache", d.PermCache == nil},

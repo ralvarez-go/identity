@@ -1,12 +1,12 @@
 package identity
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/url"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -159,7 +159,9 @@ func (s *flowStore) ListUsers(_ context.Context, limit int, after user.Cursor) (
 			all = append(all, u)
 		}
 	}
-	sort.Slice(all, func(i, j int) bool { return all[i].ID < all[j].ID })
+	slices.SortFunc(all, func(a, b user.User) int {
+		return cmp.Compare(a.ID, b.ID)
+	})
 	var out []user.User
 	for _, u := range all {
 		if after.ID != "" && u.ID <= after.ID {

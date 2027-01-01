@@ -45,7 +45,9 @@ func NewStore(opts ...Option) *Store {
 }
 
 // RequiresPool reports whether the store refuses unscoped calls.
-func (s *Store) RequiresPool() bool { return s.required }
+func (s *Store) RequiresPool() bool {
+	return s.required
+}
 
 func (s *Store) poolAndApp(ctx context.Context) (poolID, appID string, err error) {
 	if s.required {

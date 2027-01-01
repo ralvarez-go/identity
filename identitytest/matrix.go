@@ -19,6 +19,14 @@ import (
 // refusedCeiling is a ceiling the application role must not be able to set.
 const refusedCeiling = 4
 
+// raceCeiling, raceAttempts and raceRoom size the concurrent pool-creation row:
+// the ceiling, how many creations race, and the room left in the ceiling.
+const (
+	raceCeiling  = 5
+	raceAttempts = 12
+	raceRoom     = raceCeiling - 2 // the two pools every tenant is born with
+)
+
 // RunAttackMatrix runs the attack matrix over mp. It is the suite a service
 // runs from its own test over its own Driver, so "we did not skip level 0" is a
 // command, not a claim. The ceremony rows (one-time token, remembered device,
@@ -703,15 +711,9 @@ func rowTenantAdministratorCannotReachAnotherTenant(t *testing.T, mp *MultiPool)
 func rowConcurrentCreationsStopAtTheCeiling(t *testing.T, mp *MultiPool) {
 	t.Helper()
 
-	const (
-		ceiling  = 5
-		attempts = 12
-		room     = ceiling - 2 // the two pools every tenant is born with
-	)
-
 	ctx := context.Background()
 	tenant := matrixTenant(t, mp, "race")
-	if err := mp.platformOrg().SetTenantQuotas(ctx, tenant.ID, ceiling, org.DefaultMaxApplications); err != nil {
+	if err := mp.platformOrg().SetTenantQuotas(ctx, tenant.ID, raceCeiling, org.DefaultMaxApplications); err != nil {
 		t.Fatalf("set the tenant ceiling: %v", err)
 	}
 	var (
@@ -721,7 +723,7 @@ func rowConcurrentCreationsStopAtTheCeiling(t *testing.T, mp *MultiPool) {
 		refusals int
 	)
 	scoped := scope.WithTenant(ctx, tenant.ID)
-	for range attempts {
+	for range raceAttempts {
 		wg.Go(func() {
 			_, err := mp.Org.CreatePool(scoped, "race-"+uuid.NewV7().String(), "Racing pool")
 			mu.Lock()
@@ -738,8 +740,8 @@ func rowConcurrentCreationsStopAtTheCeiling(t *testing.T, mp *MultiPool) {
 	}
 	wg.Wait()
 
-	if created != room || refusals != attempts-room {
-		t.Errorf("created %d pools and refused %d, want %d and %d", created, refusals, room, attempts-room)
+	if created != raceRoom || refusals != raceAttempts-raceRoom {
+		t.Errorf("created %d pools and refused %d, want %d and %d", created, refusals, raceRoom, raceAttempts-raceRoom)
 	}
 }
 

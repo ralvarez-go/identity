@@ -35,7 +35,9 @@ type PGCatalog struct {
 
 // NewPGCatalog returns a Catalog over db, which must connect as the role the
 // application runs as.
-func NewPGCatalog(db querier) *PGCatalog { return &PGCatalog{db: db} }
+func NewPGCatalog(db querier) *PGCatalog {
+	return &PGCatalog{db: db}
+}
 
 // Tables implements TableReader.
 func (c *PGCatalog) Tables(ctx context.Context, names []string) ([]TableState, error) {
